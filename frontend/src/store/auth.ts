@@ -7,6 +7,7 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { authApi } from '@/api'
+import { clearGeometryCache } from '@/pages/design/designGeometryCache'
 import {
   clearToken,
   getRefreshToken,
@@ -82,6 +83,9 @@ export const useAuthStore = create<AuthState>()(
           void authApi.logout(refreshToken).catch(() => { /* 忽略：本地登出为准 */ })
         }
         clearToken()
+        // 登出即清设计几何持久缓存（需求 0194 C4）：几何按工作区 / 设计分区，
+        // 换用户后读到他人模型的派生几何属越权残留，必须在本地删干净。
+        void clearGeometryCache()
         set({ token: null, user: null, expired: false })
       },
 
@@ -92,6 +96,7 @@ export const useAuthStore = create<AuthState>()(
          *  "登录已过期" 提示文案，而 logout() 对应"用户主动退出"。
          */
         clearToken()
+        void clearGeometryCache()
         set({ token: null, user: null, expired: true })
       },
     }),

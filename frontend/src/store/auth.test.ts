@@ -4,6 +4,11 @@ import { useAuthStore } from './auth'
 import { authApi } from '@/api'
 import { clearToken, getRefreshToken, getToken, setRefreshToken, setToken } from '@/api/client'
 
+// 几何持久缓存（需求 0194 C4）：登出要清它，这里只观测调用，不碰真 IDB
+vi.mock('@/pages/design/designGeometryCache', () => ({
+  clearGeometryCache: vi.fn().mockResolvedValue(undefined),
+}))
+
 // mock 掉 @/api 的 authApi，避免真实网络
 vi.mock('@/api', () => ({
   authApi: {
@@ -72,6 +77,19 @@ describe('logout', () => {
     expect(useAuthStore.getState().token).toBeNull()
     expect(useAuthStore.getState().user).toBeNull()
     expect(getToken()).toBeNull()
+  })
+
+  it('登出同时清理设计几何持久缓存（需求 0194 C4）', async () => {
+    const { clearGeometryCache } = await import('@/pages/design/designGeometryCache')
+    setToken('tok-out')
+    useAuthStore.getState().logout()
+    expect(clearGeometryCache).toHaveBeenCalled()
+  })
+
+  it('会话过期（notifyExpired）同样清理几何缓存', async () => {
+    const { clearGeometryCache } = await import('@/pages/design/designGeometryCache')
+    useAuthStore.getState().notifyExpired()
+    expect(clearGeometryCache).toHaveBeenCalled()
   })
 })
 

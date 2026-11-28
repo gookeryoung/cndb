@@ -29,7 +29,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { designLibraryApi, designsApi, workspaceApi } from '@/api'
 import type {
-  DesignDiagnostic, DesignDraftPayload, DesignLibraryDependencyItem, DesignVersionItem,
+  DesignDiagnostic, DesignDraftPayload, DesignIR, DesignLibraryDependencyItem, DesignVersionItem,
 } from '@/api'
 import DocumentDiffView from '@/components/DiffView/DocumentDiffView'
 import { useDebouncedCallback } from '@/hooks/useDebouncedCallback'
@@ -39,7 +39,8 @@ import DesignParamsPanel from './DesignParamsPanel'
 import type { DslLibraryOption, DslPartOption } from './designCompletion'
 import { collectHiddenNodeIndices, collectNodeIndices, resolveOutlinePath } from './designOutline'
 import { clearHiddenKeys, useDesignHiddenKeys } from './designVisibility'
-import { EyeInvisibleOutlined } from '@ant-design/icons'
+import { setPreviewPrefs, usePreviewPrefs } from './designPreviewPrefs'
+import { EyeInvisibleOutlined, ThunderboltOutlined } from '@ant-design/icons'
 import { useDesignPreview } from './useDesignPreview'
 import type { PreviewStats, ViewportApi } from './PreviewCanvas'
 import { VIEW_PRESETS, type ViewOrientation } from './viewOrient'
@@ -186,6 +187,8 @@ export default function DesignEditorPage() {
   // 等待起点：compiling 或 IR 变更时重置
   const waitStartedAt = useRef<number | null>(null)
   const [gridVisible, setGridVisible] = useState(true)
+  // 预览求值偏好（需求 0194 C1 / C3）：LOD 封顶与共面微偏移，缺省都开、存本地
+  const previewPrefs = usePreviewPrefs()
   const viewportApiRef = useRef<ViewportApi | null>(null)
   /** 待高亮的源行（api 未就绪或 IR 未到达时暂存，就绪后补一次） */
   const pendingHighlightLine = useRef<number | null>(null)
@@ -222,6 +225,13 @@ export default function DesignEditorPage() {
     designId: detail ? detail.id : null,
     initialIr: irResp?.ir ?? null,
   })
+
+  /** 持久缓存分区（需求 0194 C4）：`GET /ir` 带回的 content_hash 是唯一失效依据 */
+  const cacheScope = useMemo(() => (
+    irResp && designId
+      ? { workspaceId: wid, designId, contentHash: irResp.content_hash }
+      : null
+  ), [irResp, wid, designId])
 
   // 依赖陈旧（ADR 0086 D6）：被引用零件更新后提示刷新，refresh 落新版本并清 stale
   const refresh = useMutation({
@@ -467,10 +477,15 @@ export default function DesignEditorPage() {
   /** 需要展示载入层：正在编译，或 IR 已到但视口还没铺出可看几何 */
   const previewLoading = preview.compiling || !firstFrameReady
 
-  // IR 变化（含首次到达）→ 重新进入等待：旧骨架已清空，新几何尚未就绪
-  useEffect(() => {
-    setFirstFrameReady(false)
-  }, [preview.ir])
+  // IR 变化（含首次到达）→ 重新进入等待：旧骨架已清空，新几何尚未就绪。
+  // 必须在渲期同步重置而非 useEffect：子组件 PreviewCanvas 的首帧回调先于父级
+  // effect 运行（React 子先父后），effect 版会在「ir 到达 → 小模型骨架同步完成 →
+  // onFirstFrame 置真 → 父 effect 又置假」的竞态里把信号吃掍，载入层永久卡住。
+  const firstFrameIrRef = useRef<DesignIR | null>(null)
+  if (firstFrameIrRef.current !== preview.ir) {
+    firstFrameIrRef.current = preview.ir
+    if (firstFrameReady) setFirstFrameReady(false)
+  }
 
   // 等待计时：previewLoading 为真时每 500ms 刷新一次已用秒数，供超时文案分级（C8）
   useEffect(() => {
@@ -907,6 +922,8 @@ export default function DesignEditorPage() {
                   onStats={setStats}
                   onViewportApi={onViewportApi}
                   onFirstFrame={() => setFirstFrameReady(true)}
+                  evalOptions={previewPrefs}
+                  cacheScope={cacheScope}
                 />
               </Suspense>
               {/* 求值载入层（需求 0192 C4–C8）：CSG 求值期间给明确反馈，避免黑底空画布被误认为出错。
@@ -973,6 +990,41 @@ export default function DesignEditorPage() {
                   onClick={toggleGrid}
                 />
               </Tooltip>
+              {/* 预览精度（需求 0194 C1 / C3）：两个开关都只影响预览，导出始终全精度 */}
+              <Dropdown
+                trigger={['click']}
+                menu={{
+                  items: [
+                    {
+                      key: 'lod',
+                      label: `预览精度：${previewPrefs.lod ? '快速（fn ≤ 24）' : '完整（跟随 fn）'}`,
+                    },
+                    {
+                      key: 'jitter',
+                      label: `共面自愈微偏移：${previewPrefs.jitter ? '开' : '关'}`,
+                    },
+                  ],
+                  selectable: true,
+                  selectedKeys: [
+                    ...(previewPrefs.lod ? ['lod'] : []),
+                    ...(previewPrefs.jitter ? ['jitter'] : []),
+                  ],
+                  onClick: ({ key }) => {
+                    if (key === 'lod') setPreviewPrefs({ lod: !previewPrefs.lod })
+                    else setPreviewPrefs({ jitter: !previewPrefs.jitter })
+                  },
+                }}
+              >
+                <Button
+                  size="small"
+                  type={previewPrefs.lod ? 'text' : 'default'}
+                  icon={<ThunderboltOutlined />}
+                  aria-label="预览精度"
+                  data-testid="design-preview-precision"
+                >
+                  {previewPrefs.lod ? '快速' : '完整'}
+                </Button>
+              </Dropdown>
             </div>
             {/* 视口状态条（C4）：单位取 IR 显式声明（D5），统计来自 onStats；
                 隐藏非空时追加「隐藏 N · 全部显示」入口（0193 C4） */}
@@ -981,6 +1033,13 @@ export default function DesignEditorPage() {
               {previewLoading
                 ? `${preview.ir?.units.length ?? '—'} · 计算中…`
                 : `${preview.ir?.units.length ?? '—'} · 节点 ${stats.nodes} · 三角 ${stats.triangles}`}
+              {/* 预览精度读数（需求 0194 C7）：只在快速档显示，避免被读成「模型就这么糙」 */}
+              {!previewLoading && previewPrefs.lod && (
+                <>
+                  {' · '}
+                  <span data-testid="design-preview-lod-badge">预览快速档</span>
+                </>
+              )}
               {hiddenIndices.length > 0 && (
                 <>
                   {' · '}

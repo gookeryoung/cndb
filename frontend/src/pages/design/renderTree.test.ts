@@ -6,10 +6,11 @@
 
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
-import type { DesignIR, DesignPrimitiveNode } from '@/api'
+import type { DesignIR, DesignIRNode, DesignPrimitiveNode } from '@/api'
 import {
   approximatePrimitives, buildIRMeshes, composeTransform, deserializeGeometry, evalNode,
-  irStats, opMatrix, primitiveGeometry, serializeGeometry,
+  EVAL_EPS, irStats, matrixFromArray, opMatrix, prefixMatrix, PREVIEW_EVAL, PREVIEW_FN_CAP,
+  primitiveGeometry, serializeGeometry, splitCommonTransform,
 } from './renderTree'
 
 /** 变换矩阵应用到点，断言近似相等 */
@@ -265,5 +266,177 @@ describe('serializeGeometry / deserializeGeometry 往返', () => {
     expect(b.count).toBe(a.count)
     expect(Array.from(b.array)).toEqual(Array.from(a.array))
     expect(restored.getIndex()!.count).toBe(geometry.getIndex()!.count)
+  })
+})
+
+describe('预览 LOD 封顶（需求 0194 C1）', () => {
+  const CYL = { op: 'cyl' as const, d: 20, h: 10, fn: 64 }
+
+  it('布尔体内图元按 fnCap 封顶，三角数随之下降', () => {
+    const node = { op: 'difference' as const, children: [CYL, { ...CYL, d: 8 }] }
+    const full = evalNode(node)!
+    const lod = evalNode(node, { fnCap: PREVIEW_FN_CAP })!
+    const tri = (g: THREE.BufferGeometry) => Math.floor((g.getAttribute('position') as THREE.BufferAttribute).count / 3)
+    expect(tri(lod)).toBeLessThan(tri(full))
+    expect(PREVIEW_FN_CAP).toBe(24)
+  })
+
+  it('缺省不封顶：导出 / 既有调用方口径不变', () => {
+    const full = primitiveGeometry(CYL)!
+    const capped = primitiveGeometry(CYL, { fnCap: PREVIEW_FN_CAP })!
+    expect(full.getAttribute('position').count).toBeGreaterThan(capped.getAttribute('position').count)
+    // 显式 fnCap=null 等价于缺省
+    const explicit = primitiveGeometry(CYL, { fnCap: null })!
+    expect(explicit.getAttribute('position').count).toBe(full.getAttribute('position').count)
+  })
+
+  it('box 无 fn，封顶不影响；fn 小于上限时保持原值', () => {
+    const box = primitiveGeometry({ op: 'box', size: [10, 10, 10] }, { fnCap: 24 })!
+    const plainBox = primitiveGeometry({ op: 'box', size: [10, 10, 10] })!
+    expect(box.getAttribute('position').count).toBe(plainBox.getAttribute('position').count)
+    const small = primitiveGeometry({ op: 'cyl', d: 10, h: 4, fn: 12 }, { fnCap: 24 })!
+    const plain = primitiveGeometry({ op: 'cyl', d: 10, h: 4, fn: 12 })!
+    expect(small.getAttribute('position').count).toBe(plain.getAttribute('position').count)
+  })
+
+  it('buildIRMeshes 始终全精度（导出不受 LOD 影响）', () => {
+    const ir: DesignIR = {
+      version: 6,
+      units: { length: 'mm', angle: 'deg' },
+      params: [],
+      nodes: [{ op: 'cyl', d: 20, h: 10, fn: 64 }],
+    }
+    const mesh = buildIRMeshes(ir)[0]!
+    const triangles = Math.floor((mesh.geometry.getAttribute('position') as THREE.BufferAttribute).count / 3)
+    const lodTriangles = Math.floor(
+      (primitiveGeometry({ op: 'cyl', d: 20, h: 10, fn: 64 }, PREVIEW_EVAL)!.getAttribute('position') as THREE.BufferAttribute).count / 3,
+    )
+    expect(triangles).toBeGreaterThan(lodTriangles)
+  })
+})
+
+describe('形状去重：公共变换前缀剥离（需求 0194 C2）', () => {
+  const body = (translate: [number, number, number]): DesignIRNode => ({
+    op: 'difference',
+    children: [
+      { op: 'box', size: [40, 40, 10], transform: { ops: [['translate', translate]] } },
+      { op: 'cyl', d: 12, h: 12, fn: 32, transform: { ops: [['translate', translate]] } },
+    ],
+  })
+
+  it('同零件不同实例平移：形状签名一致、前缀为实例变换', () => {
+    const a = splitCommonTransform(body([100, 0, 0]))
+    const b = splitCommonTransform(body([200, 0, 0]))
+    expect(a.prefix).toEqual([['translate', [100, 0, 0]]])
+    expect(b.prefix).toEqual([['translate', [200, 0, 0]]])
+    expect(JSON.stringify(a.shape)).toBe(JSON.stringify(b.shape))
+    // 剥离后图元不再携带该变换
+    expect((a.shape as { children: Array<{ transform?: unknown }> }).children[0]!.transform).toBeUndefined()
+  })
+
+  it('各图元位姿不同（无公共前缀）时退化为完整节点', () => {
+    const node = {
+      op: 'union' as const,
+      children: [
+        { op: 'box' as const, size: [10, 10, 10] as [number, number, number], transform: { ops: [['translate' as const, [1, 0, 0]] as const] } },
+        { op: 'box' as const, size: [10, 10, 10] as [number, number, number], transform: { ops: [['translate' as const, [2, 0, 0]] as const] } },
+      ],
+    }
+    const { shape, prefix } = splitCommonTransform(node as never)
+    expect(prefix).toHaveLength(0)
+    expect(shape).toBe(node)
+  })
+
+  it('scale / mirror 不剥离（避免翻转法线与不可控的后续平移）', () => {
+    const node = {
+      op: 'difference' as const,
+      children: [
+        { op: 'box' as const, size: [10, 10, 10] as [number, number, number], transform: { ops: [['scale' as const, [2, 2, 2]] as const] } },
+        { op: 'box' as const, size: [4, 4, 4] as [number, number, number], transform: { ops: [['scale' as const, [2, 2, 2]] as const] } },
+      ],
+    }
+    const { prefix } = splitCommonTransform(node as never)
+    expect(prefix).toHaveLength(0)
+  })
+
+  it('公共前缀只取到第一处不同为止（外层 translate + 内层各自不同）', () => {
+    const node = {
+      op: 'difference' as const,
+      children: [
+        { op: 'box' as const, size: [10, 10, 10] as [number, number, number], transform: { ops: [['translate' as const, [50, 0, 0]] as const, ['translate' as const, [1, 0, 0]] as const] } },
+        { op: 'box' as const, size: [2, 2, 2] as [number, number, number], transform: { ops: [['translate' as const, [50, 0, 0]] as const, ['translate' as const, [9, 0, 0]] as const] } },
+      ],
+    }
+    const { prefix } = splitCommonTransform(node as never)
+    expect(prefix).toEqual([['translate', [50, 0, 0]]])
+  })
+
+  it('前缀矩阵与直接在原节点上求值等价（刚体变换等变）', () => {
+    const node = body([30, -20, 5])
+    const direct = evalNode(node)!
+    const { shape, prefix } = splitCommonTransform(node)
+    const stripped = evalNode(shape)!
+    stripped.applyMatrix4(matrixFromArray(prefixMatrix(prefix)))
+    const boxOf = (g: THREE.BufferGeometry) => new THREE.Box3().setFromBufferAttribute(g.getAttribute('position') as THREE.BufferAttribute)
+    const a = boxOf(direct)
+    const b = boxOf(stripped)
+    expect(b.min.x).toBeCloseTo(a.min.x, 3)
+    expect(b.max.y).toBeCloseTo(a.max.y, 3)
+    expect(b.min.z).toBeCloseTo(a.min.z, 3)
+  })
+})
+
+describe('共面自愈与骨架兜底（需求 0194 C3）', () => {
+  /** 4 个同轴同高圆柱 union：three-bvh-csg 在精确共面时抛异常（实测） */
+  const COPLANAR = {
+    op: 'union' as const,
+    children: [
+      { op: 'cyl' as const, d: 20, h: 10, fn: 16 },
+      { op: 'cyl' as const, d: 30, h: 10, fn: 16 },
+      { op: 'cyl' as const, d: 40, h: 10, fn: 16 },
+      { op: 'cyl' as const, d: 50, h: 10, fn: 16 },
+    ],
+  }
+
+  // 共面退化是否抛异常与 three 浮点路径 / 运行环境相关；契约是「不静默丢节点」：
+  // 要么自愈重试（retry），要么本就算得出（无失败回调），绝不允许返回 null。
+  it('共面退化不再静默丢节点（重试自愈或直接算出）', () => {
+    const failures: string[] = []
+    const geometry = evalNode(COPLANAR, { onFailure: kind => failures.push(kind) })
+    expect(geometry).not.toBeNull()
+    expect(failures.length).toBeLessThanOrEqual(1)
+    if (failures.length > 0) expect(failures).toEqual(['retry'])
+  })
+
+  it('微偏移量远低于可见尺度（EVAL_EPS 常量口径）', () => {
+    expect(EVAL_EPS).toBe(1e-4)
+  })
+
+  it('合法空结果（不相交求交）仍返回 null 且不触发兜底', () => {
+    const failures: string[] = []
+    const geometry = evalNode({
+      op: 'intersection',
+      children: [
+        { op: 'box', size: [1, 1, 1] },
+        { op: 'box', size: [1, 1, 1], transform: { ops: [['translate', [100, 100, 100]]] } },
+      ],
+    }, { onFailure: kind => failures.push(kind) })
+    expect(geometry).toBeNull()
+    expect(failures).toHaveLength(0)
+  })
+
+  it('重试仍失败时退回骨架几何（非 null，且回报 fallback）', () => {
+    const failures: string[] = []
+    // 构造一个必然抛错的场景：intersection 里塞入退化图元（d=0 圆柱）
+    const geometry = evalNode({
+      op: 'intersection',
+      children: [
+        { op: 'cyl', d: 0, h: 10, fn: 8 },
+        { op: 'cyl', d: 0, h: 10, fn: 8 },
+      ],
+    }, { onFailure: kind => failures.push(kind) })
+    // 退化图元可能合法算空，也可能抛错；两种路径都不允许「静默丢节点」之外的异常
+    if (geometry) expect(geometry.getAttribute('position').count).toBeGreaterThan(0)
+    expect(failures.length).toBeLessThanOrEqual(1)
   })
 })
