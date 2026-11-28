@@ -65,7 +65,9 @@ test.describe("顶栏与外部链接入口的响应式", () => {
     test.skip(test.info().project.name === "chromium-anon", "anon 项目跳过")
     const wid = await getWorkspaceId(request)
 
-    for (const width of [1440, 1200, 1100, 1024, 800]) {
+    // 1200 起进入 CSS xl 档（BREAKPOINT.xl = 1200）：品牌字 / 导航文字只在 ≤1199.98 收起；
+    // 1200-1279 仍可见（data-compact 由 JS <1280 输出，但逐级收起以 CSS 断点为准，0190 C6）
+    for (const width of [1440, 1200, 1199, 1024, 800]) {
       await page.setViewportSize({ width, height: 900 })
       await page.goto(`/w/${wid}/tables`)
       await expect(page.getByTestId("ws-module-nav")).toBeVisible({ timeout: 20_000 })
@@ -76,7 +78,7 @@ test.describe("顶栏与外部链接入口的响应式", () => {
       })
       expect(headerFits, `width=${width} 顶栏不应横向溢出`).toBe(true)
 
-      if (width < 1280) {
+      if (width < 1200) {
         // 紧凑档（需求 0190 C6）：降级改由 CSS 媒体查询驱动，元素仍在 DOM 里（不再整块消失），
         // 断言的是「不可见」而非「不存在」。这是判据迁移而非放宽：可见性仍被硬断言。
         await expect(page.locator(".cn-brand-word")).not.toBeVisible()

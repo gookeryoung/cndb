@@ -860,10 +860,15 @@ describe('图谱布局稳定与画布纹理（需求 0184 P2）', () => {
       expect(withData.length).toBeGreaterThan(1)
     })
 
-    // 主 option 的每一次下发都必须传 merge=false 组合（第二参数 false），不能 notMerge
+    // 主 option 的每一次下发都必须走 merge 组合（replaceMerge: ['series']），不能 notMerge
+    // 整体重建（0189 C12）；series 用 replaceMerge 是 CI 修订：筛选 / 聚焦减少节点后，
+    // 按下标 merge 会让被移除节点残留 / 叠合，画布出现「节点丢了」的假象
     const mainCalls = echartsMock.setOption.mock.calls
       .filter(call => Array.isArray(call[0]?.series?.[0]?.data))
-    expect(mainCalls.every(call => call[1] === false)).toBe(true)
+    expect(mainCalls.every(call =>
+      call[1] && typeof call[1] === 'object' && !Array.isArray(call[1])
+      && (call[1] as { replaceMerge?: string[] }).replaceMerge?.includes('series'),
+    )).toBe(true)
   })
 
   it('画布用点阵网格背景，且不新增主题变量（C13）', async () => {

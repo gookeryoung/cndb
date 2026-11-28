@@ -905,8 +905,12 @@ export default function DocumentGraphPage() {
   }, [graph, navigate, workspaceId, syncZoomPct])
 
   useEffect(() => {
-    // merge 而非 notMerge（C12）：全量重建会让力导向重新收敛，选中 / 筛选一次就整张图重排跳动
-    chartRef.current?.setOption(option, false)
+    // merge 而非 notMerge（C12）：全量重建会让力导向重新收敛，选中 / 筛选一次就整张图重排跳动。
+    // 但 series 必须 replaceMerge：筛选 / 聚焦会让节点数变少，普通 merge 按下标合并数据，
+    // 被移除的节点会以旧状态残留 / 与保留节点叠在一起，画布出现「节点丢了」的假象
+    //（e2e 只看断链用例间歇失败的本因）。replaceMerge 只替换 series，option 其余组件仍走 merge，
+    // 力导向在子图上重新收敛——结构本来就变了，重排是预期行为。
+    chartRef.current?.setOption(option, { replaceMerge: ['series'] })
   }, [option])
 
   /**

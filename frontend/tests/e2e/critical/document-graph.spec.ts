@@ -67,10 +67,10 @@ type GraphPayload = {
     total: number;
 };
 
-/** 页脚「显示 X / 共 Y 个节点 · 关系 Z」里的 X / Y */
+/** 统计胶囊簇「X / Y 节点」（0189 修订：读数为画布右上角分项胶囊）里的 X / Y */
 async function footerCounts(page: Page): Promise<{ shown: number; total: number }> {
     const text = (await page.getByTestId("graph-footer-stats").innerText()) ?? "";
-    const m = text.match(/显示\s*(\d+)\s*\/\s*共\s*(\d+)/);
+    const m = text.match(new RegExp("(\\d+)[\\s]*\\/[\\s]*(\\d+)"));
     if (!m) throw new Error(`页脚统计格式不符：${text}`);
     return { shown: Number(m[1]), total: Number(m[2]) };
 }
@@ -126,7 +126,15 @@ test("全图渲染：统计与接口一致，图例按格式列出", async ({ pa
     expect(canvasBox?.height ?? 0).toBeGreaterThan((viewport?.height ?? 0) * 0.5);
 
     // 画布真的画出了标签（力导向布局需要一帧以上），且本轮两个文档都在
-    await expect(graphLabels(page).filter({ hasText: sourceTitle })).toBeVisible({ timeout: 20_000 });
+    // SVG <text> 的 innerText 为空，hasText 过滤器匹配不到（Playwright 用 innerText），
+    // 改用轮询 textContent 判定源节点标签是否落位
+    await expect
+        .poll(
+            async () => (await graphLabels(page).evaluateAll((els) => els.map((e) => e.textContent ?? "")))
+                .some((t) => t.includes(sourceTitle)),
+            { timeout: 20_000, message: `源节点标签「${sourceTitle}」未出现在画布上` },
+        )
+        .toBe(true);
     await expect(graphLabels(page).filter({ hasText: targetTitle })).toBeVisible();
 });
 
@@ -185,7 +193,20 @@ test("筛选栏「只看断链」：保留断链与源节点，页脚显示数�
     // 断链节点 + 指向它的源文档都要留下（只留断链会画成一堆孤点）
     const filtered = await footerCounts(page);
     expect(filtered.shown).toBeGreaterThanOrEqual(2);
-    await expect(graphLabels(page).filter({ hasText: sourceTitle })).toBeVisible({ timeout: 15_000 });
+    // 合并式 setOption 收敛到筛选后子图需要一段力导向重排时间（0189 C12），
+    // 先等读数连续两次稳定再断言标签，避免在重排中间把「标签尚未落位」误判为丢失
+    await expect
+        .poll(async () => (await footerCounts(page)).shown, { timeout: 15_000 })
+        .toBe(filtered.shown);
+    // SVG <text> 的 innerText 为空，hasText 过滤器匹配不到（Playwright 用 innerText），
+    // 改用轮询 textContent 判定源节点标签是否落位
+    await expect
+        .poll(
+            async () => (await graphLabels(page).evaluateAll((els) => els.map((e) => e.textContent ?? "")))
+                .some((t) => t.includes(sourceTitle)),
+            { timeout: 20_000, message: `源节点标签「${sourceTitle}」未出现在画布上` },
+        )
+        .toBe(true);
 
     // 取消筛选回到全量
     await page.getByTestId("graph-filter-broken").click();
