@@ -127,4 +127,6 @@
 
 **门禁**：`make check-fast` 全绿；`make test` 7965 passed / 17 skipped；`make check-frontend`（覆盖率核心集合 lines 97.66% / branches 100%，全局 83.88%）全绿；`pnpm build` 通过。
 
+**提交**：`ef808fda`（2026-11-28）。
+
 **已知项**：① 覆盖率门禁一次 HelpDocsPage 失败为跨文件 MSW handler 串扰 flake（干净 stash 基线同样场景偶发），重跑全绿，与本次改动无关；② 同会话并行的设计模块改动（0192 / 0193）在 `DesignStructureNav.test.tsx` 留有两处 TS 悬空引用（未定义 `$T2` / 未使用 `SEL_TREENODE`）导致 `pnpm build` 失败，已顺手修复（改用 `screen.getByTestId` / `SEL_TREENODE`），语义零变更。
