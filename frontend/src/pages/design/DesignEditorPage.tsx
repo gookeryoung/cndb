@@ -851,10 +851,14 @@ export default function DesignEditorPage() {
                   onClick={() => viewportApiRef.current?.fit()}
                 />
               </Tooltip>
+              {/* 工具条按钮恒用 text 变体：胶囊是深色半透明底，antd 的 default（outlined）
+                  会铺一层主题容器底色（浅色主题下是白），与本条统一的白字叠成「白字白底」。
+                  开启态改由 cn-dsl-vt-on 的白色透明底表达，见 index.css。 */}
               <Tooltip title={gridVisible ? '隐藏网格' : '显示网格'}>
                 <Button
                   size="small"
-                  type={gridVisible ? 'text' : 'default'}
+                  type="text"
+                  className={gridVisible ? 'cn-dsl-vt-on' : undefined}
                   icon={<BorderOutlined />}
                   aria-label="网格显示开关"
                   aria-pressed={gridVisible}
@@ -879,7 +883,8 @@ export default function DesignEditorPage() {
               >
                 <Button
                   size="small"
-                  type={previewPrefs.lod ? 'text' : 'default'}
+                  type="text"
+                  className={previewPrefs.lod ? undefined : 'cn-dsl-vt-on'}
                   icon={<ThunderboltOutlined />}
                   aria-label="预览精度"
                   data-testid="design-preview-precision"

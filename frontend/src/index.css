@@ -8954,6 +8954,17 @@ body.theme-dark .cn-contrib-cell.out-of-range { background: transparent; }
   color: #fff;
   background: rgba(255, 255, 255, 0.12);
 }
+/* 开启态：白色透明底 + 纯白文字。不用 antd 的 default（outlined）变体表达激活态，
+ * 它会铺一层主题容器底色（浅色主题下是白），叠在本条的深色胶囊上就成了
+ * 「白字白底」——预览精度处于「完整」档、网格开启时标签文字读不出来。 */
+.cn-dsl-viewport-toolbar .ant-btn.cn-dsl-vt-on {
+  background: rgba(255, 255, 255, 0.18);
+  color: #fff;
+}
+.cn-dsl-viewport-toolbar .ant-btn.cn-dsl-vt-on:hover {
+  background: rgba(255, 255, 255, 0.26);
+  color: #fff;
+}
 
 /* 视口状态条：左下常驻细条（单位 / 节点数 / 三角数，C4 D5） */
 .cn-dsl-statusbar {

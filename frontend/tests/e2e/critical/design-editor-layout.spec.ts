@@ -110,6 +110,20 @@ test.describe("设计编辑器布局（0103 P0）", () => {
 
       const gridToggle = page.getByTestId("design-grid-toggle")
       await expect(gridToggle).toHaveAttribute("aria-pressed", "true")
+      // 开启态标签必须在这枚深色胶囊上读得出来：antd 的 outlined（default）变体会铺主题容器底
+      // （浅色主题 = 白），与工具条统一的白字叠成「白字白底」；改为 text 变体 + cn-dsl-vt-on。
+      for (const btn of [gridToggle, page.getByTestId("design-preview-precision")]) {
+        const look = await btn.evaluate((el) => {
+          const style = getComputedStyle(el)
+          return { bg: style.backgroundColor, color: style.color }
+        })
+        // 底色不得是主题容器底（白 / 近白）：必须是带透明度的叠层或明显偏深的实色
+        const alpha = /rgba?\([^)]*,\s*([\d.]+)\)/.exec(look.bg)?.[1]
+        if (alpha === undefined) expect(look.bg).not.toMatch(/^rgb\(\s*255,\s*255,\s*255\s*\)$/)
+        else expect(Number(alpha)).toBeLessThan(1)
+        // 文字必须近白（深色胶囊上唯一可读的选择）
+        expect(look.color).toMatch(/255,\s*255,\s*255|250,\s*250,\s*250/)
+      }
       await gridToggle.click()
       await expect(gridToggle).toHaveAttribute("aria-pressed", "false")
 
