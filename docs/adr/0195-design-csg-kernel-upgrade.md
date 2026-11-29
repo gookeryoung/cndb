@@ -228,6 +228,11 @@ export interface GeometryKernel {
 - 已完成（P2）：`designPreviewPrefs` 默认改全精度并删除 jitter 开关；`exporters.exportMeshesOf`
   改异步走内核全精度；`PreviewCanvas` 内核失败降级（`data-kernel-down`）；`DesignMoreMenu`
   导出改 await；`three-bvh-csg` 从依赖移除；`THIRD_PARTY_NOTICES.md` 新增
+- 修复（dev 侧）：`manifold-3d` glue 自带的 `new URL('manifold.wasm', import.meta.url)` 在 dev 下指向
+  Vite 预构建目录里的不存在文件，dev server 回 SPA `index.html`，`instantiateStreaming` 报
+  `Incorrect response MIME type`；`designKernel/index.ts` 改用
+  `manifold-3d/manifold.wasm?url&no-inline` + `locateFile` 注入，Node（vitest）下不注入；
+  `designKernel/mesh.test.ts` 新增 2 例断言两条分支
 - 下一步：无（本 ADR 全部落地）。后续若需更高精度 / 更大规模，走新需求卡片
   （如 STEP/BREP 交换、`CrossSection` 拉伸建模、装配级实例化）
 - 已知坑：`manifold-3d` 的 embind 对象必须手动 `delete()`（`ManifoldKernel` 已包装计数）；
@@ -235,6 +240,12 @@ export interface GeometryKernel {
   且不能按位置合并累加（会把立方体八角平滑成球面，必须用平滑组）；wasm 只用
   bulk-memory / sign-extension / nontrapping-f2i（wabt 反编译核实），无 SIMD / atomics；
   glue 含 ES2021 语法需 esbuild 转译；Worker 必须 ESM 格式；wasm gzip 约 202 KB，必须 lazy
+  **wasm 定位必须经 `locateFile` 显式注入**——glue 自带的 `new URL('manifold.wasm', import.meta.url)`
+  在 dev 下会指向不存在的 `/node_modules/.vite/deps/manifold.wasm`（Vite 预构建目录），dev server
+  对未命中路径回 SPA `index.html`（`text/html`），于是 `WebAssembly.instantiateStreaming` 报
+  `Incorrect response MIME type`（生产构建因相对 URL 恰好正确，故只在 dev 暴露）；
+  `designKernel/index.ts` 用 `manifold-3d/manifold.wasm?url&no-inline` 取打包器给出的真实 URL，
+  Node（vitest）环境不注入（glue 走 `fs.readFileSync` 按 `import.meta.url` 读文件）
 - 最近一次全绿：`make check-fast` + `make test`（7973 passed / 17 skipped）+
   `make check-frontend`（核心 97.67% / 100%，全局 83.62%）+ `pnpm build`（Chromium 81 0 warning）
   + `bundle-budget` 全部在预算内（2026-11-29）

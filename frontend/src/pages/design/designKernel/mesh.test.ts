@@ -217,6 +217,45 @@ describe('内核单例与降级（C8 / D9）', () => {
     expect(second).not.toBe(first)
     disposeKernel()
   }, 60_000)
+
+  it('Node 环境不注入 locateFile（glue 自己按 import.meta.url 读文件）', async () => {
+    const factory = vi.fn(async () => ({ setup: () => {} }))
+    vi.doMock('manifold-3d', () => ({ default: factory }))
+    vi.resetModules()
+    const mod = await import('./index')
+    await mod.getKernel()
+    expect(factory).toHaveBeenCalledWith(undefined)
+    mod.disposeKernel()
+    vi.doUnmock('manifold-3d')
+    vi.resetModules()
+  })
+
+  it('浏览器环境经 locateFile 注入 wasm URL（dev 预构建路径不存在会回 HTML）', async () => {
+    // 复现 dev 的坑：Vite 把 glue 预构建到 `node_modules/.vite/deps/manifold-3d.js`，
+    // glue 里 `new URL('manifold.wasm', import.meta.url)` 会指向不存在的
+    // `.vite/deps/manifold.wasm`，dev server 回 SPA index.html（text/html），
+    // instantiateStreaming 报 `Incorrect response MIME type`。故浏览器侧必须显式传 locateFile。
+    const factory = vi.fn(
+      async (_options?: { locateFile?: (name: string) => string }) => ({ setup: () => {} }),
+    )
+    vi.doMock('manifold-3d', () => ({ default: factory }))
+    const realProcess = process
+    const fakeProcess = { ...realProcess, type: 'renderer' }
+    vi.stubGlobal('process', fakeProcess)
+    try {
+      vi.resetModules()
+      const mod = await import('./index')
+      await mod.getKernel()
+      const arg = factory.mock.calls[0]?.[0] as { locateFile: (name: string) => string } | undefined
+      expect(arg?.locateFile).toBeInstanceOf(Function)
+      expect(arg!.locateFile('manifold.wasm')).toMatch(/manifold.*\.wasm/)
+      mod.disposeKernel()
+    } finally {
+      vi.stubGlobal('process', realProcess)
+      vi.doUnmock('manifold-3d')
+      vi.resetModules()
+    }
+  })
 })
 
 /** 类型占位：确保 `ManifoldModule` 导出被使用 */
