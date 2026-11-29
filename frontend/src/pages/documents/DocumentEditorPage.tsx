@@ -1098,7 +1098,8 @@ export default function DocumentEditorPage() {
     mutationFn: (file: File) => fileApi.upload(workspaceId, file, { documentId: id }),
     onSuccess: (res, file) => {
       insertSnippetAtCursor(buildImageSnippet(file.name, res.file_key))
-      message.success('图片已插入（提交后生效）')
+      // 内容去重命中（需求 0200 C1）：复用已有文件，不新增副本
+      message.success(res.deduped ? '已复用工作区内相同文件（未新增副本）' : '图片已插入（提交后生效）')
     },
     onError: () => message.error('图片上传失败'),
   })

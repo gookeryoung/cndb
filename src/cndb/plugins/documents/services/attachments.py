@@ -6,7 +6,8 @@
 - 列表：目录文件 + 归属文档标题，按 mtime 倒序；
 - 体检：扫描工作区全部未删除文档的最新正文与 ``asset_file_key``，统计每个附件被引用次数；
   孤儿 = 文件存在、引用次数 0、且没有 ``FileOwner`` 记录（历史无归属但被引用的附件不误判）；
-- 回收：只删体检判定为孤儿的文件，默认 dry-run。
+  冗余副本 = 同 size 同 SHA-256 的分组里存在被引用成员，其余零引用成员（需求 0200 C3）；
+- 回收：删孤儿与冗余副本，默认 dry-run；删后同步清 ``FileOwner``（需求 0200 C5）。
 """
 
 from __future__ import annotations
@@ -24,7 +25,7 @@ from cndb.core.config import settings
 from cndb.plugins.documents.models import Document
 from cndb.plugins.documents.services.content import latest_version, load_content
 from cndb.plugins.files.models import FileOwner
-from cndb.plugins.files.services import resolve_workspace_file
+from cndb.plugins.files.services import forget_owner, resolve_workspace_file, sha256_of_file
 
 # 孤儿判定保护期：刚上传、尚未保存到正文的文件可能正在编辑中，24h 内不判孤儿
 ORPHAN_MIN_AGE_SECONDS = 24 * 3600
@@ -112,8 +113,11 @@ def scan_workspace_attachments(db: Session, workspace_id: int) -> dict[str, Any]
             refs[match.group(1)] += 1
     owner_keys = set(db.execute(select(FileOwner.file_key).where(FileOwner.workspace_id == workspace_id)).scalars())
 
+    redundant = _redundant_keys(files, refs)
+
     items = []
     orphan_bytes = 0
+    redundant_bytes = 0
     for path in files:
         stat = path.stat()
         size = int(stat.st_size)
@@ -122,6 +126,9 @@ def scan_workspace_attachments(db: Session, workspace_id: int) -> dict[str, Any]
         orphan = ref_count == 0 and path.name not in owner_keys and old_enough
         if orphan:
             orphan_bytes += size
+        is_redundant = path.name in redundant
+        if is_redundant:
+            redundant_bytes += size
         items.append(
             {
                 "file_key": path.name,
@@ -129,25 +136,71 @@ def scan_workspace_attachments(db: Session, workspace_id: int) -> dict[str, Any]
                 "size": size,
                 "ref_count": ref_count,
                 "orphan": orphan,
+                "redundant": is_redundant,
             }
         )
-    items.sort(key=lambda item: (not item["orphan"], item["name"]))
+    items.sort(key=lambda item: (not item["orphan"], not item["redundant"], item["name"]))
     return {
         "items": items,
         "total": len(items),
         "orphan_count": sum(1 for item in items if item["orphan"]),
         "orphan_bytes": orphan_bytes,
+        "redundant_count": sum(1 for item in items if item["redundant"]),
+        "redundant_bytes": redundant_bytes,
     }
 
 
+def _redundant_keys(files: list[Path], refs: Counter[str]) -> set[str]:
+    """冗余副本（需求 0200 C3）：同 size 同 SHA-256 的分组里存在被引用成员时，
+    其余 ``ref_count == 0`` 的成员可回收.
+
+    为什么不能靠「零引用」直接判：表格 image / attachment 字段的引用不进正文扫描，
+    所以零引用不等于没人用（这也正是 ``orphan`` 仍要求「无 FileOwner」的原因）。
+    这里只在「同内容已有一份在用」时判冗余，语义是「同一份字节多存了几遍」。
+    """
+    by_size: dict[int, list[Path]] = {}
+    for path in files:
+        try:
+            by_size.setdefault(int(path.stat().st_size), []).append(path)
+        except OSError:  # pragma: no cover - 并发删除时跳过
+            continue
+    redundant: set[str] = set()
+    for bucket in by_size.values():
+        if len(bucket) < 2:  # 同大小的文件不足两个，不可能有副本
+            continue
+        by_hash: dict[str, list[Path]] = {}
+        for path in bucket:
+            try:
+                by_hash.setdefault(sha256_of_file(path), []).append(path)
+            except OSError:  # pragma: no cover
+                continue
+        for group in by_hash.values():
+            if len(group) < 2:
+                continue
+            # 组内必须有一份在用（被正文或原件字段引用），否则整组交给 orphan 判定，
+            # 不能因为「同内容」就把唯一一份在用文件算成冗余。
+            if not any(int(refs.get(path.name, 0)) > 0 for path in group):
+                continue
+            redundant.update(path.name for path in group if int(refs.get(path.name, 0)) == 0)
+    return redundant
+
+
 def purge_orphan_attachments(db: Session, workspace_id: int, *, dry_run: bool = True) -> dict[str, Any]:
-    """回收孤儿附件（默认 dry-run）；只删体检判定为孤儿的文件."""
+    """回收孤儿与冗余副本（默认 dry-run）.
+
+    删除集 = ``orphan`` ∪ ``redundant``（需求 0200 C5）：孤儿是无归属且零引用，
+    冗余副本是同内容已有一份在用、多存的那几份。删除后同步清 ``FileOwner``，
+    避免留下指向已删文件的悬空归属记录。
+    """
     report = scan_workspace_attachments(db, workspace_id)
     orphans = [item for item in report["items"] if item["orphan"]]
+    redundants = [item for item in report["items"] if item["redundant"] and not item["orphan"]]
+    targets = [*orphans, *redundants]
     removed = 0
     removed_bytes = 0
+    removed_redundant = 0
     if not dry_run:
-        for item in orphans:
+        for item in targets:
             path = resolve_workspace_file(workspace_id, item["file_key"])
             if not path.is_file():
                 continue
@@ -155,12 +208,19 @@ def purge_orphan_attachments(db: Session, workspace_id: int, *, dry_run: bool = 
                 path.unlink()
             except OSError:  # pragma: no cover - 文件被占用时保留，交由下次体检
                 continue
+            # 归属记录跟着文件走：文件没了，指向它的 FileOwner 必须一起清掉
+            forget_owner(db, item["file_key"])
             removed += 1
             removed_bytes += int(item["size"])
+            if item["redundant"] and not item["orphan"]:
+                removed_redundant += 1
     return {
         "dry_run": dry_run,
         "orphan_count": len(orphans),
         "orphan_bytes": int(report["orphan_bytes"]),
+        "redundant_count": len(redundants),
+        "redundant_bytes": int(report["redundant_bytes"]),
         "removed_files": removed,
         "removed_bytes": removed_bytes,
+        "removed_redundant": removed_redundant,
     }

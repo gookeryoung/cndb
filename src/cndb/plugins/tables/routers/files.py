@@ -275,6 +275,27 @@ async def upload_file(
             size=size,
         )
 
+    # 内容去重（需求 0200 C1）：同工作区内已有完全相同内容的文件 → 直接复用其 file_key，
+    # 不写新文件、不新增归属、不占配额。这样「文档里替换图片」不再堆积同名不同的副本。
+    duplicate = files_service.find_duplicate_key(
+        db,
+        workspace_id,
+        content,
+        table_id=table_id,
+        row_id=row_id,
+        document_id=document_id,
+    )
+    if duplicate is not None:
+        dup_key, _digest = duplicate
+        return {
+            "file_key": dup_key,
+            "filename": safe_name,
+            "size": size,
+            "mime_type": mime,
+            "created_at": dt.datetime.now(dt.UTC).isoformat(),
+            "deduped": True,
+        }
+
     # 工作区存储配额：管理员在管理台「空间分配」设定上限（默认 100MB）。
     # 上传前按「已用 + 本次」预判，避免写盘后再回滚。
     # 已用读用量快照（ADR 0024），不在此现算整工作区；快照缺失时懒计算一次，
@@ -321,6 +342,7 @@ async def upload_file(
         "size": size,
         "mime_type": mime,
         "created_at": dt.datetime.now(dt.UTC).isoformat(),
+        "deduped": False,
     }
 
 

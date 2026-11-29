@@ -1,6 +1,7 @@
-/** 工作区附件页测试（需求 0174）.
+/** 工作区附件页测试（需求 0174 / 0200）.
  *
- * 覆盖：列表渲染与归属文档、体检结果展示、owner 回收孤儿、viewer 不显示回收入口。
+ * 覆盖：列表渲染与归属文档、体检结果展示、owner 回收孤儿、viewer 不显示回收入口；
+ * 以及 0200 的冗余副本标记与合并回收文案。
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -62,12 +63,14 @@ describe('工作区附件页（需求 0174）', () => {
       http.post('/api/v1/workspaces/:wid/documents/attachments/scan', () =>
         HttpResponse.json({
           items: [
-            { file_key: 'aaa.png', name: 'aaa.png', size: 2048, ref_count: 1, orphan: false },
-            { file_key: 'orphan.png', name: 'orphan.png', size: 30, ref_count: 0, orphan: true },
+            { file_key: 'aaa.png', name: 'aaa.png', size: 2048, ref_count: 1, orphan: false, redundant: false },
+            { file_key: 'orphan.png', name: 'orphan.png', size: 30, ref_count: 0, orphan: true, redundant: false },
           ],
           total: 2,
           orphan_count: 1,
           orphan_bytes: 30,
+          redundant_count: 0,
+          redundant_bytes: 0,
         }),
       ),
       http.post('/api/v1/workspaces/:wid/documents/attachments/purge', async ({ request }) => {
@@ -76,8 +79,11 @@ describe('工作区附件页（需求 0174）', () => {
           dry_run: false,
           orphan_count: 1,
           orphan_bytes: 30,
+          redundant_count: 0,
+          redundant_bytes: 0,
           removed_files: 1,
           removed_bytes: 30,
+          removed_redundant: 0,
         })
       }),
     )
@@ -90,12 +96,66 @@ describe('工作区附件页（需求 0174）', () => {
     expect(screen.getByText('未登记归属')).toBeInTheDocument()
 
     fireEvent.click(screen.getByTestId('attachment-scan'))
-    expect(await screen.findByText(/1 个孤儿附件/)).toBeInTheDocument()
+    expect(await screen.findByText(/孤儿 1 个/)).toBeInTheDocument()
     expect(screen.getAllByText('孤儿').length).toBeGreaterThan(0)
 
     fireEvent.click(screen.getByTestId('attachment-purge'))
     fireEvent.click(await screen.findByRole('button', { name: /^回\s*收$/ }))
     await waitFor(() => expect(purged).toEqual({ dry_run: false }))
+  })
+
+  it('冗余副本：体检后单独标记并从合并回收里清掉（需求 0200 C3/C6）', async () => {
+    server.use(
+      http.get('/api/v1/workspaces/:wid/documents/attachments', () =>
+        HttpResponse.json({
+          items: [
+            { ...LIST.items[0], file_key: 'keep.png', name: 'keep.png' },
+            { ...LIST.items[0], file_key: 'dup.png', name: 'dup.png', document_id: 8, document_title: '旧副本' },
+          ],
+          total: 2,
+        })),
+      http.post('/api/v1/workspaces/:wid/documents/attachments/scan', () =>
+        HttpResponse.json({
+          items: [
+            { file_key: 'keep.png', name: 'keep.png', size: 2048, ref_count: 1, orphan: false, redundant: false },
+            { file_key: 'dup.png', name: 'dup.png', size: 2048, ref_count: 0, orphan: false, redundant: true },
+          ],
+          total: 2,
+          orphan_count: 0,
+          orphan_bytes: 0,
+          redundant_count: 1,
+          redundant_bytes: 2048,
+        })),
+      http.post('/api/v1/workspaces/:wid/documents/attachments/purge', async ({ request }) => {
+        purged = (await request.json()) as Record<string, unknown>
+        return HttpResponse.json({
+          dry_run: false,
+          orphan_count: 0,
+          orphan_bytes: 0,
+          redundant_count: 1,
+          redundant_bytes: 2048,
+          removed_files: 1,
+          removed_bytes: 2048,
+          removed_redundant: 1,
+        })
+      }),
+    )
+    renderPage()
+
+    fireEvent.click(screen.getByTestId('attachment-scan'))
+    const summary = await screen.findByTestId('attachment-scan-summary')
+    // 汇总同时给孤儿与冗余副本两类计数
+    expect(summary).toHaveTextContent('冗余副本 1 个')
+    expect(await screen.findByTestId('attachment-redundant-dup.png')).toHaveTextContent('冗余副本')
+    expect(screen.queryByTestId('attachment-orphan-dup.png')).toBeNull()
+
+    // 回收按钮在有冗余副本时也可用，确认文案区分两类
+    fireEvent.click(screen.getByTestId('attachment-purge'))
+    expect(await screen.findByText(/孤儿 0 个 \+ 冗余副本 1 个/)).toBeInTheDocument()
+    fireEvent.click(await screen.findByRole('button', { name: /^回\s*收$/ }))
+    await waitFor(() => expect(purged).toEqual({ dry_run: false }))
+    // 回收成功后清空体检结果（列表重新拉取），汇总条随之消失
+    await waitFor(() => expect(screen.queryByTestId('attachment-scan-summary')).toBeNull())
   })
 
   it('viewer 不显示回收入口', async () => {

@@ -14,6 +14,8 @@ export interface AttachmentFile {
   mime_type?: string
   /** ISO 时间 */
   created_at?: string
+  /** 复用了同工作区内内容完全相同的已有文件（需求 0200 C1） */
+  deduped?: boolean
 }
 
 

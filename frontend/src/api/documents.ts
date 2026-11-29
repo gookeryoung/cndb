@@ -200,6 +200,8 @@ export interface AttachmentScanItem {
   size: number
   ref_count: number
   orphan: boolean
+  /** 冗余副本（需求 0200 C3）：同内容已有一份在用，这份零引用可回收 */
+  redundant: boolean
 }
 
 export interface AttachmentScanResult {
@@ -207,14 +209,19 @@ export interface AttachmentScanResult {
   total: number
   orphan_count: number
   orphan_bytes: number
+  redundant_count: number
+  redundant_bytes: number
 }
 
 export interface AttachmentPurgeResult {
   dry_run: boolean
   orphan_count: number
   orphan_bytes: number
+  redundant_count: number
+  redundant_bytes: number
   removed_files: number
   removed_bytes: number
+  removed_redundant: number
 }
 
 /** 断链修复结果 */

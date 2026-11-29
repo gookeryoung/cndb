@@ -14,6 +14,7 @@ document_id         文档对调用者可见（未发布 → 仅创建者/所有
 
 from __future__ import annotations
 
+import hashlib
 from pathlib import Path
 from typing import Any
 
@@ -68,6 +69,78 @@ def resolve_workspace_file(workspace_id: int, file_key: str) -> Path:
     if resolved != root and not resolved.is_relative_to(root):
         raise BadRequestError("非法的文件标识符")
     return path
+
+
+# ─────────── 附件内容去重（需求 0200） ───────────
+#
+# 背景：上传一律生成新 uuid key，文档里「替换图片」= 重新上传，于是同内容文件
+# 会以不同 key 反复落盘；而附件体检的孤儿判定要求「无 FileOwner」（保护表格
+# image / attachment 字段的附件），导致被替换掉的旧文件既不算孤儿也无人引用。
+#
+# 这里只做「同内容复用已有 key」：不引入内容寻址存储、不改表结构，哈希现算。
+
+# 单次上传最多比对多少个同 size 候选；超过则放弃去重直接新建，避免大工作区 IO 抖动
+CONTENT_DEDUP_MAX_CANDIDATES = 50
+
+# 0 字节文件无区分度，不参与去重（否则所有空文件会被合并成一份）
+CONTENT_DEDUP_MIN_BYTES = 1
+
+
+def sha256_of_file(path: Path) -> str:
+    """按块计算文件 SHA-256（大文件不整读进内存）."""
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def find_duplicate_key(
+    db: Session,
+    workspace_id: int,
+    data: bytes,
+    *,
+    table_id: int | None = None,
+    row_id: int | None = None,
+    document_id: int | None = None,
+) -> tuple[str, str] | None:
+    """在**本工作区**目录里查找与 ``data`` 内容完全相同、且归属上下文一致的已有文件.
+
+    Returns:
+        ``(file_key, sha256)``：命中；``None``：未命中或不值得比对。
+
+    口径（需求 0200 C2/C7）：
+    - 只在同 ``size`` 的候选里比对（不同大小不可能相同）；
+    - 候选数超过 ``CONTENT_DEDUP_MAX_CANDIDATES`` 直接放弃，宁慢不误；
+    - 空文件不参与（``CONTENT_DEDUP_MIN_BYTES``）；
+    - 查找范围限定本工作区目录，绝不跨工作区复用（避免越权读别人文件）；
+    - **归属上下文必须完全一致才复用**：``files_fileowner`` 是下载 / 删除的权限判定
+      依据，把「属于 A 行 / A 文档」的文件复用给「B 行 / B 文档」会让权限按错误宿主
+      校验（行级过滤表上的两行附件会被合并成一份），因此宁可多存一份也不改写归属。
+    """
+    size = len(data)
+    if size < CONTENT_DEDUP_MIN_BYTES:
+        return None
+    directory = settings.UPLOAD_DIR / str(workspace_id)
+    if not directory.is_dir():
+        return None
+    candidates = [path for path in directory.iterdir() if path.is_file() and path.stat().st_size == size]
+    if not candidates or len(candidates) > CONTENT_DEDUP_MAX_CANDIDATES:
+        return None
+    target = hashlib.sha256(data).hexdigest()
+    for path in sorted(candidates, key=lambda p: p.name):
+        try:
+            if sha256_of_file(path) != target:
+                continue
+        except OSError:  # pragma: no cover - 读失败就当未命中
+            continue
+        owner = owner_of(db, path.name)
+        if owner is None or owner.workspace_id != workspace_id:
+            continue
+        if (owner.table_id, owner.row_id, owner.document_id) != (table_id, row_id, document_id):
+            continue
+        return path.name, target
+    return None
 
 
 def forget_owner(db: Session, file_key: str) -> None:
@@ -150,12 +223,16 @@ def assert_can_attach_document(db: Session, *, document_id: int, workspace_id: i
 
 
 __all__ = [
+    "CONTENT_DEDUP_MAX_CANDIDATES",
+    "CONTENT_DEDUP_MIN_BYTES",
     "assert_can_access",
     "assert_can_attach_document",
     "assert_can_attach_table",
+    "find_duplicate_key",
     "forget_owner",
     "owner_of",
     "record_owner",
     "remove_workspace_file",
     "resolve_workspace_file",
+    "sha256_of_file",
 ]

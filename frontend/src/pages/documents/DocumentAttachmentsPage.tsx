@@ -64,21 +64,32 @@ export default function DocumentAttachmentsPage() {
   const purgeMut = useMutation({
     mutationFn: () => documentsApi.purgeAttachments(workspaceId, false),
     onSuccess: result => {
-      message.success(`已回收 ${result.removed_files} 个孤儿附件（${formatSize(result.removed_bytes)}）`)
+      // 删除集 = 孤儿 ∪ 冗余副本（需求 0200 C5），提示里区分两类便于核对
+      const parts = [`孤儿 ${result.orphan_count}`, `冗余副本 ${result.redundant_count}`]
+      message.success(
+        `已回收 ${result.removed_files} 个附件（${parts.join(' / ')}，共 ${formatSize(result.removed_bytes)}）`,
+      )
       setScan(null)
       void listQuery.refetch()
     },
     onError: () => message.error('回收失败'),
   })
 
-  /** 体检结果按 file_key 索引，列表行据此展示引用数与孤儿标记 */
+  /** 体检结果按 file_key 索引，列表行据此展示引用数 / 孤儿 / 冗余副本 */
   const scanMap = useMemo(() => {
-    const map = new Map<string, { refCount: number; orphan: boolean }>()
+    const map = new Map<string, { refCount: number; orphan: boolean; redundant: boolean }>()
     for (const item of scan?.items ?? []) {
-      map.set(item.file_key, { refCount: item.ref_count, orphan: item.orphan })
+      map.set(item.file_key, {
+        refCount: item.ref_count,
+        orphan: item.orphan,
+        redundant: item.redundant ?? false,
+      })
     }
     return map
   }, [scan])
+
+  /** 可回收总数（孤儿 + 冗余副本，需求 0200 C3/C6） */
+  const reclaimableCount = (scan?.orphan_count ?? 0) + (scan?.redundant_count ?? 0)
 
   const columns: ColumnsType<AttachmentItem> = [
     {
@@ -113,7 +124,11 @@ export default function DocumentAttachmentsPage() {
       render: (_value, row) => {
         const meta = scanMap.get(row.file_key)
         if (!meta) return <Text type="secondary">未体检</Text>
-        if (meta.orphan) return <Tag color="red">孤儿</Tag>
+        if (meta.orphan) return <Tag color="red" data-testid={`attachment-orphan-${row.file_key}`}>孤儿</Tag>
+        // 冗余副本：同内容已有一份在用，这份可回收（需求 0200 C3）
+        if (meta.redundant) {
+          return <Tag color="orange" data-testid={`attachment-redundant-${row.file_key}`}>冗余副本</Tag>
+        }
         return <Tag color="green">引用 {meta.refCount}</Tag>
       },
     },
@@ -150,23 +165,23 @@ export default function DocumentAttachmentsPage() {
             </Button>
             {isOwner && (
               <Popconfirm
-                title={`回收 ${scan?.orphan_count ?? 0} 个孤儿附件？`}
-                description="仅删除无归属且未被正文引用的文件，操作不可撤销"
+                title={`回收 ${reclaimableCount} 个附件？`}
+                description={`孤儿 ${scan?.orphan_count ?? 0} 个 + 冗余副本 ${scan?.redundant_count ?? 0} 个（同内容已有一份在用），操作不可撤销`}
                 okText="回收"
                 okButtonProps={{ danger: true }}
                 cancelText="取消"
-                disabled={!scan || scan.orphan_count === 0}
+                disabled={!scan || reclaimableCount === 0}
                 onConfirm={() => purgeMut.mutate()}
               >
                 <Button
                   size="small"
                   danger
                   icon={<DeleteOutlined />}
-                  disabled={!scan || scan.orphan_count === 0}
+                  disabled={!scan || reclaimableCount === 0}
                   loading={purgeMut.isPending}
                   data-testid="attachment-purge"
                 >
-                  回收孤儿
+                  回收冗余与孤儿
                 </Button>
               </Popconfirm>
             )}
@@ -176,13 +191,14 @@ export default function DocumentAttachmentsPage() {
 
       {scan && (
         <Alert
-          type={scan.orphan_count > 0 ? 'warning' : 'success'}
+          type={reclaimableCount > 0 ? 'warning' : 'success'}
           showIcon
           style={{ marginBottom: SPACE.lg }}
+          data-testid="attachment-scan-summary"
           title={
-            scan.orphan_count > 0
-              ? `体检完成：${scan.orphan_count} 个孤儿附件，可回收 ${formatSize(scan.orphan_bytes)}`
-              : '体检完成：未发现孤儿附件'
+            reclaimableCount > 0
+              ? `体检完成：孤儿 ${scan.orphan_count} 个（${formatSize(scan.orphan_bytes)}）+ 冗余副本 ${scan.redundant_count} 个（${formatSize(scan.redundant_bytes)}），共可回收 ${formatSize(scan.orphan_bytes + scan.redundant_bytes)}`
+              : '体检完成：未发现孤儿或冗余副本'
           }
         />
       )}
