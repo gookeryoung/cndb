@@ -188,9 +188,7 @@ src/cndb/
 | `cndb restore` | 从归档或文件夹恢复（自动识别源类型） |
 | `cndb users` | 用户管理（create / delete / list / import） |
 | `cndb service` | Windows 开机自启后台服务（enable / disable / status / stop / run） |
-| `cndb docs` | 文档数据运维：`gc` 外存孤儿文件体检与回收（默认 dry-run，`--apply` 删除，`--json` 输出） |
-| `cndb pipeline` | 流水线定时扫描：`tick` 执行到期定义（`--workflow-id` / `--workspace-id` / `--limit` / `--json`，生产由 cron 每分钟调用） |
-| `cndb views` | 视图运维：`prune-orphans` 孤儿视图体检与回收（默认 dry-run，`--apply` 删除，`--workspace` 必填、`--table` 可选） |
+| `cndb ops` | **运维统一入口**（check / repair / clean / tick / all）：`cndb ops list` 看全部任务，`cndb ops all` 一键体检 + 幂等修复（clean 默认 dry-run，`--apply --yes` 才真删） |
 | `cndbw` | 启动 Tkinter 桌面管理面板 |
 
 ## API 概览

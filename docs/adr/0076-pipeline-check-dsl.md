@@ -218,7 +218,7 @@ jobs:
 |---|---|---|
 | **P0** | 插件骨架 + 三表迁移 + DSL 编译层 + 注册表 + `table/*` / `document/*` 检查 + 执行器（手动触发）+ 全部 API | 中（DSL 编译层与结论推导是质量重心） |
 | **P1** | 前端页面（列表 / 编辑 / 运行详情）+ 事件触发（记录批量变更 / 文档保存 / 同步完成三个分发点） | 中 |
-| **P2** | 定时触发（`cndb pipeline tick` + cron 部署脚本，参照 `deploy/sync.sh`）+ 备份 v10（workflow 纳入、run / finding 排除）+ finding 一键转 Issue | 低 |
+| **P2** | 定时触发（`cndb ops tick --task pipeline.tick` + cron 部署脚本，参照 `deploy/ops.sh`）+ 备份 v10（workflow 纳入、run / finding 排除）+ finding 一键转 Issue | 低 |
 
 ## 决策记录（唯一决策台账）
 
@@ -228,7 +228,7 @@ jobs:
 | D2 | DSL 载体 | YAML 文本入 `content` 列，保存期编译 IR 入 `compiled` 列，运行读 IR | 可读性 / 注释 / 与 GitHub 形态一致；IR 快照保证运行期零语法错误（I2） | 结构化表单存储（表达力受限，无法承载 DAG + 表达式）；运行时重解析 YAML（运行结果受定义中途修改影响，不可复现） | `pipeline/models.py`、`pipeline/services/dsl/parse.py` |
 | D3 | 表达式语言 | `${{ }}` 白名单子集，递归下降求值 | 覆盖 `if:` / 参数引用需求即可；沙箱安全 | Python `eval`（任意代码执行风险）；Jinja2（新依赖，模板注入面更大） | `pipeline/services/dsl/expressions.py` |
 | D4 | 检查扩展机制 | `uses:` 命名空间注册表（`域/动作`）+ 声明式输入 schema，目录端点只读 | 对标既有图表模板注册表与 LLM 动作目录（ADR 0020）两处范式，团队心智一致 | DSL 内嵌检查逻辑（等于引入可编程执行，违背 I1/I5）；每格式一个硬编码页面（回到散落现状） | `pipeline/checks/registry.py` |
-| D5 | 触发模型 | P0 手动；P1 事件分发点（三个既有写路径末尾）+ `core_event` 留痕；P2 cron tick | 手动先闭环价值，事件点改动可控；tick 复用 `cndb sync tick` + cron 部署范式 | 轮询 `core_event` 表作触发源（延迟高、全表扫描）；P0 直接做全量触发（写路径侵入面过大，先验证引擎） | `pipeline/services/runner.py`、`pipeline/services/triggers.py` |
+| D5 | 触发模型 | P0 手动；P1 事件分发点（三个既有写路径末尾）+ `core_event` 留痕；P2 cron tick | 手动先闭环价值，事件点改动可控；tick 复用 `cndb ops tick --task datasource.sync` + cron 部署范式 | 轮询 `core_event` 表作触发源（延迟高、全表扫描）；P0 直接做全量触发（写路径侵入面过大，先验证引擎） | `pipeline/services/runner.py`、`pipeline/services/triggers.py` |
 | D6 | 结果模型 | `pipeline_run` 快照 + `pipeline_finding` 结构化行 + `run.stats` 汇总 | finding 需按严重度 / 目标 / 动作过滤与分页，纯 JSON 报告做不到（治理任务 `report` 列的局限）；快照汇总让列表页免聚合查询 | 纯 JSON 报告（同 GovernanceTask，不可过滤）；全量 finding 进 `core_event`（事件表语义污染，粒度不匹配） | `pipeline/models.py` |
 | D7 | 只读保障与侧信道 | 检查上下文无写 API；finding 不携带字段值 / 单元格内容，仅字段名 / 行 ID / 计数 / 阈值；`document/sensitive` 例外：`detail` 带命中行的有界上下文片段（≤240 字符）与文档标题，列表接口按文档可见性裁剪（他人草稿 / 归档对普通成员标 `redacted`） | I1；对齐 ADR 0004 行级权限的侧信道保护口径；敏感内容检查需要「GitHub 注解式」定位（需求 0102），文档正文本身受文档可见性约束 | 检查携带样例值（对 viewer 泄露隐藏字段内容）；对不可见文档直出上下文 | `pipeline/checks/base.py`（`CheckContext`）、`pipeline/routers/workflows.py` |
 | D8 | 并发口径 | workflow 级单飞：状态条件 UPDATE 抢占，冲突 409 | 对齐数据同步单飞语义（`runner.py:125`）；P0 无租约（检查只读、可中断性弱，无需批间续期复杂度） | 立即引入 DB 租约（过度设计，检查任务粒度短）；允许并发 run（结果交叉，stats 无意义） | `pipeline/services/runner.py` |
@@ -237,7 +237,7 @@ jobs:
 | D11 | 前端入口 | 按域拆分双入口：数据表域 `/w/:wid/pipelines`、文档域 `/w/:wid/documents/pipelines`（文档区胶囊页签）；两域共享双栏页面，规则 / 动作目录 / 运行历史按 `domain` 过滤；工作区级页签在非文档上下文显示，文档段由文档区页签承载（ADR 0080 D4 修订） | 用户明确文档模块质量检查不应跳到数据表段、两模块可用规则应有差异；检查动作 `域/动作` 前缀可直接推导过滤维度，跨域编排双域可见防规则丢失 | 单一集中页签混域（文档入口被带去数据表段、规则混在一起）；表级 / 文档级各写一套独立页面（双栏与交互重复维护） | `frontend/src/App.tsx`、`frontend/src/layouts/MainLayout.tsx`、`frontend/src/pages/pipelines/` |
 | D12 | 备份口径 | workflow 随工作区备份导出（P2，backup v10）；run / finding 属流水不进 | 对齐 ADR 0075 排除清单（同步运行历史同类） | run 也进备份（体量随时间无界增长） | `plugins/workspaces/` 备份序列化、恢复路径 |
 | D13 | 检查的数据视角 | 工作区视角（owner 级读取，不套触发人个人行级权限） | 质量口径是表 / 文档级客观事实，随触发人漂移则结果不可比；配合 D7 的值级脱敏，侧信道风险受控 | 按触发人视角（同一 workflow 不同人跑出不同结论，违背"报告可复现"） | `pipeline/services/runner.py`、`pipeline/checks/base.py` |
-| D14 | 定时触发口径 | `cndb pipeline tick` 读取已启用且声明 `on.schedule` 的定义，cron 按 UTC+8 解释（与数据源调度同源），以当前分钟槽 + 最近一条 `trigger=schedule` 运行的 `created_at` 去重；tick 内同步执行，同一 workflow 仍走单飞 | cron 部署范式复用 `cndb sync tick` + `deploy/sync.sh`；同步执行避免 CLI 进程退出杀死后台线程导致 run 长期 pending；分钟槽水位保证同一分钟不重复触发 | tick 内起后台守护线程（进程生命周期不可控）；轮询 `core_event` 作触发源（延迟高、全表扫描）；秒级精度（cron 最小粒度为分钟） | `pipeline/services/scheduler.py`、`cli/pipeline.py`、`deploy/pipeline.sh` |
+| D14 | 定时触发口径 | `cndb ops tick --task pipeline.tick` 读取已启用且声明 `on.schedule` 的定义，cron 按 UTC+8 解释（与数据源调度同源），以当前分钟槽 + 最近一条 `trigger=schedule` 运行的 `created_at` 去重；tick 内同步执行，同一 workflow 仍走单飞 | cron 部署范式复用 `cndb ops tick --task datasource.sync` + `deploy/ops.sh`；同步执行避免 CLI 进程退出杀死后台线程导致 run 长期 pending；分钟槽水位保证同一分钟不重复触发 | tick 内起后台守护线程（进程生命周期不可控）；轮询 `core_event` 作触发源（延迟高、全表扫描）；秒级精度（cron 最小粒度为分钟） | `pipeline/services/scheduler.py`、`cli/ops/tasks/tick.py`、`deploy/ops.sh` |
 | D15 | finding 转 Issue 映射 | 仅 `target_type == "table"` 的 finding 可转：在目标表创建 Issue，标题取 `[严重度] 消息`（截断 255），描述含检查动作 / 严重度 / `locator` 定位，类别固定 `data_error`；权限沿用 pipeline 可读 + 目标表读权限 | 复用 issues 插件既有创建入口与权限口径；`locator` 不含字段值，转换不突破 D7；文档目标暂无 Issue 载体，显式 400 而非静默忽略 | 任意目标类型均可转（文档 / 字段无对应 Issue 归属）；前端自行拼标题描述（口径分散难同步） | `pipeline/services/issue_bridge.py`、`pipeline/routers/workflows.py` |
 
 门禁：`Proposed` → `Accepted` 前本表不得有「待定」；结论只在本书出现，别处只引用编号。
@@ -269,7 +269,7 @@ jobs:
 | 行级权限边界 | 检查读取视角 | 工作区视角运行 + finding 值级脱敏，不改判定入口 | ADR 0076（依赖 ADR 0004 的侧信道口径） |
 | 动作注册表范式 | 检查动作目录 | 复用 ADR 0020 的「注册表 + 只读目录端点」形态，不引入可编程执行端点 | ADR 0076 |
 | 备份排除清单 | backup v10 | workflow 进备份，run / finding 按流水排除 | ADR 0075（排除口径）+ ADR 0076（P2） |
-| 调度范式 | cron tick | `cndb pipeline tick` 对齐 `cndb sync tick` | ADR 0006（范式）+ ADR 0076（P2） |
+| 调度范式 | cron tick | `cndb ops tick --task pipeline.tick` 对齐 `cndb ops tick --task datasource.sync` | ADR 0006（范式）+ ADR 0076（P2） |
 
 ## 落地状态（随实现更新）
 
@@ -277,14 +277,14 @@ jobs:
 |---|---|---|---|---|
 | P0 | 已落地 | `src/cndb/plugins/pipeline/`（模型 / DSL 编译 / 检查注册表 / table 与 document 检查 / 执行器 / 路由）、`src/cndb/alembic/versions/y3z4a5b6c7d8_add_pipeline_plugin.py` | `tests/test_pipeline_dsl.py`、`tests/test_pipeline_checks.py`、`tests/test_pipeline_runner.py`、`tests/test_pipeline_api.py`、`tests/test_pipeline_migration.py` | ef8dff78 |
 | P1 | 已落地 | `frontend/src/pages/pipelines/`（列表 / YAML 编辑抽屉 / 运行详情 / 检查目录）、`frontend/src/api/pipelines.ts`、`frontend/src/layouts/MainLayout.tsx`、`src/cndb/plugins/pipeline/services/triggers.py`、`src/cndb/plugins/tables/routers/bulk_crud.py`、`src/cndb/plugins/documents/routers/documents.py`、`src/cndb/plugins/datasource/services/runner.py` | `tests/test_pipeline_triggers.py`、`frontend/src/pages/pipelines/PipelinesPage.test.tsx`、`frontend/src/pages/pipelines/PipelineRunDetail.test.tsx`、`frontend/src/pages/pipelines/checkCatalog.test.ts`、`frontend/tests/e2e/critical/pipelines.spec.ts` | 25f08294 |
-| P2 | 已落地 | `src/cndb/plugins/pipeline/services/scheduler.py`、`src/cndb/cli/pipeline.py`、`deploy/pipeline.sh`、`src/cndb/plugins/pipeline/services/issue_bridge.py`、`src/cndb/plugins/workspaces/services/workspace_backup.py`、`src/cndb/plugins/workspaces/services/backup_io.py`、`src/cndb/plugins/workspaces/services/workspace_restore.py`、`frontend/src/pages/pipelines/PipelineRunDetail.tsx`、`frontend/src/api/pipelines.ts` | `tests/test_pipeline_scheduler.py`、`tests/test_pipeline_issue_bridge.py`、`tests/test_pipeline_api.py`、`tests/test_workspace_backup_v9.py`、`frontend/src/pages/pipelines/PipelineRunDetail.test.tsx` | 9b836245 |
+| P2 | 已落地 | `src/cndb/plugins/pipeline/services/scheduler.py`、`src/cndb/cli/ops/tasks/tick.py`、`deploy/ops.sh`、`src/cndb/plugins/pipeline/services/issue_bridge.py`、`src/cndb/plugins/workspaces/services/workspace_backup.py`、`src/cndb/plugins/workspaces/services/backup_io.py`、`src/cndb/plugins/workspaces/services/workspace_restore.py`、`frontend/src/pages/pipelines/PipelineRunDetail.tsx`、`frontend/src/api/pipelines.ts` | `tests/test_pipeline_scheduler.py`、`tests/test_pipeline_issue_bridge.py`、`tests/test_pipeline_api.py`、`tests/test_workspace_backup_v9.py`、`frontend/src/pages/pipelines/PipelineRunDetail.test.tsx` | 9b836245 |
 
 > 状态只取「未开始 / 进行中 / 已落地」。标「已落地」的期必须有代码落点与测试文件；全期落地后由人确认 `Status` 是否改 `Accepted` / `Implemented`。`make adr-check` 会校验本表与代码、测试、CHANGELOG 的对应关系。
 
 ## 交接（会话结束更新）
 
 - 当前阶段：P0 / P1 / P2 全部落地
-- 已完成：P0（插件骨架 + 三表迁移 + DSL 编译层 + 检查注册表 + `table/*` / `document/*` 检查 + 手动执行器 + 全部 API），alembic head `y3z4a5b6c7d8`；P1（质量检查列表 / YAML 编辑抽屉实时校验 / 运行详情与 finding 过滤、工作区页签 `quality` 开关、记录批量变更 / 文档保存 / 同步完成事件分发）；P2（`cndb pipeline tick` + `deploy/pipeline.sh` 定时触发（D14）、备份 v10（workflow 纳入 / run 与 finding 排除 / 恢复前清空三表）、finding 一键转 Issue（D15，后端接口 + 运行详情行内动作））
+- 已完成：P0（插件骨架 + 三表迁移 + DSL 编译层 + 检查注册表 + `table/*` / `document/*` 检查 + 手动执行器 + 全部 API），alembic head `y3z4a5b6c7d8`；P1（质量检查列表 / YAML 编辑抽屉实时校验 / 运行详情与 finding 过滤、工作区页签 `quality` 开关、记录批量变更 / 文档保存 / 同步完成事件分发）；P2（`cndb ops tick --task pipeline.tick` + `deploy/ops.sh` 定时触发（D14）、备份 v10（workflow 纳入 / run 与 finding 排除 / 恢复前清空三表）、finding 一键转 Issue（D15，后端接口 + 运行详情行内动作））
 - 下一步：无（ADR 0076 分期交付完毕）；后续如需扩展可新增检查动作或按需调整 tick 频率
 - 已知坑：YAML 1.1 把裸键 `on` 解析为布尔 `True`（编译层已归一回字符串键）；`with: null` 归一为空映射，`with: []` 明确报错；`doc` 型工作区不显示「质量检查」页签（无数据表目标）；检查执行走只读连接（SQLite 单写者场景避免与写路径抢锁）；事件分发为 best-effort（业务事务已提交后调用，异常仅记 warning 不打断写入）；antd 两字按钮可达名含空格（e2e 用 `/保\s*存/` 正则）；e2e 通过 API 建临时表后必须清理，避免污染共享工作区；tick 必须同步执行（后台线程随 CLI 退出被杀会让 run 卡 pending）；分钟槽水位依赖 `PipelineRun.created_at`，测试注入时间需显式回写；覆盖恢复前必须清空流水线三表，否则同名定义被导入幂等跳过
 - 最近一次全绿：`make check` @ P2 落地（2026-10-31）

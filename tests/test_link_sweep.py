@@ -1,4 +1,4 @@
-"""ADR 0154 D10 / C10：`cndb link sweep` 回收过期链接创建的只读成员.
+"""ADR 0154 D10 / C10：`cndb ops tick --task workspaces.links` 回收过期链接创建的只读成员.
 
 口径：
 1. 只回收 `created_member_ids` 里的成员（原本就是成员的不动，L9）；
@@ -14,7 +14,7 @@ import datetime as dt
 import pytest
 from sqlalchemy.orm import Session
 
-from cndb.cli.link import cmd_sweep
+from cndb.cli.ops.registry import TaskContext
 from cndb.core.events import CoreEvent
 from cndb.plugins.accounts.models import User
 from cndb.plugins.tables.models import DataTable
@@ -134,14 +134,13 @@ class TestSweep:
             env.make_link(db, expired=True)
         assert sweep_expired_links(db, limit=1)["expired"] == 1
 
-    def test_cli_cmd_sweep_runs(self, db, env, monkeypatch):
-        """CLI 入口只做会话装配：这里替换会话工厂，验证命令链路能跑通."""
+    def test_cli_tick_task_runs(self, db, env):
+        """``cndb ops tick --task workspaces.links`` 的任务函数能跑通（需求 0205）."""
+        import argparse
+
+        from cndb.cli.ops.tasks.tick import tick_workspace_links
+
         env.make_link(db, expired=True)
-        monkeypatch.setattr("cndb.cli.link._get_session", lambda: db)
-
-        class Args:
-            limit = 200
-            json = False
-
-        payload = cmd_sweep(Args())
+        payload = tick_workspace_links(TaskContext(db=db, args=argparse.Namespace(stage="tick", write=True, limit=200)))
         assert payload["expired"] >= 1
+        assert "过期链接" in payload["summary"]

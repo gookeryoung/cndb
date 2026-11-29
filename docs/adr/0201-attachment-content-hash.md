@@ -19,7 +19,7 @@ Related: `src/cndb/plugins/files/models.py`、`src/cndb/plugins/files/services.p
 | C5 | 「在附件列表中注明」 | 列表返回 + 前端「唯一标识」列（D5） |
 | C6 | （可检索） | `q` 同时匹配哈希前缀（D5） |
 | C7 | （复用已有计算） | 体检冗余分组优先读持久化哈希（D6） |
-| C8 | （存量不阻塞） | 迁移不扫盘；`cndb files rehash` + 懒回填（D4） |
+| C8 | （存量不阻塞） | 迁移不扫盘；`cndb ops repair --task files.hash` + 懒回填（D4） |
 | C9 | （HTTP 强缓存） | `ETag: "sha256:<hash>"` + `immutable`（D7） |
 | C10 | （备份契约，H14） | `file_owners[]` 带两列，旧包缺键按 NULL（D8） |
 | C11 | （隐私） | 分享页不出哈希（D9） |
@@ -83,7 +83,7 @@ Related: `src/cndb/plugins/files/models.py`、`src/cndb/plugins/files/services.p
 ### 4. 边界与例外
 
 1. **哈希为空**：下载端点退回现状响应头（不返回伪 ETag）；列表显示「未计算」。
-2. **同一 `file_key` 字节被替换**（不该发生：`file_key` 不可变，去重只复用同内容）——若发生，`immutable` 的旧缓存会陈旧；由「写入即算 + 副本复制源哈希」保证一致性，`cndb files rehash --force` 可纠正。
+2. **同一 `file_key` 字节被替换**（不该发生：`file_key` 不可变，去重只复用同内容）——若发生，`immutable` 的旧缓存会陈旧；由「写入即算 + 副本复制源哈希」保证一致性，`cndb ops repair --task files.hash --force` 可纠正。
 3. **大文件**：按 1MB 分块读，不整读入内存（上传路径本身已有 50MB 上限）。
 4. **备份还原缺键**：旧包没有 `content_hash` → 还原为 `NULL`，由懒回填补算。
 5. **算法升级**：`content_hash_algo` 与哈希值成对写入；读取方按算法解释，遇到未知算法视为「未计算」。
@@ -115,7 +115,7 @@ Related: `src/cndb/plugins/files/models.py`、`src/cndb/plugins/files/services.p
 |---|---|---|
 | **P0** | 迁移 + 模型 + `store_workspace_bytes` 收敛 6 处写盘 | 中（写盘路径多，靠唯一入口降低风险） |
 | **P1** | 列表返回 + 哈希列 + 搜索 + 体检复用持久化哈希 | 低 |
-| **P2** | `cndb files rehash` + 懒回填 + ETag/immutable + 备份契约 + 分享页排除 | 低 |
+| **P2** | `cndb ops repair --task files.hash` + 懒回填 + ETag/immutable + 备份契约 + 分享页排除 | 低 |
 
 ## 决策记录（唯一决策台账）
 
@@ -124,7 +124,7 @@ Related: `src/cndb/plugins/files/models.py`、`src/cndb/plugins/files/services.p
 | D1 | 整体方案：哈希是属性还是标识主键 | **属性**：`file_key` 不变，`files_fileowner` 加 `content_hash` + `content_hash_algo` | 改动面小、对外契约不变、可索引；`file_key` 已被大量路径与权限逻辑引用 | **CAS（`file_key = sha256`）**：破坏 URL / 归属模型 / 删除语义，需全量重写 + 校验迁移，收益不足以覆盖风险 | `plugins/files/models.py`、迁移 `c9d8e7f6a5b4` |
 | D2 | 哈希是否参与权限判定 / 是否唯一 | 不参与；索引**非唯一** | 0200 C7 已证实同内容因归属不同必须存两份（行级过滤表的附件隔离）；哈希只回答「内容是否相同」 | **哈希做唯一键**：会把「同内容不同归属」压成一份，直接破坏权限边界 | `plugins/files/services.py`、迁移索引 |
 | D3 | 写盘入口 | 收敛为 `store_workspace_bytes` 单一入口 | 6 处分散写盘，逐点加哈希必漏；单一入口让「漏记」结构上不可能 | **逐点各加一行**：新增写盘路径时必然遗忘 | `plugins/files/services.py` 及 6 处调用点 |
-| D4 | 存量回填方式 | 迁移不扫盘；CLI `cndb files rehash` + 附件页懒回填 | H13 存量零迁移；扫盘会让升级耗时不可控（大工作区 GB 级） | **迁移内扫盘**：升级阻塞、失败需回滚 schema；**永久不回填**：列表长期显示「未计算」，ETag 收益拿不到 | `cli/`、`attachments.py` |
+| D4 | 存量回填方式 | 迁移不扫盘；CLI `cndb ops repair --task files.hash` + 附件页懒回填 | H13 存量零迁移；扫盘会让升级耗时不可控（大工作区 GB 级） | **迁移内扫盘**：升级阻塞、失败需回滚 schema；**永久不回填**：列表长期显示「未计算」，ETag 收益拿不到 | `cli/ops/`、`attachments.py` |
 | D5 | 展示形态 | 列表「唯一标识」列，短形 12 位 + 悬停全长 + 点击复制；`q` 支持哈希前缀 | 完整 64 位不可读；复制是运维 / 客诉反查的真实动线 | **只显示全长**：列宽爆炸；**只存不显示**：不满足需求 | 附件页、`attachments.py` |
 | D6 | 体检冗余分组数据来源 | 优先读持久化哈希，仅 `NULL` 现算 | 避免每次体检全量读盘；与 D1 同一份真相 | **继续全量现算**：0200 的收益只在上传期，体检仍是瓶颈 | `attachments.py::_redundant_keys` |
 | D7 | 下载缓存 | `ETag: "sha256:<hash>"` + `Cache-Control: private, max-age=31536000, immutable` | `file_key` 不可变且去重只复用同内容 key，`immutable` 安全；当前每次预览全额回源 | **只加 ETag 不加 immutable**：仍会反复 304 往返；**public**：附件按归属鉴权，必须 private | `tables/routers/files.py::download_file` |
@@ -163,12 +163,12 @@ Related: `src/cndb/plugins/files/models.py`、`src/cndb/plugins/files/services.p
 |---|---|---|---|---|
 | P0 | 已落地 | `src/cndb/alembic/versions/c9d8e7f6a5b4_attachment_content_hash.py`、`src/cndb/plugins/files/models.py`、`src/cndb/plugins/files/services.py` | `tests/test_files_content_hash.py`、`tests/test_migration_attachment_content_hash.py` | [未发布](../../CHANGELOG.md) |
 | P1 | 已落地 | `src/cndb/plugins/documents/services/attachments.py`、`src/cndb/plugins/documents/routers/attachments.py`、`frontend/src/pages/documents/DocumentAttachmentsPage.tsx`、`frontend/src/api/documents.ts` | `tests/test_document_attachments.py`、`frontend/src/pages/documents/DocumentAttachmentsPage.test.tsx` | [未发布](../../CHANGELOG.md) |
-| P2 | 已落地 | `src/cndb/plugins/tables/routers/files.py`、`src/cndb/plugins/workspaces/services/workspace_backup.py`、`src/cndb/plugins/workspaces/services/backup_io.py`、`src/cndb/cli/files.py` | `tests/test_files_content_hash.py`、`tests/test_workspace_backup_v14.py` | [未发布](../../CHANGELOG.md) |
+| P2 | 已落地 | `src/cndb/plugins/tables/routers/files.py`、`src/cndb/plugins/workspaces/services/workspace_backup.py`、`src/cndb/plugins/workspaces/services/backup_io.py`、`src/cndb/cli/ops/tasks/repair.py` | `tests/test_files_content_hash.py`、`tests/test_workspace_backup_v14.py` | [未发布](../../CHANGELOG.md) |
 
 ## 交接
 
 - 当前阶段：P0 / P1 / P2 全部落地，等待人工验收后转 `Implemented` 归档
 - 已完成：模型 + 迁移、写盘入口收敛、列表与前端列、体检复用、CLI 回填、ETag/immutable、备份契约、分享页排除
 - 下一步：人工验收；若需扩到「原件族文档 asset」的展示位，另立需求（本 ADR 只覆盖附件）
-- 已知坑：`content_hash IS NULL` 的历史文件不会自动补算，需跑 `cndb files rehash` 或用户点「计算」；`immutable` 缓存依赖 `file_key` 内容不可变，禁止新增「同 key 覆盖内容」的写路径
+- 已知坑：`content_hash IS NULL` 的历史文件不会自动补算，需跑 `cndb ops repair --task files.hash` 或用户点「计算」；`immutable` 缓存依赖 `file_key` 内容不可变，禁止新增「同 key 覆盖内容」的写路径
 - 最近一次全绿：`make flow` @ 未提交（2026-12-01）

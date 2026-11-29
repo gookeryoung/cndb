@@ -80,7 +80,7 @@
 | H52 | 层级与删除安全：一个工作区至多归属一个团队且团队不嵌套（判定链深度恒为 2）；删除团队只解绑工作区（`team_id` 置空）不删任何业务数据 | `make test` | ADR 0153 I5/I7 |
 | H53 | 链接不新增绕过行级规则的通路：跨工作区链接取数的有效权限恒等于用户在**源工作区**的有效角色（A 期由链接创建的 viewer 成员、B′ 期由源 owner 签署的 `team_grant`），取数必须复用行级读范围与隐藏字段裁剪（`row_read_scope_where` / `get_hidden_field_names`），禁止另写一套裁剪 | `make test` | ADR 0154 L1 |
 | H54 | 链接只读：只暴露 `GET /{wid}/links/{id}/fields`、`/rows`、`/export`，禁止为链接挂任何写路径（写方法必须 404/405） | `make test` | ADR 0154 L2 |
-| H55 | 链接到期即失效：`expires_at` 过期后所有链接读路径返回 404，与成员行是否已被 `cndb link sweep` 回收无关 | `make test` | ADR 0154 L3 |
+| H55 | 链接到期即失效：`expires_at` 过期后所有链接读路径返回 404，与成员行是否已被 `cndb ops tick --task workspaces.links` 回收无关 | `make test` | ADR 0154 L3 |
 | H56 | 链接授权可回收不误伤：撤回 / 过期只删除 `created_member_ids` 中**仍为 viewer** 的成员行，原有成员与被提升者一律保留 | `make test` | ADR 0154 L9 |
 | H57 | 团队数据授权只产数据面：`workspace_team_access.role ∈ {viewer, editor}`，只产 `data_role`，不得产出任何管理面能力位、不得放宽行级 / 字段规则、不得放宽 `visibility=private`；扩到管理面须另立评审（ADR 0163 D2 修订：editor 放行，2026-11-26 人工确认） | `make test` | ADR 0154 D11、ADR 0163 D2 |
 | H58 | 分析页读链接数据与只读网格**同权**：必须经 `resolve_link` + 行级读范围 + 字段隐藏，不得在 analytics 内另写取数或放宽（失效 404 / 无读权 403，不返回空数据） | `make test` | ADR 0158 L1 |

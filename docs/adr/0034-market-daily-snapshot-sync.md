@@ -82,7 +82,7 @@ Related: `src/cndb/plugins/datasource/services/pipeline.py`、`src/cndb/plugins/
 | 端点 | 变更 |
 |---|---|
 | `POST/PUT /workspaces/{wid}/datasource/sync-jobs` | 无 schema 改动（`request_spec` / `cursor` 本为自由 JSON，`entrant_source` 随 payload 透传）；前端向导不提供配置入口 |
-| `POST .../sync-jobs/{id}/run` | 语义不变；文档注明长任务建议 CLI `cndb sync tick` 执行（HTTP 等待有超时） |
+| `POST .../sync-jobs/{id}/run` | 语义不变；文档注明长任务建议 CLI `cndb ops tick --task datasource.sync` 执行（HTTP 等待有超时） |
 
 ### 4. 边界与例外
 
@@ -100,7 +100,7 @@ Related: `src/cndb/plugins/datasource/services/pipeline.py`、`src/cndb/plugins/
 - `tests/test_datasource_row_ownership.py`：`fill_entrant(inplace=True)` 与 `on_batch` 浅拷贝的行所有权。
 - `tests/test_datasource_write_throughput.py`：批大小与轻量落表断言。
 
-**接口层**：`tests/test_datasource_api.py`、`tests/test_datasource_cli.py` 全绿。
+**接口层**：`tests/test_datasource_api.py`、`tests/test_cli_ops.py` 全绿。
 
 **迁移 / 备份**：`tests/test_datasource_migration.py`（head 迁移与往返）、`tests/test_workspace_backup_v9.py`（备份格式）。
 
@@ -123,7 +123,7 @@ Related: `src/cndb/plugins/datasource/services/pipeline.py`、`src/cndb/plugins/
 | D3 | 标的集合维护 | `entrant_source` 动态来源（查清单表 distinct，可选 `prefix_in` 过滤）与静态 `entrant_keys` 并集 | 全市场标的硬编码不可维护；新标的自动纳入；`prefix_in` 作为通用过滤能力保留 | ① 全静态列表（更新靠人工）；② 引擎内置全市场清单（领域词进引擎，违反 I1） | `models.py`（新列）、`services/runner.py` |
 | D6 | 大表写入性能 | 按 `match_keys` 建非唯一复合索引（任务首跑幂等创建） | 无索引时千万行表批量 OR 查询全表扫描；非唯一不改变应用层幂等口径（ADR 0006 否决的是唯一约束） | ① 唯一索引 + `ON CONFLICT`（改写幂等路径，动摇 0006 口径）；② 不建索引（落表性能不可接受） | `services/write.py` |
 | D7 | 大表存储结论 | 直存 SQLite 宽表；配套 D6 索引 + WAL checkpoint / 低峰 VACUUM / 备份体积文档 | SQLite 单库可承受百万~千万行宽表；保住表格 / 视图 / 图表全链路能力 | ① 外部文件（CSV/parquet + 路径引用，丧失全部表格能力）；② 按年分表（DataTable 无分区语义）；③ 独立库文件（连接层架构改动） | 帮助文档（P3） |
-| D10 | 长任务执行方式 | 长任务走 CLI `cndb sync tick`（或 interval 调度），批间 `renew_lease`；「立即运行」HTTP 入口保留但不承诺长任务 | HTTP 同步等待必超时；租约 300s 无续期会被误抢占 | ① 调大 TTL（治标，仍有无界长任务）；② 后台任务队列（新基建，超出本卡范围） | `services/scheduler.py`、`services/runner.py` |
+| D10 | 长任务执行方式 | 长任务走 CLI `cndb ops tick --task datasource.sync`（或 interval 调度），批间 `renew_lease`；「立即运行」HTTP 入口保留但不承诺长任务 | HTTP 同步等待必超时；租约 300s 无续期会被误抢占 | ① 调大 TTL（治标，仍有无界长任务）；② 后台任务队列（新基建，超出本卡范围） | `services/scheduler.py`、`services/runner.py` |
 
 门禁：`Proposed` → `Accepted` 前本表不得有「待定」；结论只在本书出现，别处只引用编号。
 

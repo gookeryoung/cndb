@@ -526,7 +526,7 @@ class TestOrphanViews:
 
     def test_leaving_workspace_makes_orphan_and_rejoin_restores(self, client, db, ws, table):
         """创建者移出工作区 → 孤儿；重新加入 → 视图自动恢复可见（D3「保留优于删除」）."""
-        from cndb.cli.views import find_orphan_views
+        from cndb.cli.ops.tasks.queries import find_orphan_views
 
         v = _make_member(db, ws, "p3_rejoin")
         h = _login(client, v.username)
@@ -557,7 +557,7 @@ class TestOrphanViews:
 
     def test_table_tier_with_null_owner_is_not_orphan(self, client, db, ws, table, owner):
         """``table`` 档即使创建者为空也仍对全表可见 —— 只有 ``private`` 档会成孤儿."""
-        from cndb.cli.views import find_orphan_views
+        from cndb.cli.ops.tasks.queries import find_orphan_views
 
         dv = _create_view(client, ws, table, _login(client, owner.username), "全部", visibility="table")
         _orphan(db, dv["id"])

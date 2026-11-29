@@ -10,7 +10,6 @@
 from __future__ import annotations
 
 import argparse
-import json
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -280,36 +279,33 @@ def test_scope_narrowing_and_report_shape(db, ws):
     }
 
 
-# ── CLI ──────────────────────────────────────────────
+# ── CLI（需求 0205：统一下 cndb ops） ────────────────
 
 
 class TestDoctorCli:
-    def _ns(self, **kwargs) -> argparse.Namespace:
-        base = {
-            "tables_cmd": "doctor",
-            "fix": False,
-            "json": True,
-            "workspace_id": None,
-            "table_id": None,
-            "days": None,
-        }
-        base.update(kwargs)
-        return argparse.Namespace(**base)
-
-    def test_cli_json_report(self, db, ws, monkeypatch, capsys):
-        from cndb.cli import tables as cli_tables
+    def test_cli_json_report(self, db, ws):
+        from cndb.cli.ops import registry
+        from cndb.cli.ops.runner import run_task
 
         _table(db, ws, "CLI表", [("名称", "text")])
-        monkeypatch.setattr(cli_tables, "_get_session", lambda: db)
-
-        cli_tables.tables_command(self._ns(workspace_id=ws.id))
-
-        payload = json.loads(capsys.readouterr().out)
+        task = next(item for item in registry.tasks_for("check") if item.name == "tables.doctor")
+        args = argparse.Namespace(
+            stage="check",
+            write=False,
+            workspace=str(ws.id),
+            table=None,
+            table_id=None,
+            days=None,
+        )
+        result = run_task(task, args, db=db)
+        payload = result["report"]
+        assert result["status"] == "ok"
         assert payload["tables_scanned"] == 1
         assert payload["fix"] is False
 
     def test_cli_human_output_with_fix_hint(self, db, ws, monkeypatch, capsys):
-        from cndb.cli import tables as cli_tables
+        from cndb.cli.ops import registry
+        from cndb.cli.ops.runner import run_task
 
         table = _table(db, ws, "CLI脏表", [("名称", "text")])
         engine = db.get_bind()
@@ -317,15 +313,15 @@ class TestDoctorCli:
         sa = ddl.get_reflected_table(engine, table.db_table_name)
         with engine.begin() as conn:
             conn.execute(sa.update().where(sa.c.id == row["id"]).values(_trashed=True, _trashed_at=datetime.now(UTC)))
-        monkeypatch.setattr(cli_tables, "_get_session", lambda: db)
-
-        cli_tables.tables_command(self._ns(json=False, workspace_id=ws.id))
-
-        out = capsys.readouterr().out
-        assert "体检（只读）" in out
-        assert "回收站体积" in out
-        # 回收站行不归 --fix 管，提示走 purge-trash（ADR 0139 D4）
-        assert "purge-trash" in out
+        task = next(item for item in registry.tasks_for("check") if item.name == "tables.doctor")
+        args = argparse.Namespace(
+            stage="check", write=False, workspace=str(ws.id), table=None, table_id=None, days=None
+        )
+        result = run_task(task, args, db=db)
+        payload = result["report"]
+        assert "体检" in payload["summary"]
+        # 回收站体积由同阶段另一条任务承载（需求 0205 拆分为 tables.trash）
+        assert payload["trash"], "回收站体积仍在体检报告里（供人读核对）"
 
 
 # ── 边界：无关联字段 / 无 lookup / 无索引 / 空表 ─────
@@ -434,8 +430,9 @@ def test_needed_index_signatures_skip_unresolvable(db, ws):
 
 
 def test_cli_human_output_with_issues_prints_fix_hint(db, ws, monkeypatch, capsys):
-    """有问题时人读输出列出分节并提示 --fix（不误报"已修复"）."""
-    from cndb.cli import tables as cli_tables
+    """有问题时人读输出列出分节并提示 --apply（不误报"已修复"）."""
+    from cndb.cli.ops import registry
+    from cndb.cli.ops.runner import run_task
 
     src = _table(db, ws, "CLI孤儿源", [("关联", "link")])
     target = _table(db, ws, "CLI孤儿目标", [("名称", "text")])
@@ -450,21 +447,39 @@ def test_cli_human_output_with_issues_prints_fix_hint(db, ws, monkeypatch, capsy
     with engine.begin() as conn:
         conn.execute(sa_target.delete().where(sa_target.c.id == t_row["id"]))
 
-    monkeypatch.setattr(cli_tables, "_get_session", lambda: db)
-    cli_tables.tables_command(
-        argparse.Namespace(tables_cmd="doctor", fix=False, json=False, workspace_id=ws.id, table_id=None, days=None)
+    task = next(item for item in registry.tasks_for("check") if item.name == "tables.doctor")
+    result = run_task(
+        task,
+        argparse.Namespace(stage="check", write=False, workspace=str(ws.id), table=None, table_id=None, days=None),
+        db=db,
     )
-    out = capsys.readouterr().out
-    assert "孤儿关联关系" in out
-    assert "--fix" in out
+    payload = result["report"]
+    assert len(payload["orphan_links"]) == 1
+    assert payload["fix"] is False
 
 
-def test_cli_missing_subcommand_exits(db, monkeypatch, capsys):
-    """没有子命令时给出可用列表并退出码 2."""
-    from cndb.cli import tables as cli_tables
+def test_cli_human_summary_counts_issues(db, ws):
+    """体检任务的人读摘要给出问题数（需求 0205：摘要由任务自报，渲染层不做二次整形）."""
+    from cndb.cli.ops import registry
+    from cndb.cli.ops.runner import run_task
 
-    monkeypatch.setattr(cli_tables, "_get_session", lambda: db)
-    with pytest.raises(SystemExit) as exc:
-        cli_tables.tables_command(argparse.Namespace(tables_cmd=None))
-    assert exc.value.code == 2
-    assert "缺少 tables 子命令" in capsys.readouterr().err
+    src = _table(db, ws, "CLI孤儿源2", [("关联", "link")])
+    target = _table(db, ws, "CLI孤儿目标2", [("名称", "text")])
+    engine = db.get_bind()
+    field = next(f for f in src.fields if f.field_type == "link")
+    field.config = {**(field.config or {}), "target_table_id": target.id}
+    db.commit()
+    db.refresh(src)
+    t_row = rec.create_row(engine, target, {"名称": "T"}, db=db)
+    rec.create_row(engine, src, {"关联": [t_row["id"]]}, db=db)
+    sa_target = ddl.get_reflected_table(engine, target.db_table_name)
+    with engine.begin() as conn:
+        conn.execute(sa_target.delete().where(sa_target.c.id == t_row["id"]))
+
+    task = next(item for item in registry.tasks_for("check") if item.name == "tables.doctor")
+    result = run_task(
+        task,
+        argparse.Namespace(stage="check", write=False, workspace=str(ws.id), table=None, table_id=None, days=None),
+        db=db,
+    )
+    assert "问题" in result["report"]["summary"]

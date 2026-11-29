@@ -41,7 +41,7 @@
 
 **P1 展示**：附件列表新增「唯一标识」列，默认显示 `sha256:1a2b3c4d…`（前 12 位），悬停见全长、点击复制；空值显示「未计算」+「计算」按钮；搜索框支持粘贴完整 / 前缀哈希定位；体检结果的冗余分组复用持久化哈希（不再全量现算）。
 
-**P2 存量回填与缓存**：`cndb files rehash [--workspace N] [--limit N]` 可重入增量补算；附件页懒回填（体检时顺带补当前页 + 单条按钮）。**迁移里不扫盘**（H13 存量零迁移，哈希需求不能绑进 schema 变更）。下载端点加 `ETag: "sha256:<hash>"` + `Cache-Control: private, max-age=31536000, immutable`（`file_key` 不可变且去重只复用同内容 key，immutable 安全）。
+**P2 存量回填与缓存**：`cndb ops repair --task files.hash [--workspace N] [--limit N]` 可重入增量补算；附件页懒回填（体检时顺带补当前页 + 单条按钮）。**迁移里不扫盘**（H13 存量零迁移，哈希需求不能绑进 schema 变更）。下载端点加 `ETag: "sha256:<hash>"` + `Cache-Control: private, max-age=31536000, immutable`（`file_key` 不可变且去重只复用同内容 key，immutable 安全）。
 
 **P2 备份契约（H14）**：`file_owners[]` 增加 `content_hash` / `content_hash_algo`；旧备份缺键按 NULL 还原（懒回填兜底）。还原时校验备份记录哈希与落盘字节一致，不一致记 warning 不阻断（比「大小相符」强）。
 
@@ -58,7 +58,7 @@
 | C5 | 「在附件列表中注明」 | 附件列表项增 `content_hash` / `content_hash_algo`；前端新增「唯一标识」列：短形 `sha256:xxxxxxxxxxxx`、悬停全长、点击复制；空值显示「未计算」+ 计算按钮 | `attachments.py`、`frontend/src/pages/documents/DocumentAttachmentsPage.tsx` | 前端单测：有哈希时渲染短形且复制内容为全长；无哈希时渲染「未计算」 |
 | C6 | （可检索） | 附件列表 `q` 参数同时匹配 `file_key` / 文件名 / `content_hash` 前缀 | `attachments.py` | 接口层：按哈希前 8 位搜索命中 |
 | C7 | （复用已有计算） | 体检的冗余分组优先使用持久化哈希，仅对 `content_hash IS NULL` 的文件现算 | `attachments.py` | 单测：已记哈希的文件不再重复读盘（打桩 `sha256_of_file` 计数） |
-| C8 | （存量不阻塞） | 迁移不扫盘；新增 `cndb files rehash [--workspace N] [--limit N]` 可重入；附件页支持单条 / 当前页懒回填 | `cli/`、`attachments.py` | 单测：rehash 只补空值、可重复执行、`--limit` 生效 |
+| C8 | （存量不阻塞） | 迁移不扫盘；新增 `cndb ops repair --task files.hash [--workspace N] [--limit N]` 可重入；附件页支持单条 / 当前页懒回填 | `cli/ops/`、`attachments.py` | 单测：rehash 只补空值、可重复执行、`--limit` 生效 |
 | C9 | （HTTP 强缓存） | 下载端点返回 `ETag: "sha256:<hash>"` 与 `Cache-Control: private, max-age=31536000, immutable`；哈希为空时退回现状头 | `tables/routers/files.py` | 接口层：含哈希文件的响应带 ETag / immutable；无哈希文件无 ETag |
 | C10 | （备份契约，H14） | `file_owners[]` 写 `content_hash` / `content_hash_algo`；旧备份缺键按 `NULL` 还原；还原时校验哈希不一致记 warning 不阻断 | `workspaces/services/workspace_backup.py`、`backup_io.py` | `tests/test_workspace_backup_*.py`：往返保留哈希；旧包缺键不报错 |
 | C11 | （隐私） | 分享页（`/public/share/:token`）的文件响应与元数据**不含** `content_hash` | `documents/routers/public.py` | 接口层：分享文件响应无哈希头 / 无哈希字段 |
@@ -80,7 +80,7 @@
 - **C3/C4**：`files/services.py` 新增 `store_workspace_bytes`（唯一写盘入口：写盘 + 算哈希 + 记归属 + 返回哈希）；上传端点、导入器 `_write`、Obsidian `store_attachment` / `store_asset`、WPS 图片落盘统一改走它；副本复制与跨工作区移动复制源哈希。权限路径完全未动。
 - **C5/C6**：`list_workspace_attachments` 返回 `content_hash` / `content_hash_algo`，`q` 同时匹配哈希前缀；前端「唯一标识」列（短形 + 悬停全长 + 点击复制 + 「未计算」态）；新增 `POST /{wid}/documents/attachments/hash` 补算单条。
 - **C7**：体检冗余分组优先读持久化哈希，仅对空值文件现算。
-- **C8**：`cndb files rehash`（`--workspace` / `--limit`）可重入；迁移未扫盘。
+- **C8**：`cndb ops repair --task files.hash`（`--workspace` / `--limit`）可重入；迁移未扫盘。
 - **C9**：下载端点带 `ETag: "sha256:<hash>"` 与 `Cache-Control: private, max-age=31536000, immutable`；哈希为空退回原头。
 - **C10**：备份 `file_owners[]` 带两列；旧包缺键按 `NULL` 还原；还原时比对哈希，不一致记 warning。
 - **C11**：分享页文件响应不含哈希。

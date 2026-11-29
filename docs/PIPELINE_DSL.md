@@ -15,7 +15,7 @@
 | API | `POST /api/v1/workspaces/{wid}/pipelines`，请求体 `{"content": "<YAML>", "enabled": true}` |
 | 纯校验 | `POST /api/v1/workspaces/{wid}/pipelines/validate`（不落库，返回 `ok/error/job_count/step_count`） |
 | 手动运行 | `POST /api/v1/workspaces/{wid}/pipelines/{id}/run`（202；活跃运行冲突 409） |
-| 定时运行 | `cndb pipeline tick`（生产由系统 cron 每分钟调用） |
+| 定时运行 | `cndb ops tick --task pipeline.tick`（生产由系统 cron 每分钟调用） |
 | 演示种子 | `cndb seed` 把 `examples/datasets/<工作区>/pipelines/*.yaml` 幂等注入为示例流水线（可复制改造） |
 
 最小可用示例：
@@ -39,14 +39,14 @@ jobs:
 命令行手动跑一次定时扫描：
 
 ```bash
-cndb pipeline tick --workspace-id 1          # 只处理该工作区
-cndb pipeline tick --workflow-id 12 --json  # 只跑一条定义并以 JSON 输出汇总
+cndb ops tick --task pipeline.tick --workspace-id 1          # 只处理该工作区
+cndb ops tick --task pipeline.tick --workflow-id 12 --json  # 只跑一条定义并以 JSON 输出汇总
 ```
 
 生产部署（宿主机 crontab）：
 
 ```cron
-* * * * * /opt/cndb/deploy/pipeline.sh >> /opt/cndb/data/pipeline.log 2>&1
+* * * * * /opt/cndb/deploy/ops.sh tick >> /opt/cndb/data/pipeline.log 2>&1
 ```
 
 ## 2. DSL 结构
@@ -586,7 +586,7 @@ jobs:
 1. 运行详情页的 job / step 结论树：先看哪个 step `failed` 与 `error` 字段；
 2. `stats.warnings`：表达式求值失败、事件触发时的降级信息；
 3. 发现物分页：按严重度 / 目标类型 / 检查动作过滤；
-4. 定时触发：`cndb pipeline tick --json` 查看 `examined / executed / failed / skipped_conflict`；
+4. 定时触发：`cndb ops tick --task pipeline.tick --json` 查看 `examined / executed / failed / skipped_conflict`；
 5. 权限：手动运行需工作区 `editor`，查看运行与发现物需 `viewer`；表目标发现物转问题还需目标表读权限。
 
 ## 7. 相关文档

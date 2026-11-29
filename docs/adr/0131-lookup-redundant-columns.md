@@ -70,7 +70,7 @@ Related: `src/cndb/plugins/tables/services/core/records.py`、`src/cndb/plugins/
 
 ### 3. API 变更清单
 
-无对外契约变更：`POST /records/list` 与视图接口的请求 / 响应结构不变，仅内部实现切换；`_lk_*` 列不会出现在行响应里（`_row_to_dict` 过滤）。运维侧新增 CLI：`cndb lookup backfill --workspace <id> --table <id> --batch-size <n> --json`（分批回填 / 校准，幂等），不暴露 HTTP。
+无对外契约变更：`POST /records/list` 与视图接口的请求 / 响应结构不变，仅内部实现切换；`_lk_*` 列不会出现在行响应里（`_row_to_dict` 过滤）。运维侧新增 CLI：`cndb ops repair --task tables.lookup --workspace <id> --table <id> --batch-size <n> --json`（分批回填 / 校准，幂等），不暴露 HTTP。
 
 ### 4. 边界与例外（按实现口径）
 
@@ -89,7 +89,7 @@ Related: `src/cndb/plugins/tables/services/core/records.py`、`src/cndb/plugins/
   3. 复用迁移连接分批回填（默认 1000 行 / 批，`LOOKUP_BACKFILL_BATCH_SIZE` 可调），按主键游标续跑、可重入；单表失败只告警，可稍后用 CLI 重跑；
   4. `downgrade` 幂等删索引与列（`batch_alter_table`）。
 - 旧数据可升级：`create_all` 时代已存在的物理表由迁移补齐；已手工加过列的库跳过加列但仍回填。
-- 运维兜底：`cndb lookup backfill` 可对指定 workspace / table 重新回填，也可作为漂移校准手段。
+- 运维兜底：`cndb ops repair --task tables.lookup` 可对指定 workspace / table 重新回填，也可作为漂移校准手段。
 
 ### 6. 前端
 
@@ -171,7 +171,7 @@ Related: `src/cndb/plugins/tables/services/core/records.py`、`src/cndb/plugins/
 |---|---|---|---|---|
 | P0 | 已落地 | `src/cndb/plugins/tables/services/core/lookup_columns.py`、`src/cndb/plugins/tables/services/core/ddl.py`、`src/cndb/plugins/tables/services/core/query.py`、`src/cndb/plugins/tables/services/core/records.py` | `tests/test_lookup_field.py` | ea9d6e1b |
 | P1 | 已落地 | `src/cndb/plugins/tables/services/core/lookup_sync.py`、`src/cndb/plugins/tables/services/core/records.py`、`src/cndb/plugins/tables/routers/fields.py`、`src/cndb/plugins/tables/services/fields/field_import.py` | `tests/test_lookup_field.py` | ea9d6e1b |
-| P2 | 已落地 | `src/cndb/alembic/versions/e3f4a5b6c7d8_add_lookup_columns.py`、`src/cndb/cli/lookup.py`、`scripts/bench_perf.py` | `tests/test_lookup_columns_migration.py` | ea9d6e1b |
+| P2 | 已落地 | `src/cndb/alembic/versions/e3f4a5b6c7d8_add_lookup_columns.py`、`src/cndb/cli/ops/tasks/repair.py`、`scripts/bench_perf.py` | `tests/test_lookup_columns_migration.py` | ea9d6e1b |
 | P3（可选） | 已落地 | `src/cndb/plugins/tables/services/core/query.py`（内存回退与扫描上限保留，未删）：显式可选项，**按设计不做**——保留回滚路径，上限仅在旧路径生效（P0-P2 已把主流路径下推到冗余列，回滚能力比删掉它更有价值） | `tests/test_lookup_field.py`、`tests/test_lookup_columns_migration.py`（旧路径与迁移口径的回归基线） | `3c889320` |
 
 > 状态只取「未开始 / 进行中 / 已落地」。标「已落地」的期必须有代码落点与测试文件；`make adr-check` 会校验本表与代码、测试、CHANGELOG 的对应关系。
@@ -180,6 +180,6 @@ Related: `src/cndb/plugins/tables/services/core/records.py`、`src/cndb/plugins/
 
 - 当前阶段：P0-P2 已落地并全绿；P3 为显式可选项，**按设计不做**（保留回滚开关，2026-11-27 确认）
 - 已完成：冗余列 DDL + 索引、写入同步（单行 / 批量 / 级联）、读路径下推（过滤 / 排序 / COUNT / 分页）、迁移内分批回填、CLI 校准、测试对拍与迁移测试、同脚本 A/B
-- 下一步：观察一个发布周期的漂移（可用 `cndb lookup backfill` 校准）；PG 冗余列类型绑定与数值排序口径若要做需单独立项。删 P3 的两个可选项（内存回退 / `TABLES_LOOKUP_SCAN_LIMIT`）只有在确认无 PG 存量依赖、且不再需要回滚路径时才考虑，当前不做。
+- 下一步：观察一个发布周期的漂移（可用 `cndb ops repair --task tables.lookup` 校准）；PG 冗余列类型绑定与数值排序口径若要做需单独立项。删 P3 的两个可选项（内存回退 / `TABLES_LOOKUP_SCAN_LIMIT`）只有在确认无 PG 存量依赖、且不再需要回滚路径时才考虑，当前不做。
 - 已知坑：BLOB 列写入必须走 `text()` 原生绑定（`LargeBinary` 处理器只认 bytes）；查询侧用 `type_coerce(..., NullType())` 规避绑定处理器；多值 `=` 的「整体拼接相等」语义要持续对拍；`_lk_*` 不得出现在 API 响应（`_row_to_dict` 已过滤）
 - 最近一次全绿：`make check-fast` / `make flow` / `make check`（见 CHANGELOG 与提交记录，2026-11-11）

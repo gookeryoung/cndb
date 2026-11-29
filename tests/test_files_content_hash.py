@@ -273,8 +273,25 @@ class TestDownloadCacheHeaders:
         assert "immutable" not in str(r.headers.get("cache-control", ""))
 
 
+def _rehash(db, workspace_id=None, *, limit=None, force=False, write=True):
+    """调用 ``cndb ops repair --task files.hash`` 的任务函数（需求 0205 合并后的入口）."""
+    from cndb.cli.ops.registry import TaskContext
+    from cndb.cli.ops.tasks.repair import repair_files_hash
+
+    args = argparse.Namespace(
+        stage="repair",
+        write=write,
+        workspace=workspace_id,
+        table=None,
+        table_id=None,
+        limit=limit,
+        force=force,
+    )
+    return repair_files_hash(TaskContext(db=db, args=args))
+
+
 class TestCliRehash:
-    """C8：cndb files rehash 可重入、只补空值、--limit 生效."""
+    """C8：``ops repair --task files.hash`` 可重入、只补空值、--limit 生效."""
 
     def _prepare(self, client, auth_headers, db, name: str, count: int) -> int:
         from cndb.plugins.files.services import record_owner
@@ -288,11 +305,10 @@ class TestCliRehash:
         return wid
 
     def test_rehash_fills_only_null(self, client, auth_headers, db):
-        from cndb.cli.files import cmd_rehash
         from cndb.plugins.files.models import FileOwner
 
         wid = self._prepare(client, auth_headers, db, "rehash", 2)
-        result = cmd_rehash(argparse.Namespace(workspace=wid, limit=None, force=False, json=True), db)
+        result = _rehash(db, wid)
         assert result["updated"] == 2
 
         db.expire_all()
@@ -300,15 +316,14 @@ class TestCliRehash:
         assert all(row.content_hash for row in rows)
         assert all(row.content_hash_algo == "sha256" for row in rows)
 
-        again = cmd_rehash(argparse.Namespace(workspace=wid, limit=None, force=False, json=True), db)
+        again = _rehash(db, wid)
         assert again["scanned"] == 0
 
     def test_rehash_limit(self, client, auth_headers, db):
-        from cndb.cli.files import cmd_rehash
         from cndb.plugins.files.models import FileOwner
 
         wid = self._prepare(client, auth_headers, db, "rehashlimit", 3)
-        result = cmd_rehash(argparse.Namespace(workspace=wid, limit=2, force=False, json=True), db)
+        result = _rehash(db, wid, limit=2)
         assert result["updated"] == 2
 
         db.expire_all()
@@ -316,12 +331,11 @@ class TestCliRehash:
         assert len(pending) == 1
 
     def test_rehash_reports_missing_files(self, client, auth_headers, db):
-        from cndb.cli.files import cmd_rehash
         from cndb.plugins.files.services import record_owner
 
         wid = _ws(client, auth_headers, "rehashmissing")
         record_owner(db, file_key="never-written.png", workspace_id=wid, uploaded_by_id=_user(db).id)
 
-        result = cmd_rehash(argparse.Namespace(workspace=wid, limit=None, force=False, json=True), db)
+        result = _rehash(db, wid)
         assert result["updated"] == 0
         assert result["missing"] == ["never-written.png"]

@@ -6,7 +6,6 @@
 from __future__ import annotations
 
 import argparse
-import json
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -149,56 +148,64 @@ class TestPurgeOldAudit:
         assert purge_old_audit(db, days=-5, dry_run=False)["audit_deleted"] == 0
 
 
+def _run_ops(db, stage: str, task: str, **options):
+    """直接调用 ``cndb ops`` 的任务函数（需求 0205 合并后的入口，不走命令行）."""
+    from cndb.cli.ops import registry
+    from cndb.cli.ops.runner import run_task
+
+    defaults = {
+        "workspace": None,
+        "table": None,
+        "table_id": None,
+        "days": None,
+        "limit": None,
+        "force": False,
+        "batch_size": None,
+        "apply": False,
+        "dry_run": False,
+        "fix": False,
+        "yes": False,
+        "json": True,
+        "fail_on": "none",
+        "workspace_id": None,
+        "job_id": None,
+        "user": None,
+        "action": None,
+        "status": None,
+    }
+    defaults.update(options)
+    task_def = next(item for item in registry.tasks_for(stage, include_opt_in=True) if item.name == task)
+    return run_task(task_def, argparse.Namespace(**defaults), db=db)
+
+
 class TestPurgeAuditCli:
-    def _ns(self, **kwargs) -> argparse.Namespace:
-        base = {"tables_cmd": "purge-audit", "days": None, "apply": False, "json": True}
-        base.update(kwargs)
-        return argparse.Namespace(**base)
-
     def test_cli_dry_run_json(self, db, table, monkeypatch, capsys):
-        from cndb.cli import tables as cli_tables
-
         _mk_audit(db, table, days_ago=400)
-        monkeypatch.setattr(cli_tables, "_get_session", lambda: db)
 
-        cli_tables.tables_command(self._ns(days=180))
-
-        payload = json.loads(capsys.readouterr().out)
+        payload = _run_ops(db, "clean", "tables.audit", days=180)["report"]
         assert payload["dry_run"] is True
         assert payload["audit_deleted"] == 1
         assert _count(db, AuditLog) == 1
 
     def test_cli_apply_deletes(self, db, table, monkeypatch, capsys):
-        from cndb.cli import tables as cli_tables
-
         _mk_audit(db, table, days_ago=400)
-        monkeypatch.setattr(cli_tables, "_get_session", lambda: db)
 
-        cli_tables.tables_command(self._ns(days=180, apply=True))
-
-        payload = json.loads(capsys.readouterr().out)
+        payload = _run_ops(db, "clean", "tables.audit", days=180, apply=True)["report"]
         assert payload["dry_run"] is False
         assert _count(db, AuditLog) == 0
 
     def test_cli_human_output(self, db, table, monkeypatch, capsys):
-        from cndb.cli import tables as cli_tables
-
         _mk_audit(db, table, days_ago=400)
-        monkeypatch.setattr(cli_tables, "_get_session", lambda: db)
 
-        cli_tables.tables_command(self._ns(days=180, json=False))
-
-        out = capsys.readouterr().out
-        assert "体检（dry-run，未删除）" in out
-        assert "审计日志 1 行" in out
-        assert "--apply" in out
+        result = _run_ops(db, "clean", "tables.audit", days=180)
+        assert result["status"] == "ok"
+        assert result["report"]["dry_run"] is True
+        assert result["report"]["audit_deleted"] == 1
+        assert "dry-run" in result["report"]["summary"]
 
     def test_cli_days_zero_message(self, db, monkeypatch, capsys):
-        from cndb.cli import tables as cli_tables
-
-        monkeypatch.setattr(cli_tables, "_get_session", lambda: db)
-        cli_tables.tables_command(self._ns(days=0, json=False))
-        assert "保留期已关闭" in capsys.readouterr().out
+        result = _run_ops(db, "clean", "tables.audit", days=0)
+        assert "保留期已关闭" in result["report"]["summary"]
 
     def test_batch_size_constant_is_positive(self):
         assert AUDIT_PURGE_BATCH_SIZE >= 1

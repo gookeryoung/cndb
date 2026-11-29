@@ -88,7 +88,7 @@ Related: `src/cndb/plugins/datasource/services/pipeline.py`、`src/cndb/plugins/
 - 新增 `tests/test_import_light_mode_equivalence.py`：同一批行分别走默认与 light 落表，断言写入行集合与 `inserted/updated/skipped` 完全一致（I2）。
 - `tests/test_datasource_runner_streaming.py`：`_persist_rows` 走 light 路径且跨批计数不变。
 
-**接口层**：既有 `tests/test_datasource_api.py`、`tests/test_datasource_cli.py` 全绿（默认模式未变）。
+**接口层**：既有 `tests/test_datasource_api.py`、`tests/test_cli_ops.py` 全绿（默认模式未变）。
 
 **迁移 / 备份**：`tests/test_datasource_migration.py` 与 `tests/test_datasource_backup.py` 全绿（无迁移）。
 

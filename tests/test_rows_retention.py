@@ -9,7 +9,6 @@
 from __future__ import annotations
 
 import argparse
-import json
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -147,65 +146,79 @@ class TestPurgeExpiredRows:
         assert report["purged"] == 1
 
 
+def _run_ops(db, stage: str, task: str, **options):
+    """直接调用 ``cndb ops`` 的任务函数（需求 0205 合并后的入口）."""
+    from cndb.cli.ops import registry
+    from cndb.cli.ops.runner import run_task
+
+    defaults = {
+        "workspace": None,
+        "table": None,
+        "table_id": None,
+        "days": None,
+        "limit": None,
+        "force": False,
+        "batch_size": None,
+        "apply": False,
+        "dry_run": False,
+        "fix": False,
+        "yes": False,
+        "json": True,
+        "fail_on": "none",
+        "workspace_id": None,
+        "job_id": None,
+        "user": None,
+        "action": None,
+        "status": None,
+    }
+    defaults.update(options)
+    task_def = next(item for item in registry.tasks_for(stage, include_opt_in=True) if item.name == task)
+    return run_task(task_def, argparse.Namespace(**defaults), db=db)
+
+
 class TestTablesCli:
-    def _ns(self, **kwargs) -> argparse.Namespace:
-        base = {"tables_cmd": "purge-trash", "days": None, "apply": False, "json": True}
-        base.update(kwargs)
-        return argparse.Namespace(**base)
-
-    def test_cli_default_dry_run(self, db, table, monkeypatch, capsys):
-        from cndb.cli import tables as cli_tables
-
+    def test_cli_default_dry_run(self, db, table):
         _make_trashed(db, table, "过期", days_ago=40)
-        monkeypatch.setattr(cli_tables, "_get_session", lambda: db)
 
-        cli_tables.tables_command(self._ns())
-
-        payload = json.loads(capsys.readouterr().out)
+        payload = _run_ops(db, "clean", "tables.trash")["report"]
         assert payload["dry_run"] is True
         assert payload["tables"][0]["expired"] == 1
         assert len(_physical_ids(db, table)) == 1
 
-    def test_cli_apply_deletes(self, db, table, monkeypatch, capsys):
-        from cndb.cli import tables as cli_tables
-
+    def test_cli_apply_deletes(self, db, table):
         _make_trashed(db, table, "过期", days_ago=40)
-        monkeypatch.setattr(cli_tables, "_get_session", lambda: db)
 
-        cli_tables.tables_command(self._ns(apply=True))
-
-        payload = json.loads(capsys.readouterr().out)
+        payload = _run_ops(db, "clean", "tables.trash", apply=True)["report"]
         assert payload["dry_run"] is False
         assert payload["purged"] == 1
         assert _physical_ids(db, table) == []
 
-    def test_cli_human_output(self, db, table, monkeypatch, capsys):
-        from cndb.cli import tables as cli_tables
-
+    def test_cli_human_output(self, db, table):
         _make_trashed(db, table, "过期", days_ago=40)
         _make_trashed(db, table, "时间未知", days_ago=None)
-        monkeypatch.setattr(cli_tables, "_get_session", lambda: db)
 
-        cli_tables.tables_command(self._ns(json=False))
+        result = _run_ops(db, "clean", "tables.trash")
+        assert result["status"] == "ok"
+        assert result["report"]["dry_run"] is True
+        assert result["report"]["unknown_time"] == 1
+        assert "未删除" in result["report"]["summary"]
 
-        out = capsys.readouterr().out
-        assert "体检（dry-run，未删除）" in out
-        assert "不会自动清理" in out
+    def test_cli_days_zero_message(self, db, capsys):
+        """``days=0`` 关闭保留期：走 TableTask 的人读渲染（报告里 days<=0）."""
+        from cndb.cli.ops import report
 
-    def test_cli_days_zero_message(self, db, monkeypatch, capsys):
-        from cndb.cli import tables as cli_tables
-
-        monkeypatch.setattr(cli_tables, "_get_session", lambda: db)
-        cli_tables.tables_command(self._ns(days=0, json=False))
-        assert "保留期已关闭" in capsys.readouterr().out
+        result = _run_ops(db, "clean", "tables.trash", days=0)
+        assert result["report"]["days"] == 0
+        report.print_human("clean", [result], argparse.Namespace(apply=False, dry_run=False))
+        assert "0 行" in capsys.readouterr().out
 
 
 class TestCliSession:
-    def test_get_session_opens_configured_db(self, tmp_path, monkeypatch, db):
-        """CLI 入口自己开 session：目标库缺失元数据表时按 ORM 元数据补建（与 cndb views 一致）."""
+    def test_get_session_opens_configured_db(self, tmp_path, monkeypatch):
+        """``ops`` 的会话装配：目标库缺失元数据表时按 ORM 元数据补建（需求 0205 C3）."""
         from sqlalchemy import create_engine, inspect
 
-        from cndb.cli import tables as cli_tables
+        from cndb.cli.ops.session import get_session
         from cndb.core.config import settings
         from cndb.models.base import Base
 
@@ -215,7 +228,7 @@ class TestCliSession:
         Base.metadata.create_all(engine)
         engine.dispose()
 
-        session = cli_tables._get_session()
+        session = get_session()
         try:
             assert session is not None
             assert inspect(session.get_bind()).has_table("tables_datatable")
@@ -224,14 +237,13 @@ class TestCliSession:
 
 
 class TestCliBoundaries:
-    def test_unknown_subcommand_exits(self, db, monkeypatch, capsys):
-        from cndb.cli import tables as cli_tables
+    def test_missing_stage_exits(self, capsys):
+        from cndb.cli.ops import ops_command
 
-        monkeypatch.setattr(cli_tables, "_get_session", lambda: db)
         with pytest.raises(SystemExit) as exc:
-            cli_tables.tables_command(argparse.Namespace(tables_cmd="bogus"))
+            ops_command(argparse.Namespace(ops_cmd=None))
         assert exc.value.code == 2
-        assert "未知 tables 子命令" in capsys.readouterr().err
+        assert "缺少 ops 阶段" in capsys.readouterr().err
 
 
 class TestBackupKeepsTrashState:

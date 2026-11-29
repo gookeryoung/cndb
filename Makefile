@@ -66,7 +66,7 @@ FRONTEND_DEPS := frontend/node_modules/.make-sync
 .PHONY: help env-guard sync free-dev-ports dev seed frontend-sync frontend-static frontend-coverage frontend-test frontend-build \
         build clean test cov lint typecheck e2e e2e-dev bench gitkeep-check adr-check constraint-check \
         check-fast check-docs check-backend check-frontend flow verify-changed verify-changed-plan retest \
-        e2e-affected e2e-reuse check bump pub push pack-doctor pack pack-cache-clean \
+        e2e-affected e2e-reuse check bump pub push pack-doctor pack pack-cache-clean \n        ops ops-check ops-maintain ops-apply \
         docker-dev docker-dev-down docker-stop docker-build docker-export dd ds ddd db de \
         patch minor major
 
@@ -250,3 +250,17 @@ pack: frontend-build ## Package for the current platform (fspack build + package
 
 pack-cache-clean: ## Clean the fspack cache (wheels + nuitka)
 	uv run fspack cache clean
+
+# ── Ops / maintenance (requirement 0205) ──────────────────────────────
+
+ops: ## List every maintenance task (stage / name / destructive / opt-in)
+	uv run cndb ops list
+
+ops-check: ## Read-only health inspection of the whole install (exit 1 when issues are found)
+	uv run cndb ops check --fail-on issues
+
+ops-maintain: ## One-shot maintenance: check -> repair; clean stays dry-run (cron-friendly)
+	uv run cndb ops all --fail-on issues
+
+ops-apply: ## Same as ops-maintain but really deletes garbage (destructive; asks in a TTY)
+	uv run cndb ops all --apply --yes

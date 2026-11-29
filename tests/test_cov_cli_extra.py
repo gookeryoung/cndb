@@ -410,12 +410,12 @@ class TestBackupDirectoryMode:
 
 
 # ══════════════════════════════════════════════════════════════
-# cli/views.py
+# cli/ops/session.py + cli/ops/scope.py（需求 0205 合并后的公共装配）
 # ══════════════════════════════════════════════════════════════
 
 
 @pytest.fixture
-def cli_views_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+def ops_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     from sqlalchemy import create_engine
 
     import cndb.plugins.accounts.models
@@ -423,7 +423,7 @@ def cli_views_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     import cndb.plugins.workspaces.models  # noqa: F401
     from cndb.models.base import Base
 
-    db_path = tmp_path / "views_extra.db"
+    db_path = tmp_path / "ops_extra.db"
     monkeypatch.setattr(settings, "DATABASE_URL", f"sqlite:///{db_path}")
     engine = create_engine(f"sqlite:///{db_path}", connect_args={"check_same_thread": False})
     Base.metadata.create_all(engine)
@@ -439,140 +439,109 @@ def _session_for(db_path: Path) -> Any:
     return sessionmaker(bind=engine)()
 
 
-class TestViewsResolvers:
+class TestOpsSession:
     def test_get_session_creates_missing_tables(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        """全新空库 → inspect 发现缺表 → create_all（覆盖建表兜底）."""
-        from cndb.cli.views import _get_session
+        """全新空库 → 核心表缺失 → create_all 兜底建表."""
+        from cndb.cli.ops.session import REQUIRED_TABLES, get_session
 
-        monkeypatch.setattr(settings, "DATABASE_URL", f"sqlite:///{tmp_path / 'fresh.db'}")
-        db = _get_session()
+        monkeypatch.setattr(settings, "DATABASE_URL", f"sqlite:///{tmp_path / 'fresh_ops.db'}")
+        db = get_session()
         try:
             from sqlalchemy import inspect
 
-            assert inspect(db.get_bind()).has_table("tables_dataview")
+            inspector = inspect(db.get_bind())
+            assert all(inspector.has_table(name) for name in REQUIRED_TABLES)
         finally:
             db.close()
 
-    def test_resolve_workspace_name_not_unique(self, cli_views_env: Path) -> None:
-        from cndb.cli.views import _resolve_workspace
+    def test_get_session_reuses_existing_schema(self, ops_env: Path) -> None:
+        from cndb.cli.ops.session import get_session
+
+        db = get_session()
+        try:
+            from sqlalchemy import text
+
+            assert db.execute(text("select count(*) from workspaces_workspace")).scalar() == 0
+        finally:
+            db.close()
+
+
+class TestOpsScope:
+    def test_resolve_workspace_by_id_and_name(self, ops_env: Path) -> None:
+        from cndb.cli.ops.scope import resolve_workspace
         from cndb.plugins.workspaces.models import Workspace
 
-        db = _session_for(cli_views_env)
+        db = _session_for(ops_env)
         try:
+            ws = Workspace(name="运维工作区")
+            db.add(ws)
+            db.commit()
+            assert resolve_workspace(db, str(ws.id)).id == ws.id
+            assert resolve_workspace(db, "运维工作区").id == ws.id
+        finally:
+            db.close()
+
+    def test_resolve_workspace_missing_and_ambiguous(self, ops_env: Path) -> None:
+        from cndb.cli.ops.scope import resolve_workspace
+        from cndb.plugins.workspaces.models import Workspace
+
+        db = _session_for(ops_env)
+        try:
+            with pytest.raises(SystemExit, match="不存在"):
+                resolve_workspace(db, "999999")
+            with pytest.raises(SystemExit, match="不存在"):
+                resolve_workspace(db, "没有这个名字")
             db.add(Workspace(name="dup_ws"))
             db.add(Workspace(name="dup_ws"))
             db.commit()
             with pytest.raises(SystemExit, match="不唯一"):
-                _resolve_workspace(db, "dup_ws")
+                resolve_workspace(db, "dup_ws")
         finally:
             db.close()
 
-    def test_resolve_table_by_id_and_errors(self, cli_views_env: Path) -> None:
-        from cndb.cli.views import _resolve_table
-
-        db = _session_for(cli_views_env)
-        try:
-            # 不存在的 id → SystemExit
-            with pytest.raises(SystemExit, match="不存在数据表 id"):
-                _resolve_table(db, 1, "999")
-            with pytest.raises(SystemExit, match="不存在数据表名称"):
-                _resolve_table(db, 1, "no_such_table")
-        finally:
-            db.close()
-
-    def test_resolve_table_name_not_unique(self, cli_views_env: Path) -> None:
-        from cndb.cli.views import _resolve_table
+    def test_resolve_table_by_id_and_name(self, ops_env: Path) -> None:
+        from cndb.cli.ops.scope import resolve_table
         from cndb.plugins.tables.models import DataTable
 
-        db = _session_for(cli_views_env)
+        db = _session_for(ops_env)
         try:
-            for _ in range(2):
-                t = DataTable(workspace_id=1, name="dup_table")
-                t.ensure_db_name()
-                db.add(t)
+            table = DataTable(workspace_id=1, name="明细表")
+            table.ensure_db_name()
+            db.add(table)
             db.commit()
-            with pytest.raises(SystemExit, match="不唯一"):
-                _resolve_table(db, 1, "dup_table")
+            assert resolve_table(db, 1, str(table.id)).id == table.id
+            assert resolve_table(db, 1, "明细表").id == table.id
+            with pytest.raises(SystemExit, match="不存在数据表 id"):
+                resolve_table(db, 1, "999")
+            with pytest.raises(SystemExit, match="不存在数据表名称"):
+                resolve_table(db, 1, "no_such_table")
         finally:
             db.close()
 
+    def test_resolve_table_name_not_unique(self, ops_env: Path) -> None:
+        from cndb.cli.ops.scope import resolve_table
+        from cndb.plugins.tables.models import DataTable
 
-class TestViewsPrintingAndDispatch:
-    def test_print_prune_removed_branch(self, capsys: pytest.CaptureFixture[str]) -> None:
-        from cndb.cli.views import _print_prune
+        db = _session_for(ops_env)
+        try:
+            for _ in range(2):
+                table = DataTable(workspace_id=1, name="dup_table")
+                table.ensure_db_name()
+                db.add(table)
+            db.commit()
+            with pytest.raises(SystemExit, match="不唯一"):
+                resolve_table(db, 1, "dup_table")
+        finally:
+            db.close()
 
-        _print_prune(
-            {
-                "workspace": {"id": 1, "name": "W"},
-                "table": None,
-                "dry_run": False,
-                "orphans": [
-                    {
-                        "id": 1,
-                        "name": "v",
-                        "table_id": 1,
-                        "table_name": "T",
-                        "owner_id": None,
-                        "scope_key": 0,
-                        "reason": "创建者已注销",
-                        "created_at": "",
-                        "updated_at": "",
-                    }
-                ],
-                "removed": [1],
-            }
-        )
-        assert "已删除 1 个孤儿视图" in capsys.readouterr().out
+    def test_resolve_workspace_id_passthrough(self, ops_env: Path) -> None:
+        from cndb.cli.ops.scope import resolve_workspace_id
 
-    def test_unknown_subcommand_exits(self, capsys: pytest.CaptureFixture[str]) -> None:
-        from cndb.cli.views import views_command
-
-        with pytest.raises(SystemExit) as exc:
-            views_command(argparse.Namespace(views_cmd="weird"))
-        assert exc.value.code == 2
-
-
-# ══════════════════════════════════════════════════════════════
-# cli/docs.py
-# ══════════════════════════════════════════════════════════════
-
-
-class TestDocsEdges:
-    def test_get_session_creates_missing_tables(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        from cndb.cli.docs import cmd_gc
-
-        monkeypatch.setattr(settings, "DATABASE_URL", f"sqlite:///{tmp_path / 'fresh_docs.db'}")
-        from cndb.plugins.documents.services import content as content_service
-
-        monkeypatch.setattr(content_service, "_DOCS_DIR", tmp_path / "docs")
-        # 全新空库 → _get_session 兜底建表（覆盖 create_all 分支）
-        payload = cmd_gc(argparse.Namespace(apply=False))
-        assert payload["dry_run"] is True
-
-    def test_print_gc_dry_run_no_orphans(self, capsys: pytest.CaptureFixture[str]) -> None:
-        from cndb.cli.docs import _print_gc
-
-        _print_gc(
-            {
-                "root": "/tmp/docs",
-                "dry_run": True,
-                "referenced_files": 0,
-                "missing_files": [],
-                "orphan_files": [],
-                "orphan_bytes": 0,
-                "removed_files": 0,
-                "removed_dirs": 0,
-            }
-        )
-        out = capsys.readouterr().out
-        assert "--apply" not in out  # dry_run 且无孤儿 → 不打印删除提示
-
-    def test_unknown_subcommand_exits(self, capsys: pytest.CaptureFixture[str]) -> None:
-        from cndb.cli.docs import docs_command
-
-        with pytest.raises(SystemExit) as exc:
-            docs_command(argparse.Namespace(docs_cmd="weird"))
-        assert exc.value.code == 2
+        db = _session_for(ops_env)
+        try:
+            assert resolve_workspace_id(db, None) is None
+        finally:
+            db.close()
 
 
 # ══════════════════════════════════════════════════════════════

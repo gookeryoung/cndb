@@ -23,7 +23,7 @@ ADR 0139 / 0140 置 `Implemented`；P1 剩余的「行级历史与撤销」「�
 
 | # | 需求句（原文片段） | 可实施约束 | 涉及模块 | 验收方式 |
 |---|---|---|---|---|
-| C1 | 「健壮性」 | **P0 止血期（1.5–2 周）**：① `cndb tables doctor [--fix]` 巡检孤儿 link / 失效 lookup 冗余列 / 排序索引漂移 / 回收站体积（已落地，见需求卡 0142；公式异常检测后移）；② 审计与事件流保留期（已落地，见需求卡 0143；查询端点沿用既有 `GET /tables/{id}/audit`）；③ 前端边界（未保存编辑离开拦截 + 行操作失败可重试；**大范围粘贴保护不适用** —— 网格没有多单元格粘贴入口，单元格是原生输入框）；④ 导入解析随机输入测试 + 行权限不变量矩阵（已落地，见 `tests/test_import_parsers_fuzz.py` / `tests/test_row_access_invariants.py`）；⑤ 翻页 / 内联编辑性能预算进 CI（`@perf` 旅程 + 硬上限；基线缺失只记录读数） | `cli/`、`services/core/`、`frontend/src/pages/grid/`、`tests/`、`frontend/scripts/perf-budget.mjs` | 每项独立需求卡 + 对应单测；`make check-fast` / `make test` / perf 预算全绿 |
+| C1 | 「健壮性」 | **P0 止血期（1.5–2 周）**：① `cndb ops check --task tables.doctor [--fix]` 巡检孤儿 link / 失效 lookup 冗余列 / 排序索引漂移 / 回收站体积（已落地，见需求卡 0142；公式异常检测后移）；② 审计与事件流保留期（已落地，见需求卡 0143；查询端点沿用既有 `GET /tables/{id}/audit`）；③ 前端边界（未保存编辑离开拦截 + 行操作失败可重试；**大范围粘贴保护不适用** —— 网格没有多单元格粘贴入口，单元格是原生输入框）；④ 导入解析随机输入测试 + 行权限不变量矩阵（已落地，见 `tests/test_import_parsers_fuzz.py` / `tests/test_row_access_invariants.py`）；⑤ 翻页 / 内联编辑性能预算进 CI（`@perf` 旅程 + 硬上限；基线缺失只记录读数） | `cli/`、`services/core/`、`frontend/src/pages/grid/`、`tests/`、`frontend/scripts/perf-budget.mjs` | 每项独立需求卡 + 对应单测；`make check-fast` / `make test` / perf 预算全绿 |
 | C2 | 「健壮性 + 功能性」 | **P1 协作可信期（3–4 周）**：行回收站（0139，已落地）、直编并发冲突检测（0140，已落地）、行级历史与撤销（0144，P0-P1 已落地，前端时间线未开始）、写幂等键（0145，已落地；当前覆盖 `POST /records`） | `tables/`、`frontend/src/pages/grid/`、`core/` | 0139 / 0140 按各自 ADR 验收；历史与幂等各出 S2/S1 卡与 ADR |
 | C3 | 「功能性」 | **P2 数据能力期（4–6 周）**：服务端聚合 / 分组端点（0147，已落地）、校验规则增强（0146，已落地，服务端强制）、
 keyset 分页 + 可配导出上限（0148，已落地，后端）、批量编辑增强（0149，查找替换已落地；粘贴校验预览 / 跨页全选未开始）、大表 DDL dry-run（0150，已落地，后端；前端展示未开始） | `tables/routers/`、`tables/services/`、`frontend/src/pages/grid/` | 每项独立卡；聚合计与前端本地口径对拍；深翻页纳入 perf 预算 |
@@ -75,9 +75,9 @@ keyset 分页 + 可配导出上限（0148，已落地，后端）、批量编辑
 - [ ] ⑫ P2 未做：**粘贴校验预览**（经核实不适用：网格无多单元格粘贴入口，单元格是原生输入框）；网格翻页切 keyset（后端已支持 `after` / `next_cursor`，属体验优化）；批量**更新**的跨页全选（本期只做删除）。前端侧（聚合切换 / 校验规则编辑 UI / 历史时间线 / 网格切 keyset）同样未开始。
 - [x] ⑨ P0-3 前端边界已落地：`useUnsavedGuard`（脏草稿时 `beforeunload` 拦截 + 切视图 / 切模式前确认）、`GridErrorBar`（行操作失败保留最近一次并提供显式重试，成功自动收起）；大范围粘贴保护经核实不适用（网格无多单元格粘贴入口）。**已知限制**：侧栏直接切到另一张表属于跨页面 Link 跳转，`BrowserRouter`（非 data router）下没有全局 `useBlocker`，未纳入拦截；如需覆盖须切到 react-router data router。
 - [x] ⑩ P0-5 性能预算已落地：`@perf` 旅程新增「表格翻页」「表格内联编辑」两条，只断言「交互响应 <600ms / 单次长任务 <400ms」硬上限，基线缺失时只记录读数（`baselines.json` 目前为空，回填方式：同环境连续 3 次取中位数）。
-- [x] ⑦ P0-2 审计 / 事件流保留期已落地（需求卡 0143）：`AUDIT_RETENTION_DAYS`（默认 180，0 关闭）+ `cndb tables purge-audit`（默认 dry-run，分批 1000）；审计读接口沿用既有端点。
+- [x] ⑦ P0-2 审计 / 事件流保留期已落地（需求卡 0143）：`AUDIT_RETENTION_DAYS`（默认 180，0 关闭）+ `cndb ops clean --task tables.audit`（默认 dry-run，分批 1000）；审计读接口沿用既有端点。
 - [x] ⑧ P0-4 随机输入 / 不变量测试已落地：导入解析器（CSV / TSV / 分号、XLSX、JSON）与行级权限矩阵（H15 / H17 / 并集语义 / 单调性）。未引入 hypothesis（避免新增依赖），用固定种子的 `random.Random` 保证可复现。
-- [x] ⑥ P0-1 `cndb tables doctor` 已落地（需求卡 0142）：孤儿关联关系 / 失效 lookup 冗余列 / 孤儿排序索引 / 回收站体积四项，`--fix` 幂等且不删业务行；公式异常检测按成本后移。
+- [x] ⑥ P0-1 `cndb ops check --task tables.doctor` 已落地（需求卡 0142）：孤儿关联关系 / 失效 lookup 冗余列 / 孤儿排序索引 / 回收站体积四项，`--fix` 幂等且不删业务行；公式异常检测按成本后移。
 - [x] ⑤ 0139 P2（保留期任务 + CLI + 回收站抽屉 + 备份携带软删状态）与 0140 P2（前端 If-Match + 409 提示 + 双上下文 e2e）已落地。
 
 ## 卡点

@@ -11,7 +11,7 @@ Related: `src/cndb/plugins/base.py`、`src/cndb/plugins/tables/services/importin
 
 | C # | 需求片段（引用） | 本设计的落地 |
 |---|---|---|
-| C1 | 定期拉取外部数据 | `datasource_sync_job.schedule`（`daily@HH:MM` / `interval` / `cron`）+ 进程内调度器 `tick()` + CLI `cndb sync run`（cron 兜底），DB 租约互斥防多副本重跑 |
+| C1 | 定期拉取外部数据 | `datasource_sync_job.schedule`（`daily@HH:MM` / `interval` / `cron`）+ 进程内调度器 `tick()` + CLI `cndb ops repair --task datasource.run`（cron 兜底），DB 租约互斥防多副本重跑 |
 | C2 | 规范化 / 幂等同步进数据表 | `Normalizer`（字段映射 + 类型归一）→ `Importer` 按 job 级 `match_keys` upsert；目标为 tables 动态表，首次可自动建表 |
 | C3 | 面向时序的分析可视化 | 公式引擎补窗口函数（`prev/lag/lead`、`ma`、`rolling_*`、`cumsum`、`rank`、`pct_change` 等，带 `partition_by` + `order_by` 上下文）+ 通用分析模板（趋势 / 分布 / 占比 / 比率 / 概览） |
 | C4 | 通用：股票 / 天气 / 新闻只是场景实例 | 同一套 Provider × SyncJob × Cursor × Normalizer 四者可组合；三者的调度、游标、幂等、重试、存储、出图共用同一份代码 |
@@ -129,7 +129,7 @@ Normalizer（落表）                          清洗 + 类型归一 → 按 ma
 |---|---|---|---|---|---|
 | D1 | 插件命名 | `datasource`（概念：数据同步），路由前缀挂 workspaces | 与 tables / documents 同层级；语义覆盖「数据源」而非只服务股票 | `stock` / `sync`（领域化或过泛） | `src/cndb/plugins/datasource/plugin.py` |
 | D2 | 通用优先还是专用优先 | **只保留通用适配器**：`http_json`（声明式 HTTP + JSON）与 `llm_prompt`（大模型提示词）；领域专用只做领域模板 / 参数预设，不进适配器层 | 绝大多数数据源都是 HTTP + JSON，声明式覆盖主路径；一源一适配器会让适配器层随领域线性膨胀，且模板可直接套用 | 一源一适配器（行情 / RSS 等专用 provider，代码量与维护面线性膨胀；换个站点就要再写一个）；`RssAtomProvider`（RSS/Atom 本质是 XML 解析，用 `http_json` + 字段映射即可覆盖） | `providers/http_json.py`、`providers/llm_prompt.py`、`providers/registry.py` |
-| D3 | 调度形态 | 生产 CLI + 系统 cron；开发 / 单机用内置调度器；统一 DB 租约互斥 | 与既有 `deploy/backup.sh` 的 cron 模式一致；避免多副本重复执行 | 纯内置必守单副本 / 引入外部队列（部署成本高） | `src/cndb/plugins/datasource/services/scheduler.py`、`src/cndb/cli/sync.py`、`deploy/sync.sh` |
+| D3 | 调度形态 | 生产 CLI + 系统 cron；开发 / 单机用内置调度器；统一 DB 租约互斥 | 与既有 `deploy/backup.sh` 的 cron 模式一致；避免多副本重复执行 | 纯内置必守单副本 / 引入外部队列（部署成本高） | `src/cndb/plugins/datasource/services/scheduler.py`、`src/cndb/cli/ops/tasks/datasource.py`、`deploy/ops.sh` |
 | D4 | 增量游标 | 内置 `date` / `datetime` / `key_set` / `none` 四策略，job 级可选 | 覆盖按日、按时刻、无时序、快照四类源 | 只做 date（新闻 / 榜单接不了） | `src/cndb/plugins/datasource/services/cursor.py` |
 | D5 | 分析实现 | 扩展公式引擎补窗口函数（分区分序）为主 + 通用模板 | 引擎已有逐行 / 整列聚合，加分区排序上下文改动集中 | 另建时序计算引擎（重复实现、两套口径） | `src/cndb/plugins/analytics/services/formula.py` |
 | D6 | 密钥管理 | 首期内联 `request_spec`；M5 抽 `datasource_session` 集中管理，密钥**加密入库**（Fernet，`enc:v1:` 前缀，历史明文兼容） | 先跑通链路，避免过早抽象 | 首期即建密钥表（无消费方） | `src/cndb/plugins/datasource/models.py`、`src/cndb/core/crypto.py` |
@@ -159,7 +159,7 @@ Normalizer（落表）                          清洗 + 类型归一 → 按 ma
 | 期 | 状态 | 代码落点 | 测试 | 提交 |
 |---|---|---|---|---|
 | M1 通用抓取管线 | 已落地 | `src/cndb/plugins/datasource/providers/base.py`、`src/cndb/plugins/datasource/providers/template.py`、`src/cndb/plugins/datasource/providers/http_json.py`、`src/cndb/plugins/datasource/providers/registry.py`、`src/cndb/plugins/datasource/services/normalize.py`、`src/cndb/plugins/datasource/services/pipeline.py`、`src/cndb/plugins/datasource/services/write.py` | `tests/test_datasource_template.py`、`tests/test_datasource_normalize.py`、`tests/test_datasource_pipeline.py` | `13d4c050` |
-| M2 同步任务与调度 | 已落地 | `src/cndb/plugins/datasource/models.py`、`src/cndb/alembic/versions/0a1b2c3d4e5f_add_datasource_sync.py`、`src/cndb/plugins/datasource/services/cursor.py`、`src/cndb/plugins/datasource/services/schedule.py`、`src/cndb/plugins/datasource/services/scheduler.py`、`src/cndb/plugins/datasource/services/runner.py`、`src/cndb/plugins/datasource/routers/sync_jobs.py`、`src/cndb/cli/sync.py`、`deploy/sync.sh` | `tests/test_datasource_cursor.py`、`tests/test_datasource_schedule.py`、`tests/test_datasource_scheduler.py`、`tests/test_datasource_runner.py`、`tests/test_datasource_api.py`、`tests/test_datasource_cli.py`、`tests/test_datasource_backup.py`、`tests/test_datasource_migration.py` | `fefa7c7d` |
+| M2 同步任务与调度 | 已落地 | `src/cndb/plugins/datasource/models.py`、`src/cndb/alembic/versions/0a1b2c3d4e5f_add_datasource_sync.py`、`src/cndb/plugins/datasource/services/cursor.py`、`src/cndb/plugins/datasource/services/schedule.py`、`src/cndb/plugins/datasource/services/scheduler.py`、`src/cndb/plugins/datasource/services/runner.py`、`src/cndb/plugins/datasource/routers/sync_jobs.py`、`src/cndb/cli/ops/tasks/datasource.py`、`deploy/ops.sh` | `tests/test_datasource_cursor.py`、`tests/test_datasource_schedule.py`、`tests/test_datasource_scheduler.py`、`tests/test_datasource_runner.py`、`tests/test_datasource_api.py`、`tests/test_cli_ops.py`、`tests/test_datasource_backup.py`、`tests/test_datasource_migration.py` | `fefa7c7d` |
 | M3 Provider + 前端 | 已落地 | `src/cndb/plugins/datasource/providers/registry.py`、`src/cndb/plugins/datasource/providers/http_json.py`、`src/cndb/plugins/datasource/providers/llm_prompt.py`、`frontend/src/api/datasource.ts`、`frontend/src/pages/datasource/DatasourcePage.tsx`、`frontend/src/layouts/MainLayout.tsx`、`frontend/src/App.tsx` | `tests/test_datasource_pipeline.py`、`tests/test_datasource_llm_provider.py`、`frontend/src/pages/datasource/DatasourcePage.test.tsx`、`frontend/tests/e2e/critical/datasource.spec.ts` | `741e1d0b` |
 | M4 分析通用化 | 已落地 | `src/cndb/plugins/analytics/services/formula.py`、`src/cndb/plugins/analytics/services/compute.py`、`src/cndb/plugins/analytics/services/templates.py`、`src/cndb/plugins/analytics/services/recommend.py`、`src/cndb/plugins/analytics/schemas.py`、`frontend/src/pages/analytics/FormulaPanel.tsx` | `tests/test_analytics_window_functions.py`、`tests/test_analytics_window_integration.py`、`frontend/src/pages/analytics/FormulaPanel.test.tsx`、`frontend/tests/e2e/critical/analytics.spec.ts` | `0c2a9d68` |
 | M5 完善 | 已落地 | `src/cndb/plugins/datasource/models.py`、`src/cndb/alembic/versions/1b2c3d4e5f60_add_datasource_session.py`、`src/cndb/plugins/datasource/routers/sessions.py`、`src/cndb/plugins/datasource/services/domain_templates.py`、`src/cndb/plugins/datasource/providers/http_json.py` | `tests/test_datasource_session_m5.py`、`tests/test_datasource_migration.py`、`frontend/src/pages/datasource/DatasourcePage.test.tsx` | `df5868d5` |
@@ -173,7 +173,7 @@ Normalizer（落表）                          清洗 + 类型归一 → 按 ma
 > 乱序只前进）；`manual / daily / interval / cron` 四种调度与失败退避；DB 租约原子抢占的 `tick`；
 > 运行编排（抓取 → 落表 → 游标 → 运行记录 + `datasource.sync` 事件，坏配置落 failed 不炸调度器）；
 > providers / sync-jobs CRUD / run（租约冲突 409）/ preview / runs 端点；`cndb sync` CLI 与
-> `deploy/sync.sh`；工作区备份升到 v5 携带同步任务（表名引用 + 同名表重绑）。
+> `deploy/ops.sh`；工作区备份升到 v5 携带同步任务（表名引用 + 同名表重绑）。
 >
 > M3 落地范围：适配器层收敛为通用 `http_json`（声明式请求模板 / 分页 / 时间分片 / 列式记录）与
 > `llm_prompt`（个人大模型连接 + 提示词模板 + JSON 输出），`GET /providers` 只暴露这两项；

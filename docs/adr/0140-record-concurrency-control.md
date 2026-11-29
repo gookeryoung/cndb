@@ -82,7 +82,7 @@ Related: `src/cndb/plugins/tables/services/core/records.py`、`src/cndb/plugins/
 
 ### 5. 迁移
 
-- 无 alembic 迁移；`_rev` 懒补（`ensure_row_version_column`），由 `GET /records`、`PATCH`、导出、`cndb tables doctor` 触发。
+- 无 alembic 迁移；`_rev` 懒补（`ensure_row_version_column`），由 `GET /records`、`PATCH`、导出、`cndb ops check --task tables.doctor` 触发。
 - 无数据回填（`DEFAULT 0` 即合法初始版本）。
 - 备份 v16 不受影响（备份按字段导出，`_rev` 不在其中）；恢复后行 `_rev` 从 0 起，客户端持有的旧 etag 会 409 → 期望行为（恢复即换库）。
 

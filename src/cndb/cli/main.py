@@ -6,10 +6,9 @@
 - build              构建前后端（需源码目录）
 - info               打印版本/配置/运行环境
 - service            Windows 开机自启后台服务管理（enable/disable/status/stop/run）
-- docs               文档数据运维（gc：外存孤儿文件体检与回收）
-- views              视图运维（prune-orphans：孤儿视图体检与回收）
-- llm                大模型能力运维（test / runs / prune）
-- pipeline           流水线定时触发运维（tick）
+- ops                运维统一入口（check / repair / clean / tick / all）：
+                      文档外存 / FTS、附件内容指纹、孤儿视图、回收站 / 审计、
+                      大模型调用记录、同步 / 流水线 / 链接调度
 
 实现策略：argparse 标准库（避免引入 typer/click），子命令通过函数分发。
 """
@@ -364,55 +363,10 @@ def main() -> None:
 
     register_service_subparser(sub)
 
-    # docs 子命令组（文档数据运维：外存孤儿文件体检与回收）
-    from cndb.cli.docs import register_docs_subparser
+    # ops 子命令组（运维统一入口：check / repair / clean / tick / all —— 需求 0205）
+    from cndb.cli.ops import register_ops_subparser
 
-    register_docs_subparser(sub)
-
-    # files 子命令组（附件运维：内容指纹补算 —— ADR 0201 C8）
-    from cndb.cli.files import register_files_subparser
-
-    register_files_subparser(sub)
-
-    # views 子命令组（视图运维：孤儿视图体检与回收 —— ADR 0003 D3 的唯一清理出口）
-    from cndb.cli.views import register_views_subparser
-
-    register_views_subparser(sub)
-
-    # tables 子命令组（行回收站保留期清理 —— ADR 0139 C5）
-    from cndb.cli.tables import register_tables_subparser
-
-    register_tables_subparser(sub)
-
-    # sync 子命令组（数据同步：list / run / tick / preview —— ADR 0006 M2）
-    from cndb.cli.sync import register_sync_subparser
-
-    register_sync_subparser(sub)
-
-    # llm 子命令组（大模型运维：test / runs / prune —— ADR 0020 P3）
-    from cndb.cli.llm import register_llm_subparser
-
-    register_llm_subparser(sub)
-
-    # pipeline 子命令组（流水线定时触发：tick —— ADR 0076 P2）
-    from cndb.cli.pipeline import register_pipeline_subparser
-
-    register_pipeline_subparser(sub)
-
-    # link 子命令组（工作区链接到期回收：sweep —— ADR 0154 D10）
-    from cndb.cli.link import register_link_subparser
-
-    register_link_subparser(sub)
-
-    # design-refactor 子命令（旧设计拆分重构：ADR 0086 P1）
-    from cndb.cli.design import register_design_subparser
-
-    register_design_subparser(sub)
-
-    # lookup 子命令组（lookup 冗余列回填 —— ADR 0131）
-    from cndb.cli.lookup import register_lookup_subparser
-
-    register_lookup_subparser(sub)
+    register_ops_subparser(sub)
 
     args = parser.parse_args()
 
@@ -447,46 +401,10 @@ def main() -> None:
         from cndb.cli.service import service_command
 
         service_command(args)
-    elif args.command == "docs":
-        from cndb.cli.docs import docs_command
+    elif args.command == "ops":
+        from cndb.cli.ops import ops_command
 
-        docs_command(args)
-    elif args.command == "files":
-        from cndb.cli.files import files_command
-
-        files_command(args)
-    elif args.command == "views":
-        from cndb.cli.views import views_command
-
-        views_command(args)
-    elif args.command == "tables":
-        from cndb.cli.tables import tables_command
-
-        tables_command(args)
-    elif args.command == "sync":
-        from cndb.cli.sync import sync_command
-
-        sync_command(args)
-    elif args.command == "llm":
-        from cndb.cli.llm import llm_command
-
-        llm_command(args)
-    elif args.command == "pipeline":
-        from cndb.cli.pipeline import pipeline_command
-
-        pipeline_command(args)
-    elif args.command == "link":
-        from cndb.cli.link import link_command
-
-        link_command(args)
-    elif args.command == "design-refactor":
-        from cndb.cli.design import design_command
-
-        design_command(args)
-    elif args.command == "lookup":
-        from cndb.cli.lookup import lookup_command
-
-        lookup_command(args)
+        ops_command(args)
     else:
         parser.print_help()  # pragma: no cover - argparse 默认分支
         sys.exit(1)

@@ -245,53 +245,84 @@ def _ns(**kwargs: object) -> argparse.Namespace:
 
 
 class TestCli:
-    def test_cmd_tick_payload(self, cli_db, monkeypatch):
-        from cndb.cli import pipeline as cli
+    def test_tick_task_payload(self, cli_db, monkeypatch):
+        from cndb.cli.ops.registry import TaskContext
+        from cndb.cli.ops.tasks.tick import tick_pipeline
 
         report = scheduler.PipelineTickReport(examined=1, executed=1, succeeded=1, workflow_ids=[3])
-        monkeypatch.setattr(cli, "_get_session", lambda: cli_db)
         monkeypatch.setattr(scheduler, "tick", lambda _db, **_: report)
 
-        payload = cli.cmd_tick(_ns(limit=10, workflow_id=3, workspace_id=1))
+        args = _ns(stage="tick", write=True, limit=10, workspace_id=None)
+        payload = tick_pipeline(TaskContext(db=cli_db, args=args))
         assert payload["executed"] == 1
         assert payload["workflow_ids"] == [3]
+        assert "到期 1" in payload["summary"]
 
     def test_pipeline_command_prints_json(self, cli_db, monkeypatch, capsys):
-        from cndb.cli import pipeline as cli
+        from cndb.cli import ops
+        from cndb.cli.ops import report as ops_report
+        from cndb.cli.ops import runner as ops_runner
 
         report = scheduler.PipelineTickReport(examined=1, executed=1, succeeded=1, workflow_ids=[3])
-        monkeypatch.setattr(cli, "_get_session", lambda: cli_db)
+        monkeypatch.setattr(ops_runner, "get_session", lambda: cli_db, raising=False)
+        monkeypatch.setattr("cndb.cli.ops.session.get_session", lambda: cli_db)
         monkeypatch.setattr(scheduler, "tick", lambda _db, **_: report)
 
-        cli.pipeline_command(_ns(pipeline_cmd="tick", json=True, limit=10, workflow_id=None, workspace_id=None))
+        args = _ns(
+            ops_cmd="tick",
+            task={"pipeline.tick"},
+            json=True,
+            limit=10,
+            workspace_id=None,
+            apply=False,
+            dry_run=False,
+            fail_on="none",
+        )
+        with pytest.raises(SystemExit) as exc:
+            ops.ops_command(args)
+        assert exc.value.code == 0
         payload = json.loads(capsys.readouterr().out)
-        assert payload["executed"] == 1
+        assert payload["tasks"][0]["report"]["executed"] == 1
+        assert ops_report.SCHEMA == "cndb.ops/v1"
 
-    def test_pipeline_command_prints_text(self, cli_db, monkeypatch, capsys):
-        from cndb.cli import pipeline as cli
+    def test_pipeline_task_reports_failure_as_exit_code(self, cli_db, monkeypatch, capsys):
+        from cndb.cli import ops
+        from cndb.cli.ops import runner as ops_runner
 
         report = scheduler.PipelineTickReport(examined=2, executed=2, succeeded=1, failed=1, workflow_ids=[3, 4])
-        monkeypatch.setattr(cli, "_get_session", lambda: cli_db)
+        monkeypatch.setattr(ops_runner, "get_session", lambda: cli_db, raising=False)
+        monkeypatch.setattr("cndb.cli.ops.session.get_session", lambda: cli_db)
         monkeypatch.setattr(scheduler, "tick", lambda _db, **_: report)
 
+        args = _ns(
+            ops_cmd="tick",
+            task={"pipeline.tick"},
+            json=False,
+            limit=10,
+            workspace_id=None,
+            apply=False,
+            dry_run=False,
+            fail_on="none",
+        )
         with pytest.raises(SystemExit) as exc:
-            cli.pipeline_command(_ns(pipeline_cmd="tick", json=False, limit=10, workflow_id=None, workspace_id=None))
-        assert exc.value.code == 1
+            ops.ops_command(args)
+        assert exc.value.code == 0, "tick 报告里的 failed 计数属业务结果，任务本身没抛错"
         out = capsys.readouterr().out
+        assert "tick:pipeline.tick" in out
         assert "到期 2，执行 2" in out
-        assert "执行流水线: #3, #4" in out
 
-    def test_missing_subcommand_exits(self):
-        from cndb.cli import pipeline as cli
+    def test_missing_stage_exits(self):
+        from cndb.cli import ops
 
-        with pytest.raises(SystemExit):
-            cli.pipeline_command(_ns(pipeline_cmd=None))
+        with pytest.raises(SystemExit) as exc:
+            ops.ops_command(_ns(ops_cmd=None))
+        assert exc.value.code == 2
 
     def test_subparser_registered(self):
-        from cndb.cli.pipeline import register_pipeline_subparser
+        from cndb.cli.ops import register_ops_subparser
 
         parser = argparse.ArgumentParser()
         sub = parser.add_subparsers(dest="command")
-        register_pipeline_subparser(sub)
-        args = parser.parse_args(["pipeline", "tick", "--workflow-id", "3", "--json"])
-        assert (args.command, args.pipeline_cmd, args.workflow_id, args.json) == ("pipeline", "tick", 3, True)
+        register_ops_subparser(sub)
+        args = parser.parse_args(["ops", "tick", "--task", "pipeline.tick", "--json"])
+        assert (args.command, args.ops_cmd, args.task, args.json) == ("ops", "tick", ["pipeline.tick"], True)

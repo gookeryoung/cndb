@@ -20,7 +20,7 @@ Related: `src/cndb/plugins/workspaces/permissions.py`、`src/cndb/plugins/worksp
 | C7 | 不级联 | 链接不可再链接、不作 lookup / 分析 / 流水线 / 检索 / 文档引用数据源（MVP） |
 | C8 | 备份边界 | `workspace_link` / `workspace_team_access` **不进**工作区备份；源工作区 / 源表删除级联清理 |
 | C9 | 授权分级（人工确认） | A（MVP）零新授权语义；B′（P3.1）一条授权行，主体是既有团队、角色是既有 `viewer`，**不产管理面、不改行级** |
-| C10 | 可回收 | A 只删「链接创建的」成员行（`member_created=True`），不动原有成员；链接入口对过期/撤回立即失效，成员行由 `cndb link sweep` 回收 |
+| C10 | 可回收 | A 只删「链接创建的」成员行（`member_created=True`），不动原有成员；链接入口对过期/撤回立即失效，成员行由 `cndb ops tick --task workspaces.links` 回收 |
 
 ## Context
 
@@ -36,7 +36,7 @@ Related: `src/cndb/plugins/workspaces/permissions.py`、`src/cndb/plugins/worksp
 | 6 | 工作区备份自带「不导清单」 | `workspaces/services/workspace_backup.py`、`backup_io.py` | 链接与团队授权按同款口径排除 | 新增（C8） |
 | 7 | 跨工作区检索只覆盖用户可读工作区 | `workspaces/services/search.py` | MVP 不把链接表纳入检索 | 确认（C7） |
 | 8 | 表删除支持软删 / 回收站 | `tables/services/core/records.py`、`routers/tables.py` | 源表软删 → 链接 404；彻底删除 → 级联清理 | 新增 |
-| 9 | 已有 cron 通道（`cndb sync tick` + `deploy/sync.sh`） | `cli/`、`deploy/sync.sh` | A 的成员的到期回收复用它，无需新调度设施 | 确认（C10） |
+| 9 | 已有 cron 通道（`cndb ops tick --task datasource.sync` + `deploy/ops.sh`） | `cli/`、`deploy/ops.sh` | A 的成员的到期回收复用它，无需新调度设施 | 确认（C10） |
 
 **核心缺陷（需求要补的）**：工作区是硬边界（ADR 0153 保留），**跨工作区的只读汇总没有合法通道**；而 H15 要求任何行读都必须伴随源工作区表 `READ`。因此需求补的是「**把消费方的人接进既有 READ 来源**（A 批量 viewer / B′ 团队授权）+ 可到期可撤回的入口」，**不是**新增一条绕过行级规则的授权面。
 
@@ -133,7 +133,7 @@ def resolve_link(db, user, link_id) -> ResolvedLink:      # 404 / 403 统一出�
 5. 源表 / 源视图软删 → 读 404；彻底删除 → 级联清理链接。
 6. 源工作区 `visibility=private`（ADR 0153 D6）：非 owner 一律 403。
 7. 链接不参与工作区统计（`table_count` / `total_rows`），避免口径混乱。
-8. **清扫任务**：`cndb link sweep`（复用 `deploy/sync.sh` 的 cron 通道，默认每 5 分钟）回收过期链接创建的成员行并写 `workspace.link_expired` 事件；清扫停摆时链接入口仍按 L3 立即失效（成员行残留但不可用于链接读，且会显示在源工作区成员列表里，可人工移除）。
+8. **清扫任务**：`cndb ops tick --task workspaces.links`（复用 `deploy/ops.sh` 的 cron 通道，默认每 5 分钟）回收过期链接创建的成员行并写 `workspace.link_expired` 事件；清扫停摆时链接入口仍按 L3 立即失效（成员行残留但不可用于链接读，且会显示在源工作区成员列表里，可人工移除）。
 9. B′ 的 `role` 固定 `viewer`；要 `editor` 必须另立期并重新评审（避免「只读汇总」变成「跨工作区写」）。
 
 ### 5. 迁移
@@ -182,7 +182,7 @@ def resolve_link(db, user, link_id) -> ResolvedLink:      # 404 / 403 统一出�
 
 | 期 | 内容 | 风险 |
 |---|---|---|
-| **P0** | `workspace_link` + 批量 viewer 授予 + 申请 / 批准 / 拒绝 / 撤回 + `cndb link sweep` 骨架 + 列表 | 低 |
+| **P0** | `workspace_link` + 批量 viewer 授予 + 申请 / 批准 / 拒绝 / 撤回 + `cndb ops tick --task workspaces.links` 骨架 + 列表 | 低 |
 | **P1** | 只读取数（fields / rows / export），复用行级与隐藏字段入口 | 中（权限口径，H15 回归） |
 | **P2** | 前端：侧栏段 + 只读网格 + 批准入口 + 过期提示 | 中 |
 | **P3.1** | B′：`workspace_team_access` + `resolve_capabilities` 的 `team_grant` 来源 + 源工作区设置页「团队只读授权」+ H 条目登记 | 中（新增 `data_role` 来源，需重新证明「不产管理面、不改行级」） |
@@ -201,7 +201,7 @@ def resolve_link(db, user, link_id) -> ResolvedLink:      # 404 / 403 统一出�
 | D7 | 级联范围 | 不进备份；源工作区 / 源表删除级联清理 | C8；跨环境 id 无意义，悬空链接比缺失更糟 | 随备份往返：导入另一环境必然指向不存在的表 | `services/backup_io.py` |
 | D8 | 生态接入 | MVP 不接分析 / 流水线 / lookup / 检索 / 文档引用 | C7；每接一个面都要重新证明不越权 | 直接全接：权限链式推断无法在单期验证 | 无（列 P3.2） |
 | D9 | A 的成员归属 | 链接只删 `created_member_ids` 的成员；`granted_member_ids` 里原本就是成员的不动 | L9：撤回不能误伤既有协作关系 | 按 `granted_member_ids` 全删：会把源工作区原有成员踢出去 | `routers/links.py`、`services/links.py` |
-| D10 | A 的到期回收 | `cndb link sweep`（复用 cron，默认 5 分钟）+ 读路径惰性检查 | 权限来自成员行本身，必须有人回收；惰性检查保证清扫停摆也不放行（L3） | 只靠惰性检查：成员行残留会出现在成员列表里 | `cli/link.py`、`deploy/sync.sh` |
+| D10 | A 的到期回收 | `cndb ops tick --task workspaces.links`（复用 cron，默认 5 分钟）+ 读路径惰性检查 | 权限来自成员行本身，必须有人回收；惰性检查保证清扫停摆也不放行（L3） | 只靠惰性检查：成员行残留会出现在成员列表里 | `cli/ops/tasks/tick.py`、`deploy/ops.sh` |
 | D11 | B′ 的能力位边界 | `role` 固定 `viewer`；只写 `data_role`，不写管理面、不并 `TEAM_MANAGE_CAPABILITIES`（经 ADR 0163 D2 修订：role 扩为 viewer / editor，仍只产数据面） | H49 不被放宽：团队角色仍不放行数据，放行的是源 owner 签署的授权行 | 允许 `editor` / 允许管理面：等于跨工作区写 / 跨团队管，须另立期 | `permissions.py` |
 | D12 | 批量成员端点 | `POST /{wid}/members/batch`，上限 200，禁止 `owner` | A 需要一次性给一组人只读；现有单端点无法支撑 | 逐个调用单端点：N 次事务 + N 次审计，失败半途难回滚 | `routers/member_routes.py` |
 
@@ -231,7 +231,7 @@ def resolve_link(db, user, link_id) -> ResolvedLink:      # 404 / 403 统一出�
 
 | 期 | 状态 | 代码落点 | 测试 | 提交 |
 |---|---|---|---|---|
-| P0 | 已落地 | `src/cndb/plugins/workspaces/models.py`、`src/cndb/plugins/workspaces/routers/links.py`、`src/cndb/plugins/workspaces/routers/member_routes.py`、`src/cndb/plugins/workspaces/services/links.py`、`src/cndb/plugins/workspaces/schemas/models.py`、`src/cndb/alembic/versions/a9b8c7d6e5f4_add_workspace_links.py`、`src/cndb/cli/link.py` | `tests/test_workspace_links_api.py`、`tests/test_link_sweep.py`、`tests/test_cli_link.py`、`tests/test_teams_migration.py` | `a4b82873` |
+| P0 | 已落地 | `src/cndb/plugins/workspaces/models.py`、`src/cndb/plugins/workspaces/routers/links.py`、`src/cndb/plugins/workspaces/routers/member_routes.py`、`src/cndb/plugins/workspaces/services/links.py`、`src/cndb/plugins/workspaces/schemas/models.py`、`src/cndb/alembic/versions/a9b8c7d6e5f4_add_workspace_links.py`、`src/cndb/cli/ops/tasks/tick.py` | `tests/test_workspace_links_api.py`、`tests/test_link_sweep.py`、`tests/test_cli_ops.py`、`tests/test_teams_migration.py` | `a4b82873` |
 | P1 | 已落地 | `src/cndb/plugins/workspaces/services/links.py`、`src/cndb/plugins/workspaces/routers/links.py` | `tests/test_workspace_links.py` | `5e781c9d` |
 | P2 | 已落地 | `frontend/src/pages/grid/LinkedTablePage.tsx`、`frontend/src/pages/workspace/WorkspaceLinksPanel.tsx`、`frontend/src/api/links.ts` | `frontend/src/pages/grid/LinkedTablePage.test.tsx`、`frontend/src/pages/workspace/WorkspaceLinksPanel.test.tsx` | `ad0ba22e` |
 | P3.1 | 已落地 | `src/cndb/plugins/workspaces/permissions.py`、`src/cndb/plugins/workspaces/models.py`、`src/cndb/plugins/workspaces/routers/team_access.py`、`src/cndb/plugins/workspaces/services/links.py`、`src/cndb/alembic/versions/b8c7d6e5f4a3_add_workspace_team_access.py`、`frontend/src/pages/settings/TeamAccessCard.tsx`、`frontend/src/api/links.ts` | `tests/test_workspace_team_access.py`、`tests/test_teams_migration.py`、`frontend/src/pages/settings/TeamAccessCard.test.tsx` | `9440ad8e` |
@@ -240,7 +240,7 @@ def resolve_link(db, user, link_id) -> ResolvedLink:      # 404 / 403 统一出�
 ## 交接（会话结束更新）
 
 - 当前阶段：**全部落地**（P0 / P1 / P2 / P3.1）；P3.2（分析页把链接作为数据源 / 链接汇总 / 链接的链接）未立项，需要时另立 ADR
-- 已完成：需求卡片 0154（C1-C10）；ADR 不变量 L1-L9、决策 D1-D12；P0（`workspace_link` 迁移、申请 / 批准 / 拒绝 / 撤回、`POST /{wid}/members/batch`、`cndb link sweep`、`MANAGE_LINKS` 能力位仅所有者）；P1（`GET /{wid}/links/{id}/fields|rows|export`，复用 `list_rows` 的行级读范围与隐藏字段裁剪；H53-H56 已登记）
+- 已完成：需求卡片 0154（C1-C10）；ADR 不变量 L1-L9、决策 D1-D12；P0（`workspace_link` 迁移、申请 / 批准 / 拒绝 / 撤回、`POST /{wid}/members/batch`、`cndb ops tick --task workspaces.links`、`MANAGE_LINKS` 能力位仅所有者）；P1（`GET /{wid}/links/{id}/fields|rows|export`，复用 `list_rows` 的行级读范围与隐藏字段裁剪；H53-H56 已登记）
 - 下一步：无（本期收尾）。**P3.2 已立项**：[ADR 0158](0158-link-as-analytics-datasource.md)（Proposed，分析页把链接作为数据源，已明确「不新增授权面 / 不传权限」）；文档 `{{table:}}` 引用链接仍不支持。
-- 已知坑：① A 期的成员行是**真实授权**——清扫停摆时「链接入口已 404 但成员仍能直接进源工作区」，必须在验收时用 `cndb link sweep` 日志确认回收；② `created_member_ids` 必须由批准事务内记录，撤回按它删（不要按 `granted_member_ids`）；③ 缓存键必须含 link_id，否则与本工作区读串味（ADR 0046 D3 同款）；④ B′ 接入时 `resolve_capabilities` 的顺序必须写在注释与用例里（显式 > team_grant > 策略默认 > public），否则后续改动容易悄悄放宽；⑤ 迁移 `down_revision` 取最新 head（当前 `f2b3c4d5e6a7`），并行会话新增迁移后要同步
+- 已知坑：① A 期的成员行是**真实授权**——清扫停摆时「链接入口已 404 但成员仍能直接进源工作区」，必须在验收时用 `cndb ops tick --task workspaces.links` 日志确认回收；② `created_member_ids` 必须由批准事务内记录，撤回按它删（不要按 `granted_member_ids`）；③ 缓存键必须含 link_id，否则与本工作区读串味（ADR 0046 D3 同款）；④ B′ 接入时 `resolve_capabilities` 的顺序必须写在注释与用例里（显式 > team_grant > 策略默认 > public），否则后续改动容易悄悄放宽；⑤ 迁移 `down_revision` 取最新 head（当前 `f2b3c4d5e6a7`），并行会话新增迁移后要同步
 - 最近一次全绿：`make check-fast` + `make cov`（7509 passed，95.06%）+ 本 ADR 相关用例（links-api 29 / links 取数 14 / sweep 6 / cli 7 / 迁移 4）+ 前端链接用例 9（只读页 4 / 面板 5）@ `ad0ba22e`；P3.1 `make cov`（7577 passed，95.03%）@ `9440ad8e`（2026-11-25）

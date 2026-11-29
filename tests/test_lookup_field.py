@@ -1135,14 +1135,26 @@ class TestLookupRedundantColumns:
         assert _read_lk_rows(db, table_name, names) == expected
 
     def test_cli_backfill_reports_tables(self, client, auth_headers, _lookup_env, db, monkeypatch):
-        """cndb lookup backfill：按表回填并返回结构化报告."""
+        """``cndb ops repair --task tables.lookup``：按表回填并返回结构化报告（需求 0205）."""
         import argparse
 
-        from cndb.cli import lookup as cli_lookup
+        from cndb.cli.ops import registry
+        from cndb.cli.ops.runner import run_task
 
         _wid, dst_tid, _link, _lookup_name, _row_ids = _setup_lookup_rows(client, auth_headers, _lookup_env)
-        monkeypatch.setattr(cli_lookup, "_get_session", lambda: db)
-        payload = cli_lookup.cmd_backfill(argparse.Namespace(workspace=None, table=str(dst_tid), batch_size=None))
+        task = next(item for item in registry.tasks_for("repair") if item.name == "tables.lookup")
+        args = argparse.Namespace(
+            stage="repair",
+            write=True,
+            workspace=None,
+            table=None,
+            table_id=dst_tid,
+            batch_size=None,
+            days=None,
+            limit=None,
+            force=False,
+        )
+        payload = run_task(task, args, db=db)["report"]
         assert payload["failures"] == 0
         assert payload["processed_tables"] == 1
         assert payload["tables"][0]["table_id"] == dst_tid

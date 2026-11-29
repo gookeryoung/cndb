@@ -129,7 +129,7 @@ Related: `src/cndb/plugins/datasource/services/pipeline.py`、`src/cndb/plugins/
 - 新增 `tests/test_core_database_wal_checkpoint.py`：SQLite/WAL → 返回 `True` 且 `-wal` 文件回落到 0；非 WAL → `False`；非 SQLite 方言 → `False`；`busy` 位非 0 → `False`；执行异常 → `False` 且无外泄；非法 mode → `False`。
 - `tests/test_datasource_runner.py` 增补（`TestWalCheckpointOnRunEnd`）：成功 / 失败两条路径各调一次 checkpoint；checkpoint 抛错时 `run.status = success`、`inserted / fetched` 与落库行数不变。
 
-**接口层**：`tests/test_datasource_api.py`、`tests/test_datasource_cli.py`、`tests/test_datasource_llm_provider.py` 全绿（响应模型与 `detail` 键不变）。
+**接口层**：`tests/test_datasource_api.py`、`tests/test_cli_ops.py`、`tests/test_datasource_llm_provider.py` 全绿（响应模型与 `detail` 键不变）。
 
 **迁移 / 备份**：`tests/test_datasource_backup.py`、`tests/test_datasource_migration.py` 全绿（无迁移）。
 
@@ -152,7 +152,7 @@ Related: `src/cndb/plugins/datasource/services/pipeline.py`、`src/cndb/plugins/
 | D1 | 整体方案选型 | 在「语义不变」边界内做三项纯开销削减（行拷贝、匹配分片、WAL 收尾）+ 一项鲁棒性修复（失败明细有界），不做架构级改造 | SQL 形态已在前序 ADR 压到批次 5% 以内，剩余成本全在应用层重复拷贝与无界累积；三项均不动校验与幂等 | ① 多进程校验并行（见 D6）；② 换存储引擎（ADR 0034 D7 已否决）；③ 重开复合唯一键 + `ON CONFLICT`（ADR 0006 D5 / 0035 D5 已否决） | 见 D2-D5 |
 | D2 | 行拷贝收敛方式 | 以「归一输出即所有权边界」为准：`on_batch` 去整批复制，`fill_entrant` 增 `inplace` 分支（默认仍复制） | Context #1 显示复制中一次发生在归一之后的整批复制，另有一次本可原地 `setdefault`；#7 证明校验阶段不反写入参，去拷贝安全；同机实测 20 万行 377ms → 259ms（**-31%**，即 1.45 倍） | ① 把公共 helper 默认改为就地（改变外部语义，影响导入与预览调用方）；② 用不可变映射代理行（每行多一层对象，反而增加开销）；③ 直接在 Provider 里复用同一 dict 不拷贝（违反行独立性 I1） | `pipeline.py`（`fill_entrant` / `_BatchSink`）、`runner.py`（`on_batch`） |
 | D3 | 匹配分片大小 | **实测后不做**：保持 `chunk_size=500`，不改代码 | 同机实测 10k 键（3 键任务）：500 = 41.6~42.4ms/20 次查询，2000 = 40.1~40.7ms/5 次查询 → 绝对只省 ~1.5ms，占 1 万行批端到端 0.3~2s 的 <0.5%，属噪声级；本地 SQLite 下参数绑定与结果集处理占主导 | ① 自动封顶 `min(2000, max_vars // 键列数)`（原本设计，实测收益不足以抵消新增方言探测分支）；② 固定 2000（旧 SQLite 构建上限 999 不安全）；③ 固定 1000（收益同样噪声级）；④ 改回巨型 `OR`（ADR 0037 D2 已否决） | 无（`records.py:946` 保持原样） |
-| D4 | WAL 收尾时机与语义 | 每轮三态（success / partial / failed）收尾各执行一次 `wal_checkpoint(TRUNCATE)`；忙或异常只记日志、返回 False | 前序 ADR 遗留项；同机实测 20 万行写入后 WAL 3.0MB → checkpoint 后 **0.0MB**；TRUNCATE 让 WAL 文件回落，代价是一次独立连接 | ① 仅成功态执行（失败轮同样产生膨胀，下一轮继续受害）；② 放到 cron `deploy/sync.sh`（容器内触发不便、且预览/CLI 路径漏掉）；③ `VACUUM`（全表重写，成本与锁窗口远大于收益，0043 不做） | `core/database.py`（新增 `checkpoint_wal`）、`runner.py`（`_checkpoint_wal` + 两条收尾路径） |
+| D4 | WAL 收尾时机与语义 | 每轮三态（success / partial / failed）收尾各执行一次 `wal_checkpoint(TRUNCATE)`；忙或异常只记日志、返回 False | 前序 ADR 遗留项；同机实测 20 万行写入后 WAL 3.0MB → checkpoint 后 **0.0MB**；TRUNCATE 让 WAL 文件回落，代价是一次独立连接 | ① 仅成功态执行（失败轮同样产生膨胀，下一轮继续受害）；② 放到 cron `deploy/ops.sh`（容器内触发不便、且预览/CLI 路径漏掉）；③ `VACUUM`（全表重写，成本与锁窗口远大于收益，0043 不做） | `core/database.py`（新增 `checkpoint_wal`）、`runner.py`（`_checkpoint_wal` + 两条收尾路径） |
 | D5 | 失败明细上界与总计数去向 | 明细保留 100 条、另存 `failed_total` 总计数，只进日志，`detail` 键与条数口径不变 | 现 `detail` 只落前 100 条，无消费方读取更多；前端消费的是预览侧 `[:50]`；总计数足以支撑排障 | ① `detail` 新增 `normalize_failed_total` 键（改响应口径，收益仅是展示优化）；② 完全不截断（内存无界，正是本项要修的问题）；③ 截断到 50 与预览对齐（运行侧诊断信息反而变少） | `pipeline.py:107-114`、`runner.py:856-874` |
 | D6 | 是否并行化校验 / 归一 | 不做（排除在本需求外） | 跨进程 pickle 行 dict 的开销可能吃掉一半收益；批内 `prefill_select_options_from_rows` 会改写 config，跨进程失效口径需重设计；等价性用例成本高 | 单独立项做 `ProcessPoolExecutor` 预校验（等 0040 真源复测确认仍不达标再评估） | — |
 | D7 | 依赖 / API / 前端 / 迁移边界 | 全部为零：不新增依赖、不改端点与响应、不改前端、无迁移 | 三项优化均在应用内部；`detail` 与运行表形态不变 | 引入 `orjson` / `msgspec`（0040 D6 已否决）；新增字段落库 WAL 指标（无消费方，纯写放大） | — |

@@ -81,7 +81,7 @@ Related: `src/cndb/plugins/datasource/services/pipeline.py`、`src/cndb/plugins/
 - 新增 `tests/test_datasource_write_throughput.py`：同一批 10,000 行分别按 5,000 / 10,000 批落库，断言写入行集合与 `inserted/updated/skipped` 计数一致（I1）；连续两批只触发一次索引 DDL（计数桩）；`on_batch` 每批只调用一次 `commit`（计数桩）。
 - `tests/test_datasource_runner_streaming.py` 增补：提交合并后跨批计数、游标推进与进度快照不变；模拟 `_persist_rows` 抛错时不提交游标（I2）。
 
-**接口层**：`tests/test_datasource_api.py`、`tests/test_datasource_cli.py` 全绿。
+**接口层**：`tests/test_datasource_api.py`、`tests/test_cli_ops.py` 全绿。
 
 **迁移 / 备份**：无迁移；`tests/test_datasource_migration.py`、`tests/test_datasource_backup.py` 全绿。
 

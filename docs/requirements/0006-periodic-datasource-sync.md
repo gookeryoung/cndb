@@ -18,7 +18,7 @@
 
 | # | 需求句（原文片段） | 可实施约束 | 涉及模块 | 验收方式 |
 |---|---|---|---|---|
-| C1 | 定期拉取外部数据 | 同步任务可持久化调度（`daily@HH:MM` / `interval` / `cron`），进程内调度器与 CLI `cndb sync run` 共用同一 tick 入口，靠 DB 租约保证同一任务单飞 | `plugins/datasource`、`cli/sync.py` | 单测：到期判定 / 租约互斥 / 退避；集成：连续两轮只执行一次 |
+| C1 | 定期拉取外部数据 | 同步任务可持久化调度（`daily@HH:MM` / `interval` / `cron`），进程内调度器与 CLI `cndb ops repair --task datasource.run` 共用同一 tick 入口，靠 DB 租约保证同一任务单飞 | `plugins/datasource`、`cli/ops/tasks/datasource.py` | 单测：到期判定 / 租约互斥 / 退避；集成：连续两轮只执行一次 |
 | C2 | 规范化 / 幂等同步进数据表 | 落库统一走 `Normalizer`（字段映射 + 类型归一）→ `Importer` 按 job 级 `match_keys` upsert；目标为 tables 动态表；重复运行不产生重复行 | `plugins/datasource/services/`、`plugins/tables` | 单测：同批重复行 / 跨轮重复运行；集成：二次运行 `updated` 计数而非 `inserted` |
 | C3 | 面向时序的分析可视化 | 公式引擎支持分区 + 排序窗口函数（`prev/lag/lead`、`ma`、`rolling_*`、`cumsum`、`rank`、`pct_change`、`diff`）+ 通用分析模板（趋势 / 分布 / 占比 / 比率 / 概览） | `plugins/analytics`、`frontend/src/pages/analytics` | 单测：窗口函数数值与空值边界；e2e：同步数据一键套模板出图 |
 | C4 | 通用：股票 / 天气 / 新闻只是场景实例 | 调度 / 游标 / 分页 / 幂等 / 重试代码内不出现 symbol、city、stock 等领域词；领域差异只落在 Provider 配置 | `plugins/datasource` | 代码审查 + 单测用「城市气温」假源覆盖同一管线 |

@@ -186,7 +186,7 @@ def assert_grantee_in_table_scope(db, table, operator, target_user, role) -> Non
 2. **孤儿视图（D3：保留）**：私有视图在以下两种情形失去创建者后成为**孤儿**——① 创建者被移出工作区；② 账号被删除。
    - 语义：孤儿 = `visibility='private'` **且** `owner_id IS NULL`（或指向的用户已非本工作区成员）。按 D2，孤儿视图对**所有**身份（含超管、表 owner）判定为不可见 → 不进入任何列表、不参与 `is_default` 转移、不占用他人命名空间（`scope_key` 仍为该用户 id）。
    - 因此 `owner_id` 外键必须是 `ON DELETE SET NULL` 而非 `CASCADE`：否则「删账号 → 连带删视图」会让 D3 的「保留」无从实现。
-   - 清理出口：D2 关闭了管理员可见通道，孤儿只能由运维清理 → CLI `cndb views prune-orphans --workspace X [--table T] [--apply]`（默认 dry-run，`--apply` 才删除；输出归属表 / 名称 / 归属原因 / 创建时间 / 最后修改时间）。
+   - 清理出口：D2 关闭了管理员可见通道，孤儿只能由运维清理 → CLI `cndb ops clean --task workspaces.orphan-views --workspace X [--table T] --apply`（默认 dry-run，`--apply` 才删除；输出归属表 / 名称 / 归属原因 / 创建时间 / 最后修改时间）。
    - 代价明示：孤儿视图会长期占用命名唯一键位（`(table_id, scope_key, name)`），若创建者重新加入工作区则自动恢复可见——这正是「保留」优于「删除」的地方。
 3. **表转让**：视图归属不变（视图跟人不跟表）；表 owner 变更后新 owner 自动获得**非私有档**视图的管理视角（D2 下私有档仍不可见）。
 4. **匿名公开分享（D5，已彻底移除）**：`is_public` / `public_slug`、`POST/DELETE /views/{id}/share`、`/api/v1/public/share/{slug}` 与前端公开页均已删除（迁移 `a4b5c6d7e8f9`）。对外分发改由**登录态深链**承接：链接携带 `view_id`，访问时校验表 `READ` + 视图 `VIEW_READ`，仍在表权限天花板内。范围边界：`plugins/documents/routers/public.py`（文档公开分享）不属本 ADR 域，口径待另开决策收敛。
@@ -241,7 +241,7 @@ def assert_grantee_in_table_scope(db, table, operator, target_user, role) -> Non
 - **负向**：
   1. 多一张表与一次迁移（SQLite 需重建表：换唯一约束 + 改 FK）。
   2. `resolve_view_action` 成为所有视图接口的必经路径，批量场景（表详情、列表）需按 `TableAccessPreload` 模式扩展 view 维度预取，否则 N+1。
-  3. **D2 取消了管理员通道**，孤儿视图只能靠 CLI 兜底 → 运维手册需补 `cndb views prune-orphans` 一条；同时「创建者离职后其视角不可被接管」会成为可预期的用户反馈。
+  3. **D2 取消了管理员通道**，孤儿视图只能靠 CLI 兜底 → 运维手册需补 `cndb ops clean --task workspaces.orphan-views` 一条；同时「创建者离职后其视角不可被接管」会成为可预期的用户反馈。
   4. **D3 孤儿视图长期占用命名唯一键位**（`(table_id, scope_key, name)`），同名重建需先清理。
   5. **D5 是破坏性变更**：既有 `/s/{slug}` 公开链接全部失效，需发版说明 + 引导改用登录态深链。
   6. 前端需从「我的/公共」二元标签改为三态展示，并处理「表内所有人」档位的权限门控置灰说明。
@@ -269,7 +269,7 @@ def assert_grantee_in_table_scope(db, table, operator, target_user, role) -> Non
 |---|---|---|
 | D1 | `DataView.visibility` 列默认值 + `ensure_default_view` + 转私有校验 | `private`（新建）/ `table`（存量与默认视图）；「每表至少一个 `table` 档」校验 |
 | D2 | `resolve_view_action` 中 `PRIVATE` 判定置于管理豁免**之前**（无开关，硬编码） | 非创建者一律 404 |
-| D3 | `owner_id` 外键 CASCADE → **SET NULL**；`cndb views prune-orphans` CLI | 保留孤儿 + CLI 清理 |
+| D3 | `owner_id` 外键 CASCADE → **SET NULL**；`cndb ops clean --task workspaces.orphan-views` CLI | 保留孤儿 + CLI 清理 |
 | D4 | `shared` 档仅需创建者；`table` 档调用 `require_can_publish_to_table()` | 开 `table` 档需表 `EDIT_VIEWS`（不设 `view_share_policy` 开关） |
 | D5 | 删除 `routers/public.py`、`views.py` 分享端点、模型两列、前端公开页 | 彻底移除 |
 | D6 | 删除 `role_codes_for_workspace` 与判定分支；`subject_type` 列保留 | 名单主体只有 `user` |
@@ -278,5 +278,5 @@ def assert_grantee_in_table_scope(db, table, operator, target_user, role) -> Non
 
 - 当前阶段：P0–P3 与 D6 全部落地；本 ADR 已评审实施，Status 为 `Implemented`
 - 下一步：无功能缺口。若后续要「共享给工作区内所有编辑者」，按 D6 另开决策；文档公开分享若要收敛匿名面，另开决策
-- 已知坑：私有档对管理员一律 404，孤儿视图只能走 `cndb views prune-orphans`（默认 dry-run）；每表至少一个 `table` 档视图，转档需先建替代视图；`shared → private/table` 切换后名单保留但失效；迁移的形状守卫依赖表形状，历史存根表只补列不重建；表列表 `view_count` 已改可见计数，工作区级统计仍为全量（低危）
+- 已知坑：私有档对管理员一律 404，孤儿视图只能走 `cndb ops clean --task workspaces.orphan-views`（默认 dry-run）；每表至少一个 `table` 档视图，转档需先建替代视图；`shared → private/table` 切换后名单保留但失效；迁移的形状守卫依赖表形状，历史存根表只补列不重建；表列表 `view_count` 已改可见计数，工作区级统计仍为全量（低危）
 - 最近一次全绿：`make flow` 通过（2026-10-20，本地工作区）
