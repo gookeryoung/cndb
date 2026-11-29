@@ -207,8 +207,9 @@
   可追溯性不符；`assetPattern` 依赖 Rollup 自动 chunk 命名，拆包后可能失配（历次拆分后仍匹配）。
 - **e2e 不在 tsconfig 项目内**：`tsconfig.app.json` 只 include `src`，`tsconfig.node.json` 只 include
   `vite.config.ts` → `pnpm typecheck` 不覆盖 `frontend/tests/e2e/**` 与 `playwright.config.ts`。
-- **`pytest.ini` 的 `--dist worksteal`**：仅在调用方传 `-n` 时生效（Makefile / CI 都传，裸 `pytest` 串行）；
-  已在文件内加注释说明，未改动行为。
+- **`pytest.ini` 的 `--dist worksteal`**：原先仅在调用方传 `-n` 时生效（Makefile / CI 都传，裸 `pytest` 串行）；
+  现在 `addopts` 已带 `-n auto --maxprocesses=32`，裸 `pytest` / 编辑器集成 / 一次性 `-k` 命令同样并发
+  （命令行显式 `-n <n>` / `-n 0` 仍优先）。
 
 ## 六、版本存储与对象存储评估（2026-11-26）
 

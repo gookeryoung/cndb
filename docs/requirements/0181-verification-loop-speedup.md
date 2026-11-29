@@ -88,6 +88,33 @@
 - [x] 拆分 project 后覆盖率是否仍完整 → 由 `check-coverage.mjs` 双门槛实测把关（C5 验收）。
 - [x] 复用 e2e 服务器是否降低可信度 → 默认关闭，仅显式开关开启（C6）。
 
+## 后续修复（C8：默认并行 + SQL echo 静音）
+
+**现场**：一条自查命令 `uv run pytest tests/ -q -k "document or search or fts or graph or link or backup"`
+墙钟 **2m49s–3m32s**。剖析后是两个根因叠加，**必须一起修**（只修任一个都仍然慢）：
+
+| # | 根因 | 实测 |
+|---|---|---|
+| C8-a | `pytest.ini` 的 `addopts` 只有 `--dist worksteal`，而该参数**仅在调用方传 `-n` 时生效**：`make test` / CI 都传，所以两条官方入口是并行的，但**裸 `pytest`、编辑器集成、AI 一次性 `-k` 命令全部串行** | 同一批 148 文件 / 1964 例：串行 **2m49s** vs `-n 16` **49s**（3.4×）；单文件 `test_backup.py` 串行 4.8s vs `-n auto` 10.6s（小集合下 worker 启动开销反超，所以只有大集合才划算） |
+| C8-b | `settings.DEBUG` 默认 `True` → `core/database.py` 的 `echo=settings.DEBUG` 把**每条 SQL 连参数**打到 stdout | 失败用例的「Captured stdout」整屏都是 `INFO sqlalchemy.engine.Engine`，真正的断言信息被挤出屏幕（与 C4 的精简输出口径相悖）；每条语句还要多做一次格式化 + 一次 stdout 写 |
+
+**修法（只改默认值，不改任何判定逻辑、不放宽任何门禁）**：
+
+- `pytest.ini`：`addopts` 改为 `-n auto --maxprocesses=32 --dist worksteal -q --tb=short --no-header`。
+  `auto` 按逻辑核数取 worker（xdist 认 `PYTEST_XDIST_AUTO_NUM_WORKERS`，需要固定值仍可覆盖）；
+  `--maxprocesses=32` 与 `Makefile` 的 `PYTEST_JOBS` 上限同一口径。命令行显式 `-n <n>` / `-n 0`
+  仍然优先，所以 `make test`（传 `PYTEST_JOBS`）、CI（传 `-n 4`）、以及「故意串行复现」都不受影响。
+- `tests/conftest.py`：把 `sqlalchemy.engine` / `sqlalchemy.pool` 的 logger 调到 `WARNING`。
+  **不动 `echo=settings.DEBUG`**（那是运行期配置，生产排障还要用），只压低测试进程里的日志级别；
+  想看 SQL 的用例自行 `caplog.set_level(INFO, logger="sqlalchemy.engine.Engine")` 即可恢复。
+
+**验收补充**：`pytest --collect-only` 在 `-n auto` 下正常（xdist 在 collect-only 时跳过分布式会话）；
+`-n 0` 仍可串行；`make test` / `ci.yml` 的 `-n 4` 覆盖关系不变。
+
+**不做**：不为提速给 `test_legacy_backup_compat.py` / `test_*_migration.py` 打 `slow` 标记
+（它们走的是 H12/H13 的备份往返与迁移还原口径，`-m "not slow"` 当前口径下必须跑），
+也不用 `--ignore` / 跳过用例换时间（H9–H12）。
+
 ## 卡点
 
 - [x] 每条需求句都有 C 编号约束。

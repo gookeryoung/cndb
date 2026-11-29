@@ -54,6 +54,7 @@ S0 / S1 / S2 的裁剪规则以 AGENTS 第 3.1 节为准：S0 直接从 C 开始
 - 断言行为而非实现细节；覆盖 ADR 的边界与例外。
 - 门槛：后端 ≥95%；前端双门槛；e2e 不得跳过用例（H10 / H11）。
 - 失败后只重跑失败项：`make retest`（读 pytest `lastfailed`；为空时显式回退全量，不要直接 `pytest --lf`）。
+- **不要手写 `-k` 自查**：`-k` 是对「文件路径 + 用例 id」做子串匹配（`-k link` 会带进 `link_source` / `split_links` / `link_sweep`），一条 `-k "a or b or c"` 常常就是全量的 1/4；要定向请用 `make verify-changed`。`pytest.ini` 已默认 `-n auto --maxprocesses=32`，裸 `pytest` 也会并行（命令行显式 `-n 0` 可串行复现）。
 
 ### E 集成
 

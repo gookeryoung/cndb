@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import logging
 import shutil
 from collections.abc import Callable
 from contextlib import suppress
@@ -32,6 +33,15 @@ settings.HELP_FIGURES_ENABLED = False
 # 测试库是进程内内存 SQLite，跨线程写会污染。线程行为由 test_documents_fts_consistency.py
 # 直接构造校验函数调用验证。
 settings.FTS_VERIFY_ENABLED = False
+# 静音 SQLAlchemy 的 echo 日志（settings.DEBUG 默认为 True → ``core/database.py`` 的
+# ``echo=settings.DEBUG`` 会把每条 SQL 连同参数打到 stdout）。测试库是进程内内存 SQLite，
+# 上述输出对定位失败没有信息量，却带来两个实际代价：① 每条语句都要格式化 + 写 stdout，
+# 拖慢整轮并让 `pytest ... | grep` 这类管道多搬几十 MB；② 任一失败用例的「Captured stdout」
+# 会跟着整屏 SQL 一起回灌，把真正的断言信息挤到屏幕外（与 0181 C4 的精简输出口径相悖）。
+# 只调低 logger 级别、不改 echo 配置，需要看 SQL 的用例自行 `caplog.set_level(INFO,
+# logger="sqlalchemy.engine.Engine")` 即可恢复。
+logging.getLogger("sqlalchemy.engine").setLevel(logging.WARNING)
+logging.getLogger("sqlalchemy.pool").setLevel(logging.WARNING)
 
 
 @pytest.fixture(scope="session")

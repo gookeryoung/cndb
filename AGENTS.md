@@ -70,6 +70,7 @@
   - 反例：改 `pages/home/HomeLanding.tsx` 后直接 `make check-frontend`（3min）；正例：`make test-frontend DIR=src/pages/home`（**4.7s**，16 例）。
   - 注意 `scripts/verify_changed.py` 把 `frontend/src/index.css` / `frontend/src/test/*` 等列为「命中即回退全量」——这类改动**不豁免提交前的 F2**，但同样不必每轮都跑，改完仍先用 `test-frontend` 定位红点。
 - **只重跑失败**：`make retest` 读 pytest `lastfailed`；`lastfailed` 为空时会显式回退全量（`pytest --lf` 在空缓存下会静默跑全量，别直接用它）。
+- **不要手写 `-k` 自查**：`-k` 是「文件路径 + 用例 id」的子串匹配，一条 `-k "a or b or c"` 常常命中全量 1/4；定向反馈用 `make verify-changed`。`pytest.ini` 已默认 `-n auto --maxprocesses=32`，裸 `pytest` 也并行（细节见 `docs/AI_DRIVEN_DEV_FLOW.md` 3 节）。
 - **超预算时先量后改**：打印分段耗时定位固定开销（环境启动、setup、seed），再针对性优化；不得用跳过用例、放宽覆盖率、`--no-verify` 换时间（H9–H12、H1）。
 - **e2e 复用**：`make e2e-reuse SPEC=...` 复用已 seed 的服务器，仅本地内环；默认路径与 CI 仍每次全新 seed。
 
