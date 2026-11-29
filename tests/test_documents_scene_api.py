@@ -1,0 +1,174 @@
+"""ADR 0203 P0 接口层：场景（白板）体裁的写入口、文本管线隔离与导出边界.
+
+本文件只覆盖 P0 承诺的能力（C1 / C2 / C5 / C6 / C7 / C14 / C16）：
+
+- 创建：``content_type=scene`` 可创建；非法类型 400；文件夹忽略该字段；
+- 读写：场景正文原样往返，序列化带 ``kind``；
+- 文本管线隔离：不产 TOC / 摘要、不进双链与知识图谱、FTS 只索引文本卡片；
+- 导出：``md`` / ``docx`` / ``pdf`` 一律 400 ``scene_not_exportable``；
+- 不丢能力：Markdown 文档行为逐条不变。
+
+场景 JSON 的 schema 校验（``validate_scene``）属 P1，本文件不覆盖。
+"""
+
+from __future__ import annotations
+
+import json
+
+API = "/api/v1/workspaces/{wid}/documents"
+
+
+def _ws(client, auth, name: str) -> int:
+    r = client.post("/api/v1/workspaces", json={"name": name}, headers=auth)
+    assert r.status_code == 201, r.text
+    return r.json()["id"]
+
+
+def _scene(*elements: dict) -> str:
+    return json.dumps({"type": "excalidraw", "version": 1, "elements": list(elements)}, ensure_ascii=False)
+
+
+def _create(client, auth, wid: int, title: str, content: str = "", **extra) -> dict:
+    body = {"title": title, "content": content, **extra}
+    r = client.post(API.format(wid=wid), json=body, headers=auth)
+    assert r.status_code == 201, r.text
+    return r.json()
+
+
+class TestSceneCreate:
+    def test_create_scene_document(self, client, auth_headers):
+        wid = _ws(client, auth_headers, "白板-创建")
+        payload = _scene({"type": "text", "text": "第一张卡片"})
+        doc = _create(client, auth_headers, wid, "我的白板", payload, content_type="scene")
+        assert doc["content_type"] == "scene"
+        assert doc["kind"] == "scene"
+        assert doc["is_folder"] is False
+        # 场景不产 TOC / 摘要（I4）
+        assert doc["toc_json"] == []
+        assert doc["summary"] == ""
+
+    def test_rejects_unknown_content_type(self, client, auth_headers):
+        wid = _ws(client, auth_headers, "白板-非法类型")
+        r = client.post(
+            API.format(wid=wid),
+            json={"title": "坏类型", "content": "", "content_type": "pdf"},
+            headers=auth_headers,
+        )
+        assert r.status_code == 400, r.text
+        assert "不支持的文档类型" in r.text
+
+    def test_folder_ignores_content_type(self, client, auth_headers):
+        wid = _ws(client, auth_headers, "白板-文件夹")
+        doc = _create(client, auth_headers, wid, "某个文件夹", content_type="scene", is_folder=True)
+        assert doc["content_type"] == "folder"
+        assert doc["kind"] == "folder"
+
+    def test_markdown_default_unchanged(self, client, auth_headers):
+        wid = _ws(client, auth_headers, "白板-默认")
+        doc = _create(client, auth_headers, wid, "普通文档", "# 标题\n\n正文段落")
+        assert doc["content_type"] == "markdown"
+        assert doc["kind"] == "text"
+        # 文本体裁照旧解析 TOC / 摘要（C16 不丢能力）
+        assert doc["toc_json"]
+        assert doc["summary"] == "正文段落"
+
+
+class TestSceneContentRoundtrip:
+    def test_content_survives_roundtrip(self, client, auth_headers):
+        wid = _ws(client, auth_headers, "白板-往返")
+        payload = _scene({"type": "text", "text": "卡片 A"}, {"type": "rectangle"})
+        doc = _create(client, auth_headers, wid, "往返白板", payload, content_type="scene")
+        detail = client.get(f"{API.format(wid=wid)}/{doc['id']}/content", headers=auth_headers)
+        assert detail.status_code == 200, detail.text
+        assert json.loads(detail.json()["content"])["elements"][0]["text"] == "卡片 A"
+
+    def test_scene_does_not_bind_export_template(self, client, auth_headers):
+        """场景不绑定排版模板（ADR 0203 §4 边界 3）."""
+        wid = _ws(client, auth_headers, "白板-模板绑定")
+        doc = _create(
+            client,
+            auth_headers,
+            wid,
+            "绑模板的白板",
+            _scene(),
+            content_type="scene",
+            export_template_ref="builtin:research",
+        )
+        assert doc["export_template_ref"] is None
+
+
+class TestSceneNotInTextPipeline:
+    def test_scene_not_parsed_into_toc_or_summary(self, client, auth_headers):
+        wid = _ws(client, auth_headers, "白板-解析")
+        # 正文里带 Markdown 标题也没用：场景不解析
+        payload = _scene({"type": "text", "text": "## 不是标题"})
+        doc = _create(client, auth_headers, wid, "含井号白板", payload, content_type="scene")
+        assert doc["toc_json"] == []
+        assert doc["summary"] == ""
+
+    def test_scene_has_no_outgoing_links(self, client, auth_headers):
+        wid = _ws(client, auth_headers, "白板-双链")
+        target = _create(client, auth_headers, wid, "目标文档", "正文")
+        # 文本卡片里的 [[目标文档]] 只是字面量，不构成链接（I4）
+        payload = _scene({"type": "text", "text": "见 [[目标文档]]"})
+        doc = _create(client, auth_headers, wid, "引用白板", payload, content_type="scene")
+        r = client.get(f"{API.format(wid=wid)}/{doc['id']}/links", headers=auth_headers)
+        assert r.status_code == 200, r.text
+        assert r.json()["items"] == []
+
+        # 反向：目标文档的 backlinks 不含该白板
+        back = client.get(f"{API.format(wid=wid)}/{target['id']}/backlinks", headers=auth_headers)
+        assert back.status_code == 200, back.text
+        assert all(item["document_id"] != doc["id"] for item in back.json()["items"])
+
+    def test_scene_not_in_link_graph(self, client, auth_headers):
+        wid = _ws(client, auth_headers, "白板-图谱")
+        _create(client, auth_headers, wid, "图目标", "正文")
+        _create(
+            client,
+            auth_headers,
+            wid,
+            "图白板",
+            _scene({"type": "text", "text": "[[图目标]]"}),
+            content_type="scene",
+        )
+        r = client.get(f"/api/v1/workspaces/{wid}/documents/links/graph", headers=auth_headers)
+        assert r.status_code == 200, r.text
+        ids = {node["title"] for node in r.json()["nodes"]}
+        assert "图白板" not in ids
+        assert r.json()["edges"] == []
+
+    def test_scene_full_text_search_uses_text_cards_only(self, client, auth_headers):
+        wid = _ws(client, auth_headers, "白板-检索")
+        payload = _scene({"type": "text", "text": "唯一的白板文案"}, {"type": "rectangle"})
+        _create(client, auth_headers, wid, "检索白板", payload, content_type="scene")
+
+        hit = client.get(
+            f"/api/v1/workspaces/{wid}/documents/search", params={"q": "唯一的白板文案"}, headers=auth_headers
+        )
+        assert hit.status_code == 200, hit.text
+        assert any(item["title"] == "检索白板" for item in hit.json()["items"])
+
+        miss = client.get(
+            f"/api/v1/workspaces/{wid}/documents/search", params={"q": '"type":"rectangle"'}, headers=auth_headers
+        )
+        assert miss.status_code == 200, miss.text
+        assert all(item["title"] != "检索白板" for item in miss.json()["items"])
+
+
+class TestSceneExportBoundary:
+    def test_text_formats_rejected_for_scene(self, client, auth_headers):
+        wid = _ws(client, auth_headers, "白板-导出")
+        doc = _create(
+            client, auth_headers, wid, "导出白板", _scene({"type": "text", "text": "x"}), content_type="scene"
+        )
+        for fmt in ("md", "docx", "pdf"):
+            r = client.get(f"{API.format(wid=wid)}/{doc['id']}/export", params={"format": fmt}, headers=auth_headers)
+            assert r.status_code == 400, f"{fmt}: {r.text}"
+            assert "scene_not_exportable" in r.text
+
+    def test_markdown_export_still_works(self, client, auth_headers):
+        wid = _ws(client, auth_headers, "白板-导出回归")
+        doc = _create(client, auth_headers, wid, "正常文档", "正文")
+        r = client.get(f"{API.format(wid=wid)}/{doc['id']}/export", params={"format": "md"}, headers=auth_headers)
+        assert r.status_code == 200, r.text

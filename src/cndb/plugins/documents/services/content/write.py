@@ -10,6 +10,12 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from cndb.core.errors import ConflictError, NotFoundError
+from cndb.plugins.documents.kinds import (
+    KIND_SCENE,
+    KIND_TEXT,
+    assert_writable_content_type,
+    kind_of,
+)
 from cndb.plugins.documents.models import (
     CHANGE_TYPE_MANUAL,
     CHANGE_TYPE_ROLLBACK,
@@ -61,22 +67,30 @@ def create_document(
             raise ConflictError("父节点必须是文件夹")
 
     asset = bool(asset_file_key)
+    # ADR 0203 I2：写入口白名单——未知 / 非法体裁一律 400，不让脏数据进版本链。
+    # 文件夹与原件族不走这里（文件夹没有正文，原件族由 fallback 分支建）。
+    if not is_folder and not asset:
+        content_type = assert_writable_content_type(content_type)
+    kind = kind_of(content_type, is_folder)
     doc = Document(
         workspace_id=workspace_id,
         parent_id=parent_id,
         title=title,
-        content_type=CONTENT_TYPE_FOLDER if is_folder else (content_type if asset else CONTENT_TYPE_MARKDOWN),
+        content_type=CONTENT_TYPE_FOLDER if is_folder else content_type,
         is_folder=is_folder,
         status=status,
         sort_order=sort_order,
-        # 文件夹没有导出物：忽略绑定（ADR 0177 边界 1）
-        export_template_ref=None if is_folder else export_template_ref,
+        # 文件夹没有导出物：忽略绑定（ADR 0177 边界 1）；
+        # 场景（白板）不走 docx / pdf 渲染，绑排版模板无意义（ADR 0203 §4 边界 3）
+        export_template_ref=None if (is_folder or kind == KIND_SCENE) else export_template_ref,
         asset_file_key=asset_file_key,
         asset_mime=asset_mime if asset else "",
         created_by_id=user.id,
         updated_by_id=user.id,
     )
-    if not is_folder and not asset:
+    # ADR 0203 I4：只有文本体裁解析 front-matter / 作者 / 摘要 / TOC。
+    # 场景（白板）的正文是 JSON，解析只会产出假 TOC 与乱码摘要。
+    if kind == KIND_TEXT:
         meta, _ = parse.parse_front_matter(content)
         doc.author = meta.get("author", "")[:200] or parse.extract_author(content)
         doc.summary = parse.extract_summary(content)
@@ -205,10 +219,13 @@ def update_content(
 
     doc.content_size = raw_size
     doc.updated_by_id = user.id
-    meta, _ = parse.parse_front_matter(content)
-    doc.author = meta.get("author", "")[:200] or parse.extract_author(content)
-    doc.summary = parse.extract_summary(content)
-    doc.toc_json = parse.extract_toc(content)
+    # ADR 0203 I4：只有文本体裁刷新 front-matter / 作者 / 摘要 / TOC。
+    # 场景（白板）正文是 JSON，解析会产出假 TOC 与乱码摘要并污染列表展示。
+    if kind_of(doc.content_type, doc.is_folder) == KIND_TEXT:
+        meta, _ = parse.parse_front_matter(content)
+        doc.author = meta.get("author", "")[:200] or parse.extract_author(content)
+        doc.summary = parse.extract_summary(content)
+        doc.toc_json = parse.extract_toc(content)
 
     _pkg.sync_fts(db, doc, content)
     try:

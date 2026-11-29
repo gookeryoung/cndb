@@ -21,6 +21,8 @@ if TYPE_CHECKING:
     pass
 
 
+from cndb.plugins.documents.kinds import kind_of
+
 from . import storage
 
 logger = logging.getLogger("cndb.plugins.documents.services.content")
@@ -140,6 +142,9 @@ def _serialize_document(
         "title": doc.title,
         "slug": doc.slug,
         "content_type": doc.content_type,
+        # ADR 0203 C1：体裁（text / scene / asset / folder）——加法式字段，
+        # 前端据其决定用 Markdown 编辑器、白板还是原件阅读器（I2 fail-safe）。
+        "kind": kind_of(doc.content_type, doc.is_folder),
         "asset_mime": doc.asset_mime or "",
         "author": doc.author,
         "summary": doc.summary,

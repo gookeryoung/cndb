@@ -1,0 +1,103 @@
+"""文档体裁判定（ADR 0203 I1）：`content_type` → kind 的**唯一**入口.
+
+现状（ADR 0203 Context #1）体裁语义散落在两个布尔上：``is_folder``（文件夹）与
+``asset_file_key``（原件族）。新增体裁（白板 / 场景）时，任何一处漏判都会让新体裁
+被文本管线误伤——例如场景 JSON 被当成 Markdown 解析出假 TOC、被 ``[[…]]`` 扫描造出
+假边、被 ``/export?format=md`` 原样吐出去。
+
+因此本模块是**唯一权威**：
+
+- 读路径（write / fts / links / graph / serialize / export / public / search）
+  一律经 :func:`kind_of` 取体裁，**禁止**再写裸 ``content_type == "…"`` 分支；
+- 写路径另用 :func:`assert_writable_content_type` 白名单（I2：未知体裁不写）。
+
+四类 kind 与既有能力矩阵（ADR 0203 §2）：
+
+===========  ==============  ============  ==================  ==========
+kind         正文可写       版本链        进双链 / 知识图谱   导出格式
+===========  ==============  ============  ==================  ==========
+``text``     是（Markdown）  是            是                  md / docx / pdf
+``scene``    是（场景 JSON）  是            否                  png / svg / scene
+``asset``    否（只读原件）   否            否                  原件字节
+``folder``   否（无正文）    否            否                  无
+===========  ==============  ============  ==================  ==========
+"""
+
+from __future__ import annotations
+
+from cndb.core.errors import BadRequestError
+from cndb.plugins.documents.models import (
+    ASSET_CONTENT_TYPES,
+    CONTENT_TYPE_MARKDOWN,
+    CONTENT_TYPE_SCENE,
+)
+
+KIND_TEXT = "text"
+KIND_SCENE = "scene"
+KIND_ASSET = "asset"
+KIND_FOLDER = "folder"
+
+#: 允许走写路径的 content_type（I2：白名单，缺省与历史数据都是 markdown）
+WRITABLE_CONTENT_TYPES: tuple[str, ...] = (CONTENT_TYPE_MARKDOWN, CONTENT_TYPE_SCENE)
+
+
+def normalize_content_type(content_type: str | None) -> str:
+    """统一大小写与空白：``content_type`` 在历史数据里大小写混杂（前端测试已覆盖 ``IMAGE``）."""
+    return (content_type or "").strip().lower()
+
+
+def kind_of(content_type: str | None, is_folder: bool = False) -> str:
+    """``content_type`` + ``is_folder`` → kind（唯一判定入口，ADR 0203 I1）.
+
+    **读路径**语义：未知 ``content_type`` 回落 ``text``，保证历史数据行为与升级前一致
+    （``test_documents_kind_matrix.py`` 锁死该回落）。写路径见
+    :func:`assert_writable_content_type`——那里不会放过未知类型。
+    """
+    if is_folder:
+        return KIND_FOLDER
+    key = normalize_content_type(content_type)
+    if key == CONTENT_TYPE_SCENE:
+        return KIND_SCENE
+    if key in ASSET_CONTENT_TYPES:
+        return KIND_ASSET
+    return KIND_TEXT
+
+
+def is_text_writable(content_type: str | None) -> bool:
+    """该 ``content_type`` 是否允许经 Markdown 写路径落库（不含 scene / asset / folder）."""
+    return normalize_content_type(content_type) == CONTENT_TYPE_MARKDOWN
+
+
+def assert_writable_content_type(content_type: str | None) -> str:
+    """写入口白名单校验（ADR 0203 I2）：返回归一化后的取值，非法即 400.
+
+    白名单之外一律拒绝——宁可少一个入口，不可让未知体裁的数据写进版本链后
+    被某个旧版前端当成 Markdown 打开并回写。
+    """
+    key = normalize_content_type(content_type)
+    if key not in WRITABLE_CONTENT_TYPES:
+        raise BadRequestError(f"不支持的文档类型: {content_type}")
+    return key
+
+
+def scene_excluded_types() -> tuple[str, ...]:
+    """不参与文本管线（双链 / 图谱 / 摘要 / TOC / 全文索引原文）的 ``content_type``.
+
+    用于 SQL 过滤：``Document.content_type.not_in(scene_excluded_types())``。
+    目前只有场景（原件族本就无正文，由 ``is_folder`` + ``asset_file_key`` 天然排除）。
+    """
+    return (CONTENT_TYPE_SCENE,)
+
+
+__all__ = [
+    "KIND_ASSET",
+    "KIND_FOLDER",
+    "KIND_SCENE",
+    "KIND_TEXT",
+    "WRITABLE_CONTENT_TYPES",
+    "assert_writable_content_type",
+    "is_text_writable",
+    "kind_of",
+    "normalize_content_type",
+    "scene_excluded_types",
+]

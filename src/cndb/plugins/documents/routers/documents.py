@@ -288,11 +288,18 @@ def create_document(
     current_user: Annotated[User, Depends(get_current_user)],
     db: Annotated[Session, Depends(get_db)],
 ) -> dict[str, Any]:
-    """创建文档或文件夹（editor+）。"""
+    """创建文档或文件夹（editor+）。
+
+    ``content_type``（ADR 0203 C2）：白名单 ``markdown`` / ``scene``，文件夹忽略该字段。
+    """
     services.content.require_editor(db, workspace_id, current_user)
     # 写入口校验绑定引用（ADR 0177 C7）：非法 / 跨区 → 400；文件夹没有导出物
     if payload.is_folder and payload.export_template_ref is not None:
         raise BadRequestError("文件夹不支持绑定排版模板")
+    # ADR 0203 I2：体裁白名单在写入口统一校验（非法 400）
+    content_type = (
+        "markdown" if payload.is_folder else services.kinds.assert_writable_content_type(payload.content_type)
+    )
     try:
         export_template_ref = services.export.validate_export_template_ref(
             db, workspace_id, payload.export_template_ref
@@ -311,6 +318,7 @@ def create_document(
         tag_ids=payload.tag_ids,
         sort_order=payload.sort_order,
         export_template_ref=export_template_ref,
+        content_type=content_type,
     )
     _audit_document(
         db,
@@ -877,6 +885,9 @@ def export_document(
     ``format`` 取 ``md`` / ``docx`` / ``pdf``（兼容 ``markdown`` / ``word`` 别名）；
     ``template``（ADR 0152）作用于 docx / pdf，缺省按「工作区默认模板 → 内置 research（研究报告）」
     解析，``md`` 忽略该参数；工作区成员即可导出，文件夹不可导出。
+
+    ADR 0203 C14：场景（白板）无法表达为线性文本，``md`` / ``docx`` / ``pdf``
+    一律 400 ``scene_not_exportable``；白板导出走 ``png`` / ``svg`` / ``scene``（P2）。
     """
     _require_member(db, workspace_id, current_user)
     normalized = services.export.normalize_format(fmt)
@@ -885,6 +896,12 @@ def export_document(
     doc = services.visibility.get_visible_document_or_404(db, workspace_id, doc_id, current_user)
     if doc.is_folder:
         raise BadRequestError("文件夹不支持导出")
+    # ADR 0203 C14 / I4：白板不进文本导出路径
+    if services.kinds.kind_of(doc.content_type, doc.is_folder) == services.kinds.KIND_SCENE:
+        raise BadRequestError(
+            "白板（场景）文档不支持导出为 Markdown / Word / PDF；请导出 PNG / SVG / 场景 JSON",
+            code="scene_not_exportable",
+        )
 
     version = services.content.latest_version(db, doc.id)
     content = services.content.load_content(version, doc) if version else ""

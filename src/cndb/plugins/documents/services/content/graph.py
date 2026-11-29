@@ -23,6 +23,7 @@ if TYPE_CHECKING:
     from cndb.plugins.accounts.models import User
 
 
+from cndb.plugins.documents.kinds import KIND_TEXT, kind_of, scene_excluded_types
 from cndb.plugins.documents.services import content as _pkg
 
 # 固定全名而非 __name__：拆包后日志分类必须仍是 …services.content（ADR 0180 D7）
@@ -93,7 +94,12 @@ def build_link_graph(
     if cached is not None and now - cached[0] < _GRAPH_CACHE_TTL_SECONDS:
         return cached[1]
 
-    filters: list[Any] = [Document.workspace_id == workspace_id, Document.is_deleted == False]  # noqa: E712
+    filters: list[Any] = [
+        Document.workspace_id == workspace_id,
+        Document.is_deleted == False,  # noqa: E712
+        # ADR 0203 I4：场景（白板）不进知识图谱——既不建节点也不建边。
+        Document.content_type.not_in(scene_excluded_types()),
+    ]
     if not admin:
         filters.append(visibility.visible_condition(db, workspace_id, user, is_admin=False))
     total = int(db.execute(select(func.count()).select_from(Document).where(*filters)).scalar_one())
@@ -175,6 +181,10 @@ def build_link_graph(
             for row in db.execute(select(DocumentVersion).where(DocumentVersion.id.in_(latest_ids))).scalars()
         }
     for doc in docs:
+        # ADR 0203 I4：双保险——查询已过滤场景，这里再按 kind 确认一次，避免
+        # 未来新增查询路径时静默把场景 JSON 当正文解析。
+        if kind_of(doc.content_type) != KIND_TEXT:
+            continue
         version = versions.get(doc.id)
         for link in parse.iter_wikilinks(_pkg.load_content(version, doc)):
             target_title = link["target"]

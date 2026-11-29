@@ -15,8 +15,11 @@ class DocumentCreate(BaseModel):
 
     title: str = Field(min_length=1, max_length=500)
     parent_id: int | None = None
-    content: str = ""  # markdown 原文；创建文件夹时忽略
+    content: str = ""  # markdown 原文（scene 时为场景 JSON）；创建文件夹时忽略
     is_folder: bool = False
+    # 文档体裁（ADR 0203 C2）：白名单 ``markdown`` / ``scene``，缺省 markdown。
+    # 文件夹忽略该字段；非法取值由写入口 assert_writable_content_type 返回 400。
+    content_type: str = Field(default="markdown", max_length=32)
     status: str = Field(default="draft", pattern="^(draft|published|archived)$")
     tag_ids: list[int] = Field(default_factory=list)
     sort_order: int = 0

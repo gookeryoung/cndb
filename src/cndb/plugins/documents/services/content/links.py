@@ -19,6 +19,7 @@ if TYPE_CHECKING:
     from cndb.plugins.accounts.models import User
 
 
+from cndb.plugins.documents.kinds import KIND_TEXT, kind_of, scene_excluded_types
 from cndb.plugins.documents.services import content as _pkg
 
 from . import access
@@ -68,6 +69,9 @@ def find_backlinks(
             Document.workspace_id == workspace_id,
             Document.is_deleted == False,  # noqa: E712
             Document.is_folder == False,  # noqa: E712
+            # ADR 0203 I4：场景（白板）不进文本管线——否则场景 JSON 里的字面量
+            # 会产生假反链。判定唯一入口 kinds.kind_of。
+            Document.content_type.not_in(scene_excluded_types()),
             *visibility_filters,
         )
         .order_by(Document.sort_order, Document.id)
@@ -88,7 +92,12 @@ def resolve_outgoing_links(db: Session, workspace_id: int, doc: Document) -> lis
 
     同一目标标题的多种写法（带锚点/别名）合并为一行，``raw`` 取首次出现的原文，
     便于前端原样展示；``anchor`` / ``alias`` 供修复与提示使用。
+
+    ADR 0203 I4：场景（白板）文档不进双链——返回空列表（场景 JSON 里的字面量
+    ``[[…]]`` 不是链接语义）。
     """
+    if kind_of(doc.content_type) != KIND_TEXT:
+        return []
     version = _pkg.latest_version(db, doc.id)
     links = parse.iter_wikilinks(_pkg.load_content(version, doc))
     if not links:
@@ -160,6 +169,9 @@ def repair_wikilinks(
     access.require_editor(db, workspace_id, user)
     if doc.is_folder:
         raise ConflictError("文件夹没有正文，无法修复链接")
+    # ADR 0203 I4：场景文档不参与双链（也不提供链接修复）
+    if kind_of(doc.content_type) != KIND_TEXT:
+        raise ConflictError("该文档类型不支持双链修复", code="doc_not_text")
 
     content = _pkg.load_content(_pkg.latest_version(db, doc.id), doc)
     applied: list[dict[str, Any]] = []

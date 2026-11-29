@@ -124,7 +124,8 @@ class TestResolvePublicShare:
         r = client.get(f"{SHARE_API}/{token}")
         assert r.status_code == 200, r.text
         body = r.json()
-        assert set(body) == {"title", "content", "updated_at"}
+        assert set(body) == {"title", "content", "updated_at", "kind"}
+        assert body["kind"] == "text"  # ADR 0203：分享页暴露体裁以便选阅读器
         assert body["title"] == "分享文档"
         assert "share-body" in body["content"]
         assert r.headers["cache-control"] == "no-store"
@@ -177,7 +178,8 @@ class TestResolvePublicShare:
         _add_share(db, folder["id"], "folder-token")
         r = client.get(f"{SHARE_API}/folder-token")
         assert r.status_code == 200, r.text
-        assert set(r.json()) == {"title", "updated_at"}
+        assert set(r.json()) == {"title", "updated_at", "kind"}
+        assert r.json()["kind"] == "folder"
 
     def test_folder_cannot_be_created_for_draft(self, client, ws, auth):
         draft = _create_doc(client, ws, auth, status="draft")

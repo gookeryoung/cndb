@@ -29,7 +29,9 @@ from .duplicate import (
 )
 from .fts import (
     _fts_upsert_sql,
+    _indexed_text,
     _sync_fts_delete,
+    scene_index_text,
     sync_fts,
 )
 from .graph import (
@@ -125,6 +127,7 @@ __all__ = [
     "_fts_upsert_sql",
     "_get_workspace",
     "_graph_cache",
+    "_indexed_text",
     "_mark_deleted_subtree",
     "_mark_open_change_requests_stale",
     "_normalize_ts",
@@ -162,6 +165,7 @@ __all__ = [
     "resolve_outgoing_links",
     "restore_document",
     "rollback_version",
+    "scene_index_text",
     "serialize_document",
     "serialize_documents",
     "set_document_pin",

@@ -78,8 +78,16 @@ def resolve_public_share(db: Session, token: str) -> tuple[DocumentShare, Docume
 
 
 def serialize_public_document(db: Session, doc: Document) -> dict[str, Any]:
-    """公开响应白名单：只暴露标题 / 正文 / 更新时间，不随内部序列化扩张."""
-    data: dict[str, Any] = {"title": doc.title, "updated_at": doc.updated_at}
+    """公开响应白名单：只暴露标题 / 正文 / 体裁 / 更新时间，不随内部序列化扩张.
+
+    ADR 0203：分享页需要知道体裁（``kind``）才能选阅读器——白板（scene）在 P4 走
+    只读白板渲染，P0 只把体裁暴露出去，不把场景 JSON 当 Markdown 渲染。
+    """
+    data: dict[str, Any] = {
+        "title": doc.title,
+        "updated_at": doc.updated_at,
+        "kind": services.kinds.kind_of(doc.content_type, doc.is_folder),
+    }
     if not doc.is_folder:
         data["content"] = services.content.load_content(services.content.latest_version(db, doc.id), doc)
     return data

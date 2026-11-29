@@ -42,6 +42,9 @@ DOC_STATUSES = (DOC_STATUS_DRAFT, DOC_STATUS_PUBLISHED, DOC_STATUS_ARCHIVED)
 
 CONTENT_TYPE_MARKDOWN = "markdown"
 CONTENT_TYPE_FOLDER = "folder"
+#: 场景 / 白板（ADR 0203）：正文存场景 JSON，不进文本管线。
+#: 取值用**中性格式名**而非第三方产品名（ADR 0203 D14）——Excalidraw 只是引擎与导入格式。
+CONTENT_TYPE_SCENE = "scene"
 # 原件族（ADR 0025）：PDF / 图片 / Excel / PowerPoint 原样存档，正文只读
 CONTENT_TYPE_PDF = "pdf"
 CONTENT_TYPE_IMAGE = "image"
@@ -522,6 +525,7 @@ __all__ = [
     "CONTENT_TYPE_MARKDOWN",
     "CONTENT_TYPE_PDF",
     "CONTENT_TYPE_PPTX",
+    "CONTENT_TYPE_SCENE",
     "CONTENT_TYPE_WORD",
     "CONTENT_TYPE_XLSX",
     "DCR_STATUSES",

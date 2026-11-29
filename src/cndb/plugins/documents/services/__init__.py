@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+#: 体裁判定（ADR 0203 I1）：services.kinds 是 kinds 模块的再导出，调用方
+#: 写 ``services.kinds.kind_of(...)`` 即可，无需 import 插件根模块。
+from cndb.plugins import documents as _documents_pkg
+
 from . import (
     ai,
     change_requests,
@@ -22,6 +26,8 @@ from . import (
     visibility,
 )
 
+kinds = _documents_pkg.kinds
+
 __all__ = [
     "ai",
     "change_requests",
@@ -33,6 +39,7 @@ __all__ = [
     "export_template_store",
     "importers",
     "issues",
+    "kinds",
     "move",
     "obsidian",
     "parse",
