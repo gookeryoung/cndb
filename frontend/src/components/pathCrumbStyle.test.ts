@@ -35,16 +35,17 @@ describe('导航路径样式契约（需求 0202）', () => {
     const link = ruleBody(css, '.cn-path-crumb-link')
     expect(link).toContain('color: var(--cn-text-primary)')
     expect(ruleBody(css, '.cn-path-crumb-link:hover')).toContain('color: var(--cn-brand-color)')
-    expect(ruleBody(css, '.cn-path-crumb-link:focus-visible')).toContain('outline: 2px solid var(--cn-brand-color)')
+    expect(ruleBody(css, '.cn-path-crumb-link:focus')).toContain('outline: 2px solid var(--cn-brand-color)')
   })
 
   it('C3：当前项加粗，与可点层级形成层级差', () => {
     expect(ruleBody(css, '.cn-path-crumb-current')).toContain('font-weight: var(--cn-weight-medium)')
   })
 
-  it('C2：可聚焦元素必须带 focus-visible 视觉反馈，「…」按钮同口径', () => {
+  // Chrome 81 基线（ADR 0026 D6）：选择器统一用 :focus，不用 :focus-visible
+  it('C2：可聚焦元素必须带 focus 视觉反馈，「…」按钮同口径', () => {
     expect(ruleBody(css, '.cn-path-crumb-ellipsis:hover')).toContain('var(--cn-brand-color)')
-    expect(ruleBody(css, '.cn-path-crumb-ellipsis:focus-visible')).toContain('outline')
+    expect(ruleBody(css, '.cn-path-crumb-ellipsis:focus')).toContain('outline')
   })
 
   it('C4：下钻层级的文件夹名是页面标题级字号 / 字重', () => {

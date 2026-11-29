@@ -50,7 +50,7 @@
 | # | 需求句（原文片段） | 可实施约束 | 涉及模块 | 验收方式 |
 |---|---|---|---|---|
 | C1 | 「不便于跳转」 | **每一级都可点**：根「文档」+ 全部中间层都可点；当前项（末段）为纯文本并带 `aria-current="page"`。列表页与编辑器同一口径 | `components/PathCrumb.tsx`、`DocumentsPage.tsx`、`DocumentEditorPage.tsx` | 单测：深层路径点中间层 → 跳到对应 `?parent=<id>`；末段不可点且带 `aria-current` |
-| C2 | 「不够醒目」（可达性） | 每级是**真控件**：渲染 `<a href>`（真实可跳转地址），`onClick` 里 `preventDefault` 后走 SPA 导航；`Tab` 可达、`Enter` 触发、`:focus-visible` 有焦点环 | `components/PathCrumb.tsx` | 单测：crumb 内每级是可聚焦 `<a>` 且带 `href`；键盘 `Enter` 触发导航 |
+| C2 | 「不够醒目」（可达性） | 每级是**真控件**：渲染 `<a href>`（真实可跳转地址），`onClick` 里 `preventDefault` 后走 SPA 导航；`Tab` 可达、`Enter` 触发、`:focus` 有焦点环（Chrome 81 基线用 `:focus`，见 ADR 0026 D6） | `components/PathCrumb.tsx` | 单测：crumb 内每级是可聚焦 `<a>` 且带 `href`；键盘 `Enter` 触发导航 |
 | C3 | 「不够醒目」 | 视觉提权：字号 `--cn-text-xs` → `--cn-text-sm`(13px)；链接色 `--cn-text-secondary` → `--cn-text-primary`（hover / focus 转 `--cn-brand-color`）；当前项 `font-weight: medium`；每级 `padding` + `--cn-radius-sm` + hover 底色 | `index.css`（`.cn-path-crumb`） | CSS 契约断言（读 `index.css` 字面文本）：`.cn-path-crumb` 内同时出现 `--cn-text-sm` / `--cn-text-primary` / `--cn-brand-color` |
 | C4 | 「不够醒目」（我在哪） | 列表页下钻（`parentId !== null`）时显示**当前文件夹标题**（一级标题，`--cn-text-lg` + `font-weight: semibold`），与面包屑同一左基线；根层不渲染 | `DocumentsPage.tsx`、`index.css` | 单测：`?parent=1` 时出现 `doc-path-title` 且文本为文件夹标题；根层不渲染 |
 | C5 | 「不便于跳转」（溢出） | 溢出统一折叠**中间**层、保留首尾：桌面 >3 段折叠为「首 + `…` + 末二段」，移动 >2 段折叠为「首 + `…` + 末段」；`…` 是 `Dropdown`，展开被折叠层级的可点列表 | `components/PathCrumb.tsx` | 单测：深层路径桌面渲染 `…` 且下拉含被折叠层级、点其一项可跳转；移动端折叠更激进 |
