@@ -53,7 +53,7 @@ export default function TeamListPage() {
   const enterTeam = (team: Team) => navigate(`/teams/${team.id}`)
 
   return (
-    <div className="cn-page" data-testid="team-list-page">
+    <div className="cn-page cn-page-width" data-testid="team-list-page">
       <div className="cn-team-list-head">
         <div>
           <Title level={3} style={{ margin: 0 }} data-testid="team-list-title">
@@ -107,7 +107,7 @@ export default function TeamListPage() {
               <span className="cn-team-list-icon" aria-hidden><ApartmentOutlined /></span>
               <span className="cn-team-list-main">
                 <span className="cn-team-list-name">
-                  {team.name}
+                  <span className="cn-team-list-name-text" title={team.name}>{team.name}</span>
                   <Tag color={TEAM_ROLE_COLOR[team.current_user_role ?? 'member']}>
                     {teamRoleLabel(team.current_user_role)}
                   </Tag>

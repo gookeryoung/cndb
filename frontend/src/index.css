@@ -1402,11 +1402,21 @@ button.ant-btn-primary:not([disabled]):not(.ant-btn-dangerous):active {
   color: var(--cn-text-secondary);
 }
 
+/* 计数胶囊（侧栏 rail / 分组头 / 我的视图 / 切换器共用）.
+ * 必须显式给 line-height：这些胶囊都落在 flex 容器里（flex 子项被 blockify），
+ * 会把祖先行高（侧栏菜单项 34px）继承下来撑成一个竖直的大方框 ——
+ * 现场表现就是「侧栏数字外框异常」。钉死 18px 行高 + 居中 + 不收缩。 */
 .cn-ws-group-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  min-width: 18px;
   padding: 0 var(--cn-space-sm);
   border-radius: var(--cn-radius-pill);
   font-size: var(--cn-text-2xs);
   font-variant-numeric: tabular-nums;
+  line-height: 18px;
   color: var(--cn-text-muted);
   background: var(--cn-bg-subtle);
   border: 1px solid var(--cn-border);
@@ -1747,8 +1757,11 @@ button.ant-btn-primary:not([disabled]):not(.ant-btn-dangerous):active {
 /* ─────────────── 主页：内容宽度收口 + 双列（需求 0160 C2） ───────────────
  * 顶栏 44px、无工作区级侧栏时，内容区若铺满会显得“空”（行内文字被拉成两头）；
  * 统一用一个居中容器 + 定宽右栏，超宽屏不再随视口膨胀。 */
-/* 页面根容器沿用 `.cn-page`（H30：统一留白），这里只补主页的宽度上限：
- * 超宽屏不再让内容随视口膨胀，避免行内文字被拉成两头空。 */
+/* 内容宽度收口（一把尺）：概览首页 / 全部工作区 / 全部团队三个无工作区上下文的
+ * 页面共用同一个居中容器，切换页面时左右边界不再跳变（0206 之前只有前两页有上限，
+ * `/teams` 满幅，于是同一层级的列表页宽度不一致）。
+ * 页面根容器沿用 `.cn-page`（H30：统一留白），这里只补宽度上限。 */
+.cn-page-width,
 .cn-home-page {
   width: 100%;
   max-width: 1360px;
@@ -1792,13 +1805,20 @@ button.ant-btn-primary:not([disabled]):not(.ant-btn-dangerous):active {
   color: var(--cn-text-muted);
 }
 
-/* 待办徽标（ADR 0160 P2）：只在有待办时出现，与工作区计数的中性灰底区分 */
+/* 待办徽标（ADR 0160 P2）：只在有待办时出现，与工作区计数的中性灰底区分.
+ * 行高与 flex 口径同 `.cn-ws-group-count`（不继承菜单项的 34px 行高，否则外框被撑高） */
 .cn-home-nav-pending {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  min-width: 18px;
   margin-inline-start: var(--cn-space-sm);
   padding: 0 var(--cn-space-sm);
   border-radius: var(--cn-radius-pill);
   font-size: var(--cn-text-2xs);
   font-variant-numeric: tabular-nums;
+  line-height: 18px;
   color: var(--cn-bg-container);
   background: var(--cn-brand-color);
 }
@@ -1812,29 +1832,47 @@ button.ant-btn-primary:not([disabled]):not(.ant-btn-dangerous):active {
   margin-inline: var(--cn-space-2xl);
 }
 
+/* 工作区列表面板：宽度上限由外层 `.cn-home-page` 统一收口，这里不再叠第二道上限
+ * （两层各写一个 max-width 只会漂移，视觉上面板还会比同层页面窄一截）。 */
 .cn-ws-list-page {
-  max-width: 1100px;
+  width: 100%;
 }
 
-/* ── 概览首页（需求 0206 C1）───────────────────────────────────────────── */
+/* ── 概览首页（需求 0206 C1）───────────────────────────── */
+/* 纵向节奏交给根容器的 `gap`（`.cn-page`），这里不再叠 margin-bottom：
+ * 两者相加会把「标题 → 摘要 → 双列」的间距变成 gap + margin 的混合值，
+ * 三个区块之间的留白于是各不相同。 */
 .cn-home-landing-head {
   display: flex;
   flex-direction: column;
   gap: var(--cn-space-xs);
-  margin-bottom: var(--cn-space-lg);
 }
 
+/* 摘要行：一行 ≤3 项，窄屏自动折行而不是把三块挤成三条窄缝
+ * （固定 repeat(3, 1fr) 在 375px 上每块仅 ~110px，数字与标签互相挤压）。 */
 .cn-home-summary {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
   gap: var(--cn-space-md);
-  margin-bottom: var(--cn-space-lg);
+}
+
+/* 移动端固定两列：三项落到 2 + 1 时，让「待我处理」占满整行（行动型指标比左侧两项更长，
+ * 挤在半行会把标签折成三行）；auto-fit 在 375px 下同样是 2 列，这里只负责跨列。 */
+@media (max-width: 767.98px) {
+  .cn-home-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .cn-home-summary-item:last-child {
+    grid-column: 1 / -1;
+  }
 }
 
 .cn-home-summary-item {
   display: flex;
   flex-direction: column;
   gap: var(--cn-space-2xs);
+  min-width: 0;
   padding: var(--cn-space-md) var(--cn-space-lg);
   border: 1px solid var(--cn-border);
   border-radius: var(--cn-radius-lg);
@@ -1848,8 +1886,10 @@ button.ant-btn-primary:not([disabled]):not(.ant-btn-dangerous):active {
   border-color: var(--cn-brand-color);
 }
 
+/* KPI 数字用标尺最大档（xl = 20px）。原写 `--cn-text-2xl` 从未在 :root 声明过，
+ * 是个空引用 —— 浏览器丢掉该声明，数字于是继承正文 14px，三块摘要看不出轻重。 */
 .cn-home-summary-value {
-  font-size: var(--cn-text-2xl);
+  font-size: var(--cn-text-xl);
   font-weight: var(--cn-weight-semibold);
   line-height: 1.2;
   color: var(--cn-text);
@@ -1862,7 +1902,9 @@ button.ant-btn-primary:not([disabled]):not(.ant-btn-dangerous):active {
 
 .cn-home-landing-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 360px;
+  /* 右栏 280–360 可伸缩：原来定死 360px，内容区一变窄就把主卡挤到 500px 出头，
+     行内「名称 + 徽标 + 计数 + 时间」全被压成省略号。 */
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 360px);
   gap: var(--cn-space-xl);
   align-items: start;
 }
@@ -1871,6 +1913,8 @@ button.ant-btn-primary:not([disabled]):not(.ant-btn-dangerous):active {
   grid-template-columns: minmax(0, 1fr);
 }
 
+/* 窄于 1600：内容区已不足「rail(260) + 主卡(≈900) + 右栏(360)」，右栏堆叠到主卡下方。
+ * 阈值来自 `BREAKPOINT.wide`（tokens.ts），改标尺时同步。 */
 @media (max-width: 1599.98px) {
   .cn-home-landing-grid {
     grid-template-columns: minmax(0, 1fr);
@@ -2067,6 +2111,10 @@ button.ant-btn-primary:not([disabled]):not(.ant-btn-dangerous):active {
 }
 
 .cn-home-teams-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-weight: var(--cn-weight-medium);
   color: var(--cn-text);
 }
@@ -2175,11 +2223,17 @@ button.ant-btn-primary:not([disabled]):not(.ant-btn-dangerous):active {
 }
 
 .cn-myviews-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  min-width: 18px;
   margin-left: auto;
   padding: 0 var(--cn-space-sm);
   border-radius: var(--cn-radius-pill);
   font-size: var(--cn-text-2xs);
   font-variant-numeric: tabular-nums;
+  line-height: 18px;
   color: var(--cn-text-muted);
   background: var(--cn-bg-subtle);
   border: 1px solid var(--cn-border);
@@ -11116,6 +11170,11 @@ body.cn-doc-focus-view .cn-doc-stats {
 }
 
 .cn-scope-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  min-width: 18px;
   margin-left: auto;
   padding: 0 var(--cn-space-xs);
   border-radius: var(--cn-radius-pill);
@@ -11124,6 +11183,7 @@ body.cn-doc-focus-view .cn-doc-stats {
   color: var(--cn-text-muted);
   font-size: var(--cn-text-2xs);
   font-variant-numeric: tabular-nums;
+  line-height: 18px;
 }
 
 .cn-scope-manage.ant-btn {
@@ -11296,13 +11356,17 @@ body.cn-doc-focus-view .cn-doc-stats {
   align-items: center;
   gap: var(--cn-space-md);
   flex-wrap: wrap;
-  margin-bottom: var(--cn-space-lg);
+  /* 纵向节奏由 `.cn-page` 的 gap 承担，这里不再叠 margin */
 }
 
+/* 团队行：宽屏多列铺开（auto-fill）—— 团队只有名称/角色/规模几个字段，
+ * 一行铺满 1360px 时左侧文字与右侧箭头之间会空出一大段，看起来像没渲染完。
+ * 列宽用 `min(340px, 100%)`：320px 窄屏上也只落一列，不会横向溢出。 */
 .cn-team-list {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr));
   gap: var(--cn-space-sm);
+  align-items: stretch;
 }
 
 .cn-team-list-row {
@@ -11310,6 +11374,7 @@ body.cn-doc-focus-view .cn-doc-stats {
   align-items: center;
   gap: var(--cn-space-md);
   width: 100%;
+  min-width: 0;
   padding: var(--cn-space-md) var(--cn-space-lg);
   border: 1px solid var(--cn-border);
   border-radius: var(--cn-radius-lg);
@@ -11339,8 +11404,22 @@ body.cn-doc-focus-view .cn-doc-stats {
   display: flex;
   align-items: center;
   gap: var(--cn-space-xs);
+  min-width: 0;
   font-weight: var(--cn-weight-semibold);
   color: var(--cn-text);
+}
+
+/* 名称本体占满剩余宽度并可省略：徽标（我的角色 Tag）不可收缩，否则会把名称挤没 */
+.cn-team-list-name-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cn-team-list-name .ant-tag {
+  flex: none;
+  margin-inline-end: 0;
 }
 
 .cn-team-list-meta {

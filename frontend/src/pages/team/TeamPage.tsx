@@ -268,7 +268,10 @@ export default function TeamPage() {
   }
 
   return (
-    <div style={{ padding: isMobile ? 12 : 24 }} data-testid="team-page">
+    /* 宽度上限与「全部团队 / 全部工作区 / 概览」共用同一把尺（`.cn-page-width`）：
+       团队详情页此前是满幅，从列表页点进来左右边界会突跳。内边距仍是本页原有的
+       移动 / 桌面分档，本次只收宽度。 */
+    <div className="cn-page-width" style={{ padding: isMobile ? 12 : 24 }} data-testid="team-page">
       <div className="cn-team-toolbar">
         <TeamSwitcher teams={teams} activeId={active.id} onCreate={() => setCreateOpen(true)} />
         <Text type="secondary">团队只承载管理面与策略；数据权限仍在各工作区</Text>
