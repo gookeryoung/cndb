@@ -1,0 +1,20 @@
+# 术语分片索引（机器生成）
+
+> 本文件由 `make context-split` 从 [CONTEXT.md](../../CONTEXT.md) 生成，**勿手改**；术语的唯一来源仍是 CONTEXT.md（AGENTS §1 单一来源）。
+> 全量术语表见 [CONTEXT.md](../../CONTEXT.md)；域划分见 [README.md](README.md)。
+
+
+按域只加载需要的分片，不要整份读 `CONTEXT.md`（约 73 KB）。
+
+| 分片 | 术语数 | 文件 |
+|---|---|---|
+| design | 15 | [design.md](design.md) |
+| help | 4 | [help.md](help.md) |
+| pipeline | 6 | [pipeline.md](pipeline.md) |
+| analytics | 22 | [analytics.md](analytics.md) |
+| accounts | 2 | [accounts.md](accounts.md) |
+| documents | 33 | [documents.md](documents.md) |
+| tables-data | 15 | [tables-data.md](tables-data.md) |
+| workspace-team | 16 | [workspace-team.md](workspace-team.md) |
+| platform | 13 | [platform.md](platform.md) |
+| **合计** | **126** | [../CONTEXT.md](../CONTEXT.md) |

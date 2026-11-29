@@ -1,6 +1,6 @@
 # ADR 0203: 白板（场景）作为文档新体裁（kind 矩阵 + 内置场景模板 + 三态导出 + 沙箱子应用）
 
-Status: Proposed（待评审）
+Status: Accepted（2026-12-03 人工确认「按建议，开工」并逐期验收 P0 / P1 / P2a / P3 / P4；P2b 编辑能力未开工，故不置 Implemented）
 Date: 2026-12-03
 Related: `src/cndb/plugins/documents/models.py`、`src/cndb/plugins/documents/services/content/write.py`、`src/cndb/plugins/documents/services/content/fts.py`、`src/cndb/plugins/documents/services/content/links.py`、`src/cndb/plugins/documents/routers/documents.py`、`src/cndb/plugins/documents/routers/public.py`、`src/cndb/plugins/documents/services/charts/inline.py`、`src/cndb/plugins/documents/services/content_builtins.py`、`src/cndb/plugins/documents/services/obsidian.py`、`src/cndb/plugins/workspaces/services/workspace_backup.py`、`frontend/src/components/Document/docFormat.ts`、`frontend/src/pages/documents/DocumentsPage.tsx`、`frontend/src/pages/documents/DocumentEditorPage.tsx`、`frontend/vite.config.ts`、`frontend/scripts/browser-baseline.mjs`、`frontend/scripts/check-browser-compat.mjs`、`frontend/scripts/bundle-budget.json`、`docs/adr/0025-document-asset-formats.md`、`docs/adr/0026-chrome81-compat.md`、`docs/adr/0052-document-chart-inline-embed.md`、`docs/adr/0177-document-template-integration.md`、`docs/adr/0185-content-template-builtin-library.md`、`docs/adr/0195-design-csg-kernel-upgrade.md`
 需求卡片: `docs/requirements/0203-excalidraw-whiteboard.md`（需求原文与约束编号的唯一副本）
@@ -72,7 +72,7 @@ Related: `src/cndb/plugins/documents/models.py`、`src/cndb/plugins/documents/se
 
 > 跨需求长期生效的不变量须在 ADR `Proposed → Accepted` 前登记入 [CONSTRAINTS.md](../CONSTRAINTS.md)，来源写 `ADR 0203 I#`（H27，ADR 0119）；本 ADR 作废删除前，先迁移仍在生效的 H 条目。
 >
-> **拟登记（2 条）**：I1（体裁判定单一入口）、I2（未知体裁 fail-safe）。I3 / I4 / I5 由接口层与结构测试守住，不进 H 台账——每加一条 H 都是永久的 grep 与 constraint-check 成本，只有「会被反复写歪且后果不可逆」的口径才值得登记。登记需人工确认（H 条目增删改不得由 LLM 自行决定）。
+> **待登记（2 条，等 P2b 前的人工确认）**：I1（体裁判定单一入口）、I2（未知体裁 fail-safe）。收口时人工确认「收口即可」，H 台账暂未录入——P0-P4 的实现与测试已按这两条口径落地，登记属台账动作，不阻塞本轮。I3 / I4 / I5 由接口层与结构测试守住，不进 H 台账——每加一条 H 都是永久的 grep 与 constraint-check 成本，只有「会被反复写歪且后果不可逆」的口径才值得登记。登记需人工确认（H 条目增删改不得由 LLM 自行决定）。
 
 ## Decision
 
@@ -314,19 +314,23 @@ def assert_writable_content_type(content_type: str) -> None:
 
 ## 交接（会话结束更新）
 
-- 当前阶段：**Proposed / P0 + P1 + P2a + P3 + P4 已落地**（仅 P2b 编辑能力未开工）
-- P2a 的口径修正（已回写 §8 分期）：只读态用**静态 SVG 渲染器**实现，不引入引擎；沙箱子应用随 P2b 一起落地。理由：只读态不需要交互，纯函数渲染器换来「零新依赖 / 零构建链变更 / 引擎不可用时仍可看 / 纯函数可测」四项收益，且让 P2a 的风险从「高」降到「中」
-- 已完成：需求卡片 `docs/requirements/0203-excalidraw-whiteboard.md`（C1..C20 + 同类应用对照）、本 ADR（D1..D16 + I1..I5，2026-12-03 二轮评审意见已并入）；**P0**：`kinds.py` 裁决单一入口 + `CONTENT_TYPE_SCENE="scene"` + 写入口白名单 + 文本管线排除（fts / links / graph / references / search 重建）+ 导出 400 守卫 + 分享响应带 `kind`；**P3**：`services/scene_builtins.py` 四套内置模板（流程图 / 架构图 / 时间线 / 泳道，代码常量）+ 单一只读端点 `GET …/document-scene-templates/builtin` + 模板页第三区「白板模板」+ 「用它新建白板」/「导出 JSON」；**零迁移、零备份变更**（D8 的自定义模板表延后）；**P4**：`scene/importers.py`（`.excalidraw` 归一化直存 / Obsidian `.canvas` 结构映射，无法映射字段整份保留在 `_canvas_original`）+ 导入链路分派（`.excalidraw` / `.canvas` → `content_type=scene`，同名不同体裁按改名处理、不互相覆盖）+ 分享页 `kind=scene` 走只读白板渲染；**P1**：`services/scene/`（`limits` / `validate` / `diff` / `svg` 四个纯函数模块）+ 写路径接入权威校验（建行前拒绝、不留痕迹）+ 修改申请元素级摘要（`diff_payload` 对场景返回 `scene` 子载荷）
-- 下一步：
-  1. 人工评审本 ADR（重点：D1 仓储形态、D7 沙箱形态、D8 模板表延后、D14 取值名）；
-  2. 评审通过后先做 **D7 spike**：搭最小 `scene-app` + 引擎 + 宿主 iframe，跑 `pnpm build` / 子应用 compat 检查 / 体积检查 / `chrome81-smoke` 白板用例，把实测结论回写 D7；
-  3. 确认登记 I1 / I2 两条 H 条目（H27 要求 `Proposed → Accepted` 前完成）；
-  4. 通过后按 P0 → P1 → P2a → P2b → P3 → P4 逐期实施，每期一个提交并回填「落地状态」。
+- 当前阶段：**P0-P4 已落地，P2b 未开工**。整体状态 `Accepted`（未全期落地，不置 `Implemented`）。
+- 已完成（按提交顺序）：
+  - **P0** `7c175a26`：`kinds.py` 体裁判定单一入口 + `CONTENT_TYPE_SCENE="scene"` + 写入口白名单 + 文本管线排除（fts / links / graph / references / 搜索重建）+ 导出 400 守卫 + 响应带 `kind`
+  - **P1** `f0680286`：`services/scene/`（limits / validate / diff / svg）+ 写路径权威校验（建行前拒绝、不留痕迹）+ 修改申请元素级摘要 + SVG 白名单消毒（DOCTYPE / ENTITY 预检拒绝）
+  - **P2a** `3f86cec5`：前端 `DocKind` 镜像 + **未知体裁 fail-safe 只读** + 静态 SVG 渲染器 + 只读视图 + 新建白板三档入口 + 编辑器按 kind 分派并禁用 Markdown 编辑
+  - **P3** `6553aeb4`：内置白板模板库（4 套代码常量）+ 单一只读端点 + 模板页第三区 + 页签与列表入口（零迁移、零备份变更）
+  - **P4** `4b54d537`：`.excalidraw` / Obsidian `.canvas` 导入 + 同名不同体裁按改名处理 + 分享页 `kind=scene` 只读渲染
+- 下一步（P2b 开工前必须先做）：
+  1. **D7 spike**：搭最小 `frontend/scene-app/`（引擎 + 宿主 iframe + `postMessage`），跑 `pnpm build` / 子应用 compat 检查 / 体积检查 / `chrome81-smoke`，据实测回写 D7 的 A / B / C 结论；
+  2. 确认登记 I1 / I2 两条 H 条目（H27 要求在 P2b 进入实现前完成）；
+  3. spike 通过后按 P2b 分期实施（沙箱 + 工具栏 + 保存链路 + 元素级摘要展示）。
 - 已知坑：
-  - **未知 `content_type` 必须只读兜底**（`docFormat.ts:54-73` 现状会回落 Markdown 编辑器），这是本方案最高危点，发布顺序必须「后端先、前端后」。
-  - `/document-scene-templates/builtin` 必须声明在 `/{doc_id}` 与 `/{template_id}` 之前，否则 `builtin` 被当 int 解析成 422（ADR 0185 已踩过）。
-  - `check-browser-compat` 与 `bundle-budget` 都只看 `dist/assets`：沙箱子应用落在 `dist/scene/` 对它们是**不可见**的——因此子应用门禁必须自建，且与主站共用同一份 `FORBIDDEN_IN_CSS` 常量，别写成第二份口径。
-  - iframe 的 `sandbox` 不要加 `allow-same-origin`（否则子应用可触达宿主 DOM / cookie，等于放弃隔离）；`postMessage` 必须双向校验 `origin` 与 `source`。
-  - `bundle-budget.json` 不得手改（H32），必须 `--set-budget --only <chunk> --reason "…"`。
-  - 备份是加法式演进：本期零变更；将来若加模板表，新增键**不升** `BACKUP_VERSION`（升版本会破坏「新包被旧端恢复」的兼容承诺）。
-- 最近一次全绿：本轮仅文档改动，`make check-docs` 已通过（2026-12-03）
+  - **未知 `content_type` 必须只读兜底**（`docFormat.ts` 的 `FALLBACK`），这是本方案最高危点；发布顺序必须「后端先、前端后」。
+  - `/document-scene-templates/builtin` 若将来加 CRUD，必须声明在 `/{template_id}` **之前**（ADR 0185 已踩过 `builtin` 被当 int 解析成 422）。
+  - `check-browser-compat` 与 `bundle-budget` 都只看 `dist/assets`：P2b 的沙箱子应用落在 `dist/scene/` 对它们**不可见**——子应用门禁必须自建，且与主站共用同一份 `FORBIDDEN_IN_CSS` 常量，别写成第二份口径。
+  - iframe 的 `sandbox` 不要加 `allow-same-origin`；`postMessage` 必须双向校验 `origin` 与 `source`。
+  - **校验勿用 `payload.get(...) or []`**：`{}` / `""` 是 falsy，会被静默当成「空场景」通过（P1 已踩过）。
+  - 渲染用户可控 SVG **只能** data URL + `<img>`，禁 `dangerouslySetInnerHTML`（P3 已自纠过一次）。
+  - 备份是加法式演进：本期零变更；将来若加模板表，新增键**不升** `BACKUP_VERSION`。
+- 最近一次全绿：2026-12-03，`make lint` / `make typecheck` / `make adr-check`（99 ADR / 0 error）/ `tsc` / `eslint` / 场景与导入后端 6 文件 / 分享页与文档域前端 654 例。

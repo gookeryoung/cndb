@@ -1,0 +1,25 @@
+# 术语分片：workspace-team
+
+> 本文件由 `make context-split` 从 [CONTEXT.md](../../CONTEXT.md) 生成，**勿手改**；术语的唯一来源仍是 CONTEXT.md（AGENTS §1 单一来源）。
+> 全量术语表见 [CONTEXT.md](../../CONTEXT.md)；域划分见 [README.md](README.md)。
+
+共 16 条。表格列与 CONTEXT.md 一致（Term / Meaning / Notes）。
+
+| Term | Meaning | Notes |
+|---|---|---|
+| 双轨制写入 | owner/editor（且工作区 allow_edit 开启）编辑直编直存；viewer 或 allow_edit 关闭时编辑自动生成修改申请（后端返回 202 + change_request 载荷） | 分派逻辑在 records 写路径 `dispatch_change_request`；批量删除生成含多个 delete item 的单条申请 |
+| 三区布局 | 工作区与数据表权限页的成员展示形态：所有者区（含转让入口）/ 编辑者区 / 查看者区，各自独立卡片与添加成员入口 | 门控收敛为 owner（工作区设置与成员管理仅 owner 可操作）；角色三级 owner/editor/viewer |
+| 团队（Team） | 工作区的组织层：一个工作区至多归属一个团队（`team_id` 可空 = 个人工作区），团队单层不嵌套，团队下工作区以**平铺列表**呈现（无树） | 见 ADR 0153；团队只产「管理面权限 + 授权模板」，数据面判定仍在工作区 |
+| 团队切换器 / 首页团队分组 | 顶栏按「已收藏 → 团队 → 个人」分组的工作区切换面板；首页默认按同一口径分组（chips 收窄、组内平铺无树、折叠持久化），团队组头直达团队页 | 见需求 0157；桌面面包屑「团队名 › 工作区名」，个人工作区显示「个人」（只是标识，不可点）；移动端抽屉顶部「团队 → 工作区」两级导航；**无团队时不再隐藏团队入口**（见下行「团队入口」） |
+| 团队入口（Team Entry） | 「团队」这个层级必须在主入口上**可感知**，因此不按「是否已有团队」做门控：主页 rail「我的团队」分区、主页「我的团队」板块、顶栏切换器（无团队时的空态分组）、工作区空态、移动端抽屉均常驻，无团队时给「说明 + 新建团队」引导；「新建团队」是一级动作（切换器分组内与底栏、团队页头部、命令面板 `new-team`、移动端抽屉、工作区设置「所属团队」旁），全站共用 `components/CreateTeamModal` + `hooks/useTeamCreate` 一份实现，落点是 `/teams?create=1`（团队列表页，见下行「主页分层」） | 见需求 0204；硬约束不变：`GET /teams` 仍只返回本人所属团队、非成员 404，「可感知」不得靠枚举团队实现（ADR 0153 D4 / H49、H50）；「加入团队」真实通道（邀请链接 / 申请审批）属 P2，须另立 ADR |
+| 团队页分区 | `/teams/:tid?section=`（overview / workspaces / members / policy / search）：团队切换器 + 团队头部 + 分区页签，选中团队与分区由 URL 决定 | 见需求 0157；`/teams` 是**团队列表页**（需求 0206 C3 起，不再是「自动落到第一个团队」）；分区范式与工作区设置 / 统计页一致（`?section=`）；删除团队在「策略 · 危险区」 |
+| 主页分层（Home Layering） | 无工作区上下文的三页职责分离：`/home` **概览**（摘要行 + 我的团队≤5 + 最近访问≤5 + 我的视图，每块右上角都有「查看全部 →」出口）/ `/w` **全部工作区**（纯列表：搜索 + 新建/导入 + 团队筛选 chips + 列表，保留收藏分组 / 团队分组 / 拖拽 / 展开）/ `/teams` **全部团队**（团队平铺列表 + 新建团队 + 空态） | 见需求 0206；`/` 与登录 / 注册后落 `/home`；团队详情仍是 `/teams/:tid`（分区页签不变）；左侧 rail 收缩为四项纯导航（概览 / 全部工作区 / 全部团队 / 最近访问，后者只在非概览页），不再重复内容区已有的工作区清单、收藏分组、团队清单与视图聚合入口；页头锚点三页同名（概览 / 全部工作区 / 全部团队） |
+| 管理面 / 数据面 | 管理面 = 团队 owner/admin 或工作区 owner（成员、设置、策略、备份）；数据面 = 工作区角色（owner/editor/viewer）决定的读写 | `team_admin` 默认不获得数据面（读数据仍 404）；判定唯一入口 `workspaces/permissions.py::resolve_capabilities` |
+| 工作区链接（Linked Workspace） | 跨工作区的**受控只读引用**：消费方发起 → 源工作区 owner 批准 → 到期自动失效；只挂 GET 读路径（结构 / 行 / CSV），不搬迁数据、不提供任何写入口。两级授权：**A 批量只读成员**（批准即在源工作区创建真实 `viewer` 成员，撤回 / 过期只删链接创建的那些）/ **B′ 团队数据授权**（源 owner 授「团队 = viewer」，只产 `data_role`、不产管理面） | 见 ADR 0154；两级都**不新增绕过行级规则的通路**（H15 原文不变，行级 / 字段隐藏照旧）；链接与团队授权不进工作区备份，源表删除级联清理；MVP 不接分析 / 流水线 / lookup / 检索 / 文档引用 |
+| 权限解析（Capabilities） | 单一判定出口：显式工作区角色 > 团队策略默认角色 > 无，返回 `data_role` / `can_manage` 与来源归因 `sources` | 见 ADR 0153 D5；403 文案（ADR 0047）与前端门控 `useCapabilities` 共用同一载荷 |
+| 工作区可见性（三档） | `public` 团队成员只读（未挂团队时等价 `member`）/ `member` 工作区成员（默认）/ `private` **仅工作区所有者**（成员读 404，列表与跨工作区检索均不返回） | 见 ADR 0153 D6；P1 起真正参与 `resolve_capabilities`；P2 收尾时迁移 `f2b3c4d5e6a7` 先把存量 `private` 归一为 `member`（行为与升级前一致）再启用「仅所有者」语义 |
+| 工作区模块（WorkspaceModule） | 工作区级功能范围开关：可勾选模块集合 `modules ⊆ {tables, documents, design}`（非空、任意组合），「数据表」强绑定派生数据分析与数据同步（不单独勾选）；质量检查按域拆分入口：数据表域 `/pipelines`、文档域 `/documents/pipelines`（文档区胶囊页签，留在文档上下文），共用 GitHub 风格双栏页面（左规则清单 / 右结果历史）且规则 / 动作 / 运行历史按 `domain` 过滤；工作区级「质量检查」页签在非文档上下文恒显，文档上下文由文档区页签承载；目录按模块 + 域过滤 | 见 ADR 0080（Implemented）：落库为 `workspaces_workspace.modules` JSON 集合；后端唯一推导入口 `workspaces/modules.py::resolve_features`、前端 `workspaceModules.ts`；顶部页签按勾选模块渲染（数据表 → 文档 → 设计 → 数据分析 → 数据同步 → 质量检查 → 工作区设置），落地段取第一个可用模块（tables → documents → design）；落地前现状为三值枚举 `workspace_type`（data_doc / data / doc），迁移映射 `data_doc→全三、data→tables、doc→documents+design` |
+| 工作区归档备份（Workspace Archive Backup） | 工作区级全量备份的 tar.gz 归档：`manifest.json`（协议 v1，`kind="workspace_backup"`，含 `include_secrets` 选项）+ `payload/backup.json`（v9，v8 超集：补文档历史版本/草稿/回收站/置顶/分享/议题/表成员/视图可见性/数据源会话含密钥/entrant cursor）+ `payload/files/`（附件与文档外存内容原文件，内容寻址命名）；与 CLI 系统级全库备份（`cli/backup.py`）并存，kind 字段区分 | 见 ADR 0075；流水类（审计日志、同步运行历史、议题事件流、core_event）与个人级 LLM 数据明确排除；旧版单 JSON 备份（v1-8）导入路径保留兼容 |
+| 覆盖恢复（Workspace Restore） | 把归档备份原地还原到既有工作区：先 `clear_workspace_content` 清空业务数据（保留 `workspaces_workspace` 行与成员），再走与新建导入同一落库入口全量重建；仅 owner 可调用，运行中同步任务须先停止（30s 超时拒绝） | 见 ADR 0075 D3/D4；与「从备份导入为新工作区」（`POST /import`）并存；前端双重确认（勾选 + 输入工作区名） |
+| 示例工作区包（Demo Workspace Pack） | 随包发布的示例工作区归档（`examples/demo-packs/<scenario>.tar.gz`，ADR 0075 v9 格式、`include_secrets=false`）；帮助页「创建示例工作区」按场景一键导入到**当前用户名下新建工作区**，不修改既有工作区、不创建演示账号 | 见需求 0106；端点 `POST /api/v1/help/examples/{scenario}/workspace`，复用 `workspaces/services/workspace_import.py` 的归档导入与 ID 重映射；资产缺失返回 404；`cndb seed` 仅作开发 / e2e 夹具，库非空时默认拒绝、需 `--force` |
+| 默认落地页顺序（Landing Order） | 每用户「进入工作区时先打开哪个模块」的三模块优先序（`tables` / `documents` / `design` 的完整排列）：根路由 `/w/:wid` 与「落在未启用模块的回落」按该顺序取第一个已启用模块；缺项按默认序补尾，未设置时等价 `tables → documents → design` | 见需求 0161；落库 `accounts_user.preferences.landing_order`（零迁移、按用户隔离、不进工作区备份），端点 `GET /api/v1/accounts/preferences` 与 `PUT …/preferences/landing-order`；唯一判定入口 `frontend/src/utils/workspaceModules.ts::workspaceLandingSegment(modules, landingOrder)`（后端默认序常量 `DEFAULT_LANDING_ORDER`）；只管默认落地，不改顶部一级导航顺序、「切工作区保持当前模块」、深链与「继续上次」；配置入口「个人设置 → 默认页」 |
