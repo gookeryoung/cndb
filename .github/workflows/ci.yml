@@ -568,6 +568,12 @@ jobs:
   # 采的，与真 runner 在 FCP / LCP 上差 20%~60%，导致时序指标长期误报。
   # 本 job 在真 runner 上连跑 N 轮（默认 10），由 perf-baseline-ci.mjs 取中位数回填。
   # 产物 baselines.json 作为 artifact 上传，人工 review 后提交（不自动 commit）。
+  #
+  # 采集模式（2026-11-29 修复）：perf-baseline-ci.mjs 会置 PERF_BASELINE_CAPTURE=1，
+  # 让 perf spec 只写读数、跳过与**当前**基线的比对。否则本 job 会自指：基线偏紧
+  # => 断言失败 => 中止 => 新基线永远采不出来（当时 ci 段只有 3 轮样本，+15% 容差
+  # 在 runner 抖动下常年超标，采集链路长期卡死）。硬上限（LCP 4500ms / eventMax 600ms /
+  # longTaskMax 400ms / DOM 规模）与基线来源无关，采集时仍然生效。
   perf-baseline:
     name: Perf baseline (ci)
     needs: changes

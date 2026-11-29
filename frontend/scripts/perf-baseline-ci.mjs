@@ -27,6 +27,7 @@ import path from 'node:path'
 import process from 'node:process'
 import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
+import { createRequire } from 'node:module'
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url))
 const frontendDir = path.resolve(scriptDir, '..')
@@ -59,9 +60,9 @@ if (!isCi && !allowNonCi) {
 }
 
 /** 运行子进程并继承输出；非 0 退出码直接拒绝 */
-function run(command, args) {
+function run(command, args, env = process.env) {
   return new Promise((resolve, reject) => {
-    const child = spawn(command, args, { cwd: frontendDir, env: process.env, stdio: 'inherit' })
+    const child = spawn(command, args, { cwd: frontendDir, env, stdio: 'inherit' })
     child.on('error', reject)
     child.on('exit', (code) => {
       if (code === 0) resolve()
@@ -93,13 +94,24 @@ async function summarize(file, round) {
 }
 
 async function main() {
-  const pnpm = process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm'
   await rm(runsDir, { recursive: true, force: true })
   await mkdir(runsDir, { recursive: true })
 
+  // 不能 spawn 裸命令 `pnpm` / `pnpm.cmd`：Windows 上 Node 25 对 .cmd 直接 spawn
+  // 会抛 EINVAL（需要 shell:true，但那会引入参数拼接风险），仓库已有约定是
+  // 用 process.execPath 直接跑 CLI 入口（同 scripts/e2e-affected.mjs）。
+  const playwrightCli = createRequire(import.meta.url).resolve('@playwright/test/cli')
+
   const runFiles = []
+  // 采集模式：让 spec 跳过与基线的比对（只写读数）。不置位的话本脚本会自指：
+  // 基线偏紧 => 断言失败 => 中止 => 新基线永远采不出来（2026-11-29 卡死点）。
+  const captureEnv = { ...process.env, PERF_BASELINE_CAPTURE: '1' }
   for (let round = 1; round <= runs; round += 1) {
-    await run(pnpm, ['e2e', '--project=chromium-authed', 'tests/e2e/perf', '--workers=1'])
+    await run(
+      process.execPath,
+      [playwrightCli, 'test', '--project=chromium-authed', 'tests/e2e/perf', '--workers=1'],
+      captureEnv,
+    )
     if (!(await waitForFile(journeysPath))) {
       fail(`第 ${round} 轮未产出 ${journeysPath}（检查 perf 用例是否被跳过）`)
     }

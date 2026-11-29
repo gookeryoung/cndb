@@ -28,6 +28,16 @@ const LCP_TOLERANCE = 0.1;
 /** 基线缺失时回退的保守上限（与收紧前口径一致），避免没有基线就完全不设限。 */
 const LCP_FALLBACK_MS = 5000;
 
+/**
+ * 采集模式（`pnpm perf:baseline:ci` 设置的 `PERF_BASELINE_CAPTURE=1`）：只验证
+ * 「能测到 LCP」+ 不碰硬上限，不做基线比对。
+ *
+ * 原因同 journeys.spec.ts：基线采集 job 不能拿它要重采的那份基线做断言，
+ * 否则基线偏紧 => 采集永远失败 => 基线永远不被修正（2026-11-29 卡死点）。
+ * 硬上限（LCP_HARD_CAP_MS）仍然生效：那是真回归的兜底，与基线来源无关。
+ */
+const CAPTURE_ONLY = process.env.PERF_BASELINE_CAPTURE === "1";
+
 const BASELINE_PATH = path.resolve(process.cwd(), "tests/e2e/perf", "baselines.json");
 
 /**
@@ -124,10 +134,22 @@ test.describe("性能冒烟：进表页 LCP", () => {
 
       // 失败时把 TTFB/FCP/DCL/load 一并带出，便于区分是后端慢还是前端渲染慢
       const { limit, source } = resolveLcpLimit();
+      if (CAPTURE_ONLY) {
+        // 采集模式：只输出读数供人工 / 脚本回填，不做基线比对（硬上限仍然管着）
+        console.log(
+          `[perf-capture] coldGrid.lcp=${Math.round(metrics.lcp)}ms，跳过基线比对（原阈值 ${limit}ms，${source}）`,
+        );
+      } else {
+        expect(
+          metrics.lcp,
+          `LCP=${Math.round(metrics.lcp)}ms，阈值 ${limit}ms（${source}），导航计时 ${metrics.detail}`,
+        ).toBeLessThan(limit);
+      }
+      // 硬上限：与基线来源无关，采集模式也必须满足（真回归兜底）
       expect(
         metrics.lcp,
-        `LCP=${Math.round(metrics.lcp)}ms，阈值 ${limit}ms（${source}），导航计时 ${metrics.detail}`,
-      ).toBeLessThan(limit);
+        `LCP=${Math.round(metrics.lcp)}ms 超出硬上限 ${LCP_HARD_CAP_MS}ms，导航计时 ${metrics.detail}`,
+      ).toBeLessThan(LCP_HARD_CAP_MS);
     },
   );
 });

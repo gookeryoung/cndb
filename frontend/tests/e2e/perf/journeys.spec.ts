@@ -30,6 +30,20 @@ const TOLERANCE = 0.15
 const OUTPUT_DIR = path.resolve(process.cwd(), "test-results", "perf")
 const BASELINE_PATH = path.resolve(process.cwd(), "tests/e2e/perf", "baselines.json")
 
+/**
+ * 采集模式（`pnpm perf:baseline:ci` 设置的 `PERF_BASELINE_CAPTURE=1`）：
+ * 只写读数、跳过与基线的比对。
+ *
+ * 为什么必须跳过：基线采集 job 的目的是「重采一份可信的 ci 基线」，但它本身
+ * 用的是当前那份（可能偏紧的）基线做断言 —— 基线一旦偏紧，采集就永远失败，
+ * 变成一个无法自愈的死锁（2026-11-29 实际卡在这里：`ci` 段只采了 3 轮，
+ * 容差 +15% 在 runner 抖动下常年超标，导致新基线再也采不出来）。
+ *
+ * 采集模式下**保留**与基线无关的硬上限（eventMax / longTaskMax / DOM 规模）：
+ * 那几条防的是真回归，与基线口径无关，采集时同样必须成立。
+ */
+const CAPTURE_ONLY = process.env.PERF_BASELINE_CAPTURE === "1"
+
 interface JourneyMetrics {
   lcp: number
   fcp: number
@@ -162,6 +176,11 @@ function assertWithinBaseline(
   baseline: Partial<JourneyMetrics> | null,
 ): void {
   if (!baseline) return
+  if (CAPTURE_ONLY) {
+    // 采集模式：recordJourney 已写盘，这里只打一行便于在日志里看抖动，不做阈值比对
+    console.log(`[perf-capture] ${name} 跳过基线比对（采集模式）：${JSON.stringify(metrics)}`)
+    return
+  }
   for (const [key, expected] of Object.entries(baseline)) {
     if (typeof expected !== "number" || expected <= 0) continue
     const actual = metrics[key as keyof JourneyMetrics]
