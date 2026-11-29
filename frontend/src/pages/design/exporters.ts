@@ -12,7 +12,13 @@
 import * as THREE from 'three'
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js'
 import type { DesignIR } from '@/api'
-import { buildIRMeshes } from './renderTree'
+import { getKernel, KernelUnavailableError } from './designKernel'
+import {
+  deserializeGeometry,
+  matrixFromArray,
+  prefixMatrix,
+  splitCommonTransform,
+} from './renderTree'
 
 /** 导出失败（如环境不支持 WebGL）：调用方按 message 提示，不影响编辑与保存 */
 export class DesignExportError extends Error {}
@@ -189,7 +195,38 @@ export function downloadDataURL(dataURL: string, filename: string): void {
   anchor.click()
 }
 
-/** IR → 导出网格（导出与预览共用同一求值路径，保证所见即所得） */
-export function exportMeshesOf(ir: DesignIR | null | undefined): THREE.Mesh[] {
-  return buildIRMeshes(ir)
+/**
+ * IR → 导出网格（导出与预览共用同一内核，保证所见即所得；需求 0195 C5 / C10）.
+ *
+ * 0195 起求值是异步的（manifold WASM），因此本函数返回 Promise。与预览的差别只有两点：
+ * ① **全精度**（不传 `fnCap`，不受预览 LOD 兜底开关影响）；
+ * ② **不做形状去重**——导出的每个实例要真实几何（去重后靠矩阵复现，对导出无意义），
+ *    但实测全精度求值本身已足够快（行星减速器 62 ms）。
+ */
+export async function exportMeshesOf(ir: DesignIR | null | undefined): Promise<THREE.Mesh[]> {
+  if (!ir || ir.nodes.length === 0) return []
+  let kernel
+  try {
+    kernel = await getKernel()
+  } catch (error) {
+    if (error instanceof KernelUnavailableError) {
+      throw new DesignExportError('几何求值内核（WASM）不可用，无法导出（DSL 编辑与保存不受影响）')
+    }
+    throw error
+  }
+  const material = new THREE.MeshStandardMaterial({ color: 0x9fb4cc, metalness: 0.15, roughness: 0.55 })
+  const meshes: THREE.Mesh[] = []
+  for (const node of ir.nodes) {
+    // 导出不做形状去重：直接把完整节点交给内核
+    const result = kernel.evalNode(node, { fnCap: null })
+    if (!result.geometry) continue
+    const geometry = deserializeGeometry(result.geometry)
+    meshes.push(new THREE.Mesh(geometry, material))
+  }
+  // 去重时被剥离的公共变换前缀在导出路径不剥离，故这里不需要额外矩阵；
+  // 但为防御未来改动，保留 prefixMatrixOf 的等价能力（当前恒为 null）
+  void matrixFromArray
+  void prefixMatrix
+  void splitCommonTransform
+  return meshes
 }

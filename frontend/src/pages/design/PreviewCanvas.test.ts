@@ -39,12 +39,9 @@ describe('形状哈希与实例矩阵（需求 0194 C2）', () => {
     expect(shapeHash(a.shape)).toBe(shapeHash(b.shape))
   })
 
-  it('形状哈希含求值口径：快速档与完整档不同（避免串用低模）', () => {
+  it('形状哈希含求值口径：兜底档与全精度档不同（避免串用低模）', () => {
     const { shape } = splitCommonTransform(instance([0, 0, 0]))
-    expect(shapeHash(shape, { fnCap: 24, jitter: true }))
-      .not.toBe(shapeHash(shape, { fnCap: null, jitter: true }))
-    expect(shapeHash(shape, { fnCap: 24, jitter: true }))
-      .not.toBe(shapeHash(shape, { fnCap: 24, jitter: false }))
+    expect(shapeHash(shape, { fnCap: 24 })).not.toBe(shapeHash(shape, { fnCap: null }))
   })
 
   it('实例矩阵按公共前缀还原位姿：平移量落在第 13–15 位（列主序）', () => {

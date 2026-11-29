@@ -5,9 +5,9 @@
 - 编号：0195（S2，需 ADR 评审）
 - 来源 / 提出人：用户（会话 2026-11-28）
 - 日期：2026-11-28
-- 关联 ADR：`docs/adr/0195-design-csg-kernel-upgrade.md`（Proposed，待人工评审）
+- 关联 ADR：`docs/adr/0195-design-csg-kernel-upgrade.md`（Implemented，2026-11-29 评审通过：单内核彻底替换）
 - 关联前序：`0079-*.md`（DSL 与 IR）、`0086-*.md`（Worker / 渐进骨架 / 依赖闭包预算）、`0192-design-preview-perf.md`（示例降档 + 载入层）、`0194-design-csg-eval-perf.md`（LOD / 形状去重 / 共面自愈 / 持久缓存 / 多 Worker）
-- 状态：**方案待评审（Proposed）**——按 H5 未评审通过前不进入实现
+- 状态：**P0 / P1 / P2 已落地**（2026-11-29 评审结论「单内核，彻底换」后实现）
 
 ## 需求原句（逐字）
 
@@ -123,13 +123,57 @@ manifold mesh 后求值，未做任何 LOD：
 
 ## 未决问题
 
-- [ ] ① **是否换内核**：实测收益明确（全精度比现状 LOD 还快、三角数降 13 倍、退化输入不再需要微偏移），代价是 200 KB gzip 的 wasm + 一个第三方依赖 + Chrome 81 验证风险。换，还是只在 0194 基础上继续微调？
-- [ ] ② **双内核还是单内核**：保留 `three-bvh-csg` 做回退（实现与测试成本约 +30%，但线上可一键回退）还是彻底替换（更简洁，但出问题只能发版回滚）？
-- [ ] ③ **预览默认口径**：内核换掉后默认关闭 LOD（全精度）与微偏移（不再需要），是否接受？低端设备仍可手动打开 LOD。
-- [ ] ④ **Chrome 81 风险承受度**：wasm 含 SIMD/atomics 指令字节，若 Chrome 81 实机验证失败，方案退化为「旧内核 + 现有 LOD」——是否接受这个下限？
+- [x] ① **是否换内核**：**换**。实测全精度比 0194 的 LOD 还快、三角数降 13 倍、退化输入不再需要微偏移。
+- [x] ② **双内核还是单内核**：**单内核，彻底替换**（用户 2026-11-29 决定）。需要说明的是，后续用 wabt 反编译核实 wasm 只用 bulk-memory / sign-extension / nontrapping-f2i（无 SIMD / atomics / threads），Chrome 81 风险比预估低，这也是单内核可行的前提。
+- [x] ③ **预览默认口径**：**默认关闭 LOD（全精度）**，LOD 保留为手动兜底开关；**微偏移开关删除**（内核不需要）。
+- [x] ④ **Chrome 81 风险承受度**：wasm 特性集已核实为 Chrome 75+ 全支持；glue 经 esbuild `target: chrome81` 转译通过；构建需 `worker.format: 'es'`。
 
 ## 卡点
 
-- [ ] 每条需求句都有 C 编号约束（无遗漏、无「待定」）
-- [ ] 未决问题全部有结论
-- [ ] ADR `Proposed → Accepted` 前决策记录表无「待定」，且经人工评审（H5 / H7）
+- [x] 每条需求句都有 C 编号约束（无遗漏、无「待定」）
+- [x] 未决问题全部有结论
+- [x] ADR `Proposed → Accepted` 前决策记录表无「待定」，且经人工评审（H5 / H7；2026-11-29）
+
+## 落地结果（2026-11-29）
+
+| 约束 | 落点 | 验证 |
+|---|---|---|
+| C1 换内核 | `designKernel/index.ts`（单例 + 懒加载 + `KernelUnavailableError`）、`manifold.ts`（图元构造 / n-ary 布尔 / 变换矩阵 / 骨架兜底 / embind 计数）、`mesh.ts`（几何往返）；IR / DSL / 编译期 / 备份契约零变更 | `manifold.test.ts` 25 例 + `mesh.test.ts` 14 例 |
+| C2 LOD 反转 | `PREVIEW_FN_CAP` 保留为兜底常量；`designPreviewPrefs` 默认 `lod: false` | 单测：默认 `{lod:false}`；开关打开仍能封顶 |
+| C3 微偏移删除 | `EVAL_EPS` 与 `jitter` 选项全部移除；「失败 → 骨架兜底」保留 | 单测：共面 / 薄壁 / 自相交 / 完全重合全部正常 |
+| C4 形状去重 | `splitCommonTransform` 不变，缓存键含求值口径 | 单测 5 例 + Worker 2 例 |
+| C5 几何往返 | `meshToGeometry`（**平滑组法线**，45° 阈值）+ `geometryToMeshOptions`（1e-6 量化合并） | `mesh.test.ts` 6 例（锐边 24 顶点 / 曲面共享 / 法线单位长 / 索引保留） |
+| C6 资源 | `ManifoldKernel.track()` 包装 `delete()` 并计数；Worker 卸载 `disposeKernel()` | 单测：求值 20 次后 `liveCount === 0`；失败路径同样归零 |
+| C7 懒加载与体积 | wasm 进 `manifold-*.wasm`（不在 `index.html`）；主入口仅 +4.36 KiB；`bundle-budget` 新增条目（基线 206 547 / 上限 227 000） | `pnpm build` + `bundle-budget` 全绿 |
+| C8 浏览器基线 | wabt 反编译核实特性集；esbuild `target:chrome81` 转译 glue；`worker.format: 'es'` | `pnpm build` 输出 `[compat] Chromium 81 0 warning` |
+| C9 降级 | `KernelUnavailableError` → `PreviewCanvas` 置 `data-kernel-down`，骨架留存不白屏 | 单测：加载失败抛指定错误；视口降级分支 |
+| C10 导出 | `exportMeshesOf` 异步走内核全精度；`DesignMoreMenu` await | `exporters.test.ts` 10 例（STL/OBJ/GLB/三视图） |
+| C11 合规 | `THIRD_PARTY_NOTICES.md`；`three-bvh-csg` 从依赖移除；未改第三方源码 | `check-patches` 4 项不变 |
+
+### 实测（同一份真实 IR，全精度 fn=64 + 形状去重；对照 0194 的 LOD24+去重）
+
+| 示例 | 0194 后 | 0195 后 | 三角数（0195） |
+|---|---|---|---|
+| 法兰板 | 2 ms | **1 ms** | 76 |
+| L 型支座 | 10 ms | 12 ms | 302 |
+| 分文件装配示例 | 7 ms | **2 ms** | 816 |
+| 四轮小车 | 25 ms | **8 ms** | 5 392 |
+| 离心风机叶轮 | 60 ms | **34 ms** | 7 876 |
+| 六轴机械臂 | 81 ms | **34 ms** | 6 896 |
+| 行星减速器 | 145 ms | **47 ms** | 13 084（原 176 763，**13.5×**） |
+| 自动化立体仓库 | 22 ms | **4 ms** | 16 392 |
+
+### 已知项
+
+1. **e2e 未实跑**：`design-preview-csg.spec.ts`（0194 新增）与 Chrome 81 冒烟属阶段收尾 / CI 口径；
+   本地已用 `pnpm build` 的 `[compat] Chromium 81 0 warning` 与 wasm 特性集核实作为替代证据。
+2. **L 型支座略慢**（10 → 12 ms）：单节点小模型，wasm 调用固定开销占比更高；绝对值无感。
+3. **`DesignEditorPage.tsx` / `DesignParamsPanel.tsx` 里存在另一会话的 0196 改动**（版本历史抽屉），
+   本卡提交只取内核相关改动，未触碰对方工作。
+
+## 不做
+
+- 不保留 `three-bvh-csg` 与内核切换开关（D2 评审结论）。
+- 不引入 STEP / BREP 交换、`CrossSection` 拉伸建模、装配级实例化（后续需求）。
+- 不修改 `manifold-3d` 源码、不打 patch。
+- 不改 IR 协议与编译期语义。

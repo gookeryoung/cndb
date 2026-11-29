@@ -1,36 +1,34 @@
-/** 设计渲染 Worker —— CSG / 布尔求值移出主线程（ADR 0086 C8）.
+/** 设计渲染 Worker —— 几何求值移出主线程（ADR 0086 C8 / 需求 0195）.
  *
- * 协议（需求 0194 起扩展）：
- * - 主线程 → `{ type: 'eval', gen, items, options }`：`items` 为 `[{ index, node }]`
- *   分片（多 Worker 池按节点切分，C5），逐项求值布尔树，每项回一条
+ * 内核已换为 `manifold-3d`（WASM 拓扑实体建模）。wasm 实例**非线程安全**且初始化有
+ * 20–60 ms 成本，因此**一个 Worker 一个实例**、Worker 内串行求值；多 Worker 池由主线程
+ * 按节点分片调度（0194 C5）。
+ *
+ * 协议：
+ * - 主线程 → `{ type: 'eval', gen, items, options }`：`items` 为 `[{ index, node }]` 分片，
+ *   逐项求值布尔树，每项回一条
  *   `{ type: 'node', gen, index, key, matrix, status, geometry }`（transferable 数组），
  *   末尾回 `{ type: 'done', gen }`。gen 不匹配时静默丢弃——新 IR 到达即取消旧任务。
- * - `options`：`{ fnCap, jitter }`（C1 LOD / C3 微偏移），由编辑器页的预览开关决定。
- * - 缓存（C2）：键是「形状签名」而不是完整节点 JSON —— 同零件多实例只有实例变换不同，
- *   剥离公共变换前缀后形状签名一致，几何只算一次；位姿由 `matrix` 回传给主线程复现。
- * - `key` 是形状签名的 FNV-1a 哈希（供主线程做持久缓存读写，无安全语义）。
- * - `status`：`ok` / `retry`（共面自愈成功）/ `fallback`（退回骨架），供 C3 观测。
+ * - 内核加载失败 → `{ type: 'error', gen, message }`，主线程降级为「骨架可见 + 提示」。
+ * - 缓存：键是**形状签名**（剥离公共变换前缀，0194 C2）而不是完整节点 JSON —— 同零件
+ *   多实例只有实例变换不同，几何只算一次；位姿由 `matrix` 回传给主线程复现。
  */
 
 import type { DesignIRNode } from '@/api'
 import {
-  evalNode,
   prefixMatrix,
-  serializeGeometry,
   shapeCacheKey,
   splitCommonTransform,
   type EvalOptions,
   type SerializedGeometry,
 } from './renderTree'
+import { getKernel, KernelUnavailableError, type EvalStatus } from './designKernel'
 
 /** Worker 上下文（局部断言，避免 reference lib="webworker" 污染全局 DOM lib） */
 const ctx = self as unknown as {
   onmessage: ((event: MessageEvent) => void) | null
   postMessage(message: unknown, transfer?: Transferable[]): void
 }
-
-/** 求值状态（C3）：`retry` = 微偏移自愈，`fallback` = 退回骨架 */
-export type EvalStatus = 'ok' | 'retry' | 'fallback'
 
 /** FNV-1a 32 位（字符串哈希，仅作缓存键，无安全语义） */
 function fnv1a(text: string): number {
@@ -57,39 +55,45 @@ interface EvalMessage {
   type: 'eval'
   gen: number
   items: EvalItem[]
-  options?: { fnCap?: number | null; jitter?: boolean }
+  options?: { fnCap?: number | null }
 }
 
-ctx.onmessage = (event: MessageEvent) => {
-  const message = event.data as Partial<EvalMessage> & { type?: string }
-  if (message.type !== 'eval' || !Array.isArray(message.items)) return
-  currentGen = message.gen ?? 0
+/** 处理一条 eval 消息（异步：首次调用会触发 wasm 加载） */
+async function handleEval(message: EvalMessage): Promise<void> {
+  currentGen = message.gen
   const gen = currentGen
-  const items = message.items as EvalItem[]
+  const items = message.items
   const raw = message.options ?? {}
-  const options: EvalOptions = { fnCap: raw.fnCap ?? null, jitter: raw.jitter ?? false }
+  const options: EvalOptions = { fnCap: raw.fnCap ?? null }
+
+  let kernel
+  try {
+    kernel = await getKernel()
+  } catch (error) {
+    ctx.postMessage({
+      type: 'error',
+      gen,
+      message: error instanceof KernelUnavailableError
+        ? '几何求值内核加载失败，当前仅显示轮廓'
+        : `几何求值内核异常：${error instanceof Error ? error.message : String(error)}`,
+    })
+    return
+  }
+  if (gen !== currentGen) return
 
   for (let i = 0; i < items.length; i += 1) {
     if (gen !== currentGen) return // 已被更新的 eval 取代，停止分片求值
     const { index, node } = items[i]
-    // 形状去重（C2）：剥离公共变换前缀后求值，位姿以矩阵回传
+    // 形状去重（0194 C2）：剥离公共变换前缀后求值，位姿以矩阵回传
     const { shape, prefix } = splitCommonTransform(node)
-    // 缓存键含求值口径（C1 / C3）：与主线程持久缓存同一函数，避免两侧口径漂移
     const key = fnv1a(shapeCacheKey(shape, options))
     let payload = cache.get(key)
     let status: EvalStatus = 'ok'
     if (!payload) {
-      try {
-        const geometry = evalNode(shape, {
-          ...options,
-          onFailure: kind => { status = kind === 'fallback' ? 'fallback' : 'retry' },
-        })
-        payload = geometry ? serializeGeometry(geometry) : undefined
-      } catch {
-        payload = undefined
-        status = 'fallback'
-      }
-      if (payload) cache.set(key, payload)
+      const result = kernel.evalNode(shape, options)
+      payload = result.geometry ?? undefined
+      status = result.status
+      if (payload && status === 'ok') cache.set(key, payload)
     }
     const matrix = prefix.length > 0 ? prefixMatrix(prefix) : null
     if (payload) {
@@ -109,6 +113,13 @@ ctx.onmessage = (event: MessageEvent) => {
     }
   }
   if (gen === currentGen) ctx.postMessage({ type: 'done', gen })
+}
+
+ctx.onmessage = (event: MessageEvent) => {
+  const message = event.data as Partial<EvalMessage> & { type?: string }
+  if (message.type !== 'eval' || !Array.isArray(message.items)) return
+  // 串行化：wasm 实例非线程安全，同一 Worker 内必须一条一条处理
+  void handleEval(message as EvalMessage)
 }
 
 /** 仅测试使用：清空形状缓存（缓存跨 eval 保留，测试需要隔离） */

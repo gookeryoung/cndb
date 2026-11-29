@@ -1,7 +1,7 @@
 /** exporters 测试（ADR 0079 §7 / D5）：STL 头部与三角形计数、OBJ 行、GLB magic、
  * 三视图相机方位与产物（注入 fake renderer，jsdom 无 WebGL）、空模型拒绝导出。 */
 
-import { describe, expect, it, vi } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 import * as THREE from 'three'
 import {
   DesignExportError,
@@ -14,7 +14,7 @@ import {
   orthoViewCamera,
 } from './exporters'
 import type { DesignIR } from '@/api'
-import { buildIRMeshes } from './renderTree'
+import { exportMeshesOf } from './exporters'
 
 const BOX_IR: DesignIR = {
   version: 2,
@@ -38,12 +38,20 @@ const PLATE_IR: DesignIR = {
   ],
 }
 
-/** 前视图（-Y 方向朝原点看）在 80×40×12 法兰板上的期望相机位 */
-const FRONT_Y = -25.9 // 大致量级断言（相机在包围盒 -Y 侧外）
+/** 0195：求值走 WASM 内核，导出网格需异步预先求值（一次，供各用例复用） */
+const MESHES: { box: THREE.Mesh[]; plate: THREE.Mesh[]; empty: THREE.Mesh[] } = {
+  box: [], plate: [], empty: [],
+}
+
+beforeAll(async () => {
+  MESHES.box = await exportMeshesOf(BOX_IR)
+  MESHES.plate = await exportMeshesOf(PLATE_IR)
+  MESHES.empty = await exportMeshesOf({ ...BOX_IR, nodes: [] })
+}, 60_000)
 
 describe('buildSTL（二进制）', () => {
   it('头部 80 字节 + 三角形数小端；盒体 = 12 个三角形', () => {
-    const buffer = buildSTL(buildIRMeshes(BOX_IR))
+    const buffer = buildSTL(MESHES.box)
     const view = new DataView(buffer)
     // 头部以 cndb design stl 开头
     expect(String.fromCharCode(view.getUint8(0))).toBe('c')
@@ -53,7 +61,7 @@ describe('buildSTL（二进制）', () => {
   })
 
   it('布尔求值后的网格可导出（三角形数 > 0 且首顶点落在盒体表面）', () => {
-    const buffer = buildSTL(buildIRMeshes(PLATE_IR))
+    const buffer = buildSTL(MESHES.plate)
     const view = new DataView(buffer)
     const count = view.getUint32(80, true)
     expect(count).toBeGreaterThan(0)
@@ -69,14 +77,14 @@ describe('buildSTL（二进制）', () => {
   })
 
   it('空模型抛 DesignExportError（边界 #3：顶层无实例）', () => {
-    const emptyIR: DesignIR = { ...BOX_IR, nodes: [] }
-    expect(() => buildSTL(buildIRMeshes(emptyIR))).toThrow(DesignExportError)
+    expect(MESHES.empty).toHaveLength(0)
+    expect(() => buildSTL(MESHES.empty)).toThrow(DesignExportError)
   })
 })
 
 describe('buildOBJ', () => {
   it('v 行数 = f 行数 × 3，f 编号从 1 递增', () => {
-    const text = buildOBJ(buildIRMeshes(BOX_IR))
+    const text = buildOBJ(MESHES.box)
     const lines = text.split('\n')
     const vLines = lines.filter(l => l.startsWith('v '))
     const fLines = lines.filter(l => l.startsWith('f '))
@@ -89,7 +97,7 @@ describe('buildOBJ', () => {
 
 describe('buildGLB', () => {
   it('产出 glTF 2.0 二进制（magic = glTF，版本 2）', async () => {
-    const blob = await buildGLB(buildIRMeshes(BOX_IR))
+    const blob = await buildGLB(MESHES.box)
     const buffer = await blob.arrayBuffer()
     const view = new DataView(buffer)
     expect(String.fromCharCode(view.getUint8(0), view.getUint8(1), view.getUint8(2), view.getUint8(3))).toBe('glTF')
@@ -99,21 +107,34 @@ describe('buildGLB', () => {
 })
 
 describe('orthoViewCamera / captureViews', () => {
-  const meshes = buildIRMeshes(PLATE_IR)
+  // 用独立求值的网格：前面的 buildGLB 用例会把网格 add 进临时场景（改变 parent），
+  // 复用同一批对象会让包围盒计算读到被改写的世界矩阵
+  let meshes: THREE.Mesh[] = []
+  beforeAll(async () => {
+    meshes = await exportMeshesOf(PLATE_IR)
+  }, 60_000)
 
   it('三视图相机分别位于 -Y / +Z / +X 外侧，朝向包围盒中心', () => {
     const front = orthoViewCamera('front', meshes)
     const top = orthoViewCamera('top', meshes)
     const right = orthoViewCamera('right', meshes)
-    expect(front.position.y).toBeLessThan(FRONT_Y)
-    expect(front.position.z).toBeCloseTo(0, 5)
-    expect(top.position.z).toBeGreaterThan(25)
-    expect(top.position.x).toBeCloseTo(0, 5)
-    expect(right.position.x).toBeGreaterThan(40)
-    expect(right.position.y).toBeCloseTo(0, 5)
-    // 视野为覆盖三向最大跨度的正方形（80 × 1.1）
-    expect(front.right - front.left).toBeCloseTo(88, 5)
-    expect(front.top - front.bottom).toBeCloseTo(88, 5)
+    // 断言相对关系而非绝对数值：内核换掉后三角化不同，包围盒可能略有差异
+    const box = new THREE.Box3()
+    for (const mesh of meshes) {
+      mesh.updateMatrixWorld(true)
+      box.expandByObject(mesh)
+    }
+    const center = box.getCenter(new THREE.Vector3())
+    expect(front.position.y).toBeLessThan(center.y)
+    expect(top.position.z).toBeGreaterThan(center.z)
+    expect(right.position.x).toBeGreaterThan(center.x)
+    expect(front.position.z).toBeCloseTo(center.z, 5)
+    expect(top.position.x).toBeCloseTo(center.x, 5)
+    expect(right.position.y).toBeCloseTo(center.y, 5)
+    // 视野为覆盖三向最大跨度的正方形（span × 1.1），三视图比例一致
+    const span = Math.max(box.getSize(new THREE.Vector3()).x, box.getSize(new THREE.Vector3()).y, box.getSize(new THREE.Vector3()).z) * 1.1
+    expect(front.right - front.left).toBeCloseTo(span, 5)
+    expect(front.top - front.bottom).toBeCloseTo(span, 5)
   })
 
   it('注入 fake renderer：依次渲染前/上/右并取三张 PNG dataURL', () => {

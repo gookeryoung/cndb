@@ -997,22 +997,12 @@ export default function DesignEditorPage() {
                   items: [
                     {
                       key: 'lod',
-                      label: `预览精度：${previewPrefs.lod ? '快速（fn ≤ 24）' : '完整（跟随 fn）'}`,
-                    },
-                    {
-                      key: 'jitter',
-                      label: `共面自愈微偏移：${previewPrefs.jitter ? '开' : '关'}`,
+                      label: `预览精度：${previewPrefs.lod ? '兜底（fn ≤ 24）' : '完整（跟随 fn）'}`,
                     },
                   ],
                   selectable: true,
-                  selectedKeys: [
-                    ...(previewPrefs.lod ? ['lod'] : []),
-                    ...(previewPrefs.jitter ? ['jitter'] : []),
-                  ],
-                  onClick: ({ key }) => {
-                    if (key === 'lod') setPreviewPrefs({ lod: !previewPrefs.lod })
-                    else setPreviewPrefs({ jitter: !previewPrefs.jitter })
-                  },
+                  selectedKeys: previewPrefs.lod ? ['lod'] : [],
+                  onClick: () => setPreviewPrefs({ lod: !previewPrefs.lod }),
                 }}
               >
                 <Button
@@ -1022,7 +1012,7 @@ export default function DesignEditorPage() {
                   aria-label="预览精度"
                   data-testid="design-preview-precision"
                 >
-                  {previewPrefs.lod ? '快速' : '完整'}
+                  {previewPrefs.lod ? '兜底' : '完整'}
                 </Button>
               </Dropdown>
             </div>
@@ -1033,11 +1023,11 @@ export default function DesignEditorPage() {
               {previewLoading
                 ? `${preview.ir?.units.length ?? '—'} · 计算中…`
                 : `${preview.ir?.units.length ?? '—'} · 节点 ${stats.nodes} · 三角 ${stats.triangles}`}
-              {/* 预览精度读数（需求 0194 C7）：只在快速档显示，避免被读成「模型就这么糙」 */}
+              {/* 预览精度读数（需求 0194 C7 / 0195 C2）：只在兜底档显示，避免被读成「模型就这么糙」 */}
               {!previewLoading && previewPrefs.lod && (
                 <>
                   {' · '}
-                  <span data-testid="design-preview-lod-badge">预览快速档</span>
+                  <span data-testid="design-preview-lod-badge">预览兜底档</span>
                 </>
               )}
               {hiddenIndices.length > 0 && (

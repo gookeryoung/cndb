@@ -49,7 +49,8 @@ export default function DesignMoreMenu({
   const onExport = async (kind: ExportKind) => {
     setBusy(true)
     try {
-      const meshes = exportMeshesOf(ir)
+      // 0195：求值走 WASM 内核，导出是异步的（首次调用含 wasm 加载）
+      const meshes = await exportMeshesOf(ir)
       if (kind === 'stl') downloadBlob(buildSTL(meshes), `${title}.stl`)
       else if (kind === 'obj') downloadBlob(new Blob([buildOBJ(meshes)], { type: 'text/plain' }), `${title}.obj`)
       else if (kind === 'glb') downloadBlob(await buildGLB(meshes), `${title}.glb`)

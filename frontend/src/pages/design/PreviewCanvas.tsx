@@ -1,7 +1,8 @@
 /** 3D 实时预览画布 —— three.js WebGL2 渲染 + 轨道拖拽（ADR 0079 D4）.
  *
- * 本组件是 three 渲染管线的唯一挂载点，与 renderTree（纯几何求值）拆开：
- * 纯求值可在 jsdom 单测，WebGL 挂载只在真实浏览器 / e2e 下运行。
+ * 本组件是 three 渲染管线的唯一挂载点，与 `designKernel/`（几何求值）拆开：
+ * 求值走 manifold-3d WASM（需求 0195），可在 jsdom / Node 下单测；
+ * WebGL 挂载只在真实浏览器 / e2e 下运行。
  * 视角口径：机械制图 Z 轴向上（Object3D.DEFAULT_UP 全局置一次，仅本 chunk 生效）。
  */
 
@@ -13,7 +14,6 @@ import type { DesignIR, DesignIRNode } from '@/api'
 import {
   approximatePrimitives,
   deserializeGeometry,
-  evalNode,
   matrixFromArray,
   prefixMatrix,
   PREVIEW_FN_CAP,
@@ -28,6 +28,7 @@ import {
   readGeometry,
   writeGeometry,
 } from './designGeometryCache'
+import { disposeKernel } from './designKernel'
 import { viewPreset, type ViewOrientation } from './viewOrient'
 
 // 机械制图 Z 轴向上：模块加载时置一次（本 chunk 才会 import three）
@@ -70,14 +71,14 @@ interface PreviewCanvasProps {
   onStats?: (stats: PreviewStats) => void
   /** 视口能力就绪回调（挂载后调用一次；卸载时回调 null） */
   onViewportApi?: (api: ViewportApi | null) => void
-  /** 首帧可看几何就绪（需求 0192 C5）：骨架构建完成即回调，不等 Worker 精确替换。
+  /** 首帧可看几何就绪（需求 0192 C5）：骨架构建完成即回调，不等精确几何替换。
    * IR 变更后重新进入「未就绪」，由编辑器页据此开关载入层（D3）。 */
   onFirstFrame?: () => void
-  /** 预览求值口径（需求 0194 C1 / C3）：LOD 封顶与微偏移开关；缺省 = 两者都开。
-   * 导出与 `buildIRMeshes` 不受本属性影响（始终全精度）。 */
-  evalOptions?: { lod?: boolean; jitter?: boolean }
+  /** 预览求值口径（需求 0194 C1 / 0195 C2）：`lod` 为真时 `fn` 封顶到 `PREVIEW_FN_CAP`。
+   * 0195 换内核后默认**关**（全精度已更快），仅作低端设备兜底。 */
+  evalOptions?: { lod?: boolean }
   /** 持久缓存分区（需求 0194 C4）：`workspace/design/contentHash`；
-   * 提供时命中直接反序列化，否则只走 Worker 内存缓存。 */
+   * 提供时命中直接反序列化，否则只走内核内存缓存。 */
   cacheScope?: { workspaceId: number | string; designId: number | string; contentHash: string } | null
 }
 
@@ -85,38 +86,9 @@ interface PreviewCanvasProps {
 const HIGHLIGHT_HOLD = 2400
 const HIGHLIGHT_FADE = 600
 
-/** Worker 节点结果消息（0194：新增形状哈希 / 实例矩阵 / 求值状态） */
-interface WorkerNodeMessage {
-  type: 'node'
-  gen: number
-  index: number
-  key: number
-  /** 剥离的公共变换前缀矩阵（列主序 16 元组）；null = 无前缀 */
-  matrix: number[] | null
-  status: 'ok' | 'retry' | 'fallback'
-  geometry: SerializedGeometry | null
-}
-
 /** Worker 池上限（需求 0194 C5）：顶层 nodes 彼此独立，按核数分片；
- * 超过 4 个的收益被调度与内存开销吃掉（实测 24 核实测 n16/n24 差距有限）。 */
+ * 超过 4 个的收益被调度与内存开销吃掉。 */
 const WORKER_POOL_MAX = 4
-
-/** 形状签名哈希（FNV-1a 32 位；键文本由 `shapeCacheKey` 生成，与 Worker 侧同一口径） */
-export function shapeHash(shape: DesignIRNode, options?: EvalOptions): number {
-  const text = shapeCacheKey(shape, options)
-  let hash = 0x811c9dc5
-  for (let i = 0; i < text.length; i += 1) {
-    hash ^= text.charCodeAt(i)
-    hash = Math.imul(hash, 0x01000193)
-  }
-  return hash >>> 0
-}
-
-/** 节点的公共变换前缀矩阵（列主序 16 元组）；无前缀返回 null（C2） */
-export function prefixMatrixOf(node: DesignIRNode): number[] | null {
-  const { prefix } = splitCommonTransform(node)
-  return prefix.length > 0 ? prefixMatrix(prefix) : null
-}
 
 /** 创建渲染 Worker（失败返回 null：jsdom / 环境不支持时回退主线程同步求值） */
 function createDesignWorker(): Worker | null {
@@ -127,8 +99,9 @@ function createDesignWorker(): Worker | null {
   }
 }
 
-/** 创建 Worker 池（需求 0194 C5）：`hardwareConcurrency` 上限 4，最少 1 个.
- * 任一 Worker 创建失败即退化为单 Worker（池不是正确性依赖）。
+/** 创建 Worker 池（0194 C5）：`hardwareConcurrency` 上限 4，最少 1 个.
+ * 任一 Worker 创建失败即退化为已有的那些（池不是正确性依赖）。
+ * 注意：每个 Worker 各持一个 wasm 内核实例（manifold 实例非线程安全）。
  */
 export function createDesignWorkerPool(): Worker[] {
   const cores = typeof navigator !== 'undefined' && navigator.hardwareConcurrency
@@ -142,6 +115,25 @@ export function createDesignWorkerPool(): Worker[] {
     pool.push(worker)
   }
   return pool
+}
+
+/** 内核求值结果消息（需求 0195：单 Worker 池，按节点回包） */
+interface KernelNodeMessage {
+  type: 'node'
+  gen: number
+  index: number
+  key: number
+  /** 剥离的公共变换前缀矩阵（列主序 16 元组）；null = 无前缀 */
+  matrix: number[] | null
+  status: 'ok' | 'fallback'
+  geometry: SerializedGeometry | null
+}
+
+/** 内核不可用消息（wasm 加载失败）：前端降级为「仅骨架」而非白屏 */
+interface KernelErrorPayload {
+  type: 'error'
+  gen: number
+  message: string
 }
 
 /** 共享材质（进程级单例；仅挂材质、不随几何销毁） */
@@ -175,7 +167,26 @@ export function frameCamera(camera: THREE.PerspectiveCamera, box: THREE.Box3, fi
   return true
 }
 
-export default function PreviewCanvas({ ir, onStats, onViewportApi, onFirstFrame, evalOptions: evalOptionsProp, cacheScope }: PreviewCanvasProps) {
+/** 形状签名哈希（FNV-1a 32 位；键文本由 `shapeCacheKey` 生成，与 Worker 侧同一口径） */
+export function shapeHash(shape: DesignIRNode, options?: EvalOptions): number {
+  const text = shapeCacheKey(shape, options)
+  let hash = 0x811c9dc5
+  for (let i = 0; i < text.length; i += 1) {
+    hash ^= text.charCodeAt(i)
+    hash = Math.imul(hash, 0x01000193)
+  }
+  return hash >>> 0
+}
+
+/** 节点的公共变换前缀矩阵（列主序 16 元组）；无前缀返回 null（0194 C2） */
+export function prefixMatrixOf(node: DesignIRNode): number[] | null {
+  const { prefix } = splitCommonTransform(node)
+  return prefix.length > 0 ? prefixMatrix(prefix) : null
+}
+
+export default function PreviewCanvas({
+  ir, onStats, onViewportApi, onFirstFrame, evalOptions: evalOptionsProp, cacheScope,
+}: PreviewCanvasProps) {
   const hostRef = useRef<HTMLDivElement>(null)
   const groupRef = useRef<THREE.Group | null>(null)
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null)
@@ -186,40 +197,42 @@ export default function PreviewCanvas({ ir, onStats, onViewportApi, onFirstFrame
   firstFrameRef.current = onFirstFrame
   const viewportApiRef = useRef(onViewportApi)
   viewportApiRef.current = onViewportApi
-  // 最新 IR：高亮按所需下标即时求值单个节点（不额外常驻几何，ADR 0103 D8）
+  // 最新 IR：高亮按需取已求值几何（不重复求值，0195 顺带修掉「高亮触发一次全量 CSG」）
   const irRef = useRef<DesignIR | null>(ir)
   irRef.current = ir
-  // 预览求值口径（C1 / C3）：属性缺省 = 两项都开（与 designPreviewPrefs 默认值一致）
-  const evalOptions = useMemo(
-    () => ({ lod: evalOptionsProp?.lod ?? true, jitter: evalOptionsProp?.jitter ?? true }),
-    [evalOptionsProp?.lod, evalOptionsProp?.jitter],
+  // 预览求值口径（C1）：属性缺省 = 全精度（0195 D3）
+  const evalOptions = useMemo<EvalOptions>(
+    () => ({ fnCap: evalOptionsProp?.lod ? PREVIEW_FN_CAP : null }),
+    [evalOptionsProp?.lod],
   )
   const [unsupported, setUnsupported] = useState(false)
+  // 内核不可用（wasm 加载失败）：降级为「骨架可见 + 状态条提示」，不白屏
+  const [kernelDown, setKernelDown] = useState(false)
   // 高亮中的实体数：写进宿主 data 属性，供 e2e 断言联动（canvas 内部状态无法外部观测）
   const [highlightCount, setHighlightCount] = useState(0)
   // 隐藏中的实体数（0193 C2）：同上，data-hidden-nodes 供测试 / 观测
   const [hiddenCount, setHiddenCount] = useState(0)
-  // 求值失败计数（需求 0194 C3）：写进 data 属性供测试 / e2e 观测（canvas 内部状态无法外部观测）
+  // 求值失败计数（0194 C3）：写进 data 属性供测试 / e2e 观测
   const [evalFailed, setEvalFailed] = useState(0)
-  // Worker 池（C8 / C5）：惰性创建一次；消息处理经 handlerRef 转发到最新 IR effect
+  const genRef = useRef(0)
+  // Worker 池（0194 C5 / 0195）：惰性创建一次；消息处理经 handlerRef 转发到最新 IR effect
   const workersRef = useRef<Worker[]>([])
   const handlerRef = useRef<((event: MessageEvent) => void) | null>(null)
-  const genRef = useRef(0)
   const nodeGroupsRef = useRef<Map<number, THREE.Group>>(new Map())
-  // 每节点几何缓存（0193 C2）：CSG 合并成静态网格后仍能按节点重建显隐；随 IR effect 清理
+  // 每节点几何缓存（0193 C2）：显隐切换重建静态网格时不再重新求值；高亮也复用（0195）
   const nodeGeometriesRef = useRef<Map<number, THREE.BufferGeometry[]>>(new Map())
-  // 当前隐藏集合（0193 C2）：IR 重建 / Worker 替换后按此恢复显隐
+  // 当前隐藏集合（0193 C2）：IR 重建 / 求值替换后按此恢复显隐
   const hiddenRef = useRef<Set<number>>(new Set())
   const trianglesRef = useRef(0)
   const lastStatsAtRef = useRef(0)
 
   // 统一统计上报：nodes 只计可见节点（0193 C2，隐藏的不计入读数），triangles 取当前已挂载几何合计。
   // 节流：渐进替换期间每个节点都会变化，限频 200ms 防止整页 React 重渲染风暴
-  const reportStats = (ir: DesignIR | null, force = false) => {
+  const reportStats = (currentIr: DesignIR | null, force = false) => {
     const now = performance.now()
     if (!force && now - lastStatsAtRef.current < 200) return
     lastStatsAtRef.current = now
-    const visibleNodes = ir ? Math.max(0, ir.nodes.length - hiddenRef.current.size) : 0
+    const visibleNodes = currentIr ? Math.max(0, currentIr.nodes.length - hiddenRef.current.size) : 0
     statsRef.current?.({ nodes: visibleNodes, triangles: trianglesRef.current })
   }
 
@@ -242,7 +255,7 @@ export default function PreviewCanvas({ ir, onStats, onViewportApi, onFirstFrame
     const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 5000)
     cameraRef.current = camera
 
-    // 预览性能优先（C8）：不开 MSAA（SwiftShader / 低端 GPU 上初始化与渲染代价高），
+    // 预览性能优先：不开 MSAA（SwiftShader / 低端 GPU 上初始化与渲染代价高），
     // 以高 pixelRatio + 材质 roughness 弥补观感
     let renderer: THREE.WebGLRenderer
     try {
@@ -325,11 +338,11 @@ export default function PreviewCanvas({ ir, onStats, onViewportApi, onFirstFrame
       if (!current || indices.length === 0) return
       let count = 0
       for (const index of indices) {
-        const node = current.nodes[index]
-        if (!node) continue
-        const geometry = evalNode(node)
-        if (!geometry) continue
-        highlightGroup.add(new THREE.Mesh(geometry, highlightMaterial))
+        if (!current.nodes[index]) continue
+        // 复用已求值几何（0195）：不再为高亮重新跑一次布尔求值
+        const cached = nodeGeometriesRef.current.get(index)
+        if (!cached || cached.length === 0) continue
+        for (const geometry of cached) highlightGroup.add(new THREE.Mesh(geometry, highlightMaterial))
         count += 1
       }
       if (count === 0) return
@@ -340,8 +353,8 @@ export default function PreviewCanvas({ ir, onStats, onViewportApi, onFirstFrame
       const box = new THREE.Box3().setFromObject(group)
       return box.isEmpty() ? null : box
     }
-    const orientTo = (key: ViewOrientation) => {
-      const preset = viewPreset(key)
+    const orientTo = (keyName: ViewOrientation) => {
+      const preset = viewPreset(keyName)
       if (!preset) return
       const box = boxOf()
       const center = box ? box.getCenter(new THREE.Vector3()) : controls.target.clone()
@@ -423,29 +436,8 @@ export default function PreviewCanvas({ ir, onStats, onViewportApi, onFirstFrame
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  // ── Worker 池生命周期（0194 C5）：挂载创建、卸载终止 ──
-  useEffect(() => {
-    const pool = createDesignWorkerPool()
-    if (pool.length === 0) {
-      console.warn('[design-worker] 创建失败，回退主线程同步求值')
-    } else {
-      for (const worker of pool) {
-        worker.onerror = (event) => console.error('[design-worker] 错误', event.message ?? event)
-        worker.onmessage = (event: MessageEvent) => handlerRef.current?.(event)
-      }
-      workersRef.current = pool
-    }
-    return () => {
-      for (const worker of workersRef.current) {
-        worker.onmessage = null
-        worker.terminate()
-      }
-      workersRef.current = []
-    }
-  }, [])
-
   /** 重建静态合并网格（0193 C2）：按缓存几何合并可见节点为单一 mesh；
-   * 无缓存几何（Worker 结果未回齐）时不动，等 done 消息后再合并 */
+   * 无缓存几何（求值未回齐）时不动，等收口后再合并 */
   const rebuildStaticMesh = () => {
     const group = groupRef.current
     if (!group) return
@@ -470,7 +462,7 @@ export default function PreviewCanvas({ ir, onStats, onViewportApi, onFirstFrame
       group.add(nodeGroup)
       mergedAny = true
     }
-    // 无隐藏时才合并：draw call 收益只在「全显示」这个绝大多数时间所处的状态下拿（C9）
+    // 无隐藏时才合并：draw call 收益只在「全显示」这个绝大多数时间所处的状态下拿
     if (mergedAny && hiddenRef.current.size === 0 && nodeGeometriesRef.current.size > 1) {
       const flat: THREE.BufferGeometry[] = []
       for (const geometries of nodeGeometriesRef.current.values()) flat.push(...geometries)
@@ -481,9 +473,7 @@ export default function PreviewCanvas({ ir, onStats, onViewportApi, onFirstFrame
           group.clear()
           nodeGroupsRef.current.clear()
           group.add(new THREE.Mesh(merged, getMaterial()))
-          trianglesRef.current = 0
-          const position = merged.getAttribute('position')
-          trianglesRef.current = Math.floor(position.count / 3)
+          trianglesRef.current = Math.floor(merged.getAttribute('position').count / 3)
         }
       } catch {
         // 合并失败保留分组态
@@ -504,13 +494,36 @@ export default function PreviewCanvas({ ir, onStats, onViewportApi, onFirstFrame
     reportStats(irRef.current, true)
   }
 
-  // ── IR 变更：首帧同步近似骨架，CSG 精确几何由 Worker 池渐进替换（ADR 0086 C8） ──
+  // ── Worker 池生命周期（0194 C5）：挂载创建、卸载终止 ──
+  useEffect(() => {
+    const pool = createDesignWorkerPool()
+    if (pool.length === 0) {
+      console.warn('[design-worker] 创建失败，回退主线程同步求值')
+    } else {
+      for (const worker of pool) {
+        worker.onerror = (event: ErrorEvent) => console.error('[design-worker] 错误', event.message ?? event)
+        worker.onmessage = (event: MessageEvent) => handlerRef.current?.(event)
+      }
+      workersRef.current = pool
+    }
+    return () => {
+      for (const worker of workersRef.current) {
+        worker.onmessage = null
+        worker.terminate()
+      }
+      workersRef.current = []
+      // 每个 Worker 各持一个 wasm 实例，随 Worker 一并销毁（0195 C6）
+      disposeKernel()
+    }
+  }, [])
+
+  // ── IR 变更：首帧骨架（rAF 分批）+ 内核求值渐进替换（0195：manifold WASM） ──
   useEffect(() => {
     const group = groupRef.current
     const camera = cameraRef.current
     const controls = controlsRef.current
     if (!group || !camera) return
-    // 清理旧几何（Worker 结果替换在 gen 校验后操作 nodeGroups，不会跨 IR 串扰）
+    // 清理旧几何
     for (const nodeGroup of nodeGroupsRef.current.values()) {
       nodeGroup.traverse(obj => {
         if (obj instanceof THREE.Mesh) obj.geometry.dispose()
@@ -518,7 +531,7 @@ export default function PreviewCanvas({ ir, onStats, onViewportApi, onFirstFrame
     }
     nodeGroupsRef.current.clear()
     nodeGeometriesRef.current.clear()
-    hiddenRef.current = new Set(hiddenRef.current)  // 引用不变，内容交由 setVisible 重发（编辑器页在 IR 后重发）
+    hiddenRef.current = new Set(hiddenRef.current)  // 引用不变，内容交由 setVisible 重发
     group.clear()
     trianglesRef.current = 0
     setEvalFailed(0)
@@ -527,52 +540,11 @@ export default function PreviewCanvas({ ir, onStats, onViewportApi, onFirstFrame
       return
     }
 
-    // 预览求值口径（需求 0194 C1 / C3）：两个开关缺省都开
-    const options: EvalOptions = {
-      fnCap: evalOptions.lod ? PREVIEW_FN_CAP : null,
-      jitter: evalOptions.jitter,
-    }
-
-    const workers = workersRef.current
-    if (workers.length === 0) {
-      // 回退路径（无 Worker 环境）：主线程同步全量求值；按节点分组以便显隐（0193 C2）
-      let failures = 0
-      for (let index = 0; index < ir.nodes.length; index += 1) {
-        const geometry = evalNode(ir.nodes[index], {
-          ...options,
-          onFailure: () => { failures += 1 },
-        })
-        if (!geometry) continue
-        const nodeGroup = new THREE.Group()
-        nodeGroup.add(new THREE.Mesh(geometry, getMaterial()))
-        nodeGroupsRef.current.set(index, nodeGroup)
-        nodeGeometriesRef.current.set(index, [geometry])
-        group.add(nodeGroup)
-        trianglesRef.current += Math.floor(geometry.getAttribute('position').count / 3)
-      }
-      if (failures > 0) setEvalFailed(failures)
-      applyGroupVisibility()
-      const box = new THREE.Box3().setFromObject(group)
-      if (frameCamera(camera, box) && controls) {
-        controls.target.copy(box.getCenter(new THREE.Vector3()))
-        controls.update()
-      }
-      reportStats(ir, true)
-      firstFrameRef.current?.() // 无 Worker 回退：同步求值完成即可看（0192 C5）
-      return
-    }
-
-    // 首帧骨架：图元展开按 rAF 分批构建（每批一小片，避免单次长任务，C9）；
-    // Worker 的 CSG 精确求值与骨架并行推进。骨架同样走 LOD（C1），但不加微偏移。
     const gen = genRef.current + 1
     genRef.current = gen
-    let batchIndex = 0
-    const BATCH = 25
-    /** 已就位的精确几何（C2 / C4）：可能早于骨架批次到达，也可能晚于——两个方向都要兜住 */
-    const exact = new Map<number, { payload: SerializedGeometry; matrix: number[] | null }>()
-    /** 全部节点收口（只允许执行一次） */
     let finalized = false
-    let remaining = ir.nodes.length
+    /** 已就位的精确几何：可能早于骨架批次到达，也可能晚于——两个方向都要兜住 */
+    const exact = new Map<number, { payload: SerializedGeometry; matrix: number[] | null }>()
 
     /** 把精确几何挂到某节点的 Group；Group 尚未建好时先记账，由骨架批次补上 */
     const applyExact = (index: number) => {
@@ -584,52 +556,41 @@ export default function PreviewCanvas({ ir, onStats, onViewportApi, onFirstFrame
       })
       nodeGroup.clear()
       const geometry = deserializeGeometry(entry.payload)
-      // 形状去重（C2）：公共变换前缀在 Worker 侧被剥离，这里补回位姿
+      // 形状去重（0194 C2）：公共变换前缀在 Worker 侧被剥离，这里补回位姿
       if (entry.matrix) geometry.applyMatrix4(matrixFromArray(entry.matrix))
       nodeGeometriesRef.current.set(index, [geometry])
       nodeGroup.add(new THREE.Mesh(geometry, getMaterial()))
       trianglesRef.current += Math.floor(geometry.getAttribute('position').count / 3)
     }
 
-    /** 一个节点收口；全部到位后合并静态网格并收尾（幂等：只收口一次） */
+    let remaining = ir.nodes.length
+    /** 一个节点收口；全部到位后合并静态网格并收尾（幂等） */
     const settle = () => {
       remaining -= 1
       if (remaining > 0 || finalized) return
       finalized = true
       if (hiddenRef.current.size === 0) rebuildStaticMesh()
       applyGroupVisibility()
-      reportStats(ir, true) // CSG 替换完成：强制上报最终统计
+      reportStats(ir, true)
       handlerRef.current = null
     }
 
+    /** 首帧骨架：图元展开按 rAF 分批（每批一小片，避免单次长任务）.
+     * 骨架不走内核（不需要布尔），用 three 的图元几何直接铺出轮廓；
+     * 内核加载失败时它就是最终画面（降级路径）。 */
+    let batchIndex = 0
+    const BATCH = 25
     const buildBatch = () => {
-      if (gen !== genRef.current || finalized) return // IR 已变 / 已收口：骨架构建作废
+      if (gen !== genRef.current || finalized) return
       const end = Math.min(batchIndex + BATCH, ir.nodes.length)
       for (; batchIndex < end; batchIndex += 1) {
         const index = batchIndex
         const nodeGroup = new THREE.Group()
-        const geometries = approximatePrimitives(ir.nodes[index], options)
-        // 按节点合并为单个网格：draw call 从图元数降到节点数（软渲染首帧代价线性相关）
-        let merged: THREE.BufferGeometry | null = null
-        if (geometries.length > 1) {
-          try {
-            merged = mergeGeometries(geometries.map(toMergable), false)
-          } catch {
-            merged = null
-          }
-        }
-        // 缓存每节点几何（0193 C2）：显隐切换重建静态网格时不再重新求值
+        const geometries = approximatePrimitives(ir.nodes[index], evalOptions)
         nodeGeometriesRef.current.set(index, geometries)
-        if (merged) {
-          for (const geometry of geometries) geometry.dispose()
-          merged.computeVertexNormals()
-          nodeGroup.add(new THREE.Mesh(merged, getMaterial()))
-          trianglesRef.current += Math.floor(merged.getAttribute('position').count / 3)
-        } else {
-          for (const geometry of geometries) {
-            nodeGroup.add(new THREE.Mesh(geometry, getMaterial()))
-            trianglesRef.current += Math.floor(geometry.getAttribute('position').count / 3)
-          }
+        for (const geometry of geometries) {
+          nodeGroup.add(new THREE.Mesh(geometry, getMaterial()))
+          trianglesRef.current += Math.floor(geometry.getAttribute('position').count / 3)
         }
         nodeGroupsRef.current.set(index, nodeGroup)
         group.add(nodeGroup)
@@ -646,22 +607,21 @@ export default function PreviewCanvas({ ir, onStats, onViewportApi, onFirstFrame
       if (batchIndex < ir.nodes.length) {
         window.requestAnimationFrame(buildBatch)
       } else {
-        reportStats(ir, true) // 骨架构建完成：强制上报一次最终统计
-        // 首帧可看（0192 C5 / D3）：骨架已铺满，用户能拖拽旋转即可关载入层，
-        // 不等 Worker 的 CSG 精确替换（那一步可能还要几百 ms，但已有可看的轮廓）。
+        reportStats(ir, true)
+        // 首帧可看（0192 C5 / D3）：骨架已铺满，用户能拖拽旋转即可关载入层
         firstFrameRef.current?.()
       }
     }
     buildBatch()
 
-    // 持久缓存分区（C4）：内容 / 开关变化即换分区，读不到过期几何
+    // 持久缓存分区（0194 C4）：内容 / 口径变化即换分区，读不到过期几何
     const partition = cacheScope
       ? cachePartition({
         workspaceId: cacheScope.workspaceId,
         designId: cacheScope.designId,
         contentHash: cacheScope.contentHash,
-        fnCap: options.fnCap ?? null,
-        jitter: options.jitter === true,
+        fnCap: evalOptions.fnCap ?? null,
+        jitter: false,
       })
       : null
 
@@ -673,33 +633,35 @@ export default function PreviewCanvas({ ir, onStats, onViewportApi, onFirstFrame
       settle()
     }
 
-    /** 分片投递：按节点下标轮转（C5），空分片不投递 */
+    /** 分片投递：按节点下标轮转（0194 C5），空分片不投递 */
     const dispatch = (indices: number[]) => {
       const pool = workersRef.current
-      if (indices.length === 0) return // 全部命中持久缓存，remaining 已在 run() 里扣到 0
+      if (indices.length === 0) return
       const chunks: Array<Array<{ index: number; node: DesignIRNode }>> = pool.map(() => [])
       indices.forEach((index, i) => {
         chunks[i % pool.length].push({ index, node: ir.nodes[index] })
       })
       chunks.forEach((items, i) => {
         if (items.length === 0) return
-        pool[i].postMessage({
-          type: 'eval',
-          gen,
-          items,
-          options: { fnCap: options.fnCap ?? null, jitter: options.jitter === true },
-        })
+        pool[i].postMessage({ type: 'eval', gen, items, options: { fnCap: evalOptions.fnCap ?? null } })
       })
     }
 
     handlerRef.current = (event: MessageEvent) => {
-      const message = event.data as WorkerNodeMessage & { type: string }
-      if (message.type !== 'node') return
+      const message = event.data as (KernelNodeMessage | KernelErrorPayload) & { type: string }
       if (message.gen !== gen) return
+      if (message.type === 'error') {
+        // 内核不可用（wasm 加载失败）：骨架已在画布上，收口避免载入层永久停留
+        setKernelDown(true)
+        remaining = 0
+        settle()
+        return
+      }
+      if (message.type !== 'node') return
       if (message.geometry) {
         deliver(message.index, message.geometry, message.matrix)
         if (message.status !== 'ok') setEvalFailed(prev => prev + 1)
-        // 回写持久缓存（C4）：只写成功几何，失败 / 兜底结果不缓存（下次仍应重试）
+        // 回写持久缓存（C4）：只写成功几何，兜底结果不缓存（下次仍应重试）
         if (partition && message.status === 'ok') {
           void writeGeometry(cacheKey(partition, message.key), message.geometry)
         }
@@ -711,13 +673,13 @@ export default function PreviewCanvas({ ir, onStats, onViewportApi, onFirstFrame
       }
     }
 
-    // 先读持久缓存（C4）：命中的节点无需投递 Worker
+    // 先读持久缓存：命中的节点无需投递 Worker
     const run = async () => {
       const misses: number[] = []
       if (partition) {
         const payloads = await Promise.all(ir.nodes.map(async (node, index) => {
           const { shape } = splitCommonTransform(node)
-          return { index, payload: await readGeometry(cacheKey(partition, shapeHash(shape, options))) }
+          return { index, payload: await readGeometry(cacheKey(partition, shapeHash(shape, evalOptions))) }
         }))
         if (gen !== genRef.current) return
         for (const { index, payload } of payloads) {
@@ -737,10 +699,10 @@ export default function PreviewCanvas({ ir, onStats, onViewportApi, onFirstFrame
       // 新 IR / 卸载：旧任务的回包由 gen 校验丢弃，这里只解绑回调
       handlerRef.current = null
     }
-    // evalOptions / cacheScope 的变化也必须重算：LOD 或内容变了，缓存与几何都不同。
+    // evalOptions / cacheScope 的变化也必须重算：口径或内容变了，缓存与几何都不同。
     // 只取分区字段而非整个对象：调用方每次渲染新建 cacheScope 字面量，整对象进依赖会无限重跑。
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ir, evalOptions.lod, evalOptions.jitter, cacheScope?.contentHash, cacheScope?.designId, cacheScope?.workspaceId])
+  }, [ir, evalOptions.fnCap, cacheScope?.contentHash, cacheScope?.designId, cacheScope?.workspaceId])
 
   if (unsupported) {
     return (
@@ -764,6 +726,7 @@ export default function PreviewCanvas({ ir, onStats, onViewportApi, onFirstFrame
       data-highlight-nodes={highlightCount > 0 ? highlightCount : undefined}
       data-hidden-nodes={hiddenCount > 0 ? hiddenCount : undefined}
       data-eval-failed={evalFailed > 0 ? evalFailed : undefined}
+      data-kernel-down={kernelDown ? 'true' : undefined}
       style={{ width: '100%', height: '100%', minHeight: 320 }}
     />
   )

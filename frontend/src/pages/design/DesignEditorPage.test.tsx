@@ -33,7 +33,7 @@ const viewport = vi.hoisted(() => ({
   setVisible: vi.fn(),
   stats: [] as Array<{ nodes: number; triangles: number }>,
   // 0194 C1 / C3：预览求值口径下发记录
-  evalOptions: [] as Array<{ lod: boolean; jitter: boolean }>,
+  evalOptions: [] as Array<{ lod: boolean }>,
 }))
 
 vi.mock('./PreviewCanvas', () => ({
@@ -44,7 +44,7 @@ vi.mock('./PreviewCanvas', () => ({
     onStats?: (stats: { nodes: number; triangles: number }) => void
     onViewportApi?: (api: typeof viewport | null) => void
     onFirstFrame?: () => void
-    evalOptions?: { lod: boolean; jitter: boolean }
+    evalOptions?: { lod: boolean }
   }) {
     // 0194 C1 / C3：记录下发的预览口径，供「开关贯通」用例断言
     if (evalOptions) viewport.evalOptions.push(evalOptions)
@@ -466,38 +466,39 @@ describe('DesignEditorPage 编辑器主流程', () => {
     renderPage()
 
     // 单位取 IR units.length（不硬编码），三角数来自 onStats；IR 异步到达，等一次。
-    // 需求 0194 C7：快速档会追加「预览快速档」读数，故按前缀匹配而非整串相等
+    // 需求 0195 D3：默认全精度，不再追加「兜底档」读数
     expect(await screen.findByText(/mm · 节点 1 · 三角 42/)).toBeInTheDocument()
-    expect(screen.getByTestId('design-preview-lod-badge')).toBeInTheDocument()
+    expect(screen.queryByTestId('design-preview-lod-badge')).toBeNull()
   })
 
-  it('C1/C3：预览偏好贯通到视口 evalOptions（开关变化即重算）', async () => {
+  it('C1/C2：预览偏好贯通到视口 evalOptions（0195 默认全精度）', async () => {
     useDefaultHandlers()
     renderPage()
     await screen.findByTestId('preview-canvas-stub')
-    // 默认快速档 + 微偏移
-    expect(viewport.evalOptions.at(-1)).toEqual({ lod: true, jitter: true })
+    // 默认全精度（换内核后不再靠 LOD 换速度）
+    expect(viewport.evalOptions.at(-1)).toEqual({ lod: false })
   })
 
-  it('C1：预览精度开关切换快速 / 完整档并持久化（需求 0194）', async () => {
+  it('C2：预览精度开关切换兜底 / 完整档并持久化（需求 0195）', async () => {
     useDefaultHandlers()
     renderPage()
     const toggle = await screen.findByTestId('design-preview-precision')
-    expect(toggle).toHaveTextContent('快速')
+    expect(toggle).toHaveTextContent('完整')
 
+    // 打开兜底档
     fireEvent.click(toggle)
     fireEvent.click(await screen.findByText(/预览精度：/))
-    await waitFor(() => expect(screen.getByTestId('design-preview-precision')).toHaveTextContent('完整'))
-    expect(window.localStorage.getItem('cn-design-preview-lod')).toBe('0')
-    // 视口拿到的是完整档（不是仍按快速档求值）
-    await waitFor(() => expect(viewport.evalOptions.at(-1)).toEqual({ lod: false, jitter: true }))
-    // 完整档不再显示快速档读数
-    await waitFor(() => expect(screen.queryByTestId('design-preview-lod-badge')).toBeNull())
+    await waitFor(() => expect(screen.getByTestId('design-preview-precision')).toHaveTextContent('兜底'))
+    expect(window.localStorage.getItem('cn-design-preview-lod')).toBe('1')
+    // 视口拿到的是兜底档
+    await waitFor(() => expect(viewport.evalOptions.at(-1)).toEqual({ lod: true }))
+    // 兜底档显示读数
+    expect(await screen.findByTestId('design-preview-lod-badge')).toBeInTheDocument()
 
-    // 恢复默认，避免影响后续用例
+    // 恢复默认全精度，避免影响后续用例
     fireEvent.click(screen.getByTestId('design-preview-precision'))
     fireEvent.click(await screen.findByText(/预览精度：/))
-    await waitFor(() => expect(window.localStorage.getItem('cn-design-preview-lod')).toBe('1'))
+    await waitFor(() => expect(window.localStorage.getItem('cn-design-preview-lod')).toBe('0'))
   })
 
   it('视口工具条：七向定向 / 布满视图 / 网格开关（C3）', async () => {

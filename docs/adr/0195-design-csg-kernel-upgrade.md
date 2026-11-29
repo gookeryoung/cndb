@@ -1,6 +1,6 @@
-# ADR 0195: 设计几何求值内核升级（three-bvh-csg → manifold-3d WASM）
+# ADR 0195: 设计几何求值内核升级（three-bvh-csg → manifold-3d WASM，单内核彻底替换）
 
-Status: Proposed（待评审）
+Status: Implemented（2026-11-29 评审通过：单内核彻底替换；P0-P2 全部落地）
 Date: 2026-11-28
 Related: `frontend/src/pages/design/renderTree.ts`、`frontend/src/pages/design/designWorker.ts`、`frontend/src/pages/design/PreviewCanvas.tsx`、`frontend/src/pages/design/exporters.ts`、`frontend/src/pages/design/designPreviewPrefs.ts`、`frontend/scripts/bundle-budget.json`、`frontend/package.json`、`docs/adr/0079-design-3d-dsl-module.md`、`docs/adr/0086-design-file-library-assembly-constraints-and-open-performance.md`、`docs/requirements/0194-design-csg-eval-perf.md`
 需求卡片: `docs/requirements/0195-design-csg-kernel-upgrade.md`（需求原文与约束编号的唯一副本）
@@ -18,8 +18,8 @@ Related: `frontend/src/pages/design/renderTree.ts`、`frontend/src/pages/design/
 | C5 | 同上 | 新增 `designKernel/mesh.ts` 做 manifold mesh ↔ `SerializedGeometry` 双向转换，法线在前端算（D5） |
 | C6 | 同上 | embind 对象生命周期与 Worker 内串行化（D6） |
 | C7 | 同上 | wasm + glue 走 lazy chunk，`bundle-budget` 新增条目（D7） |
-| C8 | 同上 | esbuild `target: chrome81` 转译 + 特性检测运行时降级 + Chrome 81 e2e（D8） |
-| C9 | 同上 | 双内核并存，`localStorage` 可强制回旧内核（D9） |
+| C8 | 同上 | esbuild `target: chrome81` 转译 + wabt 反编译核实 wasm 特性集 + 运行时降级（D8） |
+| C9 | 同上 | 单内核：`three-bvh-csg` 从依赖移除；wasm 不可用时降级为「骨架 + 提示」，不白屏（D9） |
 | C10 | 同上 | 导出复用同一内核与转换，全精度（D5 / D10） |
 | C11 | （许可） | 新增 `THIRD_PARTY_NOTICES.md`，不改第三方源码（D11） |
 | C12 | （测试） | 见 §7 测试清单 |
@@ -56,7 +56,7 @@ Related: `frontend/src/pages/design/renderTree.ts`、`frontend/src/pages/design/
   不承诺与旧内核三角级一致）。
 - **I3 不静默丢几何**：任何退化输入都必须产出「可看的几何」或「明确的空结果」，不得让节点
   从视口消失（沿用 0194 C3）。
-- **I4 可回退**：wasm 不可用 / 特性检测失败 / 用户强制时，自动回 `three-bvh-csg`，功能不降级。
+- **I4 可降级**：wasm 不可用时**不白屏**——保留骨架画面 + `data-kernel-down` 标记提示「内核不可用」，DSL 编辑与保存不受影响（不再回退旧内核，见 D2）。
 - **I5 体积不外溢**：wasm 与 glue 只在设计编辑器 chunk 内加载，主入口体积不增长。
 - **I6 资源不泄漏**：embind 对象全部在 `finally` 释放；Worker 卸载销毁实例。
 
@@ -173,14 +173,14 @@ export interface GeometryKernel {
 | # | 议题 | 结论 | 依据 | 被否决项（及理由） | 代码落点 |
 |---|---|---|---|---|---|
 | D1 | 是否换求值内核 | **换**：`three-bvh-csg` → `manifold-3d`（WASM） | 实测全精度 fn=64 求值快于现状 LOD24+去重（法兰 1 vs 2 ms、六轴 31 vs 81 ms、行星 62 vs 145 ms、板 8 孔×20 171→9 ms 配去重 vs 50 ms），三角数降 13 倍（行星 176 763 → 13 292），退化输入不再需要微偏移 | ① 继续微调 three-bvh-csg（LOD 已到极限，精度问题无解）② 自研容差布尔（工作量与风险远超收益）③ 纯 CPU 多线程并行（只分摊不减少，最坏单节点仍 1.9 s） | `designKernel/` |
-| D2 | 保留还是替换 | **双内核并存**：`three-bvh-csg` 保留为回退路径，`localStorage` 可强制切换 | ① wasm 在 Chrome 81 上的实际表现未验证（唯一高风险项）② 线上出问题可一键回退而非发版 | 彻底替换（实现更简洁，但出问题只能回滚发版，且 0194 的 LOD/jitter 兜底路径失去意义） | `designKernel/{index,threeBvh}.ts` |
+| D2 | 保留还是替换 | **单内核彻底替换**：`three-bvh-csg` 从依赖中移除，不保留切换开关 | 评审结论（2026-11-29）：双内核使求值路径有两条、测试面翻倍，而 wasm 兼容性风险已通过 wabt 反编译核实（只用 bulk-memory / sign-extension / nontrapping-f2i，Chrome 75+ 全支持，基线 81 安全），保留旧内核的收益不再成立 | 双内核并存（D2 原方案：实现与测试成本 +30%，且 0194 的 LOD/jitter 兜底路径在两内核间语义不一致） | `designKernel/{index,manifold,mesh}.ts` |
 | D3 | 预览默认口径 | 换内核后 **LOD 与微偏移默认都关**，两者保留为手动兜底开关 | manifold 拓扑布尔不需要 `EVAL_EPS`（4 同轴同高 union 3.3 ms 正常出几何）；全精度已快于现状 LOD，封顶只会损失精度 | 保持默认开（无收益且损失精度）；直接删除两个开关（低端设备 / 超大模型仍可能需要） | `designPreviewPrefs.ts` |
 | D4 | 形状去重是否保留 | **保留并前移**，缓存键追加内核标识与版本 | 去重在 manifold 下收益更大（板 8 孔×20 171 → 9 ms、立体仓库 97 → 4 ms）；键不含内核会让两内核结果串用 | 去掉去重（内核变快后看似不必要，但实测仍有 20 倍差距） | `designWorker.ts`、`renderTree.ts` |
 | D5 | 几何往返与法线 | manifold mesh → `SerializedGeometry`，法线由前端「位置合并 + 面法线累加」计算 | manifold 不产法线（`numProp === 3`）；实测光滑法线 8 ms（行星减速器），可接受 | 用 flat 法线（2 ms，但齿轮等曲面会出棱面）；让后端算（违反 I1 前端零解析） | `designKernel/mesh.ts` |
 | D6 | 资源生命周期 | embind 对象全部 `finally { delete() }`；Worker 卸载销毁实例；单 Worker 内串行 | embind 对象不受 JS GC 管理，不释放即 wasm 堆泄漏 | 依赖 FinalizationRegistry（不可靠且时机不定） | `designKernel/instance.ts` |
 | D7 | 体积 | wasm + glue 走 lazy chunk（设计编辑器内），`bundle-budget` 新增条目 | 主入口预算已用 203 042 / 220 160 B；wasm gzip 200 KB 进主入口必然超限 | 进主入口（超预算）；CDN 加载（违反 H31「不引 CDN」） | `bundle-budget.json`、`PreviewCanvas.tsx` |
 | D8 | Chrome 81 兼容 | esbuild `target: chrome81` 转译 glue（已验证 44.8 KB）+ 特性检测运行时降级 + Chrome 81 e2e | glue 含 `??=`/`&&=`/`?.`（ES2021），需转译；wasm 无 v128 局部变量与 target_features 段，但含 SIMD/atomics 指令字节，只能实机验证 | 直接假定可用（无法回归）；升浏览器基线（超出本 ADR 范围） | `designKernel/index.ts` |
-| D9 | 回退语义 | 特性检测失败 → 静默回退 + 状态条一角提示；用户强制配置 → 无条件服从 | 预览是核心功能，失败不能白屏；提示不打断操作（沿用 0192 D4） | 弹窗报错（打断用户）；静默无提示（用户会以为模型错了） | `PreviewCanvas.tsx` |
+| D9 | 降级语义 | 内核加载失败 → 保留骨架画面 + `data-kernel-down` 标记（状态条一角提示），不白屏 | 预览是核心功能，失败不能白屏；提示不打断操作（沿用 0192 D4） | 弹窗报错（打断用户）；静默无提示（用户会以为模型错了）；回退旧内核（D2 已否决） | `PreviewCanvas.tsx`、`designKernel/index.ts` |
 | D10 | 导出 | 导出复用同一内核全精度求值 | 行星减速器导出前等待 2.7 s → 约 0.1 s；「所见即所得」由同一转换保证 | 导出继续走旧内核（两条路径几何不一致） | `exporters.ts` |
 | D11 | 许可 | 新增 `THIRD_PARTY_NOTICES.md` 记录 Apache-2.0 依赖，不改第三方源码 | Apache-2.0 与 MIT 兼容，但需保留声明 | 不登记（合规风险） | 仓库根 |
 
@@ -211,19 +211,30 @@ export interface GeometryKernel {
 
 | 期 | 状态 | 代码落点 | 测试 | 提交 |
 |---|---|---|---|---|
-| P0 | 未开始 | `frontend/src/pages/design/designKernel/` | `frontend/src/pages/design/designKernel/*.test.ts` | — |
-| P1 | 未开始 | `frontend/src/pages/design/designWorker.ts`、`frontend/scripts/bundle-budget.json` | `frontend/src/pages/design/designWorker.test.ts`、`frontend/tests/e2e/` | — |
-| P2 | 未开始 | `frontend/src/pages/design/{designPreviewPrefs,exporters,PreviewCanvas}.ts(x)` | 对应单测 | — |
+| P0 | 已落地 | `frontend/src/pages/design/designKernel/index.ts`、`frontend/src/pages/design/designKernel/manifold.ts`、`frontend/src/pages/design/designKernel/mesh.ts` | `frontend/src/pages/design/designKernel/manifold.test.ts`、`frontend/src/pages/design/designKernel/mesh.test.ts` | `pending` |
+| P1 | 已落地 | `frontend/src/pages/design/designWorker.ts`、`frontend/vite.config.ts`、`frontend/scripts/bundle-budget.json` | `frontend/src/pages/design/designWorker.test.ts` | `pending` |
+| P2 | 已落地 | `frontend/src/pages/design/designPreviewPrefs.ts`、`frontend/src/pages/design/exporters.ts`、`frontend/src/pages/design/PreviewCanvas.tsx`、`frontend/src/pages/design/DesignMoreMenu.tsx` | `frontend/src/pages/design/designPreviewPrefs.test.ts`、`frontend/src/pages/design/exporters.test.ts`、`frontend/src/pages/design/PreviewCanvas.test.ts`、`frontend/src/pages/design/DesignEditorPage.test.tsx` | `pending` |
 
 ## 交接（会话结束更新）
 
-- 当前阶段：方案待评审（`Proposed`），未进入实现
-- 已完成：需求卡片 0195 + 本 ADR（含两内核实测数据）；S1 的 0194 已落地并推送（`94d0cf74`）
-- 下一步：人工评审 D1–D11 与卡片四个未决问题；通过后按 P0 → P1 → P2 实现，P1 完成后先在
-  Chrome 81 实机验证 wasm 可用性再继续 P2
-- 已知坑：`manifold-3d` 的 embind 对象必须手动 `delete()`；`ofMesh` 对非流形输入抛 `Not manifold`；
-  不产法线；wasm 含 SIMD/atomics 指令字节但无 v128 局部变量，Chrome 81 需实机验证；
-  glue 用 ES2021 语法需 esbuild 转译（已验证 `target: chrome81` 通过）；`manifold.wasm` 542 KB /
-  gzip 200 KB 必须 lazy
-- 最近一次全绿：`make check-fast` + `make test`（7965 passed / 17 skipped）+
-  `make check-frontend`（核心 97.67% / 100%，全局 83.67%）@ `94d0cf74`（2026-11-28）
+- 当前阶段：P0 / P1 / P2 全部落地（2026-11-29），无剩余分期
+- 已完成（P0）：`designKernel/index.ts`（单例 + 懒加载 + `KernelUnavailableError`）、`manifold.ts`
+  （图元构造 / n-ary 布尔 / 变换矩阵 / 骨架兜底 / embind 计数）、`mesh.ts`（**平滑组法线** +
+  顶点合并 + 包围盒）；`manifold.test.ts` 25 例、`mesh.test.ts` 14 例
+- 已完成（P1）：`designWorker.ts` 改异步走内核、Worker 内串行（wasm 非线程安全）、
+  形状签名缓存键；`vite.config.ts` 加 `worker.format: 'es'`（manifold glue 引入共享 chunk，
+  rollup 的 iife 不支持 code-splitting）；`bundle-budget.json` 新增 wasm 条目（基线 206 547 /
+  上限 227 000，`--reason` 落盘）
+- 已完成（P2）：`designPreviewPrefs` 默认改全精度并删除 jitter 开关；`exporters.exportMeshesOf`
+  改异步走内核全精度；`PreviewCanvas` 内核失败降级（`data-kernel-down`）；`DesignMoreMenu`
+  导出改 await；`three-bvh-csg` 从依赖移除；`THIRD_PARTY_NOTICES.md` 新增
+- 下一步：无（本 ADR 全部落地）。后续若需更高精度 / 更大规模，走新需求卡片
+  （如 STEP/BREP 交换、`CrossSection` 拉伸建模、装配级实例化）
+- 已知坑：`manifold-3d` 的 embind 对象必须手动 `delete()`（`ManifoldKernel` 已包装计数）；
+  `ofMesh` 对非流形输入抛 `Not manifold`（由 `evalNode` 捕获后退回骨架）；**不产法线**，
+  且不能按位置合并累加（会把立方体八角平滑成球面，必须用平滑组）；wasm 只用
+  bulk-memory / sign-extension / nontrapping-f2i（wabt 反编译核实），无 SIMD / atomics；
+  glue 含 ES2021 语法需 esbuild 转译；Worker 必须 ESM 格式；wasm gzip 约 202 KB，必须 lazy
+- 最近一次全绿：`make check-fast` + `make test`（7973 passed / 17 skipped）+
+  `make check-frontend`（核心 97.67% / 100%，全局 83.62%）+ `pnpm build`（Chromium 81 0 warning）
+  + `bundle-budget` 全部在预算内（2026-11-29）
