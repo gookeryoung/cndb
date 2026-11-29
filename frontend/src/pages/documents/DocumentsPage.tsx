@@ -82,6 +82,7 @@ import { usePersistedState } from '@/utils/persistedState'
 import { DOC_STATUS_META, formatDate, formatTime, STATUS_COLORS, STATUS_LABELS } from './documentDisplay'
 import { formatMeta } from '@/components/Document/docFormat'
 import CnListMeta from '@/components/CnListMeta'
+import ContextMenuAnchor from '@/components/ContextMenuAnchor'
 import TrashDrawer from './TrashDrawer'
 import DocumentImportModal from './DocumentImportModal'
 import type { DocTreeNode } from './DocumentTree'
@@ -2165,7 +2166,7 @@ export default function DocumentsPage() {
             onClick: () => setCtxMenu(null),
           }}
         >
-          <div style={{ position: 'fixed', left: ctxMenu.x, top: ctxMenu.y, width: 0, height: 0 }} />
+          <ContextMenuAnchor x={ctxMenu.x} y={ctxMenu.y} />
         </Dropdown>
       )}
 

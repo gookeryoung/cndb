@@ -31,6 +31,7 @@ import { useCapabilities } from '@/hooks/useCapabilities'
 import { DocumentTitleEdit, useDocumentTitleEdit } from './documentTitleEdit'
 import type { DocumentItem } from '@/api/documents'
 import TooltipDropdown from '@/components/TooltipDropdown'
+import ContextMenuAnchor from '@/components/ContextMenuAnchor'
 import SearchInput from '@/components/SearchInput'
 import { formatMeta } from '@/components/Document/docFormat'
 import {
@@ -868,7 +869,7 @@ export default function DocumentTree({ onNavigate }: { onNavigate?: () => void }
           }}
           menu={{ items: menuItems }}
         >
-          <div style={{ position: 'fixed', left: menu.x, top: menu.y, width: 0, height: 0 }} />
+          <ContextMenuAnchor x={menu.x} y={menu.y} />
         </Dropdown>
       )}
 
