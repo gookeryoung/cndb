@@ -54,6 +54,19 @@ export function buildCommands(ctx: CommandContext): Command[] {
       run: () => ctx.navigate('/w?create=1'),
     },
     {
+      // 需求 0204 C3：团队相关命令此前完全缺失，命令面板搜「团队」什么都搜不到
+      key: 'new-team',
+      title: '新建团队',
+      keywords: 'new team 团队 部门 组织 create',
+      run: () => ctx.navigate('/teams?create=1'),
+    },
+    {
+      key: 'open-teams',
+      title: '打开团队列表',
+      keywords: 'teams 团队 列表 管理',
+      run: () => ctx.navigate('/teams'),
+    },
+    {
       key: 'theme-light',
       title: '切换主题：浅色',
       keywords: 'theme light 主题 浅色',

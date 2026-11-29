@@ -1,6 +1,6 @@
 import React, { Suspense, lazy, useState, useCallback, useEffect, useMemo, useRef } from 'react'
 import { Outlet, useNavigate, useParams, useSearchParams, useLocation, Navigate } from 'react-router-dom'
-import { Layout, Menu, Dropdown, Avatar, Button, App as AntApp, Tooltip, Tabs, Drawer, Tree } from 'antd'
+import { Layout, Menu, Dropdown, Avatar, Button, App as AntApp, Tooltip, Tabs, Drawer, Tree, Form, Space } from 'antd'
 import type { MenuProps, TabsProps } from 'antd'
 import type { DataNode } from 'antd/es/tree'
 import {
@@ -38,6 +38,8 @@ import GlobalSearch from '@/components/GlobalSearch'
 import SearchInput from '@/components/SearchInput'
 import { BrandMark } from '@/components/BrandMark'
 import ScopeSwitcher from '@/components/ScopeSwitcher'
+import CreateTeamModal, { type CreateTeamValues } from '@/components/CreateTeamModal'
+import { useTeamCreate } from '@/hooks/useTeamCreate'
 import { useAuthStore, useUiStore } from '@/store'
 import { useResponsive } from '@/hooks/useResponsive'
 import { useLandingOrder } from '@/hooks/useLandingOrder'
@@ -230,6 +232,12 @@ export default function MainLayout() {
   const settingsTab = useUiStore(s => s.settingsTab)
   const openSettings = useUiStore(s => s.openSettings)
   const closeSettings = useUiStore(s => s.closeSettings)
+  // 新建团队（需求 0204 C3）：顶栏切换器与移动端抽屉共用同一弹窗与同一条提交链（C4）
+  const [createTeamOpen, setCreateTeamOpen] = useState(false)
+  const [createTeamForm] = Form.useForm<CreateTeamValues>()
+  const { create: createTeam, creating: creatingTeam } = useTeamCreate({
+    onCreated: () => { setCreateTeamOpen(false); createTeamForm.resetFields() },
+  })
   // 关于系统弹窗开关 —— 所有登录用户可见
   const [aboutOpen, setAboutOpen] = useState(false)
   /** 顶部导航横滑容器（工作区页签 + 二级页签）—— 窄屏下把激活项滚入可视区 */
@@ -1195,8 +1203,12 @@ export default function MainLayout() {
     )
   }
 
-  /** 移动端抽屉顶部的团队 / 工作区导航（需求 0157 C7）：团队 → 工作区两级，默认收起；
-   * 平铺组内工作区，无树（ADR 0153 C1）。 */
+  /** 移动端抽屉顶部的团队 / 工作区导航（需求 0157 C7；需求 0204 C2 / C3 收口与扩展）：
+   * 团队 → 工作区两级，默认收起；平铺组内工作区，无树（ADR 0153 C1）。
+   *
+   * **一份实现**（0204）：`siderMode === 'home'` 抽屉里已由 `HomeNav` 的「我的团队」分区
+   * 承担团队入口，此处不再重复渲染（详见调用点），否则同一抽屉里会出现两份团队导航。
+   * 无团队时给出空态说明 + 「新建团队」（未加入团队也不能感知不到它的存在）。 */
   const renderMobileTeamsNav = () => {
     const personal = workspaces.filter(w => w.team_id == null)
     const renderWs = (w: TeamWorkspaceLike) => (
@@ -1218,16 +1230,31 @@ export default function MainLayout() {
     return (
       <div className="cn-mobile-team-nav" data-testid="mobile-team-nav">
         <div className="cn-mobile-team-nav-head">
-          <span>团队</span>
-          <Button
-            type="link"
-            size="small"
-            data-testid="mobile-manage-teams"
-            onClick={() => { navigate('/teams'); setMobileNavOpen(false) }}
-          >
-            管理团队
-          </Button>
+          <span>我的团队</span>
+          <Space size={0}>
+            <Button
+              type="link"
+              size="small"
+              data-testid="mobile-create-team"
+              onClick={() => { setCreateTeamOpen(true); setMobileNavOpen(false) }}
+            >
+              新建团队
+            </Button>
+            <Button
+              type="link"
+              size="small"
+              data-testid="mobile-manage-teams"
+              onClick={() => { navigate('/teams'); setMobileNavOpen(false) }}
+            >
+              全部团队
+            </Button>
+          </Space>
         </div>
+        {teams.length === 0 && (
+          <div className="cn-mobile-team-empty" data-testid="mobile-team-empty">
+            你还没有加入团队。团队用于统一管理工作区的成员与策略。
+          </div>
+        )}
         {teams.map(team => {
           const rows = workspaces.filter(w => w.team_id != null && String(w.team_id) === String(team.id))
           return (
@@ -1340,6 +1367,7 @@ export default function MainLayout() {
               workspaces={workspaces}
               currentWorkspaceId={wid}
               showLabel={!isMobile}
+              onCreateTeam={() => setCreateTeamOpen(true)}
               workspaceHref={w => `/w/${w.id}/${workspaceSwitchSegment(currentNavSegment, w.modules, landingOrder)}`}
             />
           </div>
@@ -1595,7 +1623,9 @@ export default function MainLayout() {
             <HomeNav mobile onNavigate={() => setMobileNavOpen(false)} />
           </Suspense>
         )}
-        {renderMobileTeamsNav()}
+        {/* 主页上下文不再渲染第二份团队导航（需求 0204：同一抽屉只能有一份）——
+            `HomeNav` 的「我的团队」分区已在此位置提供团队入口与空态引导。 */}
+        {siderMode !== 'home' && renderMobileTeamsNav()}
         {siderMode === 'admin'
           ? renderAdminNav(true)
           : siderMode === 'home'
@@ -1638,6 +1668,15 @@ export default function MainLayout() {
       <Suspense fallback={<ModalFallback />}>
         <AboutModal open={aboutOpen} onClose={() => setAboutOpen(false)} />
       </Suspense>
+
+      {/* 新建团队（需求 0204 C3 / C4）：顶栏切换器与移动端抽屉共用同一弹窗与同一提交链 */}
+      <CreateTeamModal
+        open={createTeamOpen}
+        form={createTeamForm}
+        loading={creatingTeam}
+        onCancel={() => { setCreateTeamOpen(false); createTeamForm.resetFields() }}
+        onOk={values => createTeam(values)}
+      />
 
       <Suspense fallback={<ModalFallback />}>
         <OnboardingTour />

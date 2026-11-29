@@ -2,7 +2,7 @@
 
 Status: Implemented（P0–P3 + D6 已落地，2026-10-16 ~ 2026-10-17）
 Date: 2026-10-16
-Related: `plugins/tables/routers/views.py`、`plugins/tables/services/core/view_access.py`、`plugins/tables/models.py`、`plugins/tables/routers/tables.py`、`cli/views.py`
+Related: `plugins/tables/routers/views.py`、`plugins/tables/services/core/view_access.py`、`plugins/tables/models.py`、`plugins/tables/routers/tables.py`、`cli/ops/tasks/views.py`
 
 ## 口径（需求 → 设计约束）
 
@@ -220,7 +220,7 @@ def assert_grantee_in_table_scope(db, table, operator, target_user, role) -> Non
 | P0 安全修复 | 已落地 | `src/cndb/plugins/tables/services/core/view_access.py`、`src/cndb/plugins/tables/routers/views.py`、`src/cndb/plugins/tables/routers/tables.py` | `tests/test_view_access_p0.py` | `350d6c27` |
 | P1 移除匿名分享 | 已落地 | `src/cndb/plugins/tables/routers/views.py`、`src/cndb/alembic/versions/a4b5c6d7e8f9_drop_dataview_public_share.py` | `tests/test_views_api.py`、`tests/test_migration_missing_model_columns.py` | `4d250ba2` |
 | P2 模型与迁移 | 已落地 | `src/cndb/plugins/tables/models.py`、`src/cndb/alembic/versions/b5c6d7e8f9a0_add_dataview_visibility.py`、`src/cndb/plugins/tables/services/core/view_access.py` | `tests/test_views_api.py`、`tests/test_migration_missing_model_columns.py` | `22dee82a` |
-| P3 共享开放 | 已落地 | `src/cndb/plugins/tables/services/core/view_access.py`、`src/cndb/cli/views.py`、`frontend/src/pages/grid/ViewPermissionDrawer.tsx` | `tests/test_view_share_p3.py`、`tests/test_cli_views.py`、`frontend/src/pages/grid/ViewPermissionDrawer.test.tsx` | `c68a863e` |
+| P3 共享开放 | 已落地 | `src/cndb/plugins/tables/services/core/view_access.py`、`src/cndb/cli/ops/tasks/views.py`、`frontend/src/pages/grid/ViewPermissionDrawer.tsx` | `tests/test_view_share_p3.py`、`tests/test_cli_ops.py`、`frontend/src/pages/grid/ViewPermissionDrawer.test.tsx` | `c68a863e` |
 | D6 移除 role 授权 | 已落地 | `src/cndb/plugins/tables/services/core/view_access.py`、`src/cndb/plugins/tables/models.py` | `tests/test_view_share_p3.py` | `3cce25f1` |
 
 ## 测试清单（新增/改写）

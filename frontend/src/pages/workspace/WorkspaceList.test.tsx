@@ -48,6 +48,7 @@ function renderWorkspaceList(initialRoute = '/w') {
             <Route path="/w/:wid/tables/:tid" element={<LocationProbe />} />
             <Route path="/w/:wid/documents" element={<LocationProbe />} />
             <Route path="/w/:wid/design" element={<LocationProbe />} />
+            <Route path="/teams" element={<LocationProbe />} />
             <Route path="/teams/:tid" element={<LocationProbe />} />
           </Routes>
         </MemoryRouter>
@@ -176,6 +177,47 @@ describe('WorkspaceList 列表渲染与交互', () => {
     expect(await screen.findByTestId('create-workspace-modal')).toBeVisible()
   })
 
+  // ── 需求 0204 C2：无团队时也必须能感知「团队」 ──
+  it('没有团队时「我的团队」板块仍常驻，给出说明与新建团队入口（需求 0204 C2）', async () => {
+    server.use(
+      http.get('/api/v1/workspaces', () => HttpResponse.json([makeWs({ id: 10, name: '个人工作区' })])),
+      http.get('/api/v1/teams', () => HttpResponse.json([])),
+    )
+    renderWorkspaceList()
+
+    const panel = await screen.findByTestId('home-teams-panel')
+    await waitFor(() => expect(within(panel).getByTestId('home-teams-count')).toHaveTextContent('0'))
+    expect(within(panel).getByTestId('home-teams-empty')).toBeVisible()
+    expect(within(panel).getByTestId('home-teams-empty-text')).toHaveTextContent('团队是工作区的组织层')
+    // 两个真实入口，而不是只有一行文案
+    expect(within(panel).getByTestId('home-teams-empty-create')).toHaveTextContent('新建团队')
+    expect(within(panel).getByTestId('home-teams-empty-open')).toBeVisible()
+  })
+
+  it('无团队时点「新建团队」跳到 /teams?create=1（与团队页共享同一弹窗）', async () => {
+    server.use(
+      http.get('/api/v1/workspaces', () => HttpResponse.json([])),
+      http.get('/api/v1/teams', () => HttpResponse.json([])),
+    )
+    renderWorkspaceList()
+
+    fireEvent.click(await screen.findByTestId('home-teams-empty-create'))
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/teams?create=1'))
+  })
+
+  it('工作区空态的团队入口在无团队时文案变为「新建团队」（需求 0204 C2）', async () => {
+    server.use(
+      http.get('/api/v1/workspaces', () => HttpResponse.json([])),
+      http.get('/api/v1/teams', () => HttpResponse.json([])),
+    )
+    renderWorkspaceList()
+
+    const entry = await screen.findByTestId('empty-teams-entry')
+    expect(entry).toHaveTextContent('新建团队')
+    fireEvent.click(entry)
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/teams?create=1'))
+  })
+
   it('主页「我的团队」板块：列出所在团队并跳转团队页（2026-11-26 新增）', async () => {
     server.use(
       http.get('/api/v1/workspaces', () => HttpResponse.json([])),
@@ -189,7 +231,8 @@ describe('WorkspaceList 列表渲染与交互', () => {
     renderWorkspaceList()
 
     const panel = await screen.findByTestId('home-teams-panel')
-    expect(within(panel).getByTestId('home-teams-count')).toHaveTextContent('1')
+    // 需求 0204 C2 起板块常驻（不再按 teams.length 隐藏），计数异步到达
+    await waitFor(() => expect(within(panel).getByTestId('home-teams-count')).toHaveTextContent('1'))
     const row = within(panel).getByTestId('home-team-row-500')
     expect(row).toHaveTextContent('研发部')
     expect(row).toHaveTextContent('团队所有者 · 3 成员 · 2 工作区')

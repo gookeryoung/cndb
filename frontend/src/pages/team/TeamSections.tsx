@@ -508,11 +508,13 @@ export function TeamSearchSection({ team }: TeamPageSectionProps) {
 
 /** 团队页头部（标题 + 角色 + 指标 + 主操作）—— 由 TeamPage 组合，导出便于单测 */
 export function TeamHeader({
-  team, isOwner, onCreateWorkspace, onManagePolicy,
+  team, isOwner, onCreateWorkspace, onCreateTeam, onManagePolicy,
 }: {
   team: Team
   isOwner: boolean
   onCreateWorkspace: () => void
+  /** 需求 0204 C5：团队页头部常驻「新建团队」（后端口径：任意登录用户可建团队） */
+  onCreateTeam: () => void
   onManagePolicy: () => void
 }) {
   return (
@@ -532,6 +534,9 @@ export function TeamHeader({
       <Space wrap>
         <Button type="primary" icon={<PlusOutlined />} onClick={onCreateWorkspace} data-testid="team-header-create-workspace">
           新建工作区
+        </Button>
+        <Button icon={<PlusOutlined />} onClick={onCreateTeam} data-testid="team-header-create-team">
+          新建团队
         </Button>
         <Button onClick={onManagePolicy} disabled={!isOwner} data-testid="team-header-policy">
           团队设置

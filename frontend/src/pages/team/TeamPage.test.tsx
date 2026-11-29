@@ -224,3 +224,60 @@ describe('TeamPage 团队切换器', () => {
     await waitFor(() => expect(screen.getByTestId('team-header')).toHaveTextContent('市场部'))
   })
 })
+
+describe('TeamPage 新建团队入口（需求 0204 C3 / C4 / C5）', () => {
+  it('团队页头部常驻「新建团队」，member 角色同样可见可点', async () => {
+    server.use(
+      http.get('/api/v1/teams', () => HttpResponse.json([{ ...mockTeam, current_user_role: 'member' }])),
+      http.get('/api/v1/teams/:tid/members', () => HttpResponse.json([mockTeamMember])),
+    )
+    const user = userEvent.setup()
+    renderPage(`/teams/${mockTeam.id}`)
+
+    const btn = await screen.findByTestId('team-header-create-team')
+    expect(btn).toBeEnabled()
+    await user.click(btn)
+    expect(await screen.findByTestId('create-team-modal')).toBeVisible()
+    // 全站唯一实现：同一时刻只应有一个创建表单
+    expect(screen.getAllByTestId('create-team-modal')).toHaveLength(1)
+  })
+
+  it('头部新建团队提交后走 POST /teams 并跳到新团队', async () => {
+    const created = { ...mockTeam, id: 900, name: '新部门', slug: 'new-dept' }
+    let body: unknown = null
+    server.use(
+      http.post('/api/v1/teams', async ({ request }) => {
+        body = await request.json()
+        return HttpResponse.json(created, { status: 201 })
+      }),
+      http.get('/api/v1/teams/:tid', () => HttpResponse.json(created)),
+      http.get('/api/v1/teams/:tid/members', () => HttpResponse.json([])),
+      http.get('/api/v1/teams/:tid/workspaces', () => HttpResponse.json([])),
+    )
+    const user = userEvent.setup()
+    renderPage(`/teams/${mockTeam.id}`)
+
+    await user.click(await screen.findByTestId('team-header-create-team'))
+    await user.type(await screen.findByTestId('create-team-name'), '新部门')
+    // antd 会在两个汉字间插空格（「创 建」），用正则容忍
+    await user.click(screen.getByRole('button', { name: /^创\s*建$/ }))
+
+    await waitFor(() => expect(body).toMatchObject({ name: '新部门' }))
+    // 成功提示 + 弹窗关闭（跳转由 useTeamCreate 统一负责，此处只断言提交链生效）
+    expect(await screen.findByText(/已创建团队/)).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByTestId('create-team-modal')).toBeNull())
+  })
+
+  it('/teams?create=1 直接打开新建弹窗（主页 rail / 命令面板的落点）', async () => {
+    renderPage(`/teams/${mockTeam.id}?create=1`)
+    expect(await screen.findByTestId('create-team-modal')).toBeVisible()
+  })
+
+  it('页面内不再存在第二份创建表单实现', async () => {
+    renderPage(`/teams/${mockTeam.id}`)
+    await screen.findByTestId('team-header')
+    // 未打开时不应有任何表单实例
+    expect(screen.queryByTestId('create-team-modal')).toBeNull()
+    expect(screen.queryByTestId('create-team-name')).toBeNull()
+  })
+})

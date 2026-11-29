@@ -100,6 +100,15 @@ export default function TeamAccessCard({
         角色与有效期见 <Link className="cn-help-inline-link" to={helpLink('tutorials', 'teams-and-access', subsectionAnchor('team-grant'))}>帮助文档</Link>。
       </Text>
 
+      {/* 需求 0204 C6：没有任何团队时，用户点「授予团队」只会看到空选择器 ——
+          先解释一句并给出创建入口，而不是让人对着空下拉。 */}
+      {teams.length === 0 && (
+        <div className="cn-team-access-no-team" data-testid="team-access-no-team">
+          <Text type="secondary">你还没有加入任何团队，暂时无法把工作区授权给团队。</Text>
+          <Link className="cn-help-inline-link" to="/teams?create=1">新建团队</Link>
+        </div>
+      )}
+
       {grants.length === 0 && !isLoading ? (
         <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="还没有团队授权" />
       ) : (

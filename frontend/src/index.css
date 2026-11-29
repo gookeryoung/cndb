@@ -1928,6 +1928,76 @@ button.ant-btn-primary:not([disabled]):not(.ant-btn-dangerous):active {
   color: var(--cn-text-muted);
 }
 
+/* 主页「我的团队」空态（需求 0204 C2）：与工作区空态同范式的引导块，不是 Empty 空壳 */
+.cn-home-teams-empty {
+  padding: var(--cn-space-sm) 0 var(--cn-space-xs);
+}
+
+.cn-home-teams-empty-text {
+  margin: 0 0 var(--cn-space-md);
+  font-size: var(--cn-text-sm);
+  line-height: 1.6;
+  color: var(--cn-text-secondary);
+}
+
+.cn-home-teams-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cn-space-sm);
+}
+
+/* 主页 rail「我的团队」空态提示行：不可选中，仅说明 */
+.cn-home-nav-hint {
+  display: block;
+  font-size: var(--cn-text-xs);
+  line-height: 1.5;
+  color: var(--cn-text-muted);
+  white-space: normal;
+}
+
+/* 顶栏切换器无团队时的说明（需求 0204 C3） */
+.cn-scope-team-empty {
+  padding: var(--cn-space-sm) var(--cn-space-sm);
+  font-size: var(--cn-text-xs);
+  line-height: 1.6;
+  color: var(--cn-text-muted);
+}
+
+/* 切换器里的「动作行」（新建团队）：与工作区行同尺寸，图标用品牌色区分动作与导航 */
+.cn-scope-row-action .cn-scope-row-icon {
+  color: var(--cn-brand-color);
+}
+
+.cn-scope-row-action .cn-scope-row-name {
+  color: var(--cn-brand-color);
+}
+
+/* 新建团队弹窗说明（需求 0204 C4） */
+.cn-create-team-hint {
+  margin: 0 0 var(--cn-space-md);
+  font-size: var(--cn-text-sm);
+  line-height: 1.6;
+  color: var(--cn-text-secondary);
+}
+
+/* 工作区设置「所属团队」空态提示（需求 0204 C6） */
+.cn-ws-team-empty-hint {
+  display: inline-block;
+  margin-inline-start: var(--cn-space-sm);
+  font-size: var(--cn-text-xs);
+  color: var(--cn-text-muted);
+}
+
+/* 团队数据授权卡片「还没有任何团队」提示（需求 0204 C6） */
+.cn-team-access-no-team {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cn-space-xs);
+  margin-bottom: var(--cn-space-sm);
+  font-size: var(--cn-text-sm);
+}
+
 .cn-home-teams-arrow {
   color: var(--cn-text-muted);
   opacity: 0;

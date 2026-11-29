@@ -1876,6 +1876,58 @@ describe('MainLayout 团队层级（需求 0157 C4）', () => {
         fireEvent.click(screen.getByTestId('ws-switch-btn'))
         expect(await screen.findByTestId(`scope-group-team-${mockTeam.id}`)).toHaveTextContent('研发部')
     })
+
+    // ── 需求 0204 C3：新建团队升为一级动作，未加入团队时也能在顶栏感知到 ──
+    it('顶栏切换器底栏常驻「新建团队」，点击打开共享新建弹窗（需求 0204 C3）', async () => {
+        server.use(http.get('/api/v1/teams', () => HttpResponse.json([])))
+        renderLayout(mockUser)
+
+        await waitFor(() => expect(screen.getByTestId('ws-switch-btn')).toBeVisible())
+        fireEvent.click(screen.getByTestId('ws-switch-btn'))
+        const createBtn = await screen.findByTestId('scope-create-team')
+        expect(createBtn).toHaveTextContent('新建团队')
+
+        fireEvent.click(createBtn)
+        expect(await screen.findByTestId('create-team-modal')).toBeVisible()
+        // 全站唯一实现：同一时刻只有一个创建表单
+        expect(screen.getAllByTestId('create-team-modal')).toHaveLength(1)
+    })
+
+    it('无团队时切换器面板给出「我的团队」空态说明与新建入口（需求 0204 C3）', async () => {
+        server.use(http.get('/api/v1/teams', () => HttpResponse.json([])))
+        renderLayout(mockUser)
+
+        await waitFor(() => expect(screen.getByTestId('ws-switch-btn')).toBeVisible())
+        fireEvent.click(screen.getByTestId('ws-switch-btn'))
+        expect(await screen.findByTestId('scope-team-empty')).toHaveTextContent('你还没有加入团队')
+        expect(screen.getByTestId('scope-team-empty-create')).toHaveTextContent('新建团队')
+    })
+
+    it('从顶栏新建团队：提交后走 POST /teams 并关闭弹窗', async () => {
+        let body: unknown = null
+        const created = { ...mockTeam, id: 900, name: '新部门', slug: 'new-dept' }
+        server.use(
+            http.get('/api/v1/teams', () => HttpResponse.json([])),
+            http.post('/api/v1/teams', async ({ request }) => {
+                body = await request.json()
+                return HttpResponse.json(created, { status: 201 })
+            }),
+            http.get(`/api/v1/teams/${created.id}`, () => HttpResponse.json(created)),
+        )
+        renderLayout(mockUser)
+
+        await waitFor(() => expect(screen.getByTestId('ws-switch-btn')).toBeVisible())
+        fireEvent.click(screen.getByTestId('ws-switch-btn'))
+        fireEvent.click(await screen.findByTestId('scope-create-team'))
+
+        const nameInput = await screen.findByTestId('create-team-name')
+        fireEvent.change(nameInput, { target: { value: '新部门' } })
+        fireEvent.click(screen.getByRole('button', { name: /^创\s*建$/ }))
+
+        await waitFor(() => expect(body).toMatchObject({ name: '新部门' }))
+        // antd Modal 关闭后 DOM 仍保留（未开 destroyOnClose），故断言成功提示而非节点消失
+        expect(await screen.findByText(/已创建团队/)).toBeInTheDocument()
+    })
 })
 
 describe('MainLayout 顶栏紧凑档（宽度不足）', () => {

@@ -14,13 +14,15 @@ import { useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
-  App as AntApp, Button, Empty, Form, Input, Modal, Popover, Space, Tabs, Tag, Typography,
-  type FormInstance,
+  App as AntApp, Button, Empty, Form, Popover, Space, Tabs, Tag, Typography,
 } from 'antd'
 import { ApartmentOutlined, PlusOutlined } from '@ant-design/icons'
 
 import { teamApi, workspaceApi } from '@/api'
 import type { Team, TeamMember, TeamPolicy, TeamWorkspace } from '@/api'
+import CreateTeamModal, { type CreateTeamValues } from '@/components/CreateTeamModal'
+import { useTeamCreate } from '@/hooks/useTeamCreate'
+import { useCreateParam } from '@/hooks/useCreateParam'
 import { useResponsive } from '@/hooks/useResponsive'
 import { TEAM_ROLE_COLOR, teamRoleLabel } from '@/utils/roleLabels'
 import {
@@ -43,7 +45,10 @@ export default function TeamPage() {
   const section = normalizeTeamSection(searchParams.get('section'))
 
   const [createOpen, setCreateOpen] = useState(false)
-  const [createForm] = Form.useForm()
+  const [createForm] = Form.useForm<CreateTeamValues>()
+  // 需求 0204 C3：`/teams?create=1` 直接打开新建弹窗（主页 rail / 命令面板的入口都指向它），
+  // 让「新建团队」在无团队时也有一条与页内按钮等价的可达路径
+  useCreateParam(() => setCreateOpen(true))
   const [policyForm] = Form.useForm()
   const [addMemberName, setAddMemberName] = useState('')
   const [addMemberRole, setAddMemberRole] = useState<'admin' | 'member'>('member')
@@ -87,16 +92,10 @@ export default function TeamPage() {
     queryClient.invalidateQueries({ queryKey: ['workspaces'] })
   }
 
-  const create = useMutation({
-    mutationFn: (values: { name: string; description?: string }) => teamApi.create(values),
-    onSuccess: (team) => {
-      message.success(`已创建团队「${team.name}」`)
-      setCreateOpen(false)
-      createForm.resetFields()
-      invalidateTeam()
-      navigate(`/teams/${team.id}`)
-    },
-    onError: (err) => message.error(err instanceof Error ? err.message : '创建团队失败'),
+  // 新建团队（需求 0204 C3 / C4）：与顶栏切换器 / 移动端抽屉共用同一 hook 与同一弹窗组件，
+  // 本页不再维护第二份 mutation（入口可以多处，实现只能一份）
+  const { create, creating } = useTeamCreate({
+    onCreated: () => { setCreateOpen(false); createForm.resetFields() },
   })
 
   const savePolicy = useMutation({
@@ -177,8 +176,8 @@ export default function TeamPage() {
           open={createOpen}
           form={createForm}
           onCancel={() => setCreateOpen(false)}
-          onOk={(v) => create.mutate(v)}
-          loading={create.isPending}
+          onOk={create}
+          loading={creating}
         />
       </div>
     )
@@ -279,6 +278,7 @@ export default function TeamPage() {
         team={active}
         isOwner={isOwner}
         onCreateWorkspace={createWorkspaceInTeam}
+        onCreateTeam={() => setCreateOpen(true)}
         onManagePolicy={() => goSection('policy')}
       />
 
@@ -306,8 +306,8 @@ export default function TeamPage() {
         open={createOpen}
         form={createForm}
         onCancel={() => setCreateOpen(false)}
-        onOk={(v) => create.mutate(v)}
-        loading={create.isPending}
+        onOk={create}
+        loading={creating}
       />
     </div>
   )
@@ -371,34 +371,5 @@ function TeamSwitcher({
         切换团队
       </Button>
     </Popover>
-  )
-}
-
-function CreateTeamModal({
-  open, form, onCancel, onOk, loading,
-}: {
-  open: boolean
-  form: FormInstance<{ name: string; description?: string }>
-  onCancel: () => void
-  onOk: (values: { name: string; description?: string }) => void
-  loading: boolean
-}) {
-  return (
-    <Modal
-      open={open}
-      onCancel={onCancel}
-      onOk={() => form.submit()}
-      confirmLoading={loading}
-      title="新建团队"
-    >
-      <Form form={form} layout="vertical" onFinish={onOk}>
-        <Form.Item name="name" label="团队名称" rules={[{ required: true, message: '请输入团队名称' }]}>
-          <Input placeholder="例如：研发部" maxLength={128} />
-        </Form.Item>
-        <Form.Item name="description" label="描述（可选）">
-          <Input.TextArea rows={2} maxLength={200} />
-        </Form.Item>
-      </Form>
-    </Modal>
   )
 }

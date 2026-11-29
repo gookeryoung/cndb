@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Route, Routes, useLocation } from 'react-router-dom'
@@ -19,12 +19,14 @@ function renderSwitcher({
   currentWorkspaceId = mockWorkspace.id,
   showLabel = true,
   prefix,
+  onCreateTeam,
 }: {
   teams?: Team[]
   workspaces?: Workspace[]
   currentWorkspaceId?: number | string
   showLabel?: boolean
   prefix?: string
+  onCreateTeam?: () => void
 } = {}) {
   return renderProviders(
     <Routes>
@@ -38,6 +40,7 @@ function renderSwitcher({
               currentWorkspaceId={currentWorkspaceId}
               showLabel={showLabel}
               prefix={prefix}
+              onCreateTeam={onCreateTeam}
             />
             <LocationProbe />
           </>
@@ -148,5 +151,50 @@ describe('ScopeSwitcher', () => {
     const plain = screen.getByTestId('ws-switch-btn')
     expect(plain).toHaveTextContent('数据中台')
     expect(plain).not.toHaveTextContent('研发部')
+  })
+
+  // ── 需求 0204 C3：未加入团队时也必须能感知「团队」并新建 ──
+  it('无团队时面板渲染「我的团队」空态说明与新建团队行（需求 0204 C3）', async () => {
+    const user = userEvent.setup()
+    renderSwitcher({ teams: [], workspaces: [mockWorkspace] })
+
+    await user.click(screen.getByTestId('ws-switch-btn'))
+    // Popover 在 jsdom 里带入场动画，断言存在性即可（同文件其它用例同口径）
+    expect(await screen.findByTestId('scope-group-teams-empty')).toBeInTheDocument()
+    expect(screen.getByTestId('scope-team-empty')).toHaveTextContent('你还没有加入团队')
+    expect(screen.getByTestId('scope-team-empty-create')).toHaveTextContent('新建团队')
+  })
+
+  it('有团队时不渲染团队空态分组（避免与工作区分组重复堆叠）', async () => {
+    const user = userEvent.setup()
+    renderSwitcher({ teams: [mockTeam as unknown as Team], workspaces: [teamWs] })
+
+    await user.click(screen.getByTestId('ws-switch-btn'))
+    await screen.findByTestId('scope-group-team-500')
+    expect(screen.queryByTestId('scope-group-teams-empty')).toBeNull()
+  })
+
+  it('新建团队：分组内行与底栏按钮都调同一个回调，缺省时回退到 /teams', async () => {
+    const user = userEvent.setup()
+    const onCreateTeam = vi.fn()
+    renderSwitcher({ teams: [], workspaces: [mockWorkspace], onCreateTeam })
+
+    await user.click(screen.getByTestId('ws-switch-btn'))
+    await user.click(await screen.findByTestId('scope-team-empty-create'))
+    expect(onCreateTeam).toHaveBeenCalledOnce()
+
+    // 底栏常驻入口（有团队时也应有）
+    await user.click(screen.getByTestId('ws-switch-btn'))
+    await user.click(await screen.findByTestId('scope-create-team'))
+    expect(onCreateTeam).toHaveBeenCalledTimes(2)
+  })
+
+  it('未注入 onCreateTeam 时「新建团队」回退跳 /teams（保持入口不死）', async () => {
+    const user = userEvent.setup()
+    renderSwitcher({ teams: [], workspaces: [mockWorkspace] })
+
+    await user.click(screen.getByTestId('ws-switch-btn'))
+    await user.click(await screen.findByTestId('scope-create-team'))
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/teams'))
   })
 })

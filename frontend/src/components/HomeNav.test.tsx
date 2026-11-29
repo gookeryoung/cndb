@@ -118,12 +118,40 @@ describe('HomeNav', () => {
     })
   })
 
-  it('团队接口失败时静默隐藏「我的团队」分组，其余导航可用', async () => {
+  // 需求 0204 C1 修订了原口径（团队接口失败 / 无团队时整块隐藏 → 改为常驻 + 空态引导）：
+  // 未加入团队的用户此前在主页完全看不到「团队」这个层级的存在。
+  it('没有团队时仍常驻「我的团队」分区，给出说明与新建团队入口（需求 0204 C1）', async () => {
+    server.use(http.get('/api/v1/teams', () => HttpResponse.json([])))
+    renderNav()
+
+    expect(await screen.findByTestId('home-nav-all')).toBeVisible()
+    const nav = screen.getByTestId('sider-home')
+    // 分区标题常驻
+    expect(within(nav).getByText('我的团队')).toBeVisible()
+    // 空态：说明 + 新建团队（指向团队页，由团队页打开同一弹窗）
+    expect(within(nav).getByTestId('home-nav-team-empty-hint')).toBeVisible()
+    expect(within(nav).getByTestId('home-nav-team-empty-create')).toHaveTextContent('新建团队')
+    // 无团队时不渲染任何团队行
+    expect(screen.queryByTestId('home-nav-team-500')).toBeNull()
+  })
+
+  it('点「新建团队」跳到 /teams?create=1（团队页据此打开共享弹窗）', async () => {
+    server.use(http.get('/api/v1/teams', () => HttpResponse.json([])))
+    const user = userEvent.setup()
+    renderNav()
+
+    await user.click(await screen.findByTestId('home-nav-team-empty-create'))
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/teams?create=1'))
+  })
+
+  it('团队接口失败时仍保留「我的团队」分区，其余导航可用（失败不再隐藏层级）', async () => {
     server.use(http.get('/api/v1/teams', () => new HttpResponse(null, { status: 500 })))
     renderNav()
 
     expect(await screen.findByTestId('home-nav-all')).toBeVisible()
-    expect(screen.queryByText('我的团队')).toBeNull()
+    // 失败按「无团队」处理：分区与引导仍在，但没有任何团队行
+    expect(screen.getByText('我的团队')).toBeVisible()
+    expect(await screen.findByTestId('home-nav-team-empty-create')).toBeVisible()
     expect(screen.queryByTestId('home-nav-team-500')).toBeNull()
   })
 

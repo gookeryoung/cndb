@@ -434,6 +434,23 @@ export default function WorkspaceSettingsContent({
                       options={teams.map(t => ({ value: t.id, label: t.name }))}
                       disabled={!canEditBasic || !canChangeTeam}
                     />
+                    {/* 需求 0204 C6：下拉只列「我已在的团队」，未加入团队时这里无处可去 ——
+                        补一个与下拉并列的次级入口。用整页导航（`/teams?create=1`）而不是
+                        再挂一个弹窗，避免设置页自己维护第二份创建表单（C4 一份实现）。 */}
+                    <Button
+                      type="link"
+                      size="small"
+                      data-testid="ws-settings-create-team"
+                      disabled={!canEditBasic || !canChangeTeam}
+                      onClick={() => navigate('/teams?create=1')}
+                    >
+                      新建团队
+                    </Button>
+                    {teams.length === 0 && (
+                      <span className="cn-ws-team-empty-hint" data-testid="ws-settings-team-empty-hint">
+                        还没有可归属的团队，可先新建一个再回来绑定
+                      </span>
+                    )}
                   </Form.Item>
                   <Form.Item
                     name="modules"

@@ -38,7 +38,7 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Menu } from 'antd'
 import type { MenuProps } from 'antd'
-import { ClockCircleOutlined, ApartmentOutlined, FolderOpenOutlined, StarFilled, EyeOutlined, DatabaseOutlined, FileTextOutlined, ToolOutlined } from '@ant-design/icons'
+import { ClockCircleOutlined, ApartmentOutlined, FolderOpenOutlined, StarFilled, EyeOutlined, DatabaseOutlined, FileTextOutlined, ToolOutlined, PlusOutlined } from '@ant-design/icons'
 import { homeApi, teamApi, workspaceApi } from '@/api'
 import { useFavoriteViews } from '@/hooks/useFavoriteViews'
 import type { Team, Workspace } from '@/api'
@@ -246,11 +246,16 @@ export default function HomeNav({ mobile = false, onNavigate }: HomeNavProps) {
     })
   }
 
-  if (teams.length > 0) {
-    pushWithDivider({
-      type: 'group',
-      label: '我的团队',
-      children: teams.map(team => ({
+  // 我的团队（需求 0204 C1）：分区**常驻**，不再按 `teams.length > 0` 整块隐藏。
+  // 此前未加入团队的用户在主页看不到任何「团队」痕迹，无从知道这个层级存在；
+  // 现在无团队时给「说明 + 新建团队」两行，有团队时与现状逐字一致。
+  // rail 仍只做「去哪」（新建团队走 `/teams?create=1`，由团队页打开同一弹窗），
+  // 不在此直接挂动作弹窗（0160 C1「rail 不做动作入口」口径不变）。
+  pushWithDivider({
+    type: 'group',
+    label: '我的团队',
+    children: teams.length > 0
+      ? teams.map(team => ({
         key: `/teams/${team.id}`,
         icon: <ApartmentOutlined />,
         label: (
@@ -263,9 +268,28 @@ export default function HomeNav({ mobile = false, onNavigate }: HomeNavProps) {
             <span className="cn-home-nav-row-hint">{teamRoleLabel(team.current_user_role)}</span>
           </span>
         ),
-      })),
-    })
-  }
+      }))
+      : [
+        {
+          key: 'team-hint',
+          disabled: true,
+          label: (
+            <span className="cn-home-nav-hint" data-testid="home-nav-team-empty-hint">
+              还未加入团队 · 团队统一管理工作区成员与策略
+            </span>
+          ),
+        },
+        {
+          key: '/teams?create=1',
+          icon: <PlusOutlined />,
+          label: (
+            <span className="cn-home-nav-row" data-testid="home-nav-team-empty-create">
+              <span className="cn-home-nav-row-name">新建团队</span>
+            </span>
+          ),
+        },
+      ],
+  })
 
   const go = (path: string) => {
     navigate(path)

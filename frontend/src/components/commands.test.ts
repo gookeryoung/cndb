@@ -76,4 +76,17 @@ describe('命令注册表 buildCommands', () => {
     expect(vi.mocked(ctx.navigate).mock.calls.length).toBeGreaterThan(0)
     expect(vi.mocked(ctx.setThemeMode).mock.calls.length).toBeGreaterThan(0)
   })
+
+  // 需求 0204 C3：此前命令面板没有任何团队类命令，搜「团队」什么都搜不到
+  it('提供「新建团队」「打开团队列表」两条团队命令（需求 0204 C3）', () => {
+    const ctx = mockCtx()
+    const cmds = Object.fromEntries(buildCommands(ctx).map(c => [c.key, c]))
+    expect(cmds['new-team'].title).toBe('新建团队')
+    cmds['new-team'].run(ctx)
+    expect(ctx.navigate).toHaveBeenLastCalledWith('/teams?create=1')
+    cmds['open-teams'].run(ctx)
+    expect(ctx.navigate).toHaveBeenLastCalledWith('/teams')
+    // 团队命令不依赖工作区上下文（无 wid 也可执行）
+    expect(cmds['new-team'].needsWorkspace).toBeFalsy()
+  })
 })

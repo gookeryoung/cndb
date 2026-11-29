@@ -404,11 +404,14 @@ export default function WorkspaceList() {
                   >
                     导入备份
                   </Button>
-                  {teams.length > 0 && (
-                    <Button icon={<TeamOutlined />} onClick={() => navigate('/teams')}>
-                      我的团队
-                    </Button>
-                  )}
+                  {/* 需求 0204 C2：无团队时也给入口（文案改「新建团队」），避免未加入者无处可去 */}
+                  <Button
+                    icon={<TeamOutlined />}
+                    data-testid="empty-teams-entry"
+                    onClick={() => navigate(teams.length > 0 ? '/teams' : '/teams?create=1')}
+                  >
+                    {teams.length > 0 ? '我的团队' : '新建团队'}
+                  </Button>
                 </Space>
               )}
             </Empty>
@@ -498,14 +501,40 @@ export default function WorkspaceList() {
         </aside>
       </div>
 
-      {/* 我的团队板块（2026-11-26 新增）：主页内容区常驻团队入口，行内标注角色与规模 */}
-      {teams.length > 0 && (
-        <section className="cn-home-teams" data-testid="home-teams-panel" aria-label="我的团队">
-          <header className="cn-myviews-head">
-            <TeamOutlined />
-            <span className="cn-myviews-title">我的团队</span>
-            <span className="cn-myviews-count" data-testid="home-teams-count">{teams.length}</span>
-          </header>
+      {/* 我的团队板块（2026-11-26 新增；需求 0204 C2 去掉 `teams.length > 0` 门控）：
+          主页内容区**常驻**团队入口，行内标注角色与规模；无团队时给出与「我的工作区」同范式的
+          引导（不是 Empty 空壳），并直接给「新建团队」一级动作。 */}
+      <section className="cn-home-teams" data-testid="home-teams-panel" aria-label="我的团队">
+        <header className="cn-myviews-head">
+          <TeamOutlined />
+          <span className="cn-myviews-title">我的团队</span>
+          <span className="cn-myviews-count" data-testid="home-teams-count">{teams.length}</span>
+        </header>
+        {teams.length === 0 ? (
+          <div className="cn-home-teams-empty" data-testid="home-teams-empty">
+            <p className="cn-home-teams-empty-text" data-testid="home-teams-empty-text">
+              团队是工作区的组织层：统一管理成员、策略与团队内工作区。
+              团队成员默认仍然看不到工作区数据，数据权限始终由各工作区的成员角色决定。
+            </p>
+            <div className="cn-home-teams-empty-actions">
+              <Button
+                type="primary"
+                icon={<PlusOutlined />}
+                data-testid="home-teams-empty-create"
+                onClick={() => navigate('/teams?create=1')}
+              >
+                新建团队
+              </Button>
+              <Button
+                icon={<ApartmentOutlined />}
+                data-testid="home-teams-empty-open"
+                onClick={() => navigate('/teams')}
+              >
+                打开团队页
+              </Button>
+            </div>
+          </div>
+        ) : (
           <div className="cn-home-teams-list">
             {teams.map(team => (
               <button
@@ -524,8 +553,8 @@ export default function WorkspaceList() {
               </button>
             ))}
           </div>
-        </section>
-      )}
+        )}
+      </section>
 
       {/* 新建工作区 Modal — 扩展字段；条件渲染避免 Form.useForm 在未挂载时触发 warning */}
       {createOpen && (
