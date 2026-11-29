@@ -24,3 +24,25 @@ export function useCreateParam(onCreate: (params: URLSearchParams) => void) {
     setSearchParams(next, { replace: true })
   }, [searchParams, setSearchParams])
 }
+
+/**
+ * `?import=1` URL 触发「导入工作区」弹窗（需求 0208 C3）。
+ *
+ * 为什么需要：概览首页的「快速开始 → 导入工作区」是跨页跳转，跳过来之后必须
+ * **直接打开**导入弹窗，否则用户到了列表页还得再找一次按钮（快速动作就成了
+ * 「跳转」而不是「动作」）。与 `useCreateParam` 同口径：命中即移除参数，
+ * 刷新 / 回退不会重复弹出。
+ */
+export function useImportParam(onImport: () => void) {
+  const [searchParams, setSearchParams] = useSearchParams()
+  const onImportRef = useRef(onImport)
+  onImportRef.current = onImport
+
+  useEffect(() => {
+    if (searchParams.get('import') !== '1') return
+    onImportRef.current()
+    const next = new URLSearchParams(searchParams)
+    next.delete('import')
+    setSearchParams(next, { replace: true })
+  }, [searchParams, setSearchParams])
+}

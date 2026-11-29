@@ -96,6 +96,11 @@ export default function HomeNav({ mobile = false, onNavigate }: HomeNavProps) {
     return rows.slice(0, 5)
   }, [byId])
 
+  /** 当前项语义（需求 0208 C2）：antd Menu 只用 class 表达选中态，AT 得不到「当前页」，
+   *  这里给 `aria-current="page"`，与 0202 面包屑「只有当前项是纯文本 + aria-current」同口径。 */
+  const currentAria = (pathname: string): { 'aria-current'?: 'page' } =>
+    selectedKey(location.pathname)[0] === pathname ? { 'aria-current': 'page' } : {}
+
   const items: MenuProps['items'] = []
 
   /** 各分区之间插入分隔线（仅当前面已有分区时） */
@@ -112,7 +117,12 @@ export default function HomeNav({ mobile = false, onNavigate }: HomeNavProps) {
       key: '/home',
       icon: <HomeOutlined />,
       label: (
-        <span className="cn-home-nav-row" data-testid="home-nav-home" title="概览：我的团队 / 我的视图 / 最近访问">
+        <span
+          className="cn-home-nav-row"
+          data-testid="home-nav-home"
+          title="首页 · 概览：快速开始 / 摘要 / 最近访问 / 最近更新 / 我的团队"
+          {...currentAria('/home')}
+        >
           <span className="cn-home-nav-row-name">首页</span>
           {pendingTotal > 0 && (
             <span
@@ -137,9 +147,16 @@ export default function HomeNav({ mobile = false, onNavigate }: HomeNavProps) {
         key: '/w',
         icon: <FolderOpenOutlined />,
         label: (
-          <span className="cn-home-nav-row" data-testid="home-nav-all" title="全部工作区">
+          <span
+            className="cn-home-nav-row"
+            data-testid="home-nav-all"
+            title="全部工作区（列表与筛选）"
+            {...currentAria('/w')}
+          >
             <span className="cn-home-nav-row-name">全部工作区</span>
-            <span className="cn-ws-group-count">{workspaces.length}</span>
+            <span className="cn-ws-group-count" title={`共 ${workspaces.length} 个`}>
+              {workspaces.length}
+            </span>
           </span>
         ),
       },
@@ -147,9 +164,16 @@ export default function HomeNav({ mobile = false, onNavigate }: HomeNavProps) {
         key: '/teams',
         icon: <ApartmentOutlined />,
         label: (
-          <span className="cn-home-nav-row" data-testid="home-nav-teams" title="全部团队">
+          <span
+            className="cn-home-nav-row"
+            data-testid="home-nav-teams"
+            title="全部团队（列表与筛选）"
+            {...currentAria('/teams')}
+          >
             <span className="cn-home-nav-row-name">全部团队</span>
-            <span className="cn-ws-group-count">{teams.length}</span>
+            <span className="cn-ws-group-count" title={`共 ${teams.length} 个`}>
+              {teams.length}
+            </span>
           </span>
         ),
       },

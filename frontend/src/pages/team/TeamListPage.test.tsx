@@ -11,7 +11,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { http, HttpResponse } from 'msw'
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Route, Routes, useLocation } from 'react-router-dom'
 
@@ -62,6 +62,96 @@ describe('TeamListPage 团队列表', () => {
     const rowB = screen.getByTestId('team-list-row-501')
     expect(rowB).toHaveTextContent('市场部')
     expect(rowB).toHaveTextContent('团队成员')
+  })
+
+  it('按管理面分组：可管理（owner/admin）与仅参与（member）（需求 0208 C4）', async () => {
+    server.use(http.get('/api/v1/teams', () => HttpResponse.json([teamA, teamB])))
+    renderList()
+
+    const groupManageable = await screen.findByTestId('team-list-group-manageable')
+    expect(groupManageable).toHaveTextContent('可管理')
+    expect(within(groupManageable).getByTestId('team-list-row-500')).toBeInTheDocument()
+    // owner 与 admin 同属「可管理」组
+    expect(within(groupManageable).queryByTestId('team-list-row-501')).toBeNull()
+
+    const groupMember = screen.getByTestId('team-list-group-member')
+    expect(groupMember).toHaveTextContent('仅参与')
+    expect(within(groupMember).getByTestId('team-list-row-501')).toBeInTheDocument()
+  })
+
+  it('角色筛选 chips 带计数，点击收窄列表，再点回到全部（需求 0208 C4）', async () => {
+    server.use(http.get('/api/v1/teams', () => HttpResponse.json([teamA, teamB])))
+    const user = userEvent.setup()
+    renderList()
+
+    const chipAll = await screen.findByTestId('team-list-role-chip-all')
+    expect(chipAll).toHaveTextContent('2')
+    expect(screen.getByTestId('team-list-role-chip-owner')).toHaveTextContent('1')
+    expect(screen.getByTestId('team-list-role-chip-member')).toHaveTextContent('1')
+
+    await user.click(screen.getByTestId('team-list-role-chip-owner'))
+    await waitFor(() => expect(screen.queryByTestId('team-list-row-501')).toBeNull())
+    expect(screen.getByTestId('team-list-row-500')).toBeInTheDocument()
+    expect(screen.getByTestId('team-list-filtered-count')).toHaveTextContent('筛选出 1 / 2 个团队')
+    // 再点同一 chip 回到全部
+    await user.click(screen.getByTestId('team-list-role-chip-owner'))
+    expect(await screen.findByTestId('team-list-row-501')).toBeInTheDocument()
+  })
+
+  it('搜索命中名称与描述，无命中时给清除筛选入口（需求 0208 C4）', async () => {
+    server.use(http.get('/api/v1/teams', () => HttpResponse.json([teamA, teamB])))
+    const user = userEvent.setup()
+    renderList()
+
+    const box = await screen.findByTestId('team-list-search')
+    await user.type(box, '核心研发')
+    await waitFor(() => expect(screen.queryByTestId('team-list-row-501')).toBeNull())
+    expect(screen.getByTestId('team-list-row-500')).toBeInTheDocument()
+
+    await user.clear(box)
+    await user.type(box, '不存在的团队')
+    expect(await screen.findByTestId('team-list-no-match')).toBeInTheDocument()
+    await user.click(screen.getByTestId('team-list-clear-filter'))
+    expect(await screen.findByTestId('team-list-row-500')).toBeInTheDocument()
+  })
+
+  it('行展开显示团队策略四项（默认工作区角色 / 模块 / 邀请 / 配额）（需求 0208 C4）', async () => {
+    server.use(http.get('/api/v1/teams', () => HttpResponse.json([teamA])))
+    const user = userEvent.setup()
+    renderList()
+
+    await user.click(await screen.findByTestId('team-list-expand-500'))
+    const detail = await screen.findByTestId('team-list-detail-500')
+    expect(detail).toHaveTextContent('默认工作区角色')
+    expect(screen.getByTestId('team-list-detail-role-500')).toHaveTextContent('不可见')
+    expect(screen.getByTestId('team-list-detail-modules-500')).toHaveTextContent('不限')
+    expect(screen.getByTestId('team-list-detail-invite-500')).toHaveTextContent('仅管理员可邀请')
+    expect(screen.getByTestId('team-list-detail-quota-500')).toHaveTextContent('跟随系统默认')
+    // 详情内「打开团队」直达详情页
+    await user.click(screen.getByTestId('team-list-enter-500'))
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/teams/500'))
+  })
+
+  it('展开详情里的「团队策略」直达 policy 分区（需求 0208 C4）', async () => {
+    server.use(http.get('/api/v1/teams', () => HttpResponse.json([teamA])))
+    const user = userEvent.setup()
+    renderList()
+
+    await user.click(await screen.findByTestId('team-list-expand-500'))
+    await user.click(await screen.findByTestId('team-list-policy-500'))
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/teams/500?section=policy'))
+  })
+
+  it('分组可折叠（需求 0208 C4）', async () => {
+    server.use(http.get('/api/v1/teams', () => HttpResponse.json([teamA])))
+    const user = userEvent.setup()
+    renderList()
+
+    await screen.findByTestId('team-list-group-manageable')
+    await user.click(screen.getByTestId('team-list-group-toggle-manageable'))
+    await waitFor(() => expect(screen.queryByTestId('team-list-row-500')).toBeNull())
+    await user.click(screen.getByTestId('team-list-group-toggle-manageable'))
+    expect(await screen.findByTestId('team-list-row-500')).toBeInTheDocument()
   })
 
   it('不再重定向到第一个团队：列表页停在 /teams（0206 C3 关键回归）', async () => {

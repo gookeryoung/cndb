@@ -1,0 +1,97 @@
+/** 概览首页样式（需求 0206 C1 建立 → 0208 C3 新增快速开始 / 摘要构成 / 最近更新）.
+ *
+ * 只放**本页新增**的类；与 `/w` / rail 共用的版式（`.cn-home-page` /
+ * `.cn-home-landing-*` / `.cn-home-card*` / `.cn-home-summary*` 等）仍在 `index.css`：
+ * 它们同时被工作区列表与 rail 的卡片外观复用，拆出去反而制造两份视觉来源。
+ *
+ * 独立成文件的原因同 `TeamListPage.css`：`/home` 是 lazy chunk，把本页专属样式
+ * 留在全局表会挤占主入口 CSS 预算（docs/DESIGN_SYSTEM.md §1.1 / ADR 0116 同一处置）。
+ */
+
+/* ── 快速开始动作条（需求 0208 C3）──
+ * 放在摘要行之上：同类应用（GitHub / Vercel）都把「创建」放概览页最上方，
+ * 而不是让用户先去列表页找按钮。移动端三个按钮等宽铺满。 */
+.cn-home-quick {
+  display: flex;
+  align-items: center;
+  gap: var(--cn-space-sm);
+  flex-wrap: wrap;
+}
+
+/* 摘要行第 3 项（待我处理）是容器而非按钮：里面有三个可点的构成 chip，
+ * 因此不能整块响应点击（否则点 chip 会同时触发父级跳转）。 */
+.cn-home-summary-item-static {
+  cursor: default;
+}
+
+.cn-home-summary-item-static:hover {
+  border-color: var(--cn-border);
+}
+
+/* 待我处理的构成 chip：小号、可点、只在计数 > 0 时渲染（避免「0 条」噪音） */
+.cn-home-summary-breakdown {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cn-space-xs);
+  margin-top: var(--cn-space-xs);
+}
+
+.cn-home-summary-chip {
+  padding: var(--cn-space-hairline) var(--cn-space-sm);
+  border: 1px solid var(--cn-border-soft);
+  border-radius: var(--cn-radius-pill);
+  background: var(--cn-bg-subtle);
+  color: var(--cn-text-secondary);
+  font-size: var(--cn-text-2xs);
+  line-height: 1.6;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease;
+}
+
+.cn-home-summary-chip:hover {
+  border-color: var(--cn-brand-color);
+  color: var(--cn-brand-color);
+}
+
+/* 概览块标题后的「?」口径说明：弱化为一个小圆圈，不抢标题与计数 */
+.cn-home-card-hint {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--cn-border-soft);
+  border-radius: 50%;
+  color: var(--cn-text-muted);
+  font-size: var(--cn-text-3xs);
+  line-height: 1;
+  cursor: help;
+}
+
+/* 「最近更新」行内的模块徽标：桌面显示、窄屏隐藏（与工作区列表同名口径） */
+.cn-home-landing-row-tags {
+  display: inline-flex;
+  gap: var(--cn-space-xs);
+  flex: none;
+}
+
+.cn-home-landing-row-tag.ant-tag {
+  margin-inline-end: 0;
+  font-size: var(--cn-text-2xs);
+  line-height: 1.7;
+}
+
+@media (max-width: 767.98px) {
+  .cn-home-landing-row-tags {
+    display: none;
+  }
+}
+
+.cn-home-footnote {
+  display: flex;
+  align-items: center;
+  gap: var(--cn-space-xs);
+  margin: 0;
+  font-size: var(--cn-text-xs);
+  color: var(--cn-text-muted);
+}

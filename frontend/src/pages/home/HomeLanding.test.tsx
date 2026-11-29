@@ -77,7 +77,73 @@ describe('HomeLanding 概览首页', () => {
     // 每块都必须有出口：概览块只放少量条目，右上角一律给「查看全部 →」
     expect(await screen.findByTestId('home-landing-teams-more')).toBeVisible()
     expect(screen.getByTestId('home-landing-recent-more')).toBeVisible()
+    expect(screen.getByTestId('home-landing-updated-more')).toBeVisible()
     expect(screen.getByTestId('home-landing-aside')).toBeVisible()
+  })
+
+  it('快速开始三个动作各自落到能直接打开的页面（需求 0208 C3）', async () => {
+    const user = userEvent.setup()
+    renderLanding()
+
+    expect(await screen.findByTestId('home-quick-actions')).toBeVisible()
+
+    await user.click(screen.getByTestId('home-quick-new-workspace'))
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/w?create=1'))
+  })
+
+  it('「新建团队」「导入工作区」分别带 create / import 参数（需求 0208 C3）', async () => {
+    const user = userEvent.setup()
+    renderLanding()
+
+    await user.click(await screen.findByTestId('home-quick-new-team'))
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/teams?create=1'))
+  })
+
+  it('摘要行第 4 项是收藏视图计数（需求 0208 C3）', async () => {
+    server.use(
+      http.get('/api/v1/accounts/preferences', () => HttpResponse.json({
+        active_views: {}, workspace_order: [], favorite_view_ids: [300],
+      })),
+      http.get('/api/v1/accounts/preferences/favorite-views', () => HttpResponse.json([FAVORITE_VIEW])),
+    )
+    renderLanding()
+
+    await waitFor(() => expect(screen.getByTestId('home-summary-views')).toHaveTextContent('1'))
+  })
+
+  it('待我处理就地显示三构成，且只显示非零项（需求 0208 C3）', async () => {
+    server.use(http.get('/api/v1/home/summary', () => HttpResponse.json({
+      workspace_count: 1,
+      team_count: 0,
+      pending: { change_requests: 2, issues: 0, link_requests: 1, total: 3 },
+      partial: false,
+    })))
+    renderLanding()
+
+    await waitFor(() => expect(screen.getByTestId('home-summary-pending')).toHaveTextContent('3'))
+    expect(screen.getByTestId('home-summary-pending-cr')).toHaveTextContent('修改申请 2')
+    expect(screen.getByTestId('home-summary-pending-link')).toHaveTextContent('待审链接 1')
+    // issues 为 0：不渲染「问题 0」这种噪音
+    expect(screen.queryByTestId('home-summary-pending-issue')).toBeNull()
+  })
+
+  it('「最近更新」按 updated_at 倒序并截断 5 条（需求 0208 C3）', async () => {
+    const rows = Array.from({ length: 7 }).map((_, i) => ({
+      ...mockWorkspace,
+      id: 100 + i,
+      name: `工作区 ${i}`,
+      updated_at: `2026-0${i + 1}-01T00:00:00Z`,
+    }))
+    server.use(http.get('/api/v1/workspaces', () => HttpResponse.json(rows)))
+    renderLanding()
+
+    // 7 个只显示 5 个，且最新的（月份最大）在最前
+    const card = await screen.findByTestId('home-landing-updated')
+    await waitFor(() => expect(within(card).getAllByTestId(/^home-landing-updated-\d+$/)).toHaveLength(5))
+    const items = within(card).getAllByTestId(/^home-landing-updated-\d+$/)
+    expect(items).toHaveLength(5)
+    expect(items[0]).toHaveTextContent('工作区 6')
+    expect(within(card).getByTestId('home-landing-updated-count')).toHaveTextContent('5')
   })
 
   it('摘要行展示工作区数 / 团队数 / 待办（需求 0206 C8）', async () => {

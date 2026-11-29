@@ -1,0 +1,207 @@
+/** 全部团队列表样式（需求 0206 C3 建立 → 0208 C4 改为分组行列表）.
+ *
+ * 为什么单独成文件而不留在 index.css：这些类**只有** `/teams` 列表页用，
+ * 而该页是 lazy chunk。留在全局样式表会把它算进「主入口 CSS」预算
+ * （实测当时只剩 0.2 KiB 余量），随页面 chunk 走则零增量
+ * （docs/DESIGN_SYSTEM.md §1.1 与 ADR 0116 的同一处置）。
+ */
+
+.cn-team-list-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--cn-space-md);
+  flex-wrap: wrap;
+  /* 纵向节奏由 `.cn-page` 的 gap 承担，这里不再叠 margin */
+}
+
+/* 需求 0208 C4：由「卡片网格」改为「分组行列表」，与全部工作区同范式。
+ * 原先 auto-fill 多列卡片在团队一多时就无法按角色收窄、也放不下展开详情；
+ * 行式列表每行一条、可折叠分组、可展开策略细节，与工作区列表读起来是同一套语言。 */
+.cn-team-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cn-space-lg);
+}
+
+.cn-team-list-toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--cn-space-md);
+  flex-wrap: wrap;
+}
+
+.cn-team-list-toolbar-hint {
+  font-size: var(--cn-text-xs);
+  color: var(--cn-text-muted);
+}
+
+.cn-team-list-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cn-space-xs);
+}
+
+.cn-team-list-group-head {
+  display: flex;
+  align-items: center;
+  gap: var(--cn-space-xs);
+  min-width: 0;
+  padding: 0 var(--cn-space-xs);
+}
+
+.cn-team-list-group-title {
+  font-size: var(--cn-text-sm);
+  font-weight: var(--cn-weight-semibold);
+  color: var(--cn-text-secondary);
+}
+
+/* 分组说明：解释这一组的含义（「可管理」不等于能看数据），窄屏隐藏避免挤压 */
+.cn-team-list-group-hint {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--cn-text-xs);
+  color: var(--cn-text-muted);
+}
+
+@media (max-width: 1023.98px) {
+  .cn-team-list-group-hint {
+    display: none;
+  }
+}
+
+.cn-team-list-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cn-space-sm);
+}
+
+.cn-team-list-item {
+  border: 1px solid var(--cn-border);
+  border-radius: var(--cn-radius-lg);
+  background: var(--cn-bg-container);
+  overflow: hidden;
+  transition: border-color 0.15s ease;
+}
+
+.cn-team-list-item:hover,
+.cn-team-list-item.is-expanded {
+  border-color: var(--cn-brand-color);
+}
+
+/* 行体：展开箭头（独立按钮，不参与进入团队的点击区）+ 主按钮区 */
+.cn-team-list-row-main {
+  display: flex;
+  align-items: center;
+  gap: var(--cn-space-xs);
+  padding: var(--cn-space-xs) var(--cn-space-sm);
+}
+
+.cn-team-list-row {
+  display: flex;
+  align-items: center;
+  gap: var(--cn-space-md);
+  flex: 1;
+  min-width: 0;
+  padding: var(--cn-space-sm);
+  border: 0;
+  border-radius: var(--cn-radius-base);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cn-team-list-icon {
+  color: var(--cn-text-muted);
+}
+
+.cn-team-list-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--cn-space-2xs);
+}
+
+.cn-team-list-name {
+  display: flex;
+  align-items: center;
+  gap: var(--cn-space-xs);
+  min-width: 0;
+  font-weight: var(--cn-weight-semibold);
+  color: var(--cn-text);
+}
+
+/* 名称本体占满剩余宽度并可省略：徽标（我的角色 Tag）不可收缩，否则会把名称挤没 */
+.cn-team-list-name-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cn-team-list-name .ant-tag {
+  flex: none;
+  margin-inline-end: 0;
+}
+
+.cn-team-list-meta {
+  font-size: var(--cn-text-xs);
+  color: var(--cn-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cn-team-list-arrow {
+  color: var(--cn-text-muted);
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.cn-team-list-row:hover .cn-team-list-arrow {
+  opacity: 1;
+}
+
+/* 展开详情：团队策略四项 + 说明 + 动作（用 dl 表达「键 → 值」语义） */
+.cn-team-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cn-space-md);
+  padding: var(--cn-space-md) var(--cn-space-lg) var(--cn-space-lg);
+  border-top: 1px dashed var(--cn-border);
+  background: var(--cn-bg-subtle);
+}
+
+.cn-team-detail-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+  gap: var(--cn-space-md);
+  margin: 0;
+}
+
+.cn-team-detail-grid dt {
+  display: flex;
+  align-items: center;
+  gap: var(--cn-space-2xs);
+  font-size: var(--cn-text-xs);
+  color: var(--cn-text-muted);
+}
+
+.cn-team-detail-grid dd {
+  margin: var(--cn-space-2xs) 0 0;
+  font-size: var(--cn-text-sm);
+  color: var(--cn-text);
+}
+
+.cn-team-detail-note {
+  font-size: var(--cn-text-xs);
+}
+
+.cn-team-detail-actions {
+  display: flex;
+  gap: var(--cn-space-sm);
+  flex-wrap: wrap;
+}

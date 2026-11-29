@@ -27,7 +27,7 @@ import { SortableContext, arrayMove, useSortable, verticalListSortingStrategy } 
 import { CSS } from '@dnd-kit/utilities'
 import { useResponsive } from '@/hooks/useResponsive'
 import SearchInput from '@/components/SearchInput'
-import { useCreateParam } from '@/hooks/useCreateParam'
+import { useCreateParam, useImportParam } from '@/hooks/useCreateParam'
 import { usePreferences, useSetWorkspaceOrder } from '@/hooks/useFavoriteViews'
 import { useLandingOrder } from '@/hooks/useLandingOrder'
 import { workspaceApi, tableApi, teamApi } from '@/api'
@@ -103,6 +103,8 @@ export default function WorkspaceList() {
     setPendingTeamId(Number.isFinite(teamId) && teamId > 0 ? teamId : undefined)
     setCreateOpen(true)
   })
+  // 需求 0208 C3：概览首页「快速开始 → 导入工作区」经 `/w?import=1` 直接打开导入弹窗
+  useImportParam(() => setImportOpen(true))
   const [settingsOpen, setSettingsOpen] = useState<Workspace | null>(null)
   const [backupOpen, setBackupOpen] = useState<Workspace | null>(null)
   const [importOpen, setImportOpen] = useState(false)

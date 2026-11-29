@@ -94,6 +94,22 @@ describe('HomeNav', () => {
     expect(menuRow('home-nav-teams')).not.toHaveClass('ant-menu-item-selected')
   })
 
+  // 需求 0208 C2：antd Menu 只用 class 表达选中态，AT 读不到「当前页」——
+  // 三个入口各自在 label 上补 aria-current，且同一时刻只有一项带它。
+  it('当前入口带 aria-current="page"，其余入口不带（需求 0208 C2）', async () => {
+    renderNav({}, '/w')
+
+    await waitFor(() => expect(screen.getByTestId('home-nav-all')).toHaveAttribute('aria-current', 'page'))
+    expect(screen.getByTestId('home-nav-home')).not.toHaveAttribute('aria-current')
+    expect(screen.getByTestId('home-nav-teams')).not.toHaveAttribute('aria-current')
+  })
+
+  it('/teams 时「全部团队」带 aria-current（需求 0208 C2）', async () => {
+    renderNav({}, '/teams')
+    await waitFor(() => expect(screen.getByTestId('home-nav-teams')).toHaveAttribute('aria-current', 'page'))
+    expect(screen.getByTestId('home-nav-all')).not.toHaveAttribute('aria-current')
+  })
+
   it('/w 高亮「全部工作区」', async () => {
     renderNav({}, '/w')
     await waitFor(() => expect(menuRow('home-nav-all')).toHaveClass('ant-menu-item-selected'))

@@ -1322,13 +1322,28 @@ export default function MainLayout() {
             />
           )}
           {/* 品牌块（0190 C1 / C2）：LOGO + 品牌字。版本号已移出顶栏（只在「关于系统」展示）：
-              44px 里塞 v0.3.0 这类低变动信息，收益远低于它占掉的横向空间。 */}
-          <Tooltip title="主页">
-            <div className="cn-header-brand" data-testid="home-logo" onClick={() => navigate('/w')}>
-              <BrandMark size={24} />
-              <span className="cn-brand-word cn-header-brand-word">晶格协同</span>
-            </div>
-          </Tooltip>
+              44px 里塞 v0.3.0 这类低变动信息，收益远低于它占掉的横向空间。
+
+              需求 0208 C1 / C2：主图标是用户的第一反射入口，必须回**首页**（`/home`），
+              不是第二层的「全部工作区」（0206 引入 `/home` 后此处曾漏同步）。
+              渲染成真 `<a href>`（需求 0202 同口径）：可 Tab 聚焦、可中键新标签打开、
+              AT 认作链接；点击仍走 SPA 导航不整页刷新。 */}
+          <a
+            className="cn-header-brand"
+            href="/home"
+            aria-label="返回首页"
+            title="返回首页"
+            data-testid="home-logo"
+            onClick={event => {
+              // 带修饰键 / 中键点击交给浏览器（新标签打开是用户明确意图）
+              if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return
+              event.preventDefault()
+              navigate('/home')
+            }}
+          >
+            <BrandMark size={24} />
+            <span className="cn-brand-word cn-header-brand-word">晶格协同</span>
+          </a>
 
           {/* 位置控件（0190 C1）：团队面包屑 + 分隔符 + 工作区切换器合成**一个**可扫视的复合块，
               读作「团队 › 工作区 ▾」。原先这三件是平铺的独立元素，视觉上像三件事。 */}
