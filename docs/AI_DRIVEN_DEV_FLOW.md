@@ -45,8 +45,9 @@ S0 / S1 / S2 的裁剪规则以 AGENTS 第 3.1 节为准：S0 直接从 C 开始
 - 插件分层：`plugins/<name>/{models.py,routers/,schemas/,services/}`；动态表 DDL 走 SQLAlchemy Core。
 - 迁移：幂等 + downgrade 可还原；新表纳入 `backup_io`（H13 / H14）。
 - 前端：`frontend/src/`，API 类型与后端对齐。
-- 每改完跑 `make check-fast`（F0，≤10s）；每期完成回填 ADR 的“落地状态 / 交接”。
-- 需要更宽反馈时按验证漏斗升级：`make verify-changed`（F1，≤60s，只跑变更相关测试）→ `make flow` / `make check-frontend`（F2）→ `make e2e-affected`（F3）。F1 只加速反馈，不减免 AGENTS 3.2 的必跑项。
+- 每改完跑 `make check-fast`（F0，≤2s，成功只输出一行）；每期完成回填 ADR 的“落地状态 / 交接”。
+- 需要更宽反馈时按验证漏斗升级：`make verify-changed` / `make cov-changed`（F1，≤60s）→ `make flow` / `make check-frontend`（F2）→ `make e2e-affected`（F3）。F1 只加速反馈，不减免 AGENTS 3.2 的必跑项。
+- 上下文取用：术语只读本域分片 `docs/context/<domain>.md`（`make context-split` 生成）；找 ADR 先查 `docs/adr/INDEX.md` 或 `python scripts/adr_index.py --grep <关键词>`，再读命中的 1–2 份，不整目录遍历。
 
 ### D 测试
 
@@ -59,7 +60,7 @@ S0 / S1 / S2 的裁剪规则以 AGENTS 第 3.1 节为准：S0 直接从 C 开始
 ### E 集成
 
 - 跑 `make check`；更新 README / CONTEXT / docs / ADR 索引 / CHANGELOG。
-- `make adr-check` 校验落地表、交接节、Related 与索引 Status。
+- 改了 `CONTEXT.md` 或新增 / 删除 ADR 后，先跑 `make context-split` / `make adr-index` 重生生成物，再跑 `make adr-check`（落地表、交接节、Related 与索引 Status，含两份生成物的新鲜度）。
 - 双 CI：GitHub Actions + CodeUp；ADR Landing job 无 error。
 
 ### F 发布 / G 部署

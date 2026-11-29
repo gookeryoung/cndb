@@ -28,6 +28,9 @@ on:
       - '.pre-commit-config.yaml'
       - 'Makefile'
       - 'docs/adr/**'
+      # 术语唯一来源与它的生成分片（需求 0207 C6）：改了不同步会让「生成物新鲜度」门禁失效时也无人发现
+      - 'CONTEXT.md'
+      - 'docs/context/**'
       - 'CHANGELOG.md'
       - '.github/workflows/ci.yml'
   pull_request:
@@ -78,8 +81,8 @@ jobs:
             exit 0
           fi
           changed="$(git diff --name-only "${BASE_SHA}" "${HEAD_SHA}")"
-          # 变更文件全部落在 ADR / CHANGELOG / ADR 校验脚本内时，全量 job 无判别力
-          if [ -z "${changed}" ] || ! printf '%s\n' "${changed}" | grep -qvE '^(docs/adr/|CHANGELOG\.md$|scripts/check_adr_landing\.py$)'; then
+          # 变更文件全部落在 ADR / CONTEXT / 生成物 / CHANGELOG / ADR 校验脚本内时，全量 job 无判别力
+          if [ -z "${changed}" ] || ! printf '%s\n' "${changed}" | grep -qvE '^(docs/adr/|docs/context/|CONTEXT\.md$|CHANGELOG\.md$|scripts/check_adr_landing\.py$|scripts/adr_index\.py$|scripts/context_split\.py$)'; then
             echo "code=false" >> "$GITHUB_OUTPUT"
           else
             echo "code=true" >> "$GITHUB_OUTPUT"
@@ -114,6 +117,12 @@ jobs:
       - name: Check ADR landing
         run: uv run python scripts/check_adr_landing.py
 
+      # 生成物新鲜度（需求 0207 C5 / C6）：ADR-only 推送最容易撞上的就是“新增 ADR 却没重生索引”
+      - name: Check generated docs are up to date
+        run: |
+          uv run python scripts/adr_index.py --check
+          uv run python scripts/context_split.py --check
+
   lint:
     name: Lint & Typecheck
     needs: changes
@@ -139,6 +148,14 @@ jobs:
 
       - name: Check .gitkeep sentinels
         run: uv run python scripts/check_gitkeep.py
+
+      # 生成物新鲜度：docs/adr/INDEX.md 与 docs/context/*.md 都是脚本生成的（需求 0207 C5 / C6）。
+      # 本地由 `make check-fast` 的 adr 步骤校验，CI 在这里显式再校一次：
+      # 别人改 CONTEXT.md / 新增 ADR 忘了重生时，失败信息要直接说“运行 make adr-index / context-split”。
+      - name: Check generated docs are up to date
+        run: |
+          uv run python scripts/adr_index.py --check
+          uv run python scripts/context_split.py --check
 
       # ADR 落地状态表 / 交接节 / Related 链接 / CHANGELOG 关联；
       # 与 ADR Landing job 同口径，代码推送时在这里顺带校验（复用已装好的 uv 环境）。

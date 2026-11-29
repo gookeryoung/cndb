@@ -11,20 +11,17 @@
 | 执行契约 | `AGENTS.md` | 开工顺序、S/L 分级、实施与收工流程 |
 | 阶段流水线 | `docs/AI_DRIVEN_DEV_FLOW.md` | 需求 → 方案 → 代码 → 测试 → 门禁 → 发布 |
 | 硬约束 H1..Hn | `docs/CONSTRAINTS.md` | 违反即打回；`make constraint-check` 校验 |
-| 术语 | `CONTEXT.md` | 业务 / 架构名词 |
-| 决策与交接 | `docs/adr/NNNN-*.md` + `docs/adr/README.md` | 方案、不变量、落地状态、下一步、已知坑 |
+| 术语 | `CONTEXT.md` | 业务 / 架构名词；按域分片 `docs/context/<domain>.md` 由 `make context-split` 生成（勿手改） |
+| 决策与交接 | `docs/adr/NNNN-*.md` + `docs/adr/README.md` | 方案、不变量、落地状态、下一步、已知坑；一行一 ADR 的速查表 `docs/adr/INDEX.md` 由 `make adr-index` 生成（勿手改） |
 | 需求原文与 C1..Cn | `docs/requirements/NNNN-*.md` | ADR 只引用，不复制 |
 | 角色操作卡 | `.trae/skills/*/SKILL.md` | 4 个角色，见第 6 节 |
 
 ## 2. 开工顺序（换会话 / 换 Agent 必做）
 
 1. 读本文件与 `.trae/rules/agent.md`。
-2. 读 `CONTEXT.md` 与当前需求的 ADR（`落地状态`、`交接`）。
+2. 读 `CONTEXT.md` 里本需求的术语（或只读 `docs/context/<domain>.md` 分片），再读当前需求的 ADR（`落地状态`、`交接`）。找 ADR 用 `docs/adr/INDEX.md`（一行一 ADR，约 20 KB）或 `python scripts/adr_index.py --grep <关键词>`，**不要整目录遍历**。
 3. 对表 `docs/CONSTRAINTS.md`：设计触碰任一 H# 时先核对口径。
-4. 跑 `make env-guard`，再跑对应基线：
-   - 纯文档：`make check-docs`
-   - 配置：`make check-fast`
-   - 代码：`make check-fast`（必要时再 `make test`）
+4. 跑 `make preflight`（≤2s）：环境 / 脏工作区 / 上一轮失败项 / F0 门禁一次给出；它 FAIL 就先修基线。纯文档改动可直接用 `make check-docs`（同一脚本的治理子集）。
 5. 先给任务定级（第 3 节），再决定是否写卡片 / ADR。
 
 不要假设上一轮门禁全绿；基线失败先修基线，不把失败带进新改动。
@@ -45,7 +42,7 @@
 
 | 级别 | 范围 | 必跑 | 跳过 |
 |---|---|---|---|
-| **L0 文档** | 仅 `*.md` | `make check-docs` | 测试 / 前端门禁 |
+| **L0 文档** | 仅 `*.md` | `make check-docs`（含生成物 `docs/adr/INDEX.md` / `docs/context/*.md` 的新鲜度） | 测试 / 前端门禁 |
 | **L1 配置** | `Makefile`、依赖 / lock、`scripts/`、CI、`deploy/`、前端配置 | `make check-fast`；触及测试发现 / 依赖 / 打包 / CI 行为时加 `make test` | `cov` / `frontend-coverage` / `e2e` |
 | **L2 代码** | `src/`、`tests/`、`frontend/src`、`frontend/tests`、`migrations/` 等 | `make flow`；阶段收尾 / 发版 / 改覆盖率口径时 `make check` | — |
 
@@ -59,10 +56,14 @@
 
 | 级 | 命令 | 用途 | 预算 |
 |---|---|---|---|
-| **F0 静态** | `make check-fast` | 每轮改完立刻跑，红了先修 | ≤10s |
-| **F1 定向** | `make verify-changed`；前端小改用 `make test-frontend DIR=<目录或文件>` | 按 git 变更只跑相关测试；`test-frontend` 直接把路径交给 vitest、不做 related 图计算，单目录通常几秒 | ≤60s |
+| **F0 静态** | `make check-fast` | 每轮改完立刻跑，红了先修 | ≤2s |
+| **F1 定向** | `make verify-changed`；`make cov-changed`；前端小改用 `make test-frontend DIR=<目录或文件>` | 按 git 变更只跑相关测试与**变更文件**的覆盖率门槛；`test-frontend` 直接把路径交给 vitest、不做 related 图计算，单目录通常几秒 | ≤60s |
 | **F2 全量** | `make flow`；前端改动加 `make check-frontend` | 提交前 / 阶段收尾 | ≤3min / 单项 |
 | **F3 端到端** | `make e2e-affected` | 只跑受影响的 spec；全量 e2e 留给阶段收尾与 CI | ≤3min |
+
+- **开工先跑 `make preflight`**（≤2s）：环境 + 脏工作区 + 上一轮失败项 + F0 门禁一次给出。`PREFLIGHT FAIL` 时先修基线，不要把已有红带进新改动。
+- **F0 是一个进程**：`make check-fast` 实际执行 `scripts/gates.py`（导入治理脚本 + 直呼 ruff / pyrefly，不再每个检查单独走一次 `uv run`），成功只打一行 `GATE ok ...`，失败才把出错步骤的原输出打出来。纯后端 / 文档改动不再触发前端静态链（旧行为每次都花 4.5s）。
+- **F0 耗时自己量**：每次运行追加一行到 `.gate/timings.jsonl`，`make gate-report` 看 p50 / p90；超预算会 warn——慢下来先量再改，不要靠加规则解决。
 
 - **F1 不替代 F2**：`verify-changed` / `test-frontend` 是快速反馈，提交前仍按 3.2 跑到对应级别全绿。
 - **F1 偏向多跑**：命中共享基础设施或筛选面过宽时自动回退全量；一个都没筛出也回退，不凭静态分析判定「无需验证」。
@@ -70,6 +71,7 @@
   - 反例：改 `pages/home/HomeLanding.tsx` 后直接 `make check-frontend`（3min）；正例：`make test-frontend DIR=src/pages/home`（**4.7s**，16 例）。
   - 注意 `scripts/verify_changed.py` 把 `frontend/src/index.css` / `frontend/src/test/*` 等列为「命中即回退全量」——这类改动**不豁免提交前的 F2**，但同样不必每轮都跑，改完仍先用 `test-frontend` 定位红点。
 - **只重跑失败**：`make retest` 读 pytest `lastfailed`；`lastfailed` 为空时会显式回退全量（`pytest --lf` 在空缓存下会静默跑全量，别直接用它）。
+- **覆盖率内环用 `make cov-changed`**：只对**本次变更的 `src/cndb` 文件**判 95%（阈值 / 行分支 / 排除规则与 `[tool.coverage.report]` 完全一致，不放宽），全仓 `fail_under` 仍归 `make cov` / CI（H10 不变）。变更文件若没有任何测试 import，直接判失败而不是忽略。
 - **不要手写 `-k` 自查**：`-k` 是「文件路径 + 用例 id」的子串匹配，一条 `-k "a or b or c"` 常常命中全量 1/4；定向反馈用 `make verify-changed`。`pytest.ini` 已默认 `-n auto --maxprocesses=32`，裸 `pytest` 也并行（细节见 `docs/AI_DRIVEN_DEV_FLOW.md` 3 节）。
 - **超预算时先量后改**：打印分段耗时定位固定开销（环境启动、setup、seed），再针对性优化；不得用跳过用例、放宽覆盖率、`--no-verify` 换时间（H9–H12、H1）。
 - **e2e 复用**：`make e2e-reuse SPEC=...` 复用已 seed 的服务器，仅本地内环；默认路径与 CI 仍每次全新 seed。
