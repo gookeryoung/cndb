@@ -25,6 +25,7 @@ from cndb.plugins.documents.models import (
     DocumentVersion,
 )
 from cndb.plugins.documents.services import parse
+from cndb.plugins.documents.services import scene as _scene
 
 if TYPE_CHECKING:
     from cndb.plugins.accounts.models import User
@@ -72,6 +73,10 @@ def create_document(
     if not is_folder and not asset:
         content_type = assert_writable_content_type(content_type)
     kind = kind_of(content_type, is_folder)
+    # ADR 0203 C4：场景正文必须过服务端权威校验（前端校验可绕过）。
+    # 放在建行之前：坏数据不留任何痕迹（不产生文档行 / 版本 / 原件）。
+    if kind == KIND_SCENE:
+        _scene.ensure_scene(content)
     doc = Document(
         workspace_id=workspace_id,
         parent_id=parent_id,
@@ -188,6 +193,9 @@ def update_content(
     if doc.is_folder:
         raise ConflictError("文件夹没有内容")
     ensure_text_document(doc)
+    # ADR 0203 C4：场景保存同样过权威校验（在乐观锁与版本写入之前）
+    if kind_of(doc.content_type, doc.is_folder) == KIND_SCENE:
+        _scene.ensure_scene(content)
 
     if base_updated_at is not None and _pkg._normalize_ts(base_updated_at) != _pkg._normalize_ts(
         doc.updated_at.isoformat() if doc.updated_at else ""

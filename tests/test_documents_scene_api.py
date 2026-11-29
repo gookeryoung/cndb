@@ -172,3 +172,158 @@ class TestSceneExportBoundary:
         doc = _create(client, auth_headers, wid, "正常文档", "正文")
         r = client.get(f"{API.format(wid=wid)}/{doc['id']}/export", params={"format": "md"}, headers=auth_headers)
         assert r.status_code == 200, r.text
+
+
+# ── P1：写路径权威校验（C4）与修改申请摘要（C20）─────────────────
+
+
+class TestSceneWriteValidation:
+    def test_bad_json_rejected_on_create(self, client, auth_headers):
+        wid = _ws(client, auth_headers, "白板-坏JSON")
+        r = client.post(
+            API.format(wid=wid),
+            json={"title": "坏白板", "content": "{not json", "content_type": "scene"},
+            headers=auth_headers,
+        )
+        assert r.status_code == 400, r.text
+        assert "scene_json_invalid" in r.text
+
+    def test_unsupported_version_rejected(self, client, auth_headers):
+        wid = _ws(client, auth_headers, "白板-版本")
+        payload = json.dumps({"version": 99, "elements": []})
+        r = client.post(
+            API.format(wid=wid),
+            json={"title": "版本白板", "content": payload, "content_type": "scene"},
+            headers=auth_headers,
+        )
+        assert r.status_code == 400, r.text
+        assert "scene_version_unsupported" in r.text
+
+    def test_bad_json_leaves_no_trace(self, client, auth_headers):
+        """校验在建行之前：坏数据不产生文档行（否则列表里会出现打不开的白板）."""
+        wid = _ws(client, auth_headers, "白板-无痕迹")
+        client.post(
+            API.format(wid=wid),
+            json={"title": "不该存在", "content": "{bad", "content_type": "scene"},
+            headers=auth_headers,
+        )
+        listing = client.get(API.format(wid=wid), params={"limit": 200}, headers=auth_headers)
+        assert listing.status_code == 200
+        assert all(item["title"] != "不该存在" for item in listing.json()["items"])
+
+    def test_bad_json_rejected_on_update(self, client, auth_headers):
+        wid = _ws(client, auth_headers, "白板-更新校验")
+        doc = _create(
+            client, auth_headers, wid, "可编辑白板", _scene({"id": "a", "type": "rect"}), content_type="scene"
+        )
+        r = client.put(
+            f"{API.format(wid=wid)}/{doc['id']}/content",
+            json={"content": "}{"},
+            headers=auth_headers,
+        )
+        assert r.status_code == 400, r.text
+        assert "scene_json_invalid" in r.text
+
+    def test_valid_scene_update_creates_version(self, client, auth_headers):
+        wid = _ws(client, auth_headers, "白板-更新")
+        doc = _create(client, auth_headers, wid, "更新白板", _scene({"id": "a", "type": "rect"}), content_type="scene")
+        new_payload = _scene({"id": "a", "type": "text", "text": "改过"})
+        r = client.put(
+            f"{API.format(wid=wid)}/{doc['id']}/content",
+            json={"content": new_payload},
+            headers=auth_headers,
+        )
+        assert r.status_code == 200, r.text
+        assert r.json()["version_number"] == 2
+
+    def test_unchanged_scene_does_not_create_version(self, client, auth_headers):
+        """同内容重存不产生新版本（H35 的「无变化」口径，直编路径返回当前文档）."""
+        wid = _ws(client, auth_headers, "白板-无变化")
+        payload = _scene({"id": "a", "type": "rect"})
+        doc = _create(client, auth_headers, wid, "无变化白板", payload, content_type="scene")
+        r = client.put(
+            f"{API.format(wid=wid)}/{doc['id']}/content",
+            json={"content": payload},
+            headers=auth_headers,
+        )
+        assert r.status_code == 200, r.text
+        assert r.json()["version_number"] == 1
+        # 显式提交路径才走 409 no_changes
+        submit = client.post(
+            f"{API.format(wid=wid)}/{doc['id']}/submit",
+            json={"content": payload, "base_version_number": 1},
+            headers=auth_headers,
+        )
+        assert submit.status_code == 409, submit.text
+        assert "no_changes" in submit.text
+
+
+class TestSceneChangeRequestSummary:
+    def test_viewer_gets_element_level_summary(self, client, db):
+        """C20：viewer 保存场景 → 202 + 申请载荷，diff 为元素级摘要而非逐行 diff."""
+        from cndb.plugins.accounts.models import User
+        from cndb.plugins.workspaces.models import Workspace, WorkspaceMember, WorkspaceRole
+
+        # owner 建工作区与白板
+        owner = _make_user(db, "scene-owner")
+        ws = Workspace(name="白板-申请摘要", created_by_id=owner.id)
+        db.add(ws)
+        db.flush()
+        db.add(WorkspaceMember(workspace_id=ws.id, user_id=owner.id, role=WorkspaceRole.OWNER))
+        db.commit()
+        db.refresh(ws)
+        owner_auth = _login(client, "scene-owner")
+
+        payload = _scene({"id": "a", "type": "text", "text": "旧文案", "x": 0, "y": 0})
+        doc = _create(client, owner_auth, ws.id, "申请白板", payload, content_type="scene")
+        # 发布后才能被 viewer 看到（H33：草稿仅创建者与 OWNER 可见）
+        published = client.patch(
+            f"{API.format(wid=ws.id)}/{doc['id']}", json={"status": "published"}, headers=owner_auth
+        )
+        assert published.status_code == 200, published.text
+
+        # 关闭直编并加一个 viewer（viewer 保存一律转修改申请）
+        ws.allow_edit = False
+        db.commit()
+        _make_user(db, "scene-viewer")
+        viewer = db.query(User).filter(User.username == "scene-viewer").one()
+        db.add(WorkspaceMember(workspace_id=ws.id, user_id=viewer.id, role=WorkspaceRole.VIEWER))
+        db.commit()
+        viewer_auth = _login(client, "scene-viewer")
+
+        new_payload = _scene(
+            {"id": "a", "type": "text", "text": "新文案", "x": 0, "y": 0},
+            {"id": "b", "type": "rect", "x": 10, "y": 10},
+        )
+        r = client.put(
+            f"{API.format(wid=ws.id)}/{doc['id']}/content",
+            json={"content": new_payload, "base_version_number": 1},
+            headers=viewer_auth,
+        )
+        assert r.status_code == 202, r.text
+        cr = r.json()["change_request"]
+        # 逐行 diff 对场景无意义：必须是元素级摘要
+        payload_diff = cr.get("diff") or {}
+        assert "scene" in payload_diff, payload_diff
+        summary = payload_diff["scene"]
+        assert summary["text_changed"] == 1
+        assert summary["added"] == 1
+        assert summary["text_changes"][0]["before"] == "旧文案"
+        assert summary["text_changes"][0]["after"] == "新文案"
+
+
+def _login(client, username: str) -> dict[str, str]:
+    r = client.post("/api/v1/accounts/auth/login", json={"login": username, "password": "passw0rd"})
+    assert r.status_code == 200, r.text
+    return {"Authorization": f"Bearer {r.json()['access_token']}"}
+
+
+def _make_user(db, username: str):
+    from cndb.plugins.accounts.models import User
+
+    u = User(username=username, nickname=username)
+    u.set_password("passw0rd")
+    db.add(u)
+    db.commit()
+    db.refresh(u)
+    return u

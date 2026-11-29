@@ -303,8 +303,8 @@ def assert_writable_content_type(content_type: str) -> None:
 
 | 期 | 状态 | 代码落点 | 测试 | 提交 |
 |---|---|---|---|---|
-| P0 | 已落地 | `src/cndb/plugins/documents/kinds.py`、`src/cndb/plugins/documents/models.py`、`src/cndb/plugins/documents/services/content/write.py`、`src/cndb/plugins/documents/services/content/fts.py`、`src/cndb/plugins/documents/services/content/links.py`、`src/cndb/plugins/documents/services/content/graph.py`、`src/cndb/plugins/documents/services/content/serialize.py`、`src/cndb/plugins/documents/services/search.py`、`src/cndb/plugins/documents/services/references.py`、`src/cndb/plugins/documents/routers/documents.py`、`src/cndb/plugins/documents/routers/public.py` | `tests/test_documents_kind_matrix.py`、`tests/test_documents_scene_api.py`、`tests/test_documents_content_split.py`、`tests/test_document_public_share.py` | `<待回填>` |
-| P1 | 未开始 | `src/cndb/plugins/documents/services/scene/` | `tests/test_documents_scene.py`、`tests/test_documents_scene_svg.py` | — |
+| P0 | 已落地 | `src/cndb/plugins/documents/kinds.py`、`src/cndb/plugins/documents/models.py`、`src/cndb/plugins/documents/services/content/write.py`、`src/cndb/plugins/documents/services/content/fts.py`、`src/cndb/plugins/documents/services/content/links.py`、`src/cndb/plugins/documents/services/content/graph.py`、`src/cndb/plugins/documents/services/content/serialize.py`、`src/cndb/plugins/documents/services/search.py`、`src/cndb/plugins/documents/services/references.py`、`src/cndb/plugins/documents/routers/documents.py`、`src/cndb/plugins/documents/routers/public.py` | `tests/test_documents_kind_matrix.py`、`tests/test_documents_scene_api.py`、`tests/test_documents_content_split.py`、`tests/test_document_public_share.py` | `7c175a26` |
+| P1 | 已落地 | `src/cndb/plugins/documents/services/scene/limits.py`、`src/cndb/plugins/documents/services/scene/validate.py`、`src/cndb/plugins/documents/services/scene/diff.py`、`src/cndb/plugins/documents/services/scene/svg.py`、`src/cndb/plugins/documents/services/content/write.py`、`src/cndb/plugins/documents/services/change_requests.py` | `tests/test_documents_scene.py`、`tests/test_documents_scene_api.py` | `<待提交>` |
 | P2a | 未开始 | `frontend/src/pages/documents/scene/`、`frontend/scene-app/` | `frontend/src/pages/documents/scene/sceneBridge.test.ts` | — |
 | P2b | 未开始 | `frontend/src/pages/documents/scene/`、`frontend/scene-app/` | `frontend/src/pages/documents/scene/sceneDiff.test.ts` | — |
 | P3 | 未开始 | `src/cndb/plugins/documents/services/scene_builtins.py` | `tests/test_documents_scene_builtins.py` | — |
@@ -314,8 +314,8 @@ def assert_writable_content_type(content_type: str) -> None:
 
 ## 交接（会话结束更新）
 
-- 当前阶段：**Proposed / P0 已落地**（判定收敛与文本管线排除已提交；P1 起待评审确认后继续）
-- 已完成：需求卡片 `docs/requirements/0203-excalidraw-whiteboard.md`（C1..C20 + 同类应用对照）、本 ADR（D1..D16 + I1..I5，2026-12-03 二轮评审意见已并入）；**P0**：`kinds.py` 裁决单一入口 + `CONTENT_TYPE_SCENE="scene"` + 写入口白名单 + 文本管线排除（fts / links / graph / references / search 重建）+ 导出 400 守卫 + 分享响应带 `kind`
+- 当前阶段：**Proposed / P0 + P1 已落地**（P2a 起未开工）
+- 已完成：需求卡片 `docs/requirements/0203-excalidraw-whiteboard.md`（C1..C20 + 同类应用对照）、本 ADR（D1..D16 + I1..I5，2026-12-03 二轮评审意见已并入）；**P0**：`kinds.py` 裁决单一入口 + `CONTENT_TYPE_SCENE="scene"` + 写入口白名单 + 文本管线排除（fts / links / graph / references / search 重建）+ 导出 400 守卫 + 分享响应带 `kind`；**P1**：`services/scene/`（`limits` / `validate` / `diff` / `svg` 四个纯函数模块）+ 写路径接入权威校验（建行前拒绝、不留痕迹）+ 修改申请元素级摘要（`diff_payload` 对场景返回 `scene` 子载荷）
 - 下一步：
   1. 人工评审本 ADR（重点：D1 仓储形态、D7 沙箱形态、D8 模板表延后、D14 取值名）；
   2. 评审通过后先做 **D7 spike**：搭最小 `scene-app` + 引擎 + 宿主 iframe，跑 `pnpm build` / 子应用 compat 检查 / 体积检查 / `chrome81-smoke` 白板用例，把实测结论回写 D7；
