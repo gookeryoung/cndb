@@ -146,7 +146,7 @@ Related: `frontend/src/pages/documents/InsertTableModal.tsx`、`frontend/src/pag
 
 **前端单测**：
 
-- `DocumentEditorPage.test.tsx`：
+- `DocumentEditorPage.tablesOutline.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.splitLinks.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.exportCr.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.toolbarTools.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.modeAi.test.tsx`：
   - 选表后视图下拉出现且仅含 `mockViews`（`全部数据`）；选中后插入 `{{table:100|view=200}}`；
   - 不选视图插入仍为 `{{table:100}}`（既有断言回归）；
   - 切换表清空已选视图；关闭弹窗后重开无残留。
@@ -201,7 +201,7 @@ Related: `frontend/src/pages/documents/InsertTableModal.tsx`、`frontend/src/pag
 | 期 | 状态 | 代码落点 | 测试 | 提交 |
 |---|---|---|---|---|
 | P0 后端导出渲染 | 已落地 | `src/cndb/plugins/documents/services/export/table_refs.py`、`src/cndb/plugins/documents/services/export/docx.py`、`src/cndb/plugins/documents/services/export/pdf.py`、`src/cndb/plugins/documents/routers/documents.py` | `tests/test_document_export_table_refs.py` | `bde29f0` |
-| P1 前端插入视图 | 已落地 | `frontend/src/pages/documents/InsertTableModal.tsx`、`frontend/src/pages/documents/DocumentEditorPage.tsx` | `frontend/src/pages/documents/DocumentEditorPage.test.tsx` | `bde29f0` |
+| P1 前端插入视图 | 已落地 | `frontend/src/pages/documents/InsertTableModal.tsx`、`frontend/src/pages/documents/DocumentEditorPage.tsx` | `frontend/src/pages/documents/DocumentEditorPage.tablesOutline.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.splitLinks.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.exportCr.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.toolbarTools.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.modeAi.test.tsx` | `bde29f0` |
 
 > 状态只取「未开始 / 进行中 / 已落地」。标「已落地」的期必须有代码落点与测试文件；全期落地后由人确认 `Status` 是否改 `Accepted` / `Implemented`。`make adr-check` 会校验本表与代码、测试、CHANGELOG 的对应关系。
 
@@ -211,4 +211,4 @@ Related: `frontend/src/pages/documents/InsertTableModal.tsx`、`frontend/src/pag
 - 已完成：需求卡片 0045（C1–C6 与四项口径经需求方确认）；P0 后端导出解释器 `export/table_refs.py` + DOCX / PDF / Markdown 接入 + 导出路由接线；P1 前端 `InsertTableModal` 视图下拉 + `DocumentEditorPage` 状态 / 查询 / 拼参
 - 下一步：按需在真实大表上抽查导出耗时
 - 已知坑：导出解析必须与 `tableRef.ts` 保持段落级同构；Markdown 归档需先改写表格再打包；`list_rows` 仅在同时传 `db` 与 `user` 时才做角色字段隐藏；DOCX / PDF 渲染器签名扩展后 `tables` 必须保持可选（既有调用方零破坏）
-- 最近一次全绿：`make check-fast`（ruff check / format、pyrefly 0 error、前端 tsc + eslint）；`tests/test_document_export_table_refs.py` 24 例、`frontend/src/pages/documents/DocumentEditorPage.test.tsx` 60 例、`tests/test_document_export_images.py` + `tests/test_documents_plugin.py` 77 例全绿
+- 最近一次全绿：`make check-fast`（ruff check / format、pyrefly 0 error、前端 tsc + eslint）；`tests/test_document_export_table_refs.py` 24 例、`frontend/src/pages/documents/DocumentEditorPage.tablesOutline.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.splitLinks.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.exportCr.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.toolbarTools.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.modeAi.test.tsx` 60 例、`tests/test_document_export_images.py` + `tests/test_documents_plugin.py` 77 例全绿

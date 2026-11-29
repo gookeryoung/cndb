@@ -74,7 +74,7 @@ Related: `src/cndb/plugins/workspaces/routers/search.py`、`src/cndb/plugins/wor
 |---|---|---|---|---|
 | P0 | 已落地 | `src/cndb/plugins/workspaces/routers/search.py`、`src/cndb/plugins/workspaces/services/search.py`、`src/cndb/plugins/workspaces/plugin.py` | `tests/test_workspace_search.py` | 7e1224d1 |
 | P1 | 已落地 | `frontend/src/components/GlobalSearch.tsx`、`frontend/src/api/search.ts`、`frontend/src/layouts/MainLayout.tsx`、`frontend/src/index.css` | `frontend/src/components/GlobalSearch.test.tsx`、`frontend/src/test/msw.ts` | 7e1224d1 |
-| P2 | 已落地 | `frontend/src/pages/documents/DocumentsPage.tsx`、`frontend/src/pages/documents/DocumentEditorPage.tsx` | `frontend/src/pages/documents/DocumentEditorPage.test.tsx` | 7e1224d1 |
+| P2 | 已落地 | `frontend/src/pages/documents/DocumentsPage.tsx`、`frontend/src/pages/documents/DocumentEditorPage.tsx` | `frontend/src/pages/documents/DocumentEditorPage.tablesOutline.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.splitLinks.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.exportCr.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.toolbarTools.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.modeAi.test.tsx` | 7e1224d1 |
 
 > 状态只取「未开始 / 进行中 / 已落地」。标「已落地」的期必须有代码落点与测试文件。
 

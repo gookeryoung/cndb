@@ -85,7 +85,7 @@ Related: `src/cndb/plugins/documents/services/drafts.py`、`src/cndb/plugins/doc
 |---|---|---|
 | API 封装 | `frontend/src/api/documents.ts` | 新增 `getDraftDiff(wid, docId)` 与 `DocumentDraftDiffPayload` 类型 |
 | 编辑页 | `frontend/src/pages/documents/DocumentEditorPage.tsx` | ① `serverDraft` 存在时在顶部操作区渲染「查看修改」按钮，打开抽屉；② 抽屉内复用 DiffView 渲染草稿 diff，`stale` 时展示提示；③ 新增「丢弃」按钮（Popconfirm 确认），调用 `discardDraft`，成功后按 §4.6 重置编辑态 |
-| 测试 | `frontend/src/pages/documents/DocumentEditorPage.test.tsx` | 见 §7 |
+| 测试 | `frontend/src/pages/documents/DocumentEditorPage.tablesOutline.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.splitLinks.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.exportCr.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.toolbarTools.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.modeAi.test.tsx` | 见 §7 |
 
 ### 7. 测试清单
 
@@ -103,7 +103,7 @@ Related: `src/cndb/plugins/documents/services/drafts.py`、`src/cndb/plugins/doc
 
 **迁移 / 备份**：无迁移；备份往返不涉及新结构，跑既有备份测试回归即可。
 
-**前端单测**（`DocumentEditorPage.test.tsx`）：
+**前端单测**（`DocumentEditorPage.tablesOutline.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.splitLinks.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.exportCr.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.toolbarTools.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.modeAi.test.tsx`）：
 
 - 有草稿时「查看修改」按钮出现，点击打开抽屉并渲染 diff；
 - stale 提示展示；
@@ -149,8 +149,8 @@ Related: `src/cndb/plugins/documents/services/drafts.py`、`src/cndb/plugins/doc
 | 期 | 状态 | 代码落点 | 测试 | 提交 |
 |---|---|---|---|---|
 | P0 | 已落地 | `src/cndb/plugins/documents/services/drafts.py`、`src/cndb/plugins/documents/routers/documents.py` | `tests/test_document_drafts.py`（TestDraftDiff 6 例） | 41465823 |
-| P1 | 已落地 | `frontend/src/api/documents.ts`、`frontend/src/pages/documents/DocumentEditorPage.tsx` | `frontend/src/pages/documents/DocumentEditorPage.test.tsx`（diff 抽屉 / stale 提示） | 41465823 |
-| P2 | 已落地 | `frontend/src/pages/documents/DocumentEditorPage.tsx` | `frontend/src/pages/documents/DocumentEditorPage.test.tsx`（确认 / 取消）、`frontend/tests/e2e/critical/document-draft-diff-discard.spec.ts` | 41465823 |
+| P1 | 已落地 | `frontend/src/api/documents.ts`、`frontend/src/pages/documents/DocumentEditorPage.tsx` | `frontend/src/pages/documents/DocumentEditorPage.tablesOutline.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.splitLinks.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.exportCr.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.toolbarTools.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.modeAi.test.tsx`（diff 抽屉 / stale 提示） | 41465823 |
+| P2 | 已落地 | `frontend/src/pages/documents/DocumentEditorPage.tsx` | `frontend/src/pages/documents/DocumentEditorPage.tablesOutline.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.splitLinks.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.exportCr.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.toolbarTools.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.modeAi.test.tsx`（确认 / 取消）、`frontend/tests/e2e/critical/document-draft-diff-discard.spec.ts` | 41465823 |
 
 ## 交接（会话结束更新）
 

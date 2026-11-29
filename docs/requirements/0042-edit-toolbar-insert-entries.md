@@ -19,7 +19,7 @@
 | C2 | 「插入表格引用…应当整合到编辑模式的工具栏中或者附近」 | 插入表格引用入口（现顶栏「插入表格引用」按钮 → `InsertTableModal`）同样移到编辑模式工具栏或附近，仅在 `viewMode === 'edit'` 时渲染；与工具栏既有「插入 Markdown 表格」骨架下拉（`md-toolbar-table`）为两个并存入口，不得混淆 | frontend `DocumentEditorPage` / `MarkdownToolbar` / `InsertTableModal` | 前端单测：查看模式查询不到该入口；编辑模式点击打开弹窗并插入 `{{table:...}}` 占位符 |
 | C3 | 「这样也能避免在查看模式可操作」 | 查看模式（`viewMode === 'view'`）下，文档页任何位置（桌面顶栏、窄屏「更多」菜单）都不出现插入图片 / 插入表格引用入口——不可见即不可操作 | frontend `DocumentEditorPage` | 前端单测：`doc-view-mode` 下 `doc-image-insert` 与表格引用入口均不存在 |
 | C4 | 「插入图片和插入表格引用」（窄屏一致性） | 窄屏「更多」菜单中的 `insert-image` / `insert-table` 项随 C1–C3 一并处理：查看模式不出现；窄屏**编辑模式**下两入口仍可达（工具栏或菜单其一） | frontend `DocumentEditorPage` | 前端单测：窄屏查看模式「更多」菜单无这两项；窄屏编辑模式入口可达 |
-| C5 | 隐含（入口迁移不改变功能） | 迁移后行为不变：图片仍走隐藏 file input → `fileApi.upload` → 光标处插入 `![alt](file:<key>)`（含串行上传队列 / 粘贴图片路径）；表格引用仍走 `InsertTableModal` 插入 `{{table:<id>…}}` 占位符 | frontend `DocumentEditorPage` | 既有 `DocumentEditorPage.test.tsx` 插入图片 / 插入表格引用用例随定位调整后全绿 |
+| C5 | 隐含（入口迁移不改变功能） | 迁移后行为不变：图片仍走隐藏 file input → `fileApi.upload` → 光标处插入 `![alt](file:<key>)`（含串行上传队列 / 粘贴图片路径）；表格引用仍走 `InsertTableModal` 插入 `{{table:<id>…}}` 占位符 | frontend `DocumentEditorPage` | 既有 `DocumentEditorPage.tablesOutline.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.splitLinks.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.exportCr.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.toolbarTools.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.modeAi.test.tsx` 插入图片 / 插入表格引用用例随定位调整后全绿 |
 
 约束编号在 ADR 中原样引用；不重编号、不合并。
 
@@ -34,7 +34,7 @@
 | 5 | 光标处插入片段逻辑（图片 / 表格引用共用） | `frontend/src/pages/documents/DocumentEditorPage.tsx:652` | 查看模式下无编辑器实例，现顶栏入口在查看态点击行为存疑 |
 | 6 | 隐藏图片文件选择器（顶栏按钮 / 更多菜单共用） | `frontend/src/pages/documents/DocumentEditorPage.tsx:1221` | 迁移后仍需保持共用 |
 | 7 | 插入数据表引用弹窗 | `frontend/src/pages/documents/InsertTableModal.tsx:1` | 弹窗本体预计不动，只改触发位置 |
-| 8 | 既有测试按顶栏 / 更多菜单定位插入入口 | `frontend/src/pages/documents/DocumentEditorPage.test.tsx:78`、`:106`、`:453`、`:701` | C5：随入口迁移调整查询定位 |
+| 8 | 既有测试按顶栏 / 更多菜单定位插入入口 | `frontend/src/pages/documents/DocumentEditorPage.tablesOutline.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.splitLinks.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.exportCr.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.toolbarTools.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.modeAi.test.tsx:78`、`:106`、`:453`、`:701` | C5：随入口迁移调整查询定位 |
 
 > 编号与 ADR「Context」表对齐：ADR 逐条给「确认 / 排除 / 新增」并补齐 `file:line`。本阶段只粗查，精查归 ADR。
 

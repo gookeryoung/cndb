@@ -146,7 +146,7 @@ Related: `frontend/src/pages/documents/ChartDesignerModal.tsx`、`frontend/src/c
 
 - `ChartEmbed.test.tsx` / 新增 `TableEmbed.test.tsx`：缺省宽度 75%、自定义 50%、游客模式、无回调不出控件。
 - `RefWidthControl.test.tsx`：快捷值 / 自定义 / 非法值回退 / 透传回调。
-- `DocumentEditorPage.test.tsx`：有写权限的查看态调整第 2 个同 ID 引用只改该处；无写权限 / 游客查看态无控件。
+- `DocumentEditorPage.tablesOutline.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.splitLinks.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.exportCr.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.toolbarTools.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.modeAi.test.tsx`：有写权限的查看态调整第 2 个同 ID 引用只改该处；无写权限 / 游客查看态无控件。
 - `ChartDesignerModal.test.tsx`：预览列存在且 flex-basis ≥ 56%；移动端堆叠（mock `useResponsive`）。
 
 **e2e（前端）**：
@@ -201,7 +201,7 @@ Related: `frontend/src/pages/documents/ChartDesignerModal.tsx`、`frontend/src/c
 | 期 | 状态 | 代码落点 | 测试 | 提交 |
 |---|---|---|---|---|
 | P0 解析与渲染 | 已落地 | `frontend/src/components/Document/refWidth.ts`、`frontend/src/components/Document/chartBlock.ts`、`frontend/src/components/Document/tableRef.ts`、`frontend/src/components/Document/ChartEmbed.tsx`、`frontend/src/components/Document/TableEmbed.tsx`、`src/cndb/plugins/documents/services/export/ref_width.py`、`src/cndb/plugins/documents/services/charts/inline.py`、`src/cndb/plugins/documents/services/export/table_refs.py` | `frontend/src/components/Document/refWidth.test.ts`、`frontend/src/components/Document/chartBlock.test.ts`、`frontend/src/components/Document/tableRef.test.ts`、`frontend/src/components/Document/ChartEmbed.test.tsx`、`frontend/src/components/Document/TableEmbed.test.tsx`、`tests/test_documents_charts_inline.py`、`tests/test_document_export_table_refs.py` | `11a9ddd5` |
-| P1 编辑器与设计器 | 已落地 | `frontend/src/components/Document/RefWidthControl.tsx`、`frontend/src/components/Document/MarkdownPreview.tsx`、`frontend/src/pages/documents/DocumentEditorPage.tsx`、`frontend/src/pages/documents/InsertTableModal.tsx`、`frontend/src/pages/documents/ChartDesignerModal.tsx` | `frontend/src/components/Document/RefWidthControl.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.test.tsx`、`frontend/src/pages/documents/ChartDesignerModal.test.tsx` | `11a9ddd5` |
+| P1 编辑器与设计器 | 已落地 | `frontend/src/components/Document/RefWidthControl.tsx`、`frontend/src/components/Document/MarkdownPreview.tsx`、`frontend/src/pages/documents/DocumentEditorPage.tsx`、`frontend/src/pages/documents/InsertTableModal.tsx`、`frontend/src/pages/documents/ChartDesignerModal.tsx` | `frontend/src/components/Document/RefWidthControl.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.tablesOutline.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.splitLinks.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.exportCr.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.toolbarTools.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.modeAi.test.tsx`、`frontend/src/pages/documents/ChartDesignerModal.test.tsx` | `11a9ddd5` |
 | P2 导出与回归 | 已落地 | `src/cndb/plugins/documents/services/export/docx.py`、`src/cndb/plugins/documents/services/export/pdf.py` | `tests/test_cov_documents_extra.py`、`tests/test_document_export_chart_inline.py`、`tests/test_document_export_table_refs.py`、`frontend/tests/e2e/critical/document-chart-embed.spec.ts` | `11a9ddd5` |
 
 > 状态只取「未开始 / 进行中 / 已落地」。标「已落地」的期必须有代码落点与测试文件；全期落地后由人确认 `Status` 是否改 `Accepted` / `Implemented`。`make adr-check` 会校验本表与代码、测试、CHANGELOG 的对应关系。

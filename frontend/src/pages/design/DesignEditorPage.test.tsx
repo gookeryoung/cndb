@@ -15,7 +15,7 @@ import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { EditorView } from '@codemirror/view'
 import { startCompletion } from '@codemirror/autocomplete'
 import { Routes, Route } from 'react-router-dom'
-import DesignEditorPage, { PARAMS_COLLAPSED_KEY, SPLIT_KEY } from './DesignEditorPage'
+import DesignEditorPage, { AUTO_SAVE_DELAY, PARAMS_COLLAPSED_KEY, SPLIT_KEY } from './DesignEditorPage'
 import { renderProviders } from '@/test/render-providers'
 import { clearHiddenKeys, getHiddenKeys, setHiddenKeys } from './designVisibility'
 import { mockWorkspace, server } from '@/test/msw'
@@ -213,6 +213,22 @@ async function waitForEditorReady(container: HTMLElement) {
     expect(container.querySelector('.cm-editor')).not.toBeNull()
     expect(container.querySelector('.cm-placeholder')).toBeNull()
   })
+}
+
+/** 冻结 setTimeout / clearTimeout，用 advanceTimersByTimeAsync 代替真实等待。
+ *
+ * 只替换这两个：RTL 的 waitFor 走 setInterval + MutationObserver，仍按真实时间轮询；
+ * 但 waitFor 内部也会排 setTimeout，与冻结计时器混用会互等，所以**推进与断言都在冻结
+ * 窗口内完成**（断言用同步的 getBy*，不 await waitFor）。
+ * 必须包在 try/finally 里调 vi.useRealTimers()。
+ */
+function pushFrozenTimers() {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+}
+
+/** 在冻结窗口内推进虚拟时钟，并把微任务 / React 提交一起 flush 完。 */
+async function advance(ms: number) {
+  await act(async () => { await vi.advanceTimersByTimeAsync(ms) })
 }
 
 describe('DesignEditorPage 编辑器主流程', () => {
@@ -429,8 +445,14 @@ describe('DesignEditorPage 编辑器主流程', () => {
 
     // 详情与 IR 到达后即渲染（stub 收到快照 IR），且 preview 零请求
     expect(await screen.findByText('节点数:1')).toBeInTheDocument()
-    await new Promise(resolve => setTimeout(resolve, 450))
-    expect(previewBodies.length).toBe(0)
+    // 越过 300ms 预览防抖窗口（+ 余量）仍须零请求：冻结计时器跳过，不真实等待
+    pushFrozenTimers()
+    try {
+      await advance(450)
+      expect(previewBodies.length).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
     expect(screen.getByTestId('design-compile-ok')).toBeInTheDocument()
   })
 
@@ -484,11 +506,16 @@ describe('DesignEditorPage 编辑器主流程', () => {
     renderPage()
     const toggle = await screen.findByTestId('design-preview-precision')
     expect(toggle).toHaveTextContent('完整')
+    // 默认「完整」档即开启态：靠 cn-dsl-vt-on 的白色透明底表达，不借用 antd outlined 底色
+    expect(toggle).toHaveClass('cn-dsl-vt-on')
+    expect(toggle).not.toHaveClass('ant-btn-variant-outlined')
 
     // 打开兜底档
     fireEvent.click(toggle)
     fireEvent.click(await screen.findByText(/预览精度：/))
     await waitFor(() => expect(screen.getByTestId('design-preview-precision')).toHaveTextContent('兜底'))
+    // 兜底档 = 未开启态：去掉高亮底
+    expect(screen.getByTestId('design-preview-precision')).not.toHaveClass('cn-dsl-vt-on')
     expect(window.localStorage.getItem('cn-design-preview-lod')).toBe('1')
     // 视口拿到的是兜底档
     await waitFor(() => expect(viewport.evalOptions.at(-1)).toEqual({ lod: true }))
@@ -517,6 +544,9 @@ describe('DesignEditorPage 编辑器主流程', () => {
     expect(viewport.setGridVisible).toHaveBeenLastCalledWith(false)
     // antd Button 变更 props 后重挂 DOM 节点：重新查询再断言属性
     expect(screen.getByTestId('design-grid-toggle')).toHaveAttribute('aria-pressed', 'false')
+    // 工具条按钮不得用 outlined（default）变体表达激活态：深色胶囊 + 主题容器底 = 白字白底
+    expect(screen.getByTestId('design-grid-toggle')).not.toHaveClass('cn-dsl-vt-on')
+    expect(screen.getByTestId('design-grid-toggle')).not.toHaveClass('ant-btn-variant-outlined')
   })
 
   it('分栏三档预设切换并持久化（C2 / D10）', async () => {
@@ -712,15 +742,24 @@ describe('DesignEditorPage 编辑器主流程', () => {
     const { container } = renderPage()
 
     await waitForEditorReady(container)
-    editViaCodeMirror(container, '\n// 草稿自动保存')
-    expect(await screen.findByText('未保存')).toBeInTheDocument()
 
-    await waitFor(() => expect(draftBody).toBeDefined(), { timeout: 6000 })
+    // 冻结计时器后再改正文：防抖计时器本身必须在冻结域内，advance 才能推进它。
+    pushFrozenTimers()
+    try {
+      editViaCodeMirror(container, '\n// 草稿自动保存')
+      // 先越过预览防抖（300ms）：编译通过且无诊断才会排草稿保存（I3）
+      await advance(300)
+      // 再越过草稿防抖窗口：draftBody 仍须真正发出请求才算通过
+      await advance(AUTO_SAVE_DELAY)
+      expect(draftBody).toBeDefined()
+      expect(screen.getByTestId('design-autosave-status')).toHaveTextContent('草稿已保存')
+    } finally {
+      vi.useRealTimers()
+    }
     expect(draftBody!.content).toBe(`${CONTENT}\n// 草稿自动保存`)
     expect(draftBody!.base_version_number).toBe(2)
     // 自动保存成功不回写编辑器（用户可能已继续输入），只提示状态
     expect(cmText(container)).toContain('// 草稿自动保存')
-    expect(await screen.findByTestId('design-autosave-status')).toHaveTextContent('草稿已保存')
     expect(contentSaves).toBe(0)
   }, 10000)
 
@@ -750,18 +789,29 @@ describe('DesignEditorPage 编辑器主流程', () => {
     const { container } = renderPage()
 
     await waitForEditorReady(container)
-    editViaCodeMirror(container, '\n// 单飞草稿')
-    await waitFor(() => expect(draftBodies.length).toBe(1), { timeout: 6000 })
 
-    // 草稿保存在途：全局快捷键不应再发起一次手动保存
-    fireEvent.keyDown(window, { key: 's', ctrlKey: true })
-    await new Promise(resolve => setTimeout(resolve, 250))
-    expect(contentSaves).toBe(0)
+    // 冻结计时器：3000ms 防抖窗口 + 预览 300ms + 桩里 1200ms 在途延迟都由 advance 推进，
+    // 「请求已发出、响应未回」的在途语义完全保留（分步推，中途断言在途）。
+    pushFrozenTimers()
+    try {
+      editViaCodeMirror(container, '\n// 单飞草稿')
+      await advance(300)
+      await advance(AUTO_SAVE_DELAY)
+      expect(draftBodies.length).toBe(1)
+      // 此时响应还在途（桩内 delay(1200) 未走完）
+      expect(screen.getByTestId('design-autosave-status')).toHaveTextContent('草稿保存中')
 
-    await waitFor(
-      () => expect(screen.getByTestId('design-autosave-status')).toHaveTextContent('草稿已保存'),
-      { timeout: 4000 },
-    )
+      // 草稿保存在途：全局快捷键不应再发起一次手动保存
+      fireEvent.keyDown(window, { key: 's', ctrlKey: true })
+      await advance(250)
+      expect(contentSaves).toBe(0)
+
+      // 放行在途响应后落到「草稿已保存」
+      await advance(1200)
+      expect(screen.getByTestId('design-autosave-status')).toHaveTextContent('草稿已保存')
+    } finally {
+      vi.useRealTimers()
+    }
   }, 12000)
 
   it('草稿保存失败只提示状态，不弹错误且草稿保留（ADR 0125 I5）', async () => {
@@ -771,12 +821,16 @@ describe('DesignEditorPage 编辑器主流程', () => {
     const { container } = renderPage()
 
     await waitForEditorReady(container)
-    editViaCodeMirror(container, '\n// 草稿保存失败')
 
-    await waitFor(
-      () => expect(screen.getByTestId('design-autosave-status')).toHaveTextContent('草稿保存失败'),
-      { timeout: 6000 },
-    )
+    pushFrozenTimers()
+    try {
+      editViaCodeMirror(container, '\n// 草稿保存失败')
+      await advance(300)
+      await advance(AUTO_SAVE_DELAY)
+      expect(screen.getByTestId('design-autosave-status')).toHaveTextContent('草稿保存失败')
+    } finally {
+      vi.useRealTimers()
+    }
     expect(screen.queryByText('保存被拒绝（草稿已保留）')).not.toBeInTheDocument()
     expect(cmText(container)).toContain('// 草稿保存失败')
   }, 10000)

@@ -259,7 +259,7 @@ db.execute(update(DocumentShare).where(DocumentShare.id == share.id).values(view
 |---|---|---|---|---|
 | P0 | 已落地 | `src/cndb/plugins/documents/routers/public.py`、`src/cndb/plugins/files/services.py`、`src/cndb/plugins/tables/routers/files.py` | `tests/test_document_public_share.py` | `feaebb9c` |
 | P1 | 已落地 | `frontend/src/pages/public/PublicSharePage.tsx`、`frontend/src/api/publicShare.ts`、`frontend/src/App.tsx`、`frontend/src/components/Document/MarkdownPreview.tsx`、`frontend/src/components/Document/DocumentImage.tsx` | `frontend/src/pages/public/PublicSharePage.test.tsx`、`frontend/src/components/Document/DocumentImage.test.tsx`、`frontend/src/components/Document/MarkdownPreview.test.tsx` | `feaebb9c` |
-| P2 | 已落地 | `frontend/src/pages/documents/DocumentShareModal.tsx`、`frontend/src/pages/documents/DocumentEditorPage.tsx` | `frontend/src/pages/documents/DocumentShareModal.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.test.tsx`、`frontend/tests/e2e/critical/document-public-share.spec.ts` | `3d8314c7` |
+| P2 | 已落地 | `frontend/src/pages/documents/DocumentShareModal.tsx`、`frontend/src/pages/documents/DocumentEditorPage.tsx` | `frontend/src/pages/documents/DocumentShareModal.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.tablesOutline.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.splitLinks.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.exportCr.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.toolbarTools.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.modeAi.test.tsx`、`frontend/tests/e2e/critical/document-public-share.spec.ts` | `3d8314c7` |
 
 ## 交接（会话结束更新）
 

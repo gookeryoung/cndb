@@ -2,7 +2,7 @@
 
 Status: Implemented
 Date: 2026-10-26
-Related: `frontend/src/components/Document/MarkdownToolbar.tsx`、`frontend/src/pages/documents/DocumentEditorPage.tsx`、`frontend/src/pages/documents/InsertTableModal.tsx`、`frontend/src/pages/documents/DocumentEditorPage.test.tsx`、`frontend/src/components/Document/MarkdownToolbar.test.tsx`、`docs/adr/0025-document-asset-formats.md`
+Related: `frontend/src/components/Document/MarkdownToolbar.tsx`、`frontend/src/pages/documents/DocumentEditorPage.tsx`、`frontend/src/pages/documents/InsertTableModal.tsx`、`frontend/src/pages/documents/DocumentEditorPage.tablesOutline.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.splitLinks.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.exportCr.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.toolbarTools.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.modeAi.test.tsx`、`frontend/src/components/Document/MarkdownToolbar.test.tsx`、`docs/adr/0025-document-asset-formats.md`
 需求卡片: `docs/requirements/0042-edit-toolbar-insert-entries.md`（需求原文与约束编号的唯一副本）
 
 > 需求变更时**先改本 ADR 再改代码**：删去失效的口径行 / 现状条目 / 决策 D 行 / 测试与分期，不留「历史方案」「以后备用」段落；整节不适用写「无」。ADR 被新方案替代或需求作废时**直接删除本文件**，同步删除 `docs/adr/README.md` 索引行与代码 / 文档中的引用（git 历史可追溯），不在仓库保留 `Superseded` / `Deprecated` 文档；编号不复用。
@@ -36,7 +36,7 @@ Related: `frontend/src/components/Document/MarkdownToolbar.tsx`、`frontend/src/
 | 5 | `insertSnippetAtCursor` 在 `editorRef` 为空（查看模式无编辑器实例）时回退「插到正文末尾」 | `frontend/src/pages/documents/DocumentEditorPage.tsx:656-669` | 查看模式的插入不是报错而是静默改稿——入口泄漏的真实危害佐证 | 确认（C3 依据） |
 | 6 | 隐藏图片 file input 为页面级唯一实例，顶栏按钮 / 窄屏菜单共用 | `frontend/src/pages/documents/DocumentEditorPage.tsx:1221-1229` | 迁移后保持唯一，仅改触发方 | 复用（C5） |
 | 7 | `InsertTableModal` 与触发位置解耦，弹窗内选择表 / limit / 插入逻辑自包含 | `frontend/src/pages/documents/InsertTableModal.tsx:1` | 弹窗本体不动，只换打开入口 | 排除（无需改动） |
-| 8 | 既有测试按顶栏按钮 / 更多菜单定位插入入口（测试文档 2 为 draft，默认进入编辑模式） | `frontend/src/pages/documents/DocumentEditorPage.test.tsx:78`、`:106`、`:453`、`:701-751` | 编辑模式下的定位改由工具栏按钮承载；需补查看模式「不可见」断言 | 确认（C5） |
+| 8 | 既有测试按顶栏按钮 / 更多菜单定位插入入口（测试文档 2 为 draft，默认进入编辑模式） | `frontend/src/pages/documents/DocumentEditorPage.tablesOutline.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.splitLinks.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.exportCr.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.toolbarTools.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.modeAi.test.tsx:78`、`:106`、`:453`、`:701-751` | 编辑模式下的定位改由工具栏按钮承载；需补查看模式「不可见」断言 | 确认（C5） |
 | 9 | e2e 无用例引用插入图片 / 插入表格引用入口（仅 `ai-entrypoints.spec.ts:43` 断言 `md-toolbar` 可见） | `frontend/tests/e2e/critical/ai-entrypoints.spec.ts:43` | 工具栏新增按钮不影响该断言；入口位置迁移无新端到端流程 | 排除（不新增 e2e，D6） |
 
 **核心缺陷（需求要补的）**：插入入口的可见性绑定在「文档页顶栏」而不是「编辑模式」——查看模式下既能点、点了还会静默改稿（光标回退到末尾插入），违背查看模式的只读预期。
@@ -84,7 +84,7 @@ Related: `frontend/src/components/Document/MarkdownToolbar.tsx`、`frontend/src/
 | 工具栏组件 | `frontend/src/components/Document/MarkdownToolbar.tsx` | 新增可选 props：`onInsertImage?: () => void`、`imageInsertLoading?: boolean`、`onInsertTableRef?: () => void`。两个按钮渲染在 `link` 之后、AI 分隔符之前，各带 `data-testid`（`md-toolbar-image` / `md-toolbar-table-ref`）与 title（「插入图片」/「插入表格引用（数据表）」）；图片按钮 `loading={imageInsertLoading}`；不传对应回调则该按钮不渲染（沿用 `onAiAction` 模式，I2） |
 | 文档编辑页 | `frontend/src/pages/documents/DocumentEditorPage.tsx` | ① 删除顶栏「图片」「插入表格引用」两按钮（`:1017-1026`、`:1037-1041`）；② `docMoreItems` 的 `insert-image` / `insert-table` 两项改为 `viewMode === 'edit'` 时才注入（窄屏入口，C4）；③ 编辑分支 `MarkdownToolbar` 调用处仅 `!isMobile` 时传 `onInsertImage={() => imageInputRef.current?.click()}`、`imageInsertLoading={imageMut.isPending}`、`onInsertTableRef={() => setInsertOpen(true)}`；隐藏 file input 与 `InsertTableModal` 挂载位置不动（I3/I4） |
 | 组件单测 | `frontend/src/components/Document/MarkdownToolbar.test.tsx` | 不传新 props → 两个按钮不渲染；传入 → 渲染且点击透传回调；`imageInsertLoading` → 图片按钮禁用 / loading |
-| 页面单测 | `frontend/src/pages/documents/DocumentEditorPage.test.tsx` | 既有插入用例定位调整（编辑模式下从 `md-toolbar-*` / 窄屏菜单进入，链路断言不变）；新增：查看模式断言 `md-toolbar-image`、`md-toolbar-table-ref`、顶栏按钮均不存在，窄屏查看模式「更多」菜单无这两项（C3/C4） |
+| 页面单测 | `frontend/src/pages/documents/DocumentEditorPage.tablesOutline.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.splitLinks.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.exportCr.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.toolbarTools.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.modeAi.test.tsx` | 既有插入用例定位调整（编辑模式下从 `md-toolbar-*` / 窄屏菜单进入，链路断言不变）；新增：查看模式断言 `md-toolbar-image`、`md-toolbar-table-ref`、顶栏按钮均不存在，窄屏查看模式「更多」菜单无这两项（C3/C4） |
 
 ### 7. 测试清单
 
@@ -97,7 +97,7 @@ Related: `frontend/src/components/Document/MarkdownToolbar.tsx`、`frontend/src/
 **前端单测**：
 
 - `MarkdownToolbar.test.tsx`：不传新 props 零渲染（回归既有用例）；传 props 渲染两个按钮、点击触发回调、loading 透传；
-- `DocumentEditorPage.test.tsx`：
+- `DocumentEditorPage.tablesOutline.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.splitLinks.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.exportCr.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.toolbarTools.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.modeAi.test.tsx`：
   - 查看模式：`doc-view-mode` 下查询不到 `md-toolbar-image` / `md-toolbar-table-ref` / 顶栏图片与表格引用按钮；窄屏查看模式「更多」菜单不含「插入图片」「插入表格引用」；
   - 编辑模式（桌面）：工具栏两按钮可见，点击分别打开 file input 链路（沿用 `doc-image-input` 注入断言）与 `InsertTableModal`（既有用例定位改到此入口，`{{table:100}}` 插入断言不变）；
   - 编辑模式（窄屏）：「更多」菜单含两项且可打开弹窗；
@@ -121,7 +121,7 @@ Related: `frontend/src/components/Document/MarkdownToolbar.tsx`、`frontend/src/
 | D3 | 图片上传 loading 态 | 工具栏图片按钮保留 `imageInsert.isPending` 的 loading（透传 `imageInsertLoading`），防止重复点击叠加队列 | 需求方 2026-10-26 确认；串行上传队列下重复触发会排队放大延迟 | 去掉 loading（迁按钮丢能力，体验回退） | `MarkdownToolbar.tsx`、`DocumentEditorPage.tsx` |
 | D4 | 窄屏入口形态 | 编辑模式收进「更多」菜单（`viewMode === 'edit'` 才注入）；窄屏编辑分支不向工具栏传两个新 props | 需求方 2026-10-26 确认；工具栏已 10+ 按钮，390px 直接展示会挤掉正文（现状 `:874-876` 同口径收菜单） | 窄屏也展示在工具栏（挤；菜单是既有次级入口惯例） | `DocumentEditorPage.tsx` |
 | D5 | 角色门禁是否调整 | 维持现状：仅模式门禁，不改角色门禁（`editable` 恒 true，viewer 保存走修改申请） | 需求方 2026-10-26 确认；入口泄漏的本质是模式错位而非角色错位 | 顺带加 `editable` 角色门禁（改写既有 0025 之后的编辑入口口径，扩范围） | 不动 |
-| D6 | e2e 是否新增 | 不新增：无新端到端流程，可见性由前端单测断言 | e2e 全量检索无用例引用插入入口；`ai-entrypoints.spec.ts` 仅断言 `md-toolbar` 存在，新增按钮不破坏 | 为入口可见性补 e2e（单测已覆盖同 DOM 断言，e2e 增维护成本无增量收益） | `frontend/src/pages/documents/DocumentEditorPage.test.tsx` |
+| D6 | e2e 是否新增 | 不新增：无新端到端流程，可见性由前端单测断言 | e2e 全量检索无用例引用插入入口；`ai-entrypoints.spec.ts` 仅断言 `md-toolbar` 存在，新增按钮不破坏 | 为入口可见性补 e2e（单测已覆盖同 DOM 断言，e2e 增维护成本无增量收益） | `frontend/src/pages/documents/DocumentEditorPage.tablesOutline.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.splitLinks.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.exportCr.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.toolbarTools.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.modeAi.test.tsx` |
 
 门禁：`Proposed` → `Accepted` 前本表不得有「待定」；结论只在本书出现，别处只引用编号。
 
@@ -148,7 +148,7 @@ Related: `frontend/src/components/Document/MarkdownToolbar.tsx`、`frontend/src/
 | 期 | 状态 | 代码落点 | 测试 | 提交 |
 |---|---|---|---|---|
 | P0 工具栏可选按钮 | 已落地 | `frontend/src/components/Document/MarkdownToolbar.tsx` | `frontend/src/components/Document/MarkdownToolbar.test.tsx` | 14d182f1 |
-| P1 页面接入与门禁 | 已落地 | `frontend/src/pages/documents/DocumentEditorPage.tsx` | `frontend/src/pages/documents/DocumentEditorPage.test.tsx` | 1c48163b |
+| P1 页面接入与门禁 | 已落地 | `frontend/src/pages/documents/DocumentEditorPage.tsx` | `frontend/src/pages/documents/DocumentEditorPage.tablesOutline.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.splitLinks.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.exportCr.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.toolbarTools.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.modeAi.test.tsx` | 1c48163b |
 
 > 状态只取「未开始 / 进行中 / 已落地」。标「已落地」的期必须有代码落点与测试文件；全期落地后由人确认 `Status` 是否改 `Accepted` / `Implemented`。`make adr-check` 会校验本表与代码、测试、CHANGELOG 的对应关系。
 
@@ -156,7 +156,7 @@ Related: `frontend/src/components/Document/MarkdownToolbar.tsx`、`frontend/src/
 
 - 当前阶段：P0 / P1 均已落地并提交，功能完结（`Status` 已于 2026-10-26 由人确认改 `Implemented`）
 - 已完成：P0 `MarkdownToolbar` 三个可选 props + 两个按钮（`md-toolbar-image` / `md-toolbar-table-ref`，图片按钮 loading 态显式 `disabled`——antd loading 只加类不落 disabled 属性）；P1 顶栏两按钮删除、桌面编辑模式工具栏接入、窄屏「更多」菜单 `viewMode === 'edit'` 才注入插入项、隐藏 file input / `InsertTableModal` 未动
-- 测试：`MarkdownToolbar.test.tsx` 13 例（不传不渲染 / 点击透传 / loading 只禁图片按钮）；`DocumentEditorPage.test.tsx` 57 例（新增：桌面查看模式无插入入口、窄屏编辑模式菜单含并可打开选表弹窗、窄屏查看模式菜单不含；既有插入表格引用 / 插入图片链路用例经新入口回归通过）
+- 测试：`MarkdownToolbar.test.tsx` 13 例（不传不渲染 / 点击透传 / loading 只禁图片按钮）；`DocumentEditorPage.tablesOutline.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.splitLinks.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.exportCr.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.toolbarTools.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.modeAi.test.tsx` 57 例（新增：桌面查看模式无插入入口、窄屏编辑模式菜单含并可打开选表弹窗、窄屏查看模式菜单不含；既有插入表格引用 / 插入图片链路用例经新入口回归通过）
 - 下一步：无（功能已完结；ADR 已登记 CHANGELOG「未发布 · 变更」）
 - 已知坑：测试文档 2（`需求说明`）为 draft，默认进入编辑模式——查看模式用例需先点 `doc-mode-switch` 的「查看」；antd Button `loading` 不落 `disabled` 属性，断言禁用要显式传 `disabled`
 - 最近一次全绿：`make check-fast` + `make test` @ 1c48163b（2026-10-26）

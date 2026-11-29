@@ -70,7 +70,7 @@
 | C1 缓存失效 | `services/content.py::invalidate_link_graph_cache(workspace_id)`；调用方：`create_document` / `update_content` / `soft_delete_documents` / `soft_delete_document` / `restore_document` / `purge_document` / `duplicate_document` / `services/move.py::move_nodes_to_workspace` / `routers/documents.py::update_document_meta` / `batch_documents` 的 move 分支 | `test_cache_invalidated_by_writes`、`test_cache_invalidated_by_rename_and_delete` 通过（全程不调 `reset_link_graph_cache`） |
 | C2 截断丢边计数 | `build_link_graph` 新增 `out_of_view` 集合 + payload `edges_out_of_view`；用 `visible_titles`（按身份过滤）区分「被截断」与「不可见」，避免 H33 泄漏 | `test_edges_out_of_view_counted_when_truncated`、`test_edges_out_of_view_ignores_invisible_documents` 通过；顺带修正 `cache_key` 漏 `max_nodes` 导致小窗口试探后大窗口命中截断版 |
 | C3 局部图 | `DocumentGraphPage.tsx::collectNeighborhood`（无向 BFS）+ `?focus=&depth=` 走 `useSearchParams`；`focus` 不在图内给「回到全图」 | 用例「局部图按 ?focus=&depth= 收敛节点集」「中心文档不在图内时给出回退入口」 |
-| C4 编辑器入口 | `DocumentEditorPage.tsx::openGraphFocus`；更多菜单 `graph` 项 + 桌面 `doc-graph-focus-open` | `DocumentEditorPage.test.tsx` 新增 1 例断言 `/w/10/documents/graph?focus=2&depth=1` |
+| C4 编辑器入口 | `DocumentEditorPage.tsx::openGraphFocus`；更多菜单 `graph` 项 + 桌面 `doc-graph-focus-open` | `DocumentEditorPage.tablesOutline.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.splitLinks.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.exportCr.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.toolbarTools.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.modeAi.test.tsx` 新增 1 例断言 `/w/10/documents/graph?focus=2&depth=1` |
 | C5 筛选栏 | `filterGraph`（关键词 / 状态 / 只看断链 / 只看孤立点 / scope / 格式显隐）；页脚「显示 X / 共 Y」 | 用例「筛选栏按关键词与只看断链收敛，页脚同时给出显示 X / 共 Y」 |
 | C6 选中与 Inspector | `chart.on('click')` 只选中、`chart.on('dblclick')` 才跳转；Inspector 含出链 / 反链 / 打开 / 设为中心 / 复制链接 | 用例「单击只选中，双击才进入文档」「Inspector 显示出链反链并可复制链接」 |
 | C7 图例与标签淡化 | `formatKey` / `legendLabel` / `legendColor`；`LABEL_ZOOM_THRESHOLD = 0.6`，单独 `setOption` 只改 `label.show` | 用例「图例按格式显隐」「标签按倍率淡化」 |
@@ -78,7 +78,7 @@
 | C9 力参数面板 | `DEFAULT_FORCE` + `ForceParams`；三档滑块（斥力 40–600 / 边长 40–300 / 向心 0–0.5）+ 恢复默认；767.98px 以下隐藏 | 用例「力参数面板可调斥力并恢复默认」 |
 | C10 口径 | 只用 `--cn-*`；断点 767.98 / 575.98px；echarts 仍独立 lazy chunk + SVG renderer；同轮补测试与 CHANGELOG | `make check-fast` / `make flow` / `make check-frontend` 全绿 |
 
-后端 `tests/test_documents_link_graph.py` 5 → 9 例；前端 `DocumentGraphPage.test.tsx` 重写为 21 例、`DocumentEditorPage.test.tsx` 94 例（+1）。
+后端 `tests/test_documents_link_graph.py` 5 → 9 例；前端 `DocumentGraphPage.test.tsx` 重写为 21 例、`DocumentEditorPage.tablesOutline.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.splitLinks.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.exportCr.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.toolbarTools.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.modeAi.test.tsx` 94 例（+1）。
 
 E2E `frontend/tests/e2e/critical/document-graph.spec.ts`（4 例，`mode: "serial"`）：全图统计与图例、局部图深链与清回全图、「只看断链」保留源节点、单击选中 / 双击进入文档。三个踩坑已写进用例注释：① 命中元素必须用节点标签 `<text>`——echarts SVG 里边上的箭头也是 `path[fill]`，按图元取第一个会点到箭头；② 统计断言用页面自身那次 `links/graph` 响应，不另发接口请求，否则两次请求之间新增的文档会让「接口 9 个 / 页面 11 个」错位；
 ③ 清掉 `?focus=` 不会重新请求（图谱数据由 React Query 按 `workspaceId` 缓存），
