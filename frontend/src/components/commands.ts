@@ -48,6 +48,14 @@ export function buildCommands(ctx: CommandContext): Command[] {
       run: () => ctx.navigate(`/w/${wid}/documents?create=1`),
     },
     {
+      // ADR 0203 C2：白板（场景）新建入口；创建后由列表页跳到白板只读/编辑页
+      key: 'new-scene',
+      title: '新建白板',
+      keywords: 'new scene whiteboard 白板 场景 excalidraw create',
+      needsWorkspace: true,
+      run: () => ctx.navigate(`/w/${wid}/documents?create=scene`),
+    },
+    {
       key: 'new-workspace',
       title: '新建工作区',
       keywords: 'new workspace create',

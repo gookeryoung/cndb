@@ -122,7 +122,10 @@ import type {
 const { Text, Title } = Typography
 
 
-import { formatMeta, isAssetContentType } from '@/components/Document/docFormat'
+import { formatMeta, isAssetContentType, isSceneContentType } from '@/components/Document/docFormat'
+
+// 场景（白板）只读视图按需加载：不参与 Markdown 文档首屏（ADR 0203 / H31）
+const SceneReadonlyView = lazy(() => import('./scene/SceneReadonlyView'))
 import { formatSize } from '@/utils/formatSize'
 import BacklinksDrawer from './BacklinksDrawer'
 import DocumentAssetView, { assetSuffix } from './DocumentAssetView'
@@ -1216,6 +1219,8 @@ export default function DocumentEditorPage() {
 
   // 原件族（PDF / Office / 图片，ADR 0025）：只读，正文区换成阅读器，编辑类入口全部隐藏
   const isAssetDoc = !!doc && !doc.is_folder && isAssetContentType(doc.content_type)
+  // 场景（白板）走只读渲染器而不是 Markdown 编辑器（ADR 0203 P2a）
+  const isSceneDoc = !!doc && !doc.is_folder && isSceneContentType(doc.content_type)
 
   // 导出模板（ADR 0152）：只读列表，与「个人设置 → 模板」共用缓存；原件族不导出
   const exportTemplatesQuery = useQuery({
@@ -1226,7 +1231,8 @@ export default function DocumentEditorPage() {
     staleTime: 0,
   })
   // 并排查看只在桌面编辑态生效：窄屏沿用「编辑 / 预览」页签，查看态仍是纯预览
-  const splitActive = splitOpen && viewMode === 'edit' && !isAssetDoc && isDesktop
+  // 场景（白板）无 Markdown 编辑态，因此不提供并排查看（ADR 0203 P2a）
+  const splitActive = splitOpen && viewMode === 'edit' && !isAssetDoc && !isSceneDoc && isDesktop
   // 两栏作为一组同步滚动（挂在条件渲染之前，避免 hooks 顺序随视图模式变化）
   useSplitScrollSync(splitLeftRef, splitRightRef, splitActive && splitSyncOpen)
 
@@ -1235,7 +1241,9 @@ export default function DocumentEditorPage() {
     return <Alert type="error" title="文档不存在或加载失败" style={{ margin: 24 }} showIcon />
   }
 
-  const editable = true // viewer 保存转修改申请（202），无需在前端隐藏编辑入口
+  // 场景（白板）在 P2a 恒只读：正文是场景 JSON，交给 Markdown 编辑器会直接毁数据（ADR 0203 I2）。
+  // 其余体裁仍走双轨制：viewer 保存转修改申请（202），无需在前端隐藏编辑入口。
+  const editable = !isSceneDoc
   // 原件族的格式 / 只读标识只在顶栏出现一次（预览区不再重复渲染「XX 原件预览（只读）」）
   const assetFmt = isAssetDoc ? formatMeta(doc.content_type) : null
   const isPptxAsset = isAssetDoc && doc.content_type === 'pptx' && assetSuffix(doc) === 'pptx'
@@ -1909,6 +1917,11 @@ export default function DocumentEditorPage() {
             presenting={assetPresenting}
             onPresentingChange={setAssetPresenting}
           />
+        ) : isSceneDoc ? (
+          /* 白板只读（ADR 0203 P2a）：编辑能力属 P2b 沙箱子应用，本阶段无写入口 */
+          <Suspense fallback={<div style={{ padding: 24 }}>加载白板…</div>}>
+            <SceneReadonlyView content={content} title={doc.title} />
+          </Suspense>
         ) : viewMode === 'view' ? (
           <>
             <div

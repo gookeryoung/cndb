@@ -1,0 +1,155 @@
+/**
+ * 场景（白板）只读视图（ADR 0203 P2a）。
+ *
+ * 只读态不需要交互引擎：把场景 JSON 渲染成一份静态 SVG（`sceneSvg.ts`），
+ * 以 `<img src="data:image/svg+xml,...">` 展示。这样：
+ *
+ * - **零引擎依赖**：引擎未加载 / 加载失败 / Chrome 81 不支持时，白板照样能看
+ *   （D7 的 C 路线兜底，也是 P2a 能独立成立的原因）；
+ * - **安全**：img 上下文不执行脚本，且文本已在渲染器里 XML 转义（D15 双保险）；
+ * - **可导出**：同一份 SVG 就是 PNG / SVG 导出的源，所见即所得。
+ *
+ * 编辑能力属 P2b（沙箱 iframe 子应用），本组件不提供任何写入口。
+ */
+import { useMemo, useState } from 'react'
+import { Alert, Button, Empty, Segmented, Space, Tag, Tooltip } from 'antd'
+import { DownloadOutlined, ExpandOutlined } from '@ant-design/icons'
+import { parseScene, sceneErrorText, type SceneParseResult } from './sceneModel'
+import { renderSceneSvg, sceneSvgDataUrl, type SceneSvgOptions } from './sceneSvg'
+
+export interface SceneReadonlyViewProps {
+  /** 场景 JSON 正文（markdown 之外的另一个体裁） */
+  content: string
+  /** 顶栏 / 空态里显示标题用 */
+  title?: string
+  /** 是否允许下载（分享页可关掉） */
+  allowDownload?: boolean
+  /** 页面自定义 testid 前缀 */
+  testIdPrefix?: string
+}
+
+type BackgroundMode = 'scene' | 'light' | 'dark'
+
+const BACKGROUND_BY_MODE: Record<BackgroundMode, string> = {
+  scene: '',
+  light: '#ffffff',
+  dark: '#1e1e1e',
+}
+
+export default function SceneReadonlyView({
+  content,
+  title,
+  allowDownload = true,
+  testIdPrefix = 'scene',
+}: SceneReadonlyViewProps) {
+  const [background, setBackground] = useState<BackgroundMode>('scene')
+  const parsed: SceneParseResult = useMemo(() => parseScene(content), [content])
+
+  const svg = useMemo(() => {
+    const options: SceneSvgOptions = {}
+    if (background !== 'scene') options.background = BACKGROUND_BY_MODE[background]
+    return renderSceneSvg(content, options)
+  }, [content, background])
+
+  const dataUrl = useMemo(() => {
+    const options: SceneSvgOptions = {}
+    if (background !== 'scene') options.background = BACKGROUND_BY_MODE[background]
+    return sceneSvgDataUrl(content, options)
+  }, [content, background])
+
+  const elementCount = parsed.ok ? parsed.elements.filter(e => e.type !== 'delete').length : 0
+
+  function downloadSvg() {
+    if (!svg) return
+    const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const anchor = document.createElement('a')
+    anchor.href = url
+    anchor.download = `${title || 'scene'}.svg`
+    anchor.click()
+    // 交给下一轮事件循环回收：同步 revoke 在部分内核上会让下载失效
+    setTimeout(() => URL.revokeObjectURL(url), 0)
+  }
+
+  if (!parsed.ok) {
+    return (
+      <div className="cn-scene-view cn-state" data-testid={`${testIdPrefix}-invalid`}>
+        <Alert
+          type="warning"
+          showIcon
+          title="场景数据无法解析"
+          description={`${sceneErrorText(parsed.code)}；正文仍完整保存在版本里，可下载后另行处理。`}
+        />
+      </div>
+    )
+  }
+
+  return (
+    <div className="cn-scene-view" data-testid={`${testIdPrefix}-view`}>
+      <div className="cn-scene-view-bar">
+        <Space size={8} wrap>
+          <Tag color="orange" data-testid={`${testIdPrefix}-badge`}>
+            白板
+          </Tag>
+          <span className="cn-scene-view-meta" data-testid={`${testIdPrefix}-meta`}>
+            {elementCount} 个元素
+          </span>
+          <Segmented
+            size="small"
+            value={background}
+            onChange={value => setBackground(value as BackgroundMode)}
+            data-testid={`${testIdPrefix}-background`}
+            options={[
+              { value: 'scene', label: '场景底色' },
+              { value: 'light', label: '浅色' },
+              { value: 'dark', label: '深色' },
+            ]}
+          />
+        </Space>
+        {allowDownload && (
+          <Space size={8}>
+            <Tooltip title="下载 SVG（与当前预览一致）">
+              <Button size="small" icon={<DownloadOutlined />} onClick={downloadSvg} data-testid={`${testIdPrefix}-download`}>
+                SVG
+              </Button>
+            </Tooltip>
+          </Space>
+        )}
+      </div>
+
+      {elementCount === 0 ? (
+        <div className="cn-state" data-testid={`${testIdPrefix}-empty`}>
+          <Empty description="这块白板还没有内容" />
+        </div>
+      ) : (
+        <div className="cn-scene-view-canvas" data-testid={`${testIdPrefix}-canvas`}>
+          <img src={dataUrl} alt={title ? `${title}（白板预览）` : '白板预览'} data-testid={`${testIdPrefix}-image`} />
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** 缩略图（模板列表 / 卡片）：只出图，不出工具条、不可交互 */
+export function SceneThumbnail({
+  content,
+  width = 240,
+  testId = 'scene-thumb',
+}: {
+  content: string
+  width?: number
+  testId?: string
+}) {
+  // 缩略图不展示「无法解析」说明文字：坏数据给空占位（fallback: false）
+  const dataUrl = useMemo(() => sceneSvgDataUrl(content, { width, fallback: false }), [content, width])
+  if (!dataUrl) {
+    return <div className="cn-scene-thumb cn-scene-thumb-empty" data-testid={`${testId}-empty`} aria-hidden="true" />
+  }
+  return (
+    <div className="cn-scene-thumb" data-testid={testId}>
+      <img src={dataUrl} alt="" aria-hidden="true" />
+    </div>
+  )
+}
+
+export { ExpandOutlined }

@@ -34,6 +34,8 @@ import {
 import type { DataNode } from 'antd/es/tree'
 import type { MenuProps } from 'antd'
 import MoveDocumentModal, { moveSummary } from './MoveDocumentModal'
+// 白板（场景）新建时的空白正文（ADR 0203 C2）
+import { createEmptyScene } from './scene/sceneValidate'
 import {
   ApartmentOutlined,
   AppstoreOutlined,
@@ -46,6 +48,7 @@ import {
   EditOutlined,
   ExportOutlined,
   FileAddOutlined,
+  HighlightOutlined,
   FilterOutlined,
   FolderAddOutlined,
   FolderOutlined,
@@ -213,7 +216,8 @@ export default function DocumentsPage() {
   // 标题过滤关键词：与侧栏「过滤标题」联动（共享同一关键词，一套 UI 两处生效）
   const [titleKeyword] = useDocTitleFilter()
   const [createOpen, setCreateOpen] = useState(false)
-  const [createType, setCreateType] = useState<'doc' | 'folder'>('doc')
+  // 'scene' = 白板（ADR 0203 C2）：创建时 content_type=scene，正文为空白场景 JSON
+  const [createType, setCreateType] = useState<'doc' | 'folder' | 'scene'>('doc')
   const [newTitle, setNewTitle] = useState('')
   const [newContent, setNewContent] = useState('')
   // 从内容模板新建（需求 0169 C4）：模板选择弹层
@@ -329,21 +333,35 @@ export default function DocumentsPage() {
     mutationFn: (override?: { title: string; content: string; export_template_ref?: string | null }) =>
       documentsApi.create(workspaceId, {
         title: override?.title ?? newTitle.trim(),
-        content: override ? override.content : createType === 'doc' ? newContent : '',
+        content: override
+          ? override.content
+          : createType === 'scene'
+            ? createEmptyScene()
+            : createType === 'doc'
+              ? newContent
+              : '',
         // 从模板新建一定是文档：createType 可能残留上一次「新建文件夹」（弹窗取消不复位）
         is_folder: override ? false : createType === 'folder',
         parent_id: parentId,
         // 内容模板的排版模板绑定随「从模板新建」写入文档（ADR 0177 C6）
         export_template_ref: override?.export_template_ref ?? null,
+        // 白板走 scene 体裁（ADR 0203 C2）；文件夹与普通文档保持 markdown 缺省
+        content_type: !override && createType === 'scene' ? 'scene' : 'markdown',
       }),
     onSuccess: (doc, override) => {
-      message.success(override || createType === 'doc' ? '文档已创建' : '文件夹已创建')
+      message.success(
+        override || createType === 'doc'
+          ? '文档已创建'
+          : createType === 'scene'
+            ? '白板已创建'
+            : '文件夹已创建',
+      )
       setCreateOpen(false)
       setTemplatePickerOpen(false)
       setNewTitle('')
       setNewContent('')
       invalidate()
-      if (createType === 'doc' || override) navigate(`/w/${workspaceId}/documents/${doc.id}`)
+      if (createType === 'doc' || createType === 'scene' || override) navigate(`/w/${workspaceId}/documents/${doc.id}`)
     },
     onError: () => message.error('创建失败'),
   })
@@ -669,7 +687,7 @@ export default function DocumentsPage() {
   const selectableIds = visibleOrder
   const allSelected = selectableIds.length > 0 && selectedIds.length === selectableIds.length
 
-  const openCreate = (type: 'doc' | 'folder') => {
+  const openCreate = (type: 'doc' | 'folder' | 'scene') => {
     setCreateType(type)
     setCreateOpen(true)
   }
@@ -997,6 +1015,7 @@ export default function DocumentsPage() {
       onClick: () => setDocView(docView === 'list' ? 'grid' : 'list'),
     },
     { type: 'divider' },
+    { key: 'scene', icon: <HighlightOutlined />, label: '新建白板', onClick: () => openCreate('scene') },
     { key: 'folder', icon: <FolderAddOutlined />, label: '新建文件夹', onClick: () => openCreate('folder') },
     { key: 'import', icon: <ImportOutlined />, label: '导入', onClick: () => setFileImportOpen(true) },
     { key: 'export', icon: <ExportOutlined />, label: '导出', onClick: () => setExportOpen(true) },
@@ -1497,6 +1516,12 @@ export default function DocumentsPage() {
               menu={{
                 items: [
                   { key: 'doc', icon: <FileAddOutlined />, label: '新建文档', onClick: () => openCreate('doc') },
+                  {
+                    key: 'scene',
+                    icon: <HighlightOutlined />,
+                    label: '新建白板',
+                    onClick: () => openCreate('scene'),
+                  },
                   {
                     key: 'from-template',
                     icon: <SnippetsOutlined />,
@@ -2112,7 +2137,7 @@ export default function DocumentsPage() {
 
       {/* 新建弹窗 */}
       <Modal
-        title={createType === 'folder' ? '新建文件夹' : '新建文档'}
+        title={createType === 'folder' ? '新建文件夹' : createType === 'scene' ? '新建白板' : '新建文档'}
         open={createOpen}
         onCancel={() => setCreateOpen(false)}
         onOk={() => createMut.mutate()}
@@ -2120,7 +2145,7 @@ export default function DocumentsPage() {
       >
         <Space orientation="vertical" style={{ width: '100%' }} size={12}>
           <Input
-            placeholder={createType === 'folder' ? '文件夹名称' : '文档标题'}
+            placeholder={createType === 'folder' ? '文件夹名称' : createType === 'scene' ? '白板名称' : '文档标题'}
             value={newTitle}
             onChange={e => setNewTitle(e.target.value)}
             autoFocus
@@ -2131,6 +2156,14 @@ export default function DocumentsPage() {
               rows={6}
               value={newContent}
               onChange={e => setNewContent(e.target.value)}
+            />
+          )}
+          {createType === 'scene' && (
+            <Alert
+              type="info"
+              showIcon
+              title="白板是独立体裁"
+              description="白板正文是场景 JSON，不进双链与知识图谱，也不导出为 Markdown / Word / PDF。创建后显示为只读预览（编辑能力在后续版本提供）。"
             />
           )}
         </Space>

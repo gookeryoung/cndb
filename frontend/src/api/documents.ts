@@ -18,8 +18,10 @@ export interface DocumentItem {
   parent_id: number | null
   title: string
   slug: string | null
-  /** 渲染族：markdown / folder / pdf / image / xlsx / pptx（ADR 0025） */
+  /** 渲染族：markdown / folder / pdf / image / xlsx / pptx（ADR 0025）/ scene（ADR 0203） */
   content_type: string
+  /** 体裁（ADR 0203）：text / scene / asset / folder，决定正文用哪个渲染器 */
+  kind?: 'text' | 'scene' | 'asset' | 'folder' | 'unknown'
   /** 原件族文档的 MIME（纯 Markdown 文档为空串），决定阅读器形态 */
   asset_mime?: string
   author: string

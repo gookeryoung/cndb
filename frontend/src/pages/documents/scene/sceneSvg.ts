@@ -1,0 +1,259 @@
+/**
+ * 场景 → 静态 SVG 的只读渲染（ADR 0203 P2a）。
+ *
+ * 为什么先做这一个：白板的**只读态**（查看、分享页、缩略图、PNG 导出）不需要
+ * 交互引擎，只需要把元素画出来。用一份纯函数渲染器换来三个收益：
+ *
+ * 1. 只读链路零引擎依赖——引擎不可用 / 未加载时白板照样能看（D7 的 C 路线兜底）；
+ * 2. 与引擎解耦——将来换引擎不影响查看态；
+ * 3. 纯函数可进 `pure-tests`，覆盖率高、跑得快。
+ *
+ * 覆盖的元素类型是「只读态够用」的子集：矩形 / 椭圆 / 菱形 / 箭头 / 线 /
+ * 自由绘制 / 文本。未知类型画成虚线占位框（不静默消失，用户能看出「这里有东西」）。
+ *
+ * 安全：文本一律经 `escapeXml` 转义；输出只含白名单标签与属性，可直接作为
+ * `<img src="data:image/svg+xml,...">` 渲染（img 上下文不执行脚本，D15 双保险）。
+ */
+
+import { parseScene, type SceneElement } from './sceneModel'
+
+/** 只读渲染的默认视图尺寸（元素超出时按边界自动扩张） */
+export const SCENE_VIEW_PADDING = 24
+export const SCENE_DEFAULT_WIDTH = 960
+export const SCENE_DEFAULT_HEIGHT = 600
+
+export interface SceneSvgOptions {
+  /** 固定画布宽度（像素）；缺省按内容边界计算 */
+  width?: number
+  /** 固定画布高度（像素）；缺省按内容边界计算 */
+  height?: number
+  /** 背景色（缺省用 appState.viewBackgroundColor，再缺省透明） */
+  background?: string
+  /** 是否在无法渲染时返回占位说明（缺省 true） */
+  fallback?: boolean
+}
+
+const FONT_STACK = "'Helvetica Neue', Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', sans-serif"
+const DEFAULT_STROKE = '#1e1e1e'
+const DEFAULT_TEXT = '#1e1e1e'
+const PLACEHOLDER_STROKE = '#9aa4b2'
+
+/** XML 文本转义：所有用户可控文本必经此处（防注入） */
+export function escapeXml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;')
+}
+
+function num(value: unknown, fallback = 0): number {
+  const n = typeof value === 'number' ? value : Number(value)
+  return Number.isFinite(n) ? n : fallback
+}
+
+function zoomValue(appState: unknown): number {
+  const zoom = (appState as { zoom?: unknown } | undefined)?.zoom
+  if (typeof zoom === 'number') return zoom > 0 ? zoom : 1
+  const value = (zoom as { value?: unknown } | undefined)?.value
+  const n = num(value, 1)
+  return n > 0 ? n : 1
+}
+
+/** 元素的可视边界（矩形 / 椭圆 / 菱形 / 线 / 文本框统一按 bbox 近似） */
+function boundsOf(element: SceneElement): { x: number; y: number; w: number; h: number } {
+  const x = num(element.x)
+  const y = num(element.y)
+  let w = num(element.width)
+  let h = num(element.height)
+
+  // 线 / 箭头 / 自由绘制：points 是相对首点的偏移，需要自己算包围盒
+  if (Array.isArray(element.points) && element.points.length > 0) {
+    const xs = element.points.map(p => num(p[0]))
+    const ys = element.points.map(p => num(p[1]))
+    const minX = Math.min(...xs, 0)
+    const maxX = Math.max(...xs, 0)
+    const minY = Math.min(...ys, 0)
+    const maxY = Math.max(...ys, 0)
+    return { x: x + minX, y: y + minY, w: Math.max(maxX - minX, 1), h: Math.max(maxY - minY, 1) }
+  }
+
+  if (element.type === 'text') {
+    // 文本框宽度可能为 0（自动宽度）：按字符数估一个下限，避免全挤在一点
+    const text = String(element.text ?? '')
+    const fontSize = num((element as { fontSize?: unknown }).fontSize, 20)
+    if (!w) w = Math.max(text.length * fontSize * 0.6, fontSize)
+    if (!h) h = fontSize * 1.35 * Math.max(text.split('\n').length, 1)
+  }
+  return { x, y, w: Math.max(w, 1), h: Math.max(h, 1) }
+}
+
+function contentBounds(elements: SceneElement[]) {
+  if (elements.length === 0) {
+    return { minX: 0, minY: 0, maxX: SCENE_DEFAULT_WIDTH, maxY: SCENE_DEFAULT_HEIGHT }
+  }
+  let minX = Infinity
+  let minY = Infinity
+  let maxX = -Infinity
+  let maxY = -Infinity
+  for (const element of elements) {
+    if (element.type === 'delete') continue // 已删除元素的墓碑不参与边界
+    const b = boundsOf(element)
+    minX = Math.min(minX, b.x)
+    minY = Math.min(minY, b.y)
+    maxX = Math.max(maxX, b.x + b.w)
+    maxY = Math.max(maxY, b.y + b.h)
+  }
+  if (!Number.isFinite(minX)) {
+    return { minX: 0, minY: 0, maxX: SCENE_DEFAULT_WIDTH, maxY: SCENE_DEFAULT_HEIGHT }
+  }
+  return { minX, minY, maxX, maxY }
+}
+
+/** 元素 → SVG 片段（未知类型给占位框，不静默消失） */
+function renderElement(element: SceneElement): string {
+  const stroke = String(element.strokeColor ?? DEFAULT_STROKE) || DEFAULT_STROKE
+  const fill = String(element.backgroundColor ?? 'transparent') || 'transparent'
+  const strokeWidth = Math.max(num(element.strokeWidth, 2), 0.5)
+  const opacity = clamp01(num(element.opacity, 100) / 100)
+  const common = `stroke="${escapeXml(stroke)}" stroke-width="${strokeWidth}" fill="${escapeXml(fill)}" opacity="${opacity}"`
+
+  const x = num(element.x)
+  const y = num(element.y)
+  const w = num(element.width)
+  const h = num(element.height)
+
+  switch (element.type) {
+    case 'rectangle':
+      return `<rect x="${x}" y="${y}" width="${Math.max(w, 0)}" height="${Math.max(h, 0)}" rx="8" ${common} />`
+    case 'ellipse':
+      return `<ellipse cx="${x + w / 2}" cy="${y + h / 2}" rx="${Math.max(w / 2, 0)}" ry="${Math.max(h / 2, 0)}" ${common} />`
+    case 'diamond': {
+      const cx = x + w / 2
+      const cy = y + h / 2
+      const points = `${cx},${y} ${x + w},${cy} ${cx},${y + h} ${x},${cy}`
+      return `<polygon points="${points}" ${common} />`
+    }
+    case 'arrow':
+    case 'line': {
+      const points = Array.isArray(element.points) && element.points.length > 0 ? element.points : [[0, 0], [w, h]]
+      const d = points
+        .map((p, i) => `${i === 0 ? 'M' : 'L'}${x + num(p[0])} ${y + num(p[1])}`)
+        .join(' ')
+      const marker = element.type === 'arrow' ? ' marker-end="url(#cn-scene-arrow)"' : ''
+      return `<path d="${d}" fill="none" ${common}${marker} />`
+    }
+    case 'freedraw': {
+      const points = Array.isArray(element.points) ? element.points : []
+      if (points.length === 0) return ''
+      const d = points.map((p, i) => `${i === 0 ? 'M' : 'L'}${x + num(p[0])} ${y + num(p[1])}`).join(' ')
+      return `<path d="${d}" fill="none" ${common} stroke-linecap="round" stroke-linejoin="round" />`
+    }
+    case 'text': {
+      const text = String(element.text ?? '')
+      if (!text) return ''
+      const fontSize = num((element as { fontSize?: unknown }).fontSize, 20)
+      const anchorX = x + num((element as { textAlign?: unknown }) && 0, 0)
+      const lines = text.split('\n')
+      const lineHeight = fontSize * 1.25
+      const tspans = lines
+        .map((line, i) => `<tspan x="${anchorX}" y="${y + fontSize * 0.95 + i * lineHeight}">${escapeXml(line)}</tspan>`)
+        .join('')
+      return (
+        `<text font-family="${FONT_STACK}" font-size="${fontSize}" fill="${escapeXml(
+          String(element.strokeColor ?? DEFAULT_TEXT) || DEFAULT_TEXT,
+        )}" opacity="${opacity}">${tspans}</text>`
+      )
+    }
+    case 'delete':
+      return '' // 墓碑，不渲染
+    case 'group':
+      // 分组本身不画，子元素由 iterSceneElements 展开后单独渲染
+      return ''
+    default:
+      // 未知类型：占位框（虚线）+ 类型名，避免元素「凭空消失」
+      return (
+        `<rect x="${x}" y="${y}" width="${Math.max(w, 12)}" height="${Math.max(h, 12)}" rx="4" ` +
+        `fill="none" stroke="${PLACEHOLDER_STROKE}" stroke-width="1" stroke-dasharray="4 4" />` +
+        `<text x="${x + 4}" y="${y + 14}" font-family="${FONT_STACK}" font-size="12" ` +
+        `fill="${PLACEHOLDER_STROKE}">${escapeXml(String(element.type ?? 'unknown'))}</text>`
+      )
+  }
+}
+
+function clamp01(value: number): number {
+  return Math.min(1, Math.max(0, value))
+}
+
+/**
+ * 把场景 JSON 渲染为一份自包含 SVG 字符串。
+ *
+ * 解析失败 / 空场景：`fallback` 为 true 时返回一段说明文字（供导出 / 分享页
+ * 有内容可看），否则返回空串。
+ */
+export function renderSceneSvg(content: string, options: SceneSvgOptions = {}): string {
+  const result = parseScene(content)
+  const appState = result.ok ? result.payload.appState : undefined
+  const elements = result.ok ? result.elements : []
+
+  if (!result.ok && options.fallback === false) return ''
+
+  const bounds = contentBounds(elements)
+  const padding = SCENE_VIEW_PADDING
+  const width = options.width ?? Math.max(bounds.maxX - bounds.minX + padding * 2, 320)
+  const height = options.height ?? Math.max(bounds.maxY - bounds.minY + padding * 2, 200)
+  const background = options.background ?? String(appState?.viewBackgroundColor ?? 'transparent')
+
+  // 视口平移：把内容边界搬进画布（只读态不需要引擎的 zoom，但 appState.zoom 仍要认）
+  const zoom = zoomValue(appState)
+  const scrollX = num(appState?.scrollX)
+  const scrollY = num(appState?.scrollY)
+  const translateX = padding - bounds.minX * zoom - scrollX
+  const translateY = padding - bounds.minY * zoom - scrollY
+
+  const body = elements.map(renderElement).filter(Boolean).join('\n  ')
+  const bodyOrPlaceholder = result.ok
+    ? body || ''
+    : `<text x="${padding}" y="${padding + 20}" font-family="${FONT_STACK}" font-size="14" fill="${PLACEHOLDER_STROKE}">场景数据无法解析（${escapeXml(
+        result.code,
+      )}）</text>`
+
+  return [
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`,
+    '  <defs>',
+    '    <marker id="cn-scene-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">',
+    '      <path d="M0 0 L10 5 L0 10 z" fill="context-stroke" />',
+    '    </marker>',
+    '  </defs>',
+    background && background !== 'transparent'
+      ? `  <rect x="0" y="0" width="${width}" height="${height}" fill="${escapeXml(background)}" />`
+      : '',
+    `  <g transform="translate(${translateX} ${translateY}) scale(${zoom})">`,
+    bodyOrPlaceholder ? `  ${bodyOrPlaceholder}` : '',
+    '  </g>',
+    '</svg>',
+  ]
+    .filter(Boolean)
+    .join('\n')
+}
+
+/** 场景 → data URL（`<img>` 渲染用；img 上下文不执行脚本，D15） */
+export function sceneSvgDataUrl(content: string, options: SceneSvgOptions = {}): string {
+  const svg = renderSceneSvg(content, options)
+  if (!svg) return ''
+  // encodeURIComponent 比 base64 更省事，且不依赖 btoa 的 latin1 限制（中文安全）
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
+}
+
+/** 场景概览：元素数 / 文本卡片数（列表页与只读页头用，不渲染） */
+export function sceneSummary(content: string): { elements: number; texts: number } {
+  const result = parseScene(content)
+  if (!result.ok) return { elements: 0, texts: 0 }
+  return {
+    elements: result.elements.filter(e => e.type !== 'delete').length,
+    texts: result.elements.filter(e => e.type === 'text').length,
+  }
+}
+
+export type { SceneElement }

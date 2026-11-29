@@ -232,8 +232,8 @@ def assert_writable_content_type(content_type: str) -> None:
 |---|---|---|
 | **P0** | 后端：`kinds.py` 单一入口 + `CONTENT_TYPE_SCENE` + 白名单校验 + 文本管线排除（fts / links / graph / serialize）+ 存量原件族分支收敛到 kind；`test_documents_kind_matrix.py` | 低（不改用户可见行为，纯收敛） |
 | **P1** | 后端：`services/scene/`（validate / limits / index_text / **diff** / svg 消毒）+ `create_document` / `update_content` 分流 + 导出矩阵；接口层测试 | 中（写路径分流是唯一会碰既有行为的地方） |
-| **P2a** | 前端：`docFormat` 镜像 + fail-safe 兜底 + 沙箱子应用搭建（独立构建 + 宿主 iframe + `postMessage` 协议 + 子应用自建门禁）+ **只读渲染** + 导出 PNG / SVG / JSON；前端单测 + e2e 只读链路 | **中高**（新构建链 + 兼容风险，但无写路径） |
-| **P2b** | 前端：编辑能力（工具栏 / 撤销重做 / 吸附对齐 / 图片 / 分组）+ 保存链路（双轨制 202 / 冲突提示）+ 元素级摘要展示；e2e 编辑链路 | **高**（写路径 + 引擎交互复杂度；独立提交便于回退——回退后白板仍可只读查看与导出） |
+| **P2a** | 前端只读态：`docFormat` 镜像 + fail-safe 兜底 + 新建入口三档（文档 / 白板 / 文件夹） + `scene/` 纯逻辑（`sceneModel` 同口径解析 / `sceneSvg` 静态 SVG 渲染 / `sceneValidate` 前端校验） + `SceneReadonlyView` 只读视图 + 编辑器按 kind 分派 + 导出 SVG；**不引入引擎**——只读态用静态 SVG，引擎不可用时白板照样能看（D7 的 C 路线兜底）。沙箱子应用（`frontend/scene-app/`）随 **P2b** 一起落地，因为只有编辑需要引擎 | 中（新逻辑面 + 编辑器分派，但无新依赖、无构建链变更） |
+| **P2b** | 前端编辑：沙箱 iframe 子应用（`frontend/scene-app/`，独立构建 → `dist/scene/` + 自建 compat / 体积门禁） + `sceneBridge`（`postMessage` 协议 / origin 与 source 双向校验 / `sandbox="allow-scripts"` 不给 `allow-same-origin`） + 工具栏与编辑能力 + 保存链路（双轨制 202 / 冲突提示）+ 元素级摘要展示；e2e 编辑链路 | **高**（新构建链 + 引擎兼容 + React 版本解耦，见 D7） |
 | **P3** | 模板：内置库代码常量 + `GET …/document-scene-templates/builtin` + 模板页第三区 + 「从内置模板新建」；帮助教程 | 低（零迁移、零备份变更） |
 | **P4** | 导入导出收尾：`.excalidraw` / Obsidian `.canvas` → 白板；白板分享页只读渲染；`USER_DOC_MAP` / `CONTEXT` 回填 | 低 |
 
@@ -304,8 +304,8 @@ def assert_writable_content_type(content_type: str) -> None:
 | 期 | 状态 | 代码落点 | 测试 | 提交 |
 |---|---|---|---|---|
 | P0 | 已落地 | `src/cndb/plugins/documents/kinds.py`、`src/cndb/plugins/documents/models.py`、`src/cndb/plugins/documents/services/content/write.py`、`src/cndb/plugins/documents/services/content/fts.py`、`src/cndb/plugins/documents/services/content/links.py`、`src/cndb/plugins/documents/services/content/graph.py`、`src/cndb/plugins/documents/services/content/serialize.py`、`src/cndb/plugins/documents/services/search.py`、`src/cndb/plugins/documents/services/references.py`、`src/cndb/plugins/documents/routers/documents.py`、`src/cndb/plugins/documents/routers/public.py` | `tests/test_documents_kind_matrix.py`、`tests/test_documents_scene_api.py`、`tests/test_documents_content_split.py`、`tests/test_document_public_share.py` | `7c175a26` |
-| P1 | 已落地 | `src/cndb/plugins/documents/services/scene/limits.py`、`src/cndb/plugins/documents/services/scene/validate.py`、`src/cndb/plugins/documents/services/scene/diff.py`、`src/cndb/plugins/documents/services/scene/svg.py`、`src/cndb/plugins/documents/services/content/write.py`、`src/cndb/plugins/documents/services/change_requests.py` | `tests/test_documents_scene.py`、`tests/test_documents_scene_api.py` | `<待提交>` |
-| P2a | 未开始 | `frontend/src/pages/documents/scene/`、`frontend/scene-app/` | `frontend/src/pages/documents/scene/sceneBridge.test.ts` | — |
+| P1 | 已落地 | `src/cndb/plugins/documents/services/scene/limits.py`、`src/cndb/plugins/documents/services/scene/validate.py`、`src/cndb/plugins/documents/services/scene/diff.py`、`src/cndb/plugins/documents/services/scene/svg.py`、`src/cndb/plugins/documents/services/content/write.py`、`src/cndb/plugins/documents/services/change_requests.py` | `tests/test_documents_scene.py`、`tests/test_documents_scene_api.py` | `f0680286` |
+| P2a | 已落地 | `frontend/src/components/Document/docFormat.ts`、`frontend/src/pages/documents/scene/sceneModel.ts`、`frontend/src/pages/documents/scene/sceneSvg.ts`、`frontend/src/pages/documents/scene/sceneValidate.ts`、`frontend/src/pages/documents/scene/SceneReadonlyView.tsx`、`frontend/src/pages/documents/DocumentEditorPage.tsx`、`frontend/src/pages/documents/DocumentsPage.tsx`、`frontend/src/components/commands.ts`、`frontend/src/index.css` | `frontend/src/pages/documents/scene/sceneModel.test.ts`、`frontend/src/pages/documents/scene/sceneSvg.test.ts`、`frontend/src/pages/documents/scene/sceneValidate.test.ts`、`frontend/src/pages/documents/scene/SceneReadonlyView.test.tsx`、`frontend/src/components/Document/docFormat.test.ts` | `<待提交>` |
 | P2b | 未开始 | `frontend/src/pages/documents/scene/`、`frontend/scene-app/` | `frontend/src/pages/documents/scene/sceneDiff.test.ts` | — |
 | P3 | 未开始 | `src/cndb/plugins/documents/services/scene_builtins.py` | `tests/test_documents_scene_builtins.py` | — |
 | P4 | 未开始 | `src/cndb/plugins/documents/services/importers/scene.py` | `tests/test_documents_scene_import.py` | — |
@@ -314,7 +314,8 @@ def assert_writable_content_type(content_type: str) -> None:
 
 ## 交接（会话结束更新）
 
-- 当前阶段：**Proposed / P0 + P1 已落地**（P2a 起未开工）
+- 当前阶段：**Proposed / P0 + P1 + P2a 已落地**（P2b 起未开工）
+- P2a 的口径修正（已回写 §8 分期）：只读态用**静态 SVG 渲染器**实现，不引入引擎；沙箱子应用随 P2b 一起落地。理由：只读态不需要交互，纯函数渲染器换来「零新依赖 / 零构建链变更 / 引擎不可用时仍可看 / 纯函数可测」四项收益，且让 P2a 的风险从「高」降到「中」
 - 已完成：需求卡片 `docs/requirements/0203-excalidraw-whiteboard.md`（C1..C20 + 同类应用对照）、本 ADR（D1..D16 + I1..I5，2026-12-03 二轮评审意见已并入）；**P0**：`kinds.py` 裁决单一入口 + `CONTENT_TYPE_SCENE="scene"` + 写入口白名单 + 文本管线排除（fts / links / graph / references / search 重建）+ 导出 400 守卫 + 分享响应带 `kind`；**P1**：`services/scene/`（`limits` / `validate` / `diff` / `svg` 四个纯函数模块）+ 写路径接入权威校验（建行前拒绝、不留痕迹）+ 修改申请元素级摘要（`diff_payload` 对场景返回 `scene` 子载荷）
 - 下一步：
   1. 人工评审本 ADR（重点：D1 仓储形态、D7 沙箱形态、D8 模板表延后、D14 取值名）；

@@ -12062,3 +12062,67 @@ body.cn-doc-focus-view .cn-doc-stats {
   }
 }
 
+
+/* ── 场景（白板）只读视图（ADR 0203 P2a）────────────────────────────
+ * 只读态零引擎：静态 SVG 以 <img> 渲染（img 上下文不执行脚本，D15）。
+ * 只用 --cn-* token；静态边界一律 1px（H25），不加重投影（H25）。
+ */
+.cn-scene-view {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.cn-scene-view-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cn-space-sm);
+  flex-wrap: wrap;
+  padding: var(--cn-space-sm) var(--cn-space-md);
+  border-bottom: 1px solid var(--cn-border);
+}
+
+.cn-scene-view-meta {
+  color: var(--cn-text-secondary);
+  font-size: var(--cn-text-xs);
+}
+
+.cn-scene-view-canvas {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--cn-space-md);
+  background: var(--cn-bg-subtle);
+}
+
+.cn-scene-view-canvas img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+  border: 1px solid var(--cn-border);
+  border-radius: var(--cn-radius-sm);
+}
+
+.cn-scene-thumb {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border: 1px solid var(--cn-border);
+  border-radius: var(--cn-radius-sm);
+  background: var(--cn-bg-container);
+}
+
+.cn-scene-thumb img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.cn-scene-thumb-empty {
+  min-height: 72px;
+  background: var(--cn-bg-subtle);
+}
