@@ -1,0 +1,11 @@
+{
+  "name": "cndb-scene-app",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "白板（场景）沙箱编辑子应用（ADR 0203 D7）",
+  "scripts": {
+    "build": "vite build",
+    "dev": "vite"
+  }
+}

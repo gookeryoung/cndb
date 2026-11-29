@@ -132,18 +132,22 @@ def normalize_scene_payload(payload: Any) -> dict[str, Any]:
         raise SceneImportError("场景 elements 必须是数组")
 
     elements = [cleaned for index, raw in enumerate(elements_raw) if (cleaned := _clean_element(raw, index))]
-    version = payload.get("version")
-    if not isinstance(version, int):
-        version = SCENE_VERSION
+    # 内层 `version` 是**我们自己的 schema 版本**，不是来源文件的版本：
+    # Excalidraw 当前导出 `version: 2`（VERSIONS.excalidraw），若原样透传，导入的白板
+    # 会在下一次保存时被 validate_scene 以 `version_unsupported` 拒绝（数据不可再编辑）。
+    # 来源版本另存 `source_version`（加法式字段，校验不读取），保留溯源信息。
+    raw_version = payload.get("version")
     app_state = payload.get("appState")
     normalized: dict[str, Any] = {
         "type": "excalidraw",
-        "version": version,
+        "version": SCENE_VERSION,
         "source": "import",
         "elements": elements,
         # 只保留查看态需要的字段（引擎私有状态不进版本链，避免成为数据契约）
         "appState": {"viewBackgroundColor": str((app_state or {}).get("viewBackgroundColor") or "#ffffff")},
     }
+    if isinstance(raw_version, int) and raw_version != SCENE_VERSION:
+        normalized["source_version"] = raw_version
     return normalized
 
 

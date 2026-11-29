@@ -173,6 +173,84 @@ class TestSceneExportBoundary:
         r = client.get(f"{API.format(wid=wid)}/{doc['id']}/export", params={"format": "md"}, headers=auth_headers)
         assert r.status_code == 200, r.text
 
+    def test_svg_export(self, client, auth_headers):
+        wid = _ws(client, auth_headers, "白板-导出 svg")
+        payload = _scene(
+            {"id": "a", "type": "rectangle", "x": 0, "y": 0, "width": 100, "height": 60},
+            {"id": "b", "type": "text", "x": 10, "y": 10, "text": "卡片文本", "fontSize": 20},
+        )
+        doc = _create(client, auth_headers, wid, "导出 SVG", payload, content_type="scene")
+        r = client.get(f"{API.format(wid=wid)}/{doc['id']}/export", params={"format": "svg"}, headers=auth_headers)
+        assert r.status_code == 200, r.text
+        assert r.headers["content-type"].startswith("image/svg+xml")
+        body = r.text
+        assert body.startswith("<svg")
+        # 几何与文本都要真的画出来，而不是「空 SVG 200」
+        assert "<rect" in body
+        assert "卡片文本" in body
+        assert ".svg" in r.headers["content-disposition"]
+
+    def test_png_export_has_png_magic(self, client, auth_headers):
+        wid = _ws(client, auth_headers, "白板-导出 png")
+        payload = _scene({"id": "a", "type": "ellipse", "x": 0, "y": 0, "width": 80, "height": 40})
+        doc = _create(client, auth_headers, wid, "导出 PNG", payload, content_type="scene")
+        r = client.get(f"{API.format(wid=wid)}/{doc['id']}/export", params={"format": "png"}, headers=auth_headers)
+        assert r.status_code == 200, r.text
+        assert r.headers["content-type"] == "image/png"
+        assert r.content[:8] == bytes([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
+        assert ".png" in r.headers["content-disposition"]
+
+    def test_scene_export_returns_saved_content(self, client, auth_headers):
+        wid = _ws(client, auth_headers, "白板-导出 json")
+        payload = _scene({"id": "a", "type": "diamond", "x": 5, "y": 5, "width": 50, "height": 50})
+        doc = _create(client, auth_headers, wid, "导出 JSON", payload, content_type="scene")
+        r = client.get(f"{API.format(wid=wid)}/{doc['id']}/export", params={"format": "scene"}, headers=auth_headers)
+        assert r.status_code == 200, r.text
+        assert r.headers["content-type"].startswith("application/json")
+        exported = json.loads(r.content)
+        assert exported["elements"] == json.loads(payload)["elements"]
+        assert exported["version"] == 1
+        assert ".excalidraw" in r.headers["content-disposition"]
+
+    def test_scene_formats_rejected_for_text_document(self, client, auth_headers):
+        """反向边界：文本文档导出 png/svg 必须 400，不能产出空文件误导用户."""
+        wid = _ws(client, auth_headers, "白板-导出反向")
+        doc = _create(client, auth_headers, wid, "普通文档", "正文")
+        for fmt in ("svg", "png", "scene"):
+            r = client.get(f"{API.format(wid=wid)}/{doc['id']}/export", params={"format": fmt}, headers=auth_headers)
+            assert r.status_code == 400, f"{fmt}: {r.text}"
+            assert "scene_not_applicable" in r.text
+
+    def test_unknown_format_lists_scene_options(self, client, auth_headers):
+        wid = _ws(client, auth_headers, "白板-导出未知格式")
+        doc = _create(client, auth_headers, wid, "白板", _scene(), content_type="scene")
+        r = client.get(f"{API.format(wid=wid)}/{doc['id']}/export", params={"format": "bogus"}, headers=auth_headers)
+        assert r.status_code == 400
+        assert "svg" in r.text and "png" in r.text and "scene" in r.text
+
+    def test_broken_scene_history_exports_400_not_500(self, client, auth_headers, db):
+        """历史版本可能是早期脏数据：导出要 400 而不是 500（不把内部异常抛给用户）."""
+        wid = _ws(client, auth_headers, "白板-导出坏历史")
+        doc = _create(client, auth_headers, wid, "坏历史", _scene(), content_type="scene")
+        # 绕过写路径校验直接塞进版本链，模拟早期脏数据
+        from cndb.plugins.documents.models import DocumentVersion
+
+        db.add(
+            DocumentVersion(
+                document_id=doc["id"],
+                version_number=2,
+                content="{not json",
+                content_size=9,
+                content_hash="deadbeef",
+                change_summary="脏数据",
+                change_type="manual",
+            )
+        )
+        db.commit()
+        r = client.get(f"{API.format(wid=wid)}/{doc['id']}/export", params={"format": "svg"}, headers=auth_headers)
+        assert r.status_code == 400, r.text
+        assert "scene_invalid" in r.text
+
 
 # ── P1：写路径权威校验（C4）与修改申请摘要（C20）─────────────────
 

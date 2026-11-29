@@ -44,6 +44,9 @@ package-lock.json
 # 只保留占位文件，产物由 CI / 部署流水线构建，不入库
 src/cndb/static/*
 !src/cndb/static/.gitkeep
+# 白板沙箱子应用的独立构建产物（ADR 0203 D7）：由 `pnpm scene:build` 生成到前端 public/，
+# 随主站构建复制到 dist/scene/；约 8 MB，绝不入库
+frontend/public/scene/
 
 # --- E2E（Playwright）---
 .e2e/

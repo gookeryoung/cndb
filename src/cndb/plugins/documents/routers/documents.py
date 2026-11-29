@@ -887,21 +887,38 @@ def export_document(
     解析，``md`` 忽略该参数；工作区成员即可导出，文件夹不可导出。
 
     ADR 0203 C14：场景（白板）无法表达为线性文本，``md`` / ``docx`` / ``pdf``
-    一律 400 ``scene_not_exportable``；白板导出走 ``png`` / ``svg`` / ``scene``（P2）。
+    一律 400 ``scene_not_exportable``；白板导出走 ``png`` / ``svg`` / ``scene``。
     """
     _require_member(db, workspace_id, current_user)
     normalized = services.export.normalize_format(fmt)
-    if normalized is None:
-        raise BadRequestError(f"不支持的导出格式: {fmt}，可选 {'/'.join(services.export.SUPPORTED_FORMATS)}")
+    scene_kind = services.kinds.kind_of(
+        services.visibility.get_visible_document_or_404(db, workspace_id, doc_id, current_user).content_type
+    )
+    # 场景格式不在通用 ``normalize_format`` 白名单内（那是文本导出口径），单独放行
+    scene_format = services.scene_export.normalize_scene_format(fmt)
+    if normalized is None and scene_format is None:
+        raise BadRequestError(
+            f"不支持的导出格式: {fmt}，可选 "
+            f"{'/'.join(services.export.SUPPORTED_FORMATS)} / {'/'.join(services.scene_export.SUPPORTED_SCENE_FORMATS)}"
+        )
     doc = services.visibility.get_visible_document_or_404(db, workspace_id, doc_id, current_user)
     if doc.is_folder:
         raise BadRequestError("文件夹不支持导出")
     # ADR 0203 C14 / I4：白板不进文本导出路径
-    if services.kinds.kind_of(doc.content_type, doc.is_folder) == services.kinds.KIND_SCENE:
+    if scene_kind == services.kinds.KIND_SCENE:
+        if scene_format is None:
+            raise BadRequestError(
+                "白板（场景）文档不支持导出为 Markdown / Word / PDF；请导出 PNG / SVG / 场景 JSON",
+                code="scene_not_exportable",
+            )
+        return _export_scene(db, doc, scene_format, current_user)
+    # 反过来：文本体裁不支持场景格式（避免「导出 PNG 得到空文件」这类误解）
+    if scene_format is not None:
         raise BadRequestError(
-            "白板（场景）文档不支持导出为 Markdown / Word / PDF；请导出 PNG / SVG / 场景 JSON",
-            code="scene_not_exportable",
+            f"该文档不是白板，不能导出为 {scene_format}；可选 {'/'.join(services.export.SUPPORTED_FORMATS)}",
+            code="scene_not_applicable",
         )
+    assert normalized is not None
 
     version = services.content.latest_version(db, doc.id)
     content = services.content.load_content(version, doc) if version else ""
@@ -963,6 +980,30 @@ def _export_filename(title: str, ext: str) -> str:
     """构造导出文件名：``{标题}.{ext}``，剔除文件系统非法字符."""
     safe = re.sub(r'[\\/:*?"<>|]', "_", title).strip() or "document"
     return f"{safe}.{ext}"
+
+
+def _export_scene(db: Session, doc: Document, fmt: str, current_user: User) -> StreamingResponse:
+    """白板导出（ADR 0203 C14 / D11）：``svg`` / ``png`` / ``scene``.
+
+    正文用**最新版本**，与文本导出同口径（导出的是工作版本，不是个人草稿）。
+    场景历史版本可能没过当前校验（早期数据），渲染失败转 400 而不是 500。
+    """
+    _ = current_user  # 权限已在调用方（成员校验 + 可见性）确定
+    version = services.content.latest_version(db, doc.id)
+    content = services.content.load_content(version, doc) if version else ""
+    try:
+        payload = services.scene_export.export_scene(content, fmt)
+    except ValueError as exc:
+        raise BadRequestError(f"白板内容无法导出：{exc}", code="scene_invalid") from exc
+
+    filename = services.scene_export.export_filename(doc.title, fmt)
+    quoted = quote(filename)
+    ext = services.scene_export.export_extension(fmt)
+    return StreamingResponse(
+        io.BytesIO(payload),
+        media_type=services.scene_export.export_content_type(fmt),
+        headers={"Content-Disposition": f"attachment; filename=\"scene.{ext}\"; filename*=UTF-8''{quoted}"},
+    )
 
 
 @router.get("/{doc_id}/asset")

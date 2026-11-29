@@ -46,6 +46,25 @@ class TestConvertExcalidraw:
         assert len(doc.elements) == 2
         assert doc.version == 1
 
+    @pytest.mark.parametrize("source_version", [1, 2, 3])
+    def test_source_version_never_leaks_into_internal_schema(self, source_version: int) -> None:
+        """来源文件的 `version` 不得写进内部 schema（否则导入后一保存就被拒）.
+
+        Excalidraw 当前导出 `VERSIONS.excalidraw = 2`，而内部 schema 只认 1：
+        原样透传会让导入的白板在下次保存时 400 `scene_version_unsupported`。
+        """
+        raw = _excalidraw({"id": "a", "type": "rectangle", "width": 10, "height": 10}, version=source_version)
+        out = scene_importers.convert_excalidraw(raw)
+        payload = json.loads(out)
+        assert payload["version"] == scene.SCENE_VERSION
+        # 产物必须能通过权威校验，且重新序列化后仍能通过（可继续编辑）
+        scene.validate_scene(out)
+        scene.validate_scene(json.dumps(payload))
+        if source_version == scene.SCENE_VERSION:
+            assert "source_version" not in payload
+        else:
+            assert payload["source_version"] == source_version
+
     def test_strips_engine_private_fields(self) -> None:
         raw = _excalidraw(
             {

@@ -1,0 +1,8 @@
+{
+  "_readme": "白板沙箱子应用的入口体积上限（gzip 字节 = 入口 JS + 全部 CSS）。只由 scripts/check-compat.mjs --update --reason 修改。按需 chunk（mermaid 方言 / 语言包 / 字体）不计入。",
+  "limitBytes": 527360,
+  "entryBytes": 456280,
+  "cssBytes": 22934,
+  "reason": "P2b 首次纳入预算：Excalidraw 0.18.1 入口 JS 456 KiB gzip（含引擎 + 工具栏），CSS 降级后 12 KiB；按需 chunk（mermaid 方言 / 语言包 / 字体）不计入",
+  "updatedAt": "2026-11-29"
+}

@@ -1,0 +1,58 @@
+/* 白板编辑态宿主容器（ADR 0203 P2b）：只占位与分层，不引入引擎样式（引擎在 iframe 内自带）。
+ * 只用 --cn-* token（H29），随 lazy chunk 加载（docs/DESIGN_SYSTEM.md §1.1）。 */
+.cn-scene-edit {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+}
+
+.cn-scene-edit-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--cn-space-md);
+  padding: var(--cn-space-sm) var(--cn-space-lg);
+  border-bottom: 1px solid var(--cn-border, #e8e8e8);
+  background: var(--cn-bg-container, #fff);
+}
+
+.cn-scene-edit-canvas {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  background: var(--cn-bg-layout, #fafafa);
+}
+
+.cn-scene-edit-frame {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+/* 加载遮罩：引擎脚本下载 / 首帧渲染期，避免用户看到纯空白以为坏了 */
+.cn-scene-edit-loading {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  align-items: center;
+  gap: var(--cn-space-md);
+  padding: var(--cn-space-md) var(--cn-space-lg);
+  border-radius: var(--cn-radius-lg);
+  background: var(--cn-bg-container, #fff);
+  color: var(--cn-text-secondary, #666);
+  box-shadow: var(--cn-shadow, 0 2px 8px rgb(0 0 0 / 12%));
+  font-size: var(--cn-text-sm);
+  pointer-events: none;
+}
+
+/* 引擎不可用时的兜底容器：提示条 + 只读预览上下排布 */
+.cn-scene-edit > .ant-alert {
+  margin: var(--cn-space-lg);
+  flex: 0 0 auto;
+}

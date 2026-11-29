@@ -17,6 +17,8 @@ export default tseslint.config(
       'dist',
       '.tmp-*',
       'node_modules',
+      // 白板沙箱子应用的独立构建产物（ADR 0203 D7）：压缩后的引擎代码，不参与源码 lint
+      'public/scene',
       'coverage',
       'test-results',
       'playwright-report',
@@ -131,11 +133,27 @@ export default tseslint.config(
 
   // Node.js 脚本（coverage 校验等构建期脚本）—— 提供 Node 全局
   {
-    files: ['scripts/**/*.mjs'],
+    files: ['scripts/**/*.mjs', 'scene-app/scripts/**/*.mjs', 'scene-app/*.mjs'],
     languageOptions: {
       ecmaVersion: 2022,
       sourceType: 'module',
       globals: {
+        console: 'readonly',
+      },
+    },
+  },
+
+  // 白板沙箱子应用（ADR 0203 D7）：独立构建，但源码仍受同一套 lint 约束
+  {
+    files: ['scene-app/src/**/*.{ts,tsx}'],
+    languageOptions: {
+      ecmaVersion: 2022,
+      sourceType: 'module',
+      globals: {
+        window: 'readonly',
+        document: 'readonly',
+        navigator: 'readonly',
+        MessageEvent: 'readonly',
         console: 'readonly',
       },
     },

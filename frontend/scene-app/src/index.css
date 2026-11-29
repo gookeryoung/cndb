@@ -1,0 +1,13 @@
+/* 子应用外壳：只要求引擎占满 iframe，不引入任何主站 --cn-* token（沙箱独立样式树） */
+html,
+body,
+#root,
+.cn-scene-engine {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+.cn-scene-engine {
+  position: relative;
+}

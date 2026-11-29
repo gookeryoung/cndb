@@ -40,8 +40,10 @@ import {
   DownloadOutlined,
   EditOutlined,
   EyeOutlined,
+  FileImageOutlined,
   FileMarkdownOutlined,
   FilePdfOutlined,
+  FileTextOutlined,
   FileWordOutlined,
   FullscreenExitOutlined,
   FullscreenOutlined,
@@ -116,6 +118,7 @@ import type {
   DocumentExportFormat,
   DocumentItem,
   DocumentSubmitResult,
+  SceneExportFormat,
   OutgoingLinkItem,
 } from '@/api/documents'
 
@@ -124,11 +127,14 @@ const { Text, Title } = Typography
 
 import { formatMeta, isAssetContentType, isSceneContentType } from '@/components/Document/docFormat'
 
-// 场景（白板）只读视图按需加载：不参与 Markdown 文档首屏（ADR 0203 / H31）
+// 场景（白板）视图按需加载：不参与 Markdown 文档首屏（ADR 0203 / H31）
 const SceneReadonlyView = lazy(() => import('./scene/SceneReadonlyView'))
+// 编辑态宿主（含 sandbox iframe）：只在白板文档 + 有编辑权时才下载（ADR 0203 P2b）
+const SceneEditorView = lazy(() => import('./scene/SceneEditorView'))
 import { formatSize } from '@/utils/formatSize'
 import BacklinksDrawer from './BacklinksDrawer'
 import DocumentAssetView, { assetSuffix } from './DocumentAssetView'
+import type { SceneEditorViewHandle } from './scene/SceneEditorView'
 import DocumentChangeRequestsDrawer from './DocumentChangeRequestsDrawer'
 import DocumentShareModal from './DocumentShareModal'
 import { type ChartDesignResult, type ChartDesignTarget } from './ChartDesignerModal'
@@ -327,6 +333,12 @@ export default function DocumentEditorPage() {
   /** 草稿基准版本：首次编辑时锁定，提交时交给服务端做段落级三方合并 */
   const baseVersionRef = useRef(0)
   const editorRef = useRef<MarkdownEditorHandle>(null)
+  /** 白板编辑态句柄：保存前用它向引擎索取**当前**正文（ADR 0203 P2b） */
+  const sceneRef = useRef<SceneEditorViewHandle>(null)
+  /** 白板引擎不可用：宿主要禁用编辑入口并提示（P2a 只读视图仍可用） */
+  const [sceneEngineFailed, setSceneEngineFailed] = useState<string | null>(null)
+  /** 白板引擎内是否有未落库改动（顶栏「未保存」提示用） */
+  const [sceneDirty, setSceneDirty] = useState(false)
   /** 并排查看两栏根节点：滚动同步按进度双向映射（需求 0089 C5） */
   const splitLeftRef = useRef<HTMLDivElement>(null)
   const splitRightRef = useRef<HTMLDivElement>(null)
@@ -435,11 +447,15 @@ export default function DocumentEditorPage() {
 
   // 保存草稿：只写个人草稿，不创建版本、不触发审核
   const draftMut = useMutation({
-    mutationFn: (text: string) =>
-      documentsApi.saveDraft(workspaceId, id, {
-        content: text,
+    mutationFn: async (text: string) => {
+      // 白板必须向引擎索取当前画布（见下方 sceneContentForSave）
+      const body = isSceneContentType(docQuery.data?.content_type) ? await sceneContentForSave() : text
+      if (isSceneDoc) setContent(body)
+      return documentsApi.saveDraft(workspaceId, id, {
+        content: body,
         base_version_number: baseVersionRef.current,
-      }),
+      })
+    },
     onSuccess: (result, text) => {
       setServerDraft(result.draft)
       setSavedContent(text)
@@ -457,12 +473,16 @@ export default function DocumentEditorPage() {
 
   // 提交修改：显式动作，直接落库为新版本或生成修改申请
   const submitMut = useMutation({
-    mutationFn: (summary: string) =>
-      documentsApi.submit(workspaceId, id, {
-        content,
+    mutationFn: async (summary: string) => {
+      const body = await sceneContentForSave()
+      // 白板正文即场景 JSON：本地也更新一次，避免提交后顶栏状态回退
+      if (isSceneDoc) setContent(body)
+      return documentsApi.submit(workspaceId, id, {
+        content: body,
         change_summary: summary,
         base_version_number: baseVersionRef.current,
-      }),
+      })
+    },
     onSuccess: (result: DocumentSubmitResult) => {
       setSubmitOpen(false)
       setChangeSummary('')
@@ -483,6 +503,7 @@ export default function DocumentEditorPage() {
         setSavedContent(latestContent)
         message.success(result.message)
       }
+      setSceneDirty(false)
       setViewMode('view')
       void qc.invalidateQueries({ queryKey: ['documents', workspaceId, id, 'content'] })
       void qc.invalidateQueries({ queryKey: ['documents', workspaceId, id, 'versions'] })
@@ -547,6 +568,33 @@ export default function DocumentEditorPage() {
     },
   })
 
+  /**
+   * 白板导出（ADR 0203 C14）：同一端点、不同 format；文件名按实际扩展名拼装。
+   * 与文本导出分开是刻意的——它没有模板概念，混进同一个 mutation 会让「模板 404 重试」
+   * 那段逻辑误作用到 png/svg 上。
+   */
+  const exportSceneMut = useMutation({
+    mutationFn: (format: SceneExportFormat) =>
+      documentsApi.exportFile(workspaceId, id, format as unknown as DocumentExportFormat),
+    onSuccess: (blob: Blob, format) => {
+      const ext = format === 'scene' ? 'excalidraw' : format
+      const ts = new Date().toISOString().slice(0, 19).replace(/[-:T]/g, '')
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `${docQuery.data?.title || 'scene'}_${ts}.${ext}`
+      document.body.appendChild(a)
+      a.click()
+      document.body.removeChild(a)
+      URL.revokeObjectURL(url)
+      message.success('已导出')
+    },
+    onError: (err: unknown) => {
+      const detail = err instanceof Error ? err.message.trim() : ''
+      message.error(detail ? `导出失败：${detail}` : '导出失败')
+    },
+  })
+
   /** 设为 / 取消本文档默认排版模板（ADR 0177 C6）：null = 跟随工作区默认 */
   const bindTemplateMut = useMutation({
     mutationFn: (ref: string | null) =>
@@ -592,6 +640,14 @@ export default function DocumentEditorPage() {
     ]
   }
 
+  /** 白板导出菜单项（ADR 0203 C14）：SVG / PNG / 场景 JSON —— 没有排版模板的概念 */
+  const sceneExportMenuItems = () => [
+    { key: 'scene-svg', icon: <FileImageOutlined />, label: '导出 SVG（矢量图）' },
+    { key: 'scene-png', icon: <PictureOutlined />, label: '导出 PNG（位图）' },
+    { type: 'divider' as const },
+    { key: 'scene-scene', icon: <FileTextOutlined />, label: '导出场景 JSON（.excalidraw）' },
+  ]
+
   /** 需求 0182 C4：跳到以本文档为中心的局部图谱（深度 1 跳，前端 BFS，不再打接口） */
   const openGraphFocus = () => {
     if (!doc || doc.is_folder) return
@@ -609,6 +665,11 @@ export default function DocumentEditorPage() {
 
   const runExport = (key: string) => {
     const [format, template] = key.split('::')
+    // 白板三态导出（ADR 0203 C14）：走同一端点、不同 format，前端按 blob 类型定扩展名
+    if (format.startsWith('scene-')) {
+      exportSceneMut.mutate(format.slice('scene-'.length) as SceneExportFormat)
+      return
+    }
     exportMut.mutate({ format: format as DocumentExportFormat, template: template || undefined })
   }
 
@@ -767,16 +828,33 @@ export default function DocumentEditorPage() {
     setSubmitOpen(true)
   }, [hasChanges])
 
+  /**
+   * 落库前的正文来源（ADR 0203 P2b）：Markdown 直接取 state；
+   * 白板必须向引擎索取**当前**画布（用户改动只存在于引擎内，React state 没有它）。
+   * 引擎句柄缺失（未挂载 / 已降级只读）时回落 state，不静默丢改动。
+   */
+  const sceneContentForSave = useCallback(async (): Promise<string> => {
+    // 按 docQuery 判体裁（isSceneDoc 声明在下方，且这里要能在其之前被引用）
+    const isScene = isSceneContentType(docQuery.data?.content_type)
+    if (!isScene || !sceneRef.current) return content
+    return sceneRef.current.getScene()
+  }, [content, docQuery.data?.content_type])
+
   /** 切换查看 / 编辑：离开编辑且有未保存改动时先落草稿（草稿不提交、不影响版本） */
   const handleModeChange = useCallback(
     (next: 'view' | 'edit') => {
       if (next === viewMode) return
-      if (next === 'view' && hasChanges && hasUnsaved && !draftMut.isPending) {
+      // 白板：离开编辑态前先把引擎里的改动落成草稿，否则切回只读会丢掉它们
+      // （Markdown 走下面的 hasChanges 分支，两条路径语义一致：切走即保存草稿，不提交）
+      if (next === 'view' && sceneDirty && !draftMut.isPending) {
+        void sceneContentForSave().then(body => draftMut.mutate(body))
+        setSceneDirty(false)
+      } else if (next === 'view' && hasChanges && hasUnsaved && !draftMut.isPending) {
         draftMut.mutate(content)
       }
       setViewMode(next)
     },
-    [viewMode, hasChanges, hasUnsaved, draftMut, content],
+    [viewMode, hasChanges, hasUnsaved, draftMut, content, sceneDirty, sceneContentForSave],
   )
 
   useEffect(() => {
@@ -1241,9 +1319,11 @@ export default function DocumentEditorPage() {
     return <Alert type="error" title="文档不存在或加载失败" style={{ margin: 24 }} showIcon />
   }
 
-  // 场景（白板）在 P2a 恒只读：正文是场景 JSON，交给 Markdown 编辑器会直接毁数据（ADR 0203 I2）。
-  // 其余体裁仍走双轨制：viewer 保存转修改申请（202），无需在前端隐藏编辑入口。
-  const editable = !isSceneDoc
+  // 场景（白板）已支持编辑（P2b）：正文是场景 JSON，交给 Markdown 编辑器会直接毁数据（ADR 0203 I2），
+  // 因此走独立的沙箱编辑器；双轨制照旧（viewer 提交转 202 修改申请）。
+  const editable = !isSceneDoc || !sceneEngineFailed
+  /** 白板是否进入编辑态：编辑态由 viewMode + 引擎可用性共同决定 */
+  const sceneEditing = isSceneDoc && viewMode === 'edit' && !sceneEngineFailed
   // 原件族的格式 / 只读标识只在顶栏出现一次（预览区不再重复渲染「XX 原件预览（只读）」）
   const assetFmt = isAssetDoc ? formatMeta(doc.content_type) : null
   const isPptxAsset = isAssetDoc && doc.content_type === 'pptx' && assetSuffix(doc) === 'pptx'
@@ -1414,23 +1494,25 @@ export default function DocumentEditorPage() {
             key: 'export',
             icon: <DownloadOutlined />,
             label: '导出',
-            children: [
-              {
-                key: 'docx',
-                icon: <FileWordOutlined />,
-                label: '导出 Word (.docx)',
-                children: templateMenuChildren('docx'),
-              },
-              {
-                key: 'pdf',
-                icon: <FilePdfOutlined />,
-                label: '导出 PDF (.pdf)',
-                children: templateMenuChildren('pdf'),
-              },
-              { key: 'md::', icon: <FileMarkdownOutlined />, label: '导出 Markdown (.md)' },
-              { type: 'divider' as const },
-              { key: 'bind', label: '本文档默认排版模板', children: bindingMenuChildren() },
-            ],
+            children: isSceneDoc
+              ? sceneExportMenuItems()
+              : [
+                  {
+                    key: 'docx',
+                    icon: <FileWordOutlined />,
+                    label: '导出 Word (.docx)',
+                    children: templateMenuChildren('docx'),
+                  },
+                  {
+                    key: 'pdf',
+                    icon: <FilePdfOutlined />,
+                    label: '导出 PDF (.pdf)',
+                    children: templateMenuChildren('pdf'),
+                  },
+                  { key: 'md::', icon: <FileMarkdownOutlined />, label: '导出 Markdown (.md)' },
+                  { type: 'divider' as const },
+                  { key: 'bind', label: '本文档默认排版模板', children: bindingMenuChildren() },
+                ],
           },
         ]),
   ]
@@ -1522,7 +1604,13 @@ export default function DocumentEditorPage() {
               {/* 窄屏：长文案占宽过多，草稿态收敛为「草稿」 */}
               {doc.status === 'published' ? '已发布' : doc.status === 'archived' ? '归档' : (isMobile ? '草稿' : '草稿（仅自己可见）')}
             </Tag>
-            {(hasUnsaved || serverDraft) &&
+            {/* 白板：改动只在引擎内，用引擎回报的脏标记（Markdown 用 hasUnsaved，口径一致） */}
+            {isSceneDoc && sceneEditing && sceneDirty && (
+              <Tag color="warning" icon={<WarningOutlined />} data-testid="scene-unsaved-tag">
+                未保存
+              </Tag>
+            )}
+            {!isSceneDoc && (hasUnsaved || serverDraft) &&
               (hasUnsaved ? (
                 <Tag color="warning" icon={<WarningOutlined />} data-testid="doc-draft-tag">
                   草稿未保存
@@ -1772,32 +1860,39 @@ export default function DocumentEditorPage() {
           {!isAssetDoc && (
           <Dropdown
             trigger={['click']}
-            // 展开时刷新候选：模板被删除 / 新增后不必整页刷新
+            // 展开时刷新候选：模板被删除 / 新增后不必整页刷新（白板无模板，不必重取）
             onOpenChange={open => {
-              if (open) void exportTemplatesQuery.refetch()
+              if (open && !isSceneDoc) void exportTemplatesQuery.refetch()
             }}
             menu={{
-              items: [
-                {
-                  key: 'docx',
-                  icon: <FileWordOutlined />,
-                  label: '导出 Word (.docx)',
-                  children: templateMenuChildren('docx'),
-                },
-                {
-                  key: 'pdf',
-                  icon: <FilePdfOutlined />,
-                  label: '导出 PDF (.pdf)',
-                  children: templateMenuChildren('pdf'),
-                },
-                { key: 'md::', icon: <FileMarkdownOutlined />, label: '导出 Markdown (.md)' },
-                { type: 'divider' as const },
-                { key: 'bind', label: '本文档默认排版模板', children: bindingMenuChildren() },
-              ],
+              items: isSceneDoc
+                ? sceneExportMenuItems()
+                : [
+                    {
+                      key: 'docx',
+                      icon: <FileWordOutlined />,
+                      label: '导出 Word (.docx)',
+                      children: templateMenuChildren('docx'),
+                    },
+                    {
+                      key: 'pdf',
+                      icon: <FilePdfOutlined />,
+                      label: '导出 PDF (.pdf)',
+                      children: templateMenuChildren('pdf'),
+                    },
+                    { key: 'md::', icon: <FileMarkdownOutlined />, label: '导出 Markdown (.md)' },
+                    { type: 'divider' as const },
+                    { key: 'bind', label: '本文档默认排版模板', children: bindingMenuChildren() },
+                  ],
               onClick: ({ key }) => runTemplateMenuKey(key),
             }}
           >
-            <IconBtn icon={<DownloadOutlined />} label="导出" loading={exportMut.isPending} data-testid="doc-export-btn" />
+            <IconBtn
+              icon={<DownloadOutlined />}
+              label="导出"
+              loading={exportMut.isPending || exportSceneMut.isPending}
+              data-testid="doc-export-btn"
+            />
           </Dropdown>
           )}
           {!isAssetDoc && (
@@ -1918,9 +2013,20 @@ export default function DocumentEditorPage() {
             onPresentingChange={setAssetPresenting}
           />
         ) : isSceneDoc ? (
-          /* 白板只读（ADR 0203 P2a）：编辑能力属 P2b 沙箱子应用，本阶段无写入口 */
+          /* 白板（ADR 0203 P2b）：编辑态用沙箱 iframe 引擎；查看态 / 引擎不可用用静态 SVG 只读视图 */
           <Suspense fallback={<div style={{ padding: 24 }}>加载白板…</div>}>
-            <SceneReadonlyView content={content} title={doc.title} />
+            {sceneEditing ? (
+              <SceneEditorView
+                ref={sceneRef}
+                content={content}
+                title={doc.title}
+                readOnly={false}
+                onDirtyChange={setSceneDirty}
+                onEngineUnavailable={reason => setSceneEngineFailed(reason || '白板引擎不可用')}
+              />
+            ) : (
+              <SceneReadonlyView content={content} title={doc.title} />
+            )}
           </Suspense>
         ) : viewMode === 'view' ? (
           <>

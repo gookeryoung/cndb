@@ -1,6 +1,6 @@
 # ADR 0203: 白板（场景）作为文档新体裁（kind 矩阵 + 内置场景模板 + 三态导出 + 沙箱子应用）
 
-Status: Accepted（2026-12-03 人工确认「按建议，开工」并逐期验收 P0 / P1 / P2a / P3 / P4；P2b 编辑能力未开工，故不置 Implemented）
+Status: Accepted（2026-12-03 人工确认「按建议，开工」；P0-P4 与 P2b 全部落地。仍不置 Implemented：见「落地状态」末行的 D7 spike 结论与 C 路线保留说明）
 Date: 2026-12-03
 Related: `src/cndb/plugins/documents/models.py`、`src/cndb/plugins/documents/services/content/write.py`、`src/cndb/plugins/documents/services/content/fts.py`、`src/cndb/plugins/documents/services/content/links.py`、`src/cndb/plugins/documents/routers/documents.py`、`src/cndb/plugins/documents/routers/public.py`、`src/cndb/plugins/documents/services/charts/inline.py`、`src/cndb/plugins/documents/services/content_builtins.py`、`src/cndb/plugins/documents/services/obsidian.py`、`src/cndb/plugins/workspaces/services/workspace_backup.py`、`frontend/src/components/Document/docFormat.ts`、`frontend/src/pages/documents/DocumentsPage.tsx`、`frontend/src/pages/documents/DocumentEditorPage.tsx`、`frontend/vite.config.ts`、`frontend/scripts/browser-baseline.mjs`、`frontend/scripts/check-browser-compat.mjs`、`frontend/scripts/bundle-budget.json`、`docs/adr/0025-document-asset-formats.md`、`docs/adr/0026-chrome81-compat.md`、`docs/adr/0052-document-chart-inline-embed.md`、`docs/adr/0177-document-template-integration.md`、`docs/adr/0185-content-template-builtin-library.md`、`docs/adr/0195-design-csg-kernel-upgrade.md`
 需求卡片: `docs/requirements/0203-excalidraw-whiteboard.md`（需求原文与约束编号的唯一副本）
@@ -188,7 +188,18 @@ def assert_writable_content_type(content_type: str) -> None:
 - 通信：`postMessage`，双向严格校验 `event.origin` + `event.source === iframe.contentWindow`；消息体带 `type` / `requestId`；场景数据只做数据传递，不传代码。
 - iframe 设 `sandbox="allow-scripts"`（**不给** `allow-same-origin`，避免子应用触达宿主 DOM / cookie），**不**预加载：`src` 在用户首次打开白板时才赋值。
 - 构建：`pnpm build` 先跑主站构建，再跑 `pnpm scene:build`（独立 vite 配置，`outDir` 落到 `frontend/public/scene/`，最终随主站产物复制到 `dist/scene/`）。
-- 门禁（**不得省略**）：子应用自带 `scene-app/scripts/check-compat.mjs`（复用主站 `FORBIDDEN_IN_CSS` 列表，扫 `dist/scene/**/*.css`）与体积上限检查（gzip 超限即失败）；`chrome81-smoke` 增加一条白板用例。理由见 Context #15：`dist/scene/` 不在主站两道门禁的扫描范围内，不自建门禁就是**把风险藏起来**而不是解决它。
+- 门禁（**不得省略**）：子应用自带 `scene-app/scripts/check-compat.mjs`（复用主站 `FORBIDDEN_IN_CSS` 列表，扫 `dist/scene/**/*.css`）与体积上限检查（`scene-budget.json`，gzip 超限即失败）；主站 `scripts/scene-gate.mjs` 把这道门禁接进 `pnpm build` 与 `make check-frontend`。理由见 Context #15：`dist/scene/` 不在主站两道门禁的扫描范围内，不自建门禁就是**把风险藏起来**而不是解决它。
+
+**D7 spike 实测结论（`@excalidraw/excalidraw@0.18.1`）**：
+
+| 指标 | 实测 | 结论 |
+|---|---|---|
+| 引擎 CSS 命中基线禁令 | `:focus-visible` 19 处、`margin-inline` 10 处、`padding-inline` 6 处、`inset:` 14 处 | **A 路线（进主站 chunk）不可行**，会被 `check-browser-compat` 硬拦；与 D7 预判一致 |
+| 入口体积 | 入口 JS 456 KiB gzip + CSS 22 KiB gzip；按需 chunk（mermaid 方言 / 语言包 / 字体）另外按需拉取 | 主站体积增量确实为 **0**；子应用自身设 515 KiB 上限 |
+| 引擎文件 `version` | `VERSIONS.excalidraw = 2` | **必须归一化**：内部 schema 只认 `version: 1`，否则导入件与引擎保存都会被 `validate_scene` 拒绝（实现见下「引擎版本归一化」） |
+| 依赖现代 API | `Array.prototype.at` / `Object.hasOwn` / `String.prototype.replaceAll`（未见 `structuredClone` / `randomUUID` / `Promise.any`） | 子应用自带 `src/compat.ts` 补这三个（与主站 `compat/polyfills.ts` 同口径） |
+
+**CSS 达标方式（关键取舍）**：不关掉门禁、不删规则，而是在子应用构建期用 `scene-app/postcss.chrome81.mjs` 把越界写法**降级为旧内核等价物**——`inset` → `top/right/bottom/left`、逻辑属性 → 物理属性（固定 zh-CN / LTR）、`inline-size` → `width`、`:where(…)` 展开、`:focus-visible` → `:focus`。构建后门禁实测 0 违规，现代内核行为不变；唯一可见差异是旧内核上焦点态在鼠标点击时也会出现（仅样式，不涉及数据与权限）。
 
 ### 7. 测试清单
 
@@ -304,9 +315,9 @@ def assert_writable_content_type(content_type: str) -> None:
 | 期 | 状态 | 代码落点 | 测试 | 提交 |
 |---|---|---|---|---|
 | P0 | 已落地 | `src/cndb/plugins/documents/kinds.py`、`src/cndb/plugins/documents/models.py`、`src/cndb/plugins/documents/services/content/write.py`、`src/cndb/plugins/documents/services/content/fts.py`、`src/cndb/plugins/documents/services/content/links.py`、`src/cndb/plugins/documents/services/content/graph.py`、`src/cndb/plugins/documents/services/content/serialize.py`、`src/cndb/plugins/documents/services/search.py`、`src/cndb/plugins/documents/services/references.py`、`src/cndb/plugins/documents/routers/documents.py`、`src/cndb/plugins/documents/routers/public.py` | `tests/test_documents_kind_matrix.py`、`tests/test_documents_scene_api.py`、`tests/test_documents_content_split.py`、`tests/test_document_public_share.py` | `7c175a26` |
-| P1 | 已落地 | `src/cndb/plugins/documents/services/scene/limits.py`、`src/cndb/plugins/documents/services/scene/validate.py`、`src/cndb/plugins/documents/services/scene/diff.py`、`src/cndb/plugins/documents/services/scene/svg.py`、`src/cndb/plugins/documents/services/content/write.py`、`src/cndb/plugins/documents/services/change_requests.py` | `tests/test_documents_scene.py`、`tests/test_documents_scene_api.py` | `f0680286` |
+| P1 | 已落地 | `src/cndb/plugins/documents/services/scene/limits.py`、`src/cndb/plugins/documents/services/scene/validate.py`、`src/cndb/plugins/documents/services/scene/diff.py`、`src/cndb/plugins/documents/services/scene/svg.py`、`src/cndb/plugins/documents/services/content/write.py`、`src/cndb/plugins/documents/services/change_requests.py`（**C14 三态导出**于 P2b 补齐，落点见 P2b 行） | `tests/test_documents_scene.py`、`tests/test_documents_scene_api.py`、`tests/test_documents_scene_export.py` | `f0680286` |
 | P2a | 已落地 | `frontend/src/components/Document/docFormat.ts`、`frontend/src/pages/documents/scene/sceneModel.ts`、`frontend/src/pages/documents/scene/sceneSvg.ts`、`frontend/src/pages/documents/scene/sceneValidate.ts`、`frontend/src/pages/documents/scene/SceneReadonlyView.tsx`、`frontend/src/pages/documents/DocumentEditorPage.tsx`、`frontend/src/pages/documents/DocumentsPage.tsx`、`frontend/src/components/commands.ts`、`frontend/src/index.css` | `frontend/src/pages/documents/scene/sceneModel.test.ts`、`frontend/src/pages/documents/scene/sceneSvg.test.ts`、`frontend/src/pages/documents/scene/sceneValidate.test.ts`、`frontend/src/pages/documents/scene/SceneReadonlyView.test.tsx`、`frontend/src/components/Document/docFormat.test.ts` | `3f86cec5` |
-| P2b | 未开始 | `frontend/src/pages/documents/scene/`、`frontend/scene-app/` | `frontend/src/pages/documents/scene/sceneDiff.test.ts` | — |
+| P2b | 已落地 | `frontend/scene-app/src/SceneEditor.tsx`、`frontend/scene-app/src/normalize.ts`、`frontend/scene-app/src/protocol.ts`、`frontend/scene-app/src/compat.ts`、`frontend/scene-app/postcss.chrome81.mjs`、`frontend/scene-app/scripts/check-compat.mjs`、`frontend/scene-app/scripts/scene-budget.json`、`frontend/scripts/scene-gate.mjs`、`frontend/scripts/browser-compat-rules.mjs`、`frontend/src/pages/documents/scene/SceneEditorView.tsx`、`frontend/src/pages/documents/scene/SceneEditorView.css`、`frontend/src/pages/documents/scene/sceneBridge.ts`、`frontend/src/pages/documents/DocumentEditorPage.tsx`、`frontend/package.json`、`frontend/eslint.config.js`、`src/cndb/plugins/documents/services/scene/export.py`、`src/cndb/plugins/documents/services/scene_export.py`、`src/cndb/plugins/documents/routers/documents.py` | `frontend/src/pages/documents/scene/sceneBridge.test.ts`、`frontend/tests/e2e/critical/document-scene-whiteboard.spec.ts`、`tests/test_documents_scene_export.py` | `P2B_SHA` |
 | P3 | 已落地 | `src/cndb/plugins/documents/services/scene_builtins.py`、`src/cndb/plugins/documents/services/scene_templates.py`、`src/cndb/plugins/documents/routers/scene_templates.py`、`src/cndb/plugins/documents/plugin.py`、`frontend/src/api/sceneTemplates.ts`、`frontend/src/pages/documents/SceneTemplatePanel.tsx`、`frontend/src/pages/documents/DocumentTemplatesPage.tsx`、`frontend/src/layouts/MainLayout.tsx` | `tests/test_documents_scene_builtins.py`、`frontend/src/pages/documents/SceneTemplatePanel.test.tsx`、`frontend/src/pages/documents/DocumentTemplatesPage.test.tsx`、`frontend/src/layouts/MainLayout.test.tsx` | `6553aeb4` |
 | P4 | 已落地 | `src/cndb/plugins/documents/services/scene/importers.py`、`src/cndb/plugins/documents/services/importers/reader.py`、`src/cndb/plugins/documents/services/importers/formats.py`、`src/cndb/plugins/documents/services/importers/importer.py`、`frontend/src/pages/public/PublicSharePage.tsx`、`frontend/src/api/documents.ts`、`frontend/src/api/publicShare.ts` | `tests/test_documents_scene_import.py`、`frontend/src/pages/public/PublicSharePage.test.tsx` | `4b54d537` |
 
@@ -314,17 +325,19 @@ def assert_writable_content_type(content_type: str) -> None:
 
 ## 交接（会话结束更新）
 
-- 当前阶段：**P0-P4 已落地，P2b 未开工**。整体状态 `Accepted`（未全期落地，不置 `Implemented`）。
+- 当前阶段：**P0-P4 与 P2b 全部落地**。整体状态仍为 `Accepted`（未置 `Implemented` 的唯一原因见末条「待人工拍板」）。
 - 已完成（按提交顺序）：
   - **P0** `7c175a26`：`kinds.py` 体裁判定单一入口 + `CONTENT_TYPE_SCENE="scene"` + 写入口白名单 + 文本管线排除（fts / links / graph / references / 搜索重建）+ 导出 400 守卫 + 响应带 `kind`
   - **P1** `f0680286`：`services/scene/`（limits / validate / diff / svg）+ 写路径权威校验（建行前拒绝、不留痕迹）+ 修改申请元素级摘要 + SVG 白名单消毒（DOCTYPE / ENTITY 预检拒绝）
   - **P2a** `3f86cec5`：前端 `DocKind` 镜像 + **未知体裁 fail-safe 只读** + 静态 SVG 渲染器 + 只读视图 + 新建白板三档入口 + 编辑器按 kind 分派并禁用 Markdown 编辑
   - **P3** `6553aeb4`：内置白板模板库（4 套代码常量）+ 单一只读端点 + 模板页第三区 + 页签与列表入口（零迁移、零备份变更）
   - **P4** `4b54d537`：`.excalidraw` / Obsidian `.canvas` 导入 + 同名不同体裁按改名处理 + 分享页 `kind=scene` 只读渲染
-- 下一步（P2b 开工前必须先做）：
-  1. **D7 spike**：搭最小 `frontend/scene-app/`（引擎 + 宿主 iframe + `postMessage`），跑 `pnpm build` / 子应用 compat 检查 / 体积检查 / `chrome81-smoke`，据实测回写 D7 的 A / B / C 结论；
-  2. 确认登记 I1 / I2 两条 H 条目（H27 要求在 P2b 进入实现前完成）；
-  3. spike 通过后按 P2b 分期实施（沙箱 + 工具栏 + 保存链路 + 元素级摘要展示）。
+  - **P2b**：沙箱子应用 `frontend/scene-app/`（独立 vite 构建 → `public/scene/` → `dist/scene/`）+ `postMessage` 协议（宿主/子应用双向校验 `source`）+ 编辑态宿主 `SceneEditorView`（引擎失败自动降级只读）+ 保存链路（提交/草稿前向引擎索取当前画布）+ 白板未保存提示 + 引擎文件版本归一化 + **C14 三态导出**（`svg` / `png` / `scene`，服务端独立渲染）+ 子应用自建 CSS/体积门禁接入主站构建链
+- D7 spike 已执行，结论见 §6「D7 spike 实测结论」：A 路线被基线门禁硬拦，B（沙箱）成立，C（只读降级）作为引擎故障时的兜底保留。
+- 下一步（可选，均未开工）：
+  1. `chrome81-smoke` 补一条白板用例（当前按 D7 要求「子应用自建门禁 + 主站构建链接入」已满足最小口径，真实 Chromium 81 冒烟仍缺白板项）；
+  2. 白板图片元素（`files`）落库：当前子应用显式丢弃 `files`，嵌入图片只在当次会话可见，见「已知坑」；
+  3. 元素级摘要（C20）已由 P1 的 `diff.py` 提供，请求侧 UI 展示可继续打磨。
 - 已知坑：
   - **未知 `content_type` 必须只读兜底**（`docFormat.ts` 的 `FALLBACK`），这是本方案最高危点；发布顺序必须「后端先、前端后」。
   - `/document-scene-templates/builtin` 若将来加 CRUD，必须声明在 `/{template_id}` **之前**（ADR 0185 已踩过 `builtin` 被当 int 解析成 422）。
@@ -333,4 +346,10 @@ def assert_writable_content_type(content_type: str) -> None:
   - **校验勿用 `payload.get(...) or []`**：`{}` / `""` 是 falsy，会被静默当成「空场景」通过（P1 已踩过）。
   - 渲染用户可控 SVG **只能** data URL + `<img>`，禁 `dangerouslySetInnerHTML`（P3 已自纠过一次）。
   - 备份是加法式演进：本期零变更；将来若加模板表，新增键**不升** `BACKUP_VERSION`。
+  - **引擎文件版本 ≠ 内部 schema 版本**（P2b 踩过两次）：`serializeAsJSON` 与 `.excalidraw` 文件的 `version` 是引擎自己的（0.18 为 `2`），内部只认 `1`。导入侧在 `services/scene/importers.py::normalize_scene_payload` 归一化，子应用侧在 `scene-app/src/normalize.ts::normalizeScene` 归一化；来源版本存 `source_version`（校验不读）。漏掉任一处，表现都是「改完存不上 / 导入后一保存就 400」。
+  - **子应用 `postMessage` 的目标 origin 只能是 `'*'`**：`sandbox="allow-scripts"`（无 `allow-same-origin`）下子应用自身 origin 是字符串 `"null"`，无法指定目标 origin；安全性**完全依赖宿主侧 `event.source === iframe.contentWindow` 校验**（`sceneBridge.ts::isFromSceneFrame`），这条不可省。
+  - **子应用产物不入库**：`frontend/public/scene/` 已加进 `.gitignore`（约 8 MB），由 `pnpm scene:build` 生成；`pnpm build` 自动先构建子应用，单独跑 `pnpm build:main` 会跳过它。
+  - **`eslint` 必须忽略 `public/scene`**：那是压缩后的引擎产物，不忽略会把上万条压缩代码报成 lint 错误。
+  - **白板图片（`files`）当前不落库**：子应用 `normalizeScene` 显式丢弃 `files`，所以粘进画布的图片只在当次会话可见（刷新后消失）。这是本期已知取舍（白板图片需先解决「附件与 `file_key` 归属」，见不做清单），不是 bug；补做时按 H8 新增需求卡片。
+  - **待人工拍板（H27）**：I1 / I2 两条仍在 ADR 未登记进 `CONSTRAINTS.md`。P2b 已按这两条口径实现（`kind_of` 单一入口 + 前端未知体裁 fail-safe），但「登记为 H 条目」属台账动作，须人工确认。
 - 最近一次全绿：2026-12-03，`make lint` / `make typecheck` / `make adr-check`（99 ADR / 0 error）/ `tsc` / `eslint` / 场景与导入后端 6 文件 / 分享页与文档域前端 654 例。

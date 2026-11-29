@@ -20,6 +20,7 @@ import path from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 import { BROWSER_BASELINE, BROWSERLIST_ENTRIES } from './browser-baseline.mjs'
+import { FORBIDDEN_IN_CSS } from './browser-compat-rules.mjs'
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url))
 const root = path.resolve(scriptDir, '..')
@@ -50,20 +51,9 @@ if (!existsSync(browserslistPath)) {
   }
 }
 
-// ── 2. 产物 CSS ──────────────────────────────────────────────────────
-const FORBIDDEN_IN_CSS = [
-  { re: /:where\(/g, label: ':where()（Chrome 88+，整条选择器会被丢弃）' },
-  { re: /:focus-visible/g, label: ':focus-visible（Chrome 86+）' },
-  {
-    re: /(?<![\w-])(?:padding|margin|border)-(?:inline|block)(?:-(?:start|end|width|style|color))?\s*:/g,
-    label: '逻辑属性（Chrome 87+）',
-  },
-  {
-    re: /(?<![\w-])(?:min-|max-)?(?:inline|block)-size\s*:/g,
-    label: '逻辑尺寸属性（Chrome 87+）',
-  },
-  { re: /(?<![\w-])inset\s*:/g, label: 'inset 简写（Chrome 87+）' },
-]
+// ── 2. 产物 CSS ─────────────────────────────────────────────────────
+// 规则常量抽到 browser-compat-rules.mjs：白板沙箱子应用（dist/scene/）自带同口径门禁，
+// 两处必须共用同一份列表（ADR 0203 D7「不得另写一份口径」）。
 
 if (!existsSync(path.join(distDir, 'index.html'))) {
   fail('未找到 dist/index.html，请先执行 pnpm build')

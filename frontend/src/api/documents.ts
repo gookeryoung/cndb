@@ -340,8 +340,11 @@ export interface DocumentMoveResult {
   reference_repair?: ReferenceRepairResult | null
 }
 
-/** 文档导出格式：Markdown / Word / PDF */
+/** 文档导出格式：Markdown / Word / PDF（文本体裁） */
 export type DocumentExportFormat = 'md' | 'docx' | 'pdf'
+
+/** 白板（场景）导出格式（ADR 0203 C14）：SVG / PNG / 场景 JSON（.excalidraw） */
+export type SceneExportFormat = 'svg' | 'png' | 'scene'
 
 // ── 文档 AI 能力（ADR 0020 P1） ──
 //
