@@ -5338,7 +5338,8 @@ body.theme-dark [style*="color:'#94a3b8'"] {
 /* ─────────────── 文档树节点「更多」按钮 ───────────────
  * 只在悬停 / 选中 / 键盘聚焦时出现，做成 16px 纯图标（不占一整个按钮的视觉重量）；
  * 触摸端没有 hover、右键菜单也不可用，故常显（弱化到 0.55）。 */
-.cn-doc-tree-more {
+.cn-doc-tree-more,
+.cn-doc-tree-rename {
   margin-left: var(--cn-space-hairline);
   padding: 0;
   width: 16px;
@@ -5352,12 +5353,16 @@ body.theme-dark [style*="color:'#94a3b8'"] {
 
 .cn-doc-tree .ant-tree-treenode:hover .cn-doc-tree-more,
 .cn-doc-tree .ant-tree-treenode-selected .cn-doc-tree-more,
-.cn-doc-tree-more:focus {
+.cn-doc-tree-more:focus,
+.cn-doc-tree .ant-tree-treenode:hover .cn-doc-tree-rename,
+.cn-doc-tree .ant-tree-treenode-selected .cn-doc-tree-rename,
+.cn-doc-tree-rename:focus {
   opacity: 1;
 }
 
 @media (max-width: 767.98px) {
-  .cn-doc-tree-more {
+  .cn-doc-tree-more,
+  .cn-doc-tree-rename {
     width: 20px;
     min-width: 20px;
     height: 20px;
@@ -5638,6 +5643,35 @@ body.theme-dark [style*="color:'#94a3b8'"] {
   min-width: 0;
 }
 
+/* ─────────────── 文档多选（需求 0198）───────────────
+ * 选中态只用 `--cn-bg-selected`（H24），左侧指示条用 inset shadow 绘制，
+ * 不改变行内容宽度、不加静态粗描边；与 0187 质量检查清单行同一口径。 */
+.cn-doc-select-cell {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--cn-space-xs);
+  cursor: pointer;
+}
+
+.cn-list-item.is-selected,
+.cn-folder-card.is-selected {
+  background: var(--cn-bg-selected);
+  box-shadow: inset 3px 0 0 var(--cn-brand-color);
+}
+
+.cn-doc-table .ant-table-row.cn-doc-row-selected > td {
+  background: var(--cn-bg-selected);
+}
+
+.cn-doc-table .ant-table-row.cn-doc-row-selected > td:first-child {
+  box-shadow: inset 3px 0 0 var(--cn-brand-color);
+}
+
+.cn-doc-table .ant-table-row.cn-doc-row-selected:hover > td {
+  background: var(--cn-bg-selected-strong);
+}
+
 .cn-list-meta {
   display: flex;
   align-items: flex-start;
@@ -5659,6 +5693,41 @@ body.theme-dark [style*="color:'#94a3b8'"] {
 
 .cn-list-meta-title {
   margin-block-end: var(--cn-space-hairline);
+}
+
+/* ─────────────── 文档就地重命名（需求 0197）───────────────
+ * 铅笔只在行悬停 / 键盘聚焦时出现（与左树「更多」同一口径，避免行尾常驻两个按钮），
+ * 内联输入框贴住标题位置，宽度不撑破表格列。 */
+.cn-row-edit-btn {
+  padding: 0;
+  width: 24px;
+  min-width: 24px;
+  color: var(--cn-text-muted);
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.cn-list-item:hover .cn-row-edit-btn,
+.cn-list-item:focus-within .cn-row-edit-btn,
+.ant-table-row:hover .cn-row-edit-btn,
+.ant-table-row:focus-within .cn-row-edit-btn,
+.cn-row-edit-btn:focus {
+  opacity: 1;
+}
+
+.cn-row-edit-btn:hover {
+  color: var(--cn-brand-color);
+}
+
+.cn-doc-title-edit-wrap {
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.cn-doc-title-edit {
+  width: 100%;
+  max-width: 320px;
 }
 
 .cn-list-item-actions {

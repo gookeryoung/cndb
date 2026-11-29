@@ -1,7 +1,8 @@
-"""文档批量移动 / 删除测试.
+"""文档批量移动 / 删除 / 重命名测试.
 
 覆盖：移动到文件夹 / 根目录、防环与非法目标逐项跳过、不存在与已删除项、跨工作区、
-去重、批量删除（文件夹连同子孙）、viewer 403、请求体校验（空 ids / 超长 / 非法 action）。
+去重、批量删除（文件夹连同子孙）、批量重命名三档规则（需求 0197）、
+viewer 403、请求体校验（空 ids / 超长 / 非法 action）。
 """
 
 from __future__ import annotations
@@ -239,6 +240,152 @@ class TestBatchDelete:
         r = client.post(BATCH.format(ws=ws.id), json={"action": "delete", "ids": [doc["id"]]}, headers=auth)
         assert r.json()["updated"] == 0
         assert r.json()["skipped"][0]["reason"].startswith("文档不存在")
+
+
+class TestBatchRename:
+    """批量重命名（需求 0197）：prefix / suffix / replace 三档规则."""
+
+    def test_prefix_suffix_replace(self, client, ws, owner):
+        auth = _login(client, owner.username)
+        a = _create(client, ws, auth, "周报")
+        b = _create(client, ws, auth, "月报")
+        base = BATCH.format(ws=ws.id)
+
+        r = client.post(
+            base,
+            json={"action": "rename", "ids": [a["id"], b["id"]], "rename_mode": "prefix", "rename_value": "Q4-"},
+            headers=auth,
+        )
+        assert r.status_code == 200, r.text
+        assert r.json() == {"action": "rename", "updated": 2, "skipped": []}
+        tree = _tree(client, ws, auth)
+        assert tree[a["id"]]["title"] == "Q4-周报"
+        assert tree[b["id"]]["title"] == "Q4-月报"
+
+        r2 = client.post(
+            base,
+            json={"action": "rename", "ids": [a["id"]], "rename_mode": "suffix", "rename_value": "-已归档"},
+            headers=auth,
+        )
+        assert r2.json()["updated"] == 1
+        assert _tree(client, ws, auth)[a["id"]]["title"] == "Q4-周报-已归档"
+
+        r3 = client.post(
+            base,
+            json={
+                "action": "rename",
+                "ids": [a["id"]],
+                "rename_mode": "replace",
+                "rename_find": "周",
+                "rename_value": "月",
+            },
+            headers=auth,
+        )
+        assert r3.json()["updated"] == 1
+        assert _tree(client, ws, auth)[a["id"]]["title"] == "Q4-月报-已归档"
+
+    def test_unchanged_and_empty_titles_skipped(self, client, ws, owner):
+        auth = _login(client, owner.username)
+        doc = _create(client, ws, auth, "同名")
+        base = BATCH.format(ws=ws.id)
+
+        # 替换串未命中 → 标题无变化 → 跳过（不产生空操作审计）
+        r = client.post(
+            base,
+            json={
+                "action": "rename",
+                "ids": [doc["id"]],
+                "rename_mode": "replace",
+                "rename_find": "不存在",
+                "rename_value": "x",
+            },
+            headers=auth,
+        )
+        assert r.json()["updated"] == 0
+        assert r.json()["skipped"] == [{"id": doc["id"], "reason": "标题未变化"}]
+
+        # 整串替换为空 → 新标题为空 → 跳过
+        r2 = client.post(
+            base,
+            json={
+                "action": "rename",
+                "ids": [doc["id"]],
+                "rename_mode": "replace",
+                "rename_find": "同名",
+                "rename_value": "",
+            },
+            headers=auth,
+        )
+        assert r2.json()["updated"] == 0
+        assert r2.json()["skipped"] == [{"id": doc["id"], "reason": "新标题为空"}]
+
+    def test_folders_and_missing_ids(self, client, ws, owner, other_ws):
+        auth = _login(client, owner.username)
+        folder = _create(client, ws, auth, "资料", folder=True)
+        other_auth = _login(client, "batch_other")
+        foreign = _create(client, other_ws, other_auth, "他处")
+
+        r = client.post(
+            BATCH.format(ws=ws.id),
+            json={
+                "action": "rename",
+                "ids": [folder["id"], foreign["id"], 999999],
+                "rename_mode": "suffix",
+                "rename_value": "（旧）",
+            },
+            headers=auth,
+        )
+        body = r.json()
+        assert body["updated"] == 1
+        assert {s["id"] for s in body["skipped"]} == {foreign["id"], 999999}
+        assert _tree(client, ws, auth)[folder["id"]]["title"] == "资料（旧）"
+
+    def test_invalid_rename_payload_rejected(self, client, ws, owner):
+        auth = _login(client, owner.username)
+        doc = _create(client, ws, auth, "文档")
+        base = BATCH.format(ws=ws.id)
+
+        # 缺 rename_mode
+        assert client.post(base, json={"action": "rename", "ids": [doc["id"]]}, headers=auth).status_code == 400
+        # replace 缺查找串
+        assert (
+            client.post(
+                base,
+                json={"action": "rename", "ids": [doc["id"]], "rename_mode": "replace", "rename_value": "x"},
+                headers=auth,
+            ).status_code
+            == 400
+        )
+        # prefix / suffix 缺追加文本
+        assert (
+            client.post(
+                base,
+                json={"action": "rename", "ids": [doc["id"]], "rename_mode": "prefix", "rename_value": "  "},
+                headers=auth,
+            ).status_code
+            == 400
+        )
+        # 非法 mode 由 schema 拦住
+        assert (
+            client.post(
+                base,
+                json={"action": "rename", "ids": [doc["id"]], "rename_mode": "upper"},
+                headers=auth,
+            ).status_code
+            == 422
+        )
+
+    def test_viewer_denied(self, client, ws, owner, viewer):
+        auth_owner = _login(client, owner.username)
+        doc = _create(client, ws, auth_owner, "文档")
+        auth_viewer = _login(client, viewer.username)
+
+        r = client.post(
+            BATCH.format(ws=ws.id),
+            json={"action": "rename", "ids": [doc["id"]], "rename_mode": "prefix", "rename_value": "新-"},
+            headers=auth_viewer,
+        )
+        assert r.status_code == 403
 
 
 class TestBatchPermissionsAndValidation:

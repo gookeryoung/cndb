@@ -1019,6 +1019,9 @@ export const handlers = [
     })),
   http.patch('/api/v1/workspaces/:wid/documents/:docId', () =>
     HttpResponse.json(mockDocuments[0])),
+  // 文档批量操作（移动 / 删除 / 重命名）：默认回显 updated，单用例 server.use 覆盖以记录载荷
+  http.post('/api/v1/workspaces/:wid/documents/batch', () =>
+    HttpResponse.json({ action: 'rename', updated: 0, skipped: [] })),
   http.delete('/api/v1/workspaces/:wid/documents/:docId', () =>
     HttpResponse.json({ id: 1, deleted: true })),
   // 文档内容（编辑器 / TableEmbed 场景）

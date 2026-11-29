@@ -235,7 +235,7 @@ describe('DocumentsPage 系列详情视图', () => {
     expect(screen.getByTestId('doc-series-delete')).toBeVisible()
   })
 
-  it('系列重命名：弹窗回填原名，提交 PATCH title', async () => {
+  it('系列重命名：就地输入框回填原名，回车提交 PATCH title（需求 0197）', async () => {
     const bodies: unknown[] = []
     server.use(
       http.patch('/api/v1/workspaces/:wid/documents/:docId', async ({ request }) => {
@@ -250,7 +250,7 @@ describe('DocumentsPage 系列详情视图', () => {
     const input = await screen.findByTestId('doc-series-rename-input')
     expect(input).toHaveValue('产品文档')
     fireEvent.change(input, { target: { value: '产品设计' } })
-    fireEvent.click(screen.getByRole('button', { name: /保\s*存/ }))
+    fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' })
 
     await waitFor(() => {
       expect(bodies).toEqual([{ title: '产品设计' }])
@@ -1021,7 +1021,7 @@ describe('文档列表边缘线与行操作', () => {
     expect(within(list as HTMLElement).queryByText(/^v\d+$/)).toBeNull()
   })
 
-  it('行内重命名：回填原标题，提交 PATCH title', async () => {
+  it('行内重命名：菜单入口 → 就地输入框回填原标题，回车提交 PATCH title（需求 0197）', async () => {
     const bodies: unknown[] = []
     server.use(
       http.patch('/api/v1/workspaces/:wid/documents/:docId', async ({ request }) => {
@@ -1036,7 +1036,7 @@ describe('文档列表边缘线与行操作', () => {
     const input = await screen.findByTestId('doc-rename-input')
     expect(input).toHaveValue('需求说明')
     fireEvent.change(input, { target: { value: '需求说明书' } })
-    fireEvent.click(screen.getByRole('button', { name: /保\s*存/ }))
+    fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' })
 
     await waitFor(() => expect(bodies).toEqual([{ title: '需求说明书' }]))
   })

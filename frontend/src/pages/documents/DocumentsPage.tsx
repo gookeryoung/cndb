@@ -1,6 +1,9 @@
 /** 文档管理页 — 顶层系列卡片总览 + 文件夹列表 / 树 / 搜索入口. */
 
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import {
+  useCallback, useEffect, useMemo, useRef, useState,
+  type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent,
+} from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   Alert,
@@ -68,8 +71,11 @@ import { documentsApi } from '@/api/documents'
 import type { DocumentItem, VaultExportStyle } from '@/api/documents'
 import { contentTemplateApi } from '@/api'
 import { useResponsive } from '@/hooks/useResponsive'
+import { useCapabilities } from '@/hooks/useCapabilities'
 import { useCreateParam } from '@/hooks/useCreateParam'
 import { buildDocTree, descendantIds, findNodeById } from './DocumentTree'
+import { DocumentTitleEdit, useDocumentTitleEdit } from './documentTitleEdit'
+import BatchRenameModal from './BatchRenameModal'
 import { buildFolderStatusCounts, buildFolderSummaries, buildSeriesStats, seriesStatsOf } from './seriesStats'
 import DocumentTable from './DocumentTable'
 import { usePersistedState } from '@/utils/persistedState'
@@ -147,6 +153,9 @@ export default function DocumentsPage() {
   const { isMobile, width } = useResponsive()
   // 窄桌面（如 900px 且侧栏展开）：标签 / 状态收进「筛选」气泡，保证页头仍为单行
   const isNarrowDesktop = !isMobile && width < 1100
+  // 写入口径（H64）：改名走后端 require_editor，viewer 不渲染铅笔 / F2 / 批量改名
+  const { dataRole } = useCapabilities(Number.isFinite(workspaceId) ? workspaceId : null)
+  const canEdit = dataRole === 'owner' || dataRole === 'editor'
 
   // 桌面端悬停 PPTX 行时防抖预取渲染库与原件；移出 / 卸载即取消（需求 0128 C5）
   const pptxPrefetcher = useMemo(
@@ -206,9 +215,12 @@ export default function DocumentsPage() {
   // 从内容模板新建（需求 0169 C4）：模板选择弹层
   const [templatePickerOpen, setTemplatePickerOpen] = useState(false)
   const [templateKeyword, setTemplateKeyword] = useState('')
-  // 重命名弹窗（系列与列表行共用）：target 区分来源，决定标题文案与输入框 testid
-  const [renameTarget, setRenameTarget] = useState<{ id: number; title: string; isSeries: boolean } | null>(null)
-  const [renameValue, setRenameValue] = useState('')
+  // 就地重命名（需求 0197）：系列详情头 / 列表行 / 树共用同一套 hook，不再弹 Modal
+  const titleEdit = useDocumentTitleEdit(workspaceId)
+  // 批量重命名弹窗（需求 0197 Q1 并入）：勾选 ≥2 项时按规则改名，先预览再提交
+  const [batchRenameOpen, setBatchRenameOpen] = useState(false)
+  // 桌面列表行右键菜单（需求 0197 C4）：复用行「更多」菜单的同一份能力
+  const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; doc: DocumentItem } | null>(null)
   const [moveOpen, setMoveOpen] = useState(false)
   const [moveTarget, setMoveTarget] = useState<number>(0)
   // 列表行「移动」弹窗：目标 = { id, title, parent 初始值（0 = 根目录） }
@@ -422,20 +434,6 @@ export default function DocumentsPage() {
     onError: (err: unknown) => message.error(err instanceof Error ? err.message : '导出失败'),
   })
 
-  // 重命名（PATCH title；系列与列表行共用）
-  const renameMut = useMutation({
-    mutationFn: () =>
-      documentsApi.updateMeta(workspaceId, renameTarget!.id, {
-        title: renameValue.trim(),
-      }),
-    onSuccess: () => {
-      message.success('已重命名')
-      setRenameTarget(null)
-      invalidate()
-    },
-    onError: () => message.error('重命名失败'),
-  })
-
   // 列表行移动（PATCH parent_id；0 = 根目录约定）
   const rowMoveMut = useMutation({
     mutationFn: () =>
@@ -479,12 +477,18 @@ export default function DocumentsPage() {
     onError: () => message.error('移动失败'),
   })
 
-  /** 批量移动 / 删除（后端逐项校验，skipped 为被跳过项明细） */
+  /** 批量移动 / 删除 / 重命名（后端逐项校验，skipped 为被跳过项明细） */
   const batchMut = useMutation({
-    mutationFn: (payload: { action: 'move' | 'delete'; ids: number[]; parent_id?: number | null }) =>
-      documentsApi.batch(workspaceId, payload),
+    mutationFn: (payload: {
+      action: 'move' | 'delete' | 'rename'
+      ids: number[]
+      parent_id?: number | null
+      rename_mode?: 'prefix' | 'suffix' | 'replace'
+      rename_value?: string
+      rename_find?: string
+    }) => documentsApi.batch(workspaceId, payload),
     onSuccess: res => {
-      const actionLabel = res.action === 'move' ? '移动' : '删除'
+      const actionLabel = res.action === 'move' ? '移动' : res.action === 'rename' ? '重命名' : '删除'
       const skipped = res.skipped.length
       if (skipped > 0) {
         message.warning(`已${actionLabel} ${res.updated} 项，跳过 ${skipped} 项（${res.skipped[0].reason}）`)
@@ -493,13 +497,83 @@ export default function DocumentsPage() {
       }
       setSelectedIds([])
       setBatchMoveOpen(false)
+      setBatchRenameOpen(false)
       invalidate()
     },
     onError: () => message.error('批量操作失败'),
   })
 
+  /** Shift 区间的锚点（需求 0198 C2）：复选框与 Ctrl/⌘ 点击都会刷新它 */
+  const anchorIdRef = useRef<number | null>(null)
+
   const toggleSelected = (docId: number) => {
+    anchorIdRef.current = docId
     setSelectedIds(prev => (prev.includes(docId) ? prev.filter(id => id !== docId) : [...prev, docId]))
+  }
+
+  /** Shift+点击：从锚点到目标按视觉顺序取并集（锚点失效时退化为切换） */
+  const selectRange = (targetId: number) => {
+    const anchor = anchorIdRef.current
+    const from = anchor == null ? -1 : visibleOrder.indexOf(anchor)
+    const to = visibleOrder.indexOf(targetId)
+    if (from < 0 || to < 0) {
+      toggleSelected(targetId)
+      return
+    }
+    const [lo, hi] = from <= to ? [from, to] : [to, from]
+    const range = visibleOrder.slice(lo, hi + 1)
+    setSelectedIds(prev => Array.from(new Set([...prev, ...range])))
+    anchorIdRef.current = targetId
+  }
+
+  /** 行点击分派（需求 0198 C2）：修饰键 = 选择语义，否则保持原行为（打开 / 下钻） */
+  const handleRowActivate = (event: ReactMouseEvent<HTMLElement>, doc: DocumentItem) => {
+    if (event.ctrlKey || event.metaKey) {
+      event.preventDefault()
+      toggleSelected(doc.id)
+      return
+    }
+    if (event.shiftKey) {
+      event.preventDefault()
+      selectRange(doc.id)
+      return
+    }
+    if (isMobile && selectMode) {
+      toggleSelected(doc.id)
+      return
+    }
+    openDoc(doc)
+  }
+
+  /** 表头全选（需求 0198 C1） */
+  const handleToggleAll = (ids: number[], checked: boolean) => {
+    // 每张表全选**自己**的行（子文件夹表 / 文档表各有表头）；取消时只移除该表的项
+    setSelectedIds(prev =>
+      checked ? Array.from(new Set([...prev, ...ids])) : prev.filter(id => !ids.includes(id)),
+    )
+    anchorIdRef.current = checked ? ids[0] ?? null : null
+  }
+
+  /** 页面级快捷键（需求 0198 C3）：⌘/Ctrl+A 全选、Esc 清空；输入态不拦截 */
+  const handlePageKeyDown = (event: ReactKeyboardEvent<HTMLElement>) => {
+    const target = event.target as HTMLElement | null
+    if (
+      target &&
+      (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)
+    ) {
+      return
+    }
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'a') {
+      event.preventDefault()
+      setSelectedIds(selectableIds)
+      anchorIdRef.current = selectableIds[0] ?? null
+      return
+    }
+    if (event.key === 'Escape' && selectedIds.length > 0) {
+      event.preventDefault()
+      setSelectedIds([])
+      anchorIdRef.current = null
+    }
   }
   const toggleSelectMode = () => {
     if (selectMode) setSelectedIds([])
@@ -574,14 +648,19 @@ export default function DocumentsPage() {
     [parentId, listItems],
   )
 
-  /** 当前层级**可见**的可选项（根层为系列卡片 + 散文档，子层为列表项）：全选与已选统计只用它 */
-  const selectableIds = useMemo(
+  /**
+   * 当前层级**可见**项，按**视觉顺序**排列（需求 0198 C2）：
+   * 根层「系列卡片 → 散文档」、子层「文件夹块 → 文档块」；全选与 Shift 区间都按这份顺序。
+   */
+  const visibleOrder = useMemo(
     () =>
       parentId === null
-        ? [...seriesList.map(s => s.folder.id), ...listItems.map(d => d.id)]
-        : listItems.map(d => d.id),
-    [parentId, seriesList, listItems],
+        ? [...seriesList.map(s => s.folder.id), ...fileItems.map(d => d.id)]
+        : [...subFolders.map(d => d.id), ...fileItems.map(d => d.id)],
+    [parentId, seriesList, fileItems, subFolders],
   )
+  /** 当前层级**可见**的可选项：全选与已选统计只用它 */
+  const selectableIds = visibleOrder
   const allSelected = selectableIds.length > 0 && selectedIds.length === selectableIds.length
 
   const openCreate = (type: 'doc' | 'folder') => {
@@ -611,6 +690,32 @@ export default function DocumentsPage() {
     // recentVersion：清空历史后强制重算（localStorage 不是响应式数据源）
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [treeQuery.data, workspaceId, recentVersion])
+
+  /** 选中项 → { id, title }：批量栏「重命名」单选时直接进就地编辑（需求 0197） */
+  const docById = useMemo(() => {
+    const map = new Map<number, { id: number; title: string }>()
+    for (const doc of treeQuery.data ?? []) map.set(doc.id, { id: doc.id, title: doc.title })
+    for (const doc of listItems) map.set(doc.id, { id: doc.id, title: doc.title })
+    return map
+  }, [treeQuery.data, listItems])
+
+  /** 批量重命名弹窗的数据源（保持勾选顺序，缺失项自动忽略） */
+  const batchRenameItems = useMemo(
+    () => selectedIds.map(id => docById.get(id)).filter((d): d is { id: number; title: string } => !!d),
+    [selectedIds, docById],
+  )
+
+  /** 桌面行右键：打开与「更多」同一份菜单（需求 0197 C4） */
+  const handleRowContextMenu = (event: ReactMouseEvent<HTMLElement>, doc: DocumentItem) => {
+    setCtxMenu({ x: event.clientX, y: event.clientY, doc })
+  }
+
+  /** F2 就地重命名（需求 0197 C3）：无写权限时不拦截按键 */
+  const handleRowKeyDown = (event: ReactKeyboardEvent<HTMLElement>, doc: DocumentItem) => {
+    if (event.key !== 'F2' || !canEdit) return
+    event.preventDefault()
+    titleEdit.start(doc)
+  }
 
   /** 批量跨工作区移动时的「含几个文件夹」提示（ADR 0155） */
   const selectedFolderCount = useMemo(() => {
@@ -832,12 +937,13 @@ export default function DocumentsPage() {
       {
         key: 'rename',
         icon: <EditOutlined />,
+        // 需求 0197：改名改为就地编辑（不再弹窗）；viewer 没有写权限，置灰
+        disabled: !canEdit,
         label: <span data-testid={`doc-row-rename-${doc.id}`}>重命名</span>,
         onClick: ({ domEvent }) => {
           // 菜单是 Portal：React 事件仍沿组件树冒泡到整行，不拦截会触发行跳转
           domEvent.stopPropagation()
-          setRenameValue(doc.title)
-          setRenameTarget({ id: doc.id, title: doc.title, isSeries: false })
+          titleEdit.start(doc)
         },
       },
       {
@@ -891,6 +997,23 @@ export default function DocumentsPage() {
   /** 行尾操作：桌面 / 移动端统一收进单枚「更多」下拉，给标题与右侧 meta 列让出横向空间 */
   const renderRowActions = (doc: DocumentItem) => (
     <div className="cn-list-item-actions">
+      {/* 桌面悬停铅笔（需求 0197 C2）：改名入口不再只藏在「更多」里；移动端沿用 ⋯ 菜单 */}
+      {canEdit && !isMobile && (
+        <Tooltip title="重命名">
+          <Button
+            type="text"
+            size="small"
+            className="cn-row-edit-btn"
+            icon={<EditOutlined />}
+            aria-label={`重命名 ${doc.title}`}
+            data-testid={`doc-row-rename-btn-${doc.id}`}
+            onClick={event => {
+              event.stopPropagation()
+              titleEdit.start(doc)
+            }}
+          />
+        </Tooltip>
+      )}
       <Dropdown menu={{ items: rowActionItems(doc) }} trigger={['click']} placement="bottomRight">
         <Button
           type="text"
@@ -932,6 +1055,16 @@ export default function DocumentsPage() {
           onToggleSelected={toggleSelected}
           onOpen={openDoc}
           renderRowActions={renderRowActions}
+          editingId={titleEdit.editingId}
+          editValue={titleEdit.value}
+          onEditChange={titleEdit.setValue}
+          onEditCommit={titleEdit.commit}
+          onEditCancel={titleEdit.cancel}
+          editPending={titleEdit.isPending}
+          onRowContextMenu={handleRowContextMenu}
+          onRowKeyDown={handleRowKeyDown}
+          onToggleAll={checked => handleToggleAll(items.map(d => d.id), checked)}
+          onRowActivate={handleRowActivate}
         />
       )
     }
@@ -977,22 +1110,18 @@ export default function DocumentsPage() {
       .join(' · ')
     return (
               <div
-                className="cn-list-item"
+                className={`cn-list-item${selectedIds.includes(doc.id) ? ' is-selected' : ''}`}
                 style={{ cursor: 'pointer' }}
                 onMouseEnter={isMobile ? undefined : () => pptxPrefetcher.schedule(doc)}
                 onMouseLeave={isMobile ? undefined : pptxPrefetcher.cancel}
-                onClick={() => {
+                onClick={event => {
                   // 长按结束后的 click 不再触发跳转（需求 0167 C6）
                   if (suppressRowClick.current) {
                     suppressRowClick.current = false
                     return
                   }
-                  // 多选模式下整行点击切换选中，避免误跳转（需求 0166 C6）
-                  if (isMobile && selectMode) {
-                    toggleSelected(doc.id)
-                    return
-                  }
-                  openDoc(doc)
+                  // 修饰键选择 / 移动端多选模式 / 打开文档，统一由 handleRowActivate 分派（需求 0198 C2）
+                  handleRowActivate(event, doc)
                 }}
                 onTouchStart={isMobile ? () => startLongPress(doc) : undefined}
                 onTouchEnd={isMobile ? cancelLongPress : undefined}
@@ -1029,7 +1158,16 @@ export default function DocumentsPage() {
                     </Space>
                   }
                   title={
-                  isMobile ? (
+                  titleEdit.editingId === doc.id ? (
+                    <DocumentTitleEdit
+                      value={titleEdit.value}
+                      onChange={titleEdit.setValue}
+                      onCommit={titleEdit.commit}
+                      onCancel={titleEdit.cancel}
+                      pending={titleEdit.isPending}
+                      ariaLabel={`重命名 ${doc.title}`}
+                    />
+                  ) : isMobile ? (
                     /* 移动端单行（需求 0166）：标题占满剩余宽度省略；状态 / 置顶 / 私有图标与相对时间收在行尾，
                        低频元信息（大小 / 版本 / 多状态分布）移入「⋯ → 详情」 */
                     <div className="cn-doc-row-title-line">
@@ -1137,7 +1275,7 @@ export default function DocumentsPage() {
     : false
 
   return (
-    <div style={{ padding: isMobile ? 10 : 16 }}>
+    <div style={{ padding: isMobile ? 10 : 16 }} onKeyDown={handlePageKeyDown}>
       {/* 工具栏 */}
       {isMobile ? (
         /* 移动端工具栏（需求 0167 C1）：只保留一行；搜索按需展开，筛选进底部 Drawer */
@@ -1321,6 +1459,26 @@ export default function DocumentsPage() {
               全选
             </Checkbox>
             <Text type="secondary">已选 {selectedIds.length} 项</Text>
+            {/* 批量重命名（需求 0197 Q1 并入）：勾选 1 项直入就地输入框，≥2 项走规则弹窗 */}
+            {canEdit && (
+              <Tooltip title="重命名">
+                <Button
+                  icon={<EditOutlined />}
+                  aria-label="重命名选中项"
+                  data-testid="doc-batch-rename"
+                  onClick={() => {
+                    if (selectedIds.length === 1) {
+                      const only = docById.get(selectedIds[0])
+                      if (only) titleEdit.start(only)
+                      return
+                    }
+                    setBatchRenameOpen(true)
+                  }}
+                >
+                  {!isMobile && '重命名'}
+                </Button>
+              </Tooltip>
+            )}
             {/* 窄屏只留图标：批量栏是一行，文字按钮会把操作挤到第二行 */}
             <Tooltip title="移动到…">
               <Button
@@ -1390,10 +1548,17 @@ export default function DocumentsPage() {
               hoverable
               size="small"
               data-testid={`doc-series-card-${s.folder.id}`}
-              className="cn-folder-card"
+              className={`cn-folder-card${selectedIds.includes(s.folder.id) ? ' is-selected' : ''}`}
               styles={{ body: { padding: isMobile ? 10 : 12 } }}
-              onClick={() => {
-                if (isMobile && selectMode) toggleSelected(s.folder.id)
+              onClick={event => {
+                // 修饰键 = 选择语义；否则进入该文件夹（需求 0198 C2）
+                if (event.ctrlKey || event.metaKey) {
+                  event.preventDefault()
+                  toggleSelected(s.folder.id)
+                } else if (event.shiftKey) {
+                  event.preventDefault()
+                  selectRange(s.folder.id)
+                } else if (isMobile && selectMode) toggleSelected(s.folder.id)
                 else setParentId(s.folder.id)
               }}
             >
@@ -1443,9 +1608,21 @@ export default function DocumentsPage() {
       {parentId !== null && currentSeries && (
         <div className="cn-doc-series-bar" data-testid="doc-series-detail">
           <FolderOutlined className="cn-doc-series-icon" />
-          <Text strong className="cn-doc-series-name" title={currentSeries.folder.title}>
-            {currentSeries.folder.title}
-          </Text>
+          {titleEdit.editingId === currentSeries.folder.id ? (
+            <DocumentTitleEdit
+              value={titleEdit.value}
+              onChange={titleEdit.setValue}
+              onCommit={titleEdit.commit}
+              onCancel={titleEdit.cancel}
+              pending={titleEdit.isPending}
+              testId="doc-series-rename-input"
+              ariaLabel={`重命名系列 ${currentSeries.folder.title}`}
+            />
+          ) : (
+            <Text strong className="cn-doc-series-name" title={currentSeries.folder.title}>
+              {currentSeries.folder.title}
+            </Text>
+          )}
           {Object.entries(currentSeries.statusCounts).map(([st, n]) => (
             <Tag key={st} color={STATUS_COLORS[st] ?? 'default'} className="cn-doc-series-tag">
               {STATUS_LABELS[st] ?? st} {n}
@@ -1464,10 +1641,8 @@ export default function DocumentsPage() {
                 icon={<EditOutlined />}
                 aria-label="重命名系列"
                 data-testid="doc-series-rename"
-                onClick={() => {
-                  setRenameValue(currentSeries.folder.title)
-                  setRenameTarget({ id: currentSeries.folder.id, title: currentSeries.folder.title, isSeries: true })
-                }}
+                disabled={!canEdit}
+                onClick={() => titleEdit.start(currentSeries.folder)}
               />
             </Tooltip>
             <Tooltip title="移动系列">
@@ -1540,6 +1715,16 @@ export default function DocumentsPage() {
                       onToggleSelected={toggleSelected}
                       onOpen={openDoc}
                       renderRowActions={renderRowActions}
+                      editingId={titleEdit.editingId}
+                      editValue={titleEdit.value}
+                      onEditChange={titleEdit.setValue}
+                      onEditCommit={titleEdit.commit}
+                      onEditCancel={titleEdit.cancel}
+                      editPending={titleEdit.isPending}
+                      onRowContextMenu={handleRowContextMenu}
+                      onRowKeyDown={handleRowKeyDown}
+                      onToggleAll={checked => handleToggleAll(seriesList.map(s => s.folder.id), checked)}
+                      onRowActivate={handleRowActivate}
                     />
                   )}
                 </section>
@@ -1574,6 +1759,16 @@ export default function DocumentsPage() {
                       onToggleSelected={toggleSelected}
                       onOpen={openDoc}
                       renderRowActions={renderRowActions}
+                      editingId={titleEdit.editingId}
+                      editValue={titleEdit.value}
+                      onEditChange={titleEdit.setValue}
+                      onEditCommit={titleEdit.commit}
+                      onEditCancel={titleEdit.cancel}
+                      editPending={titleEdit.isPending}
+                      onRowContextMenu={handleRowContextMenu}
+                      onRowKeyDown={handleRowKeyDown}
+                      onToggleAll={checked => handleToggleAll(subFolders.map(d => d.id), checked)}
+                      onRowActivate={handleRowActivate}
                     />
                   )}
                 </section>
@@ -1860,26 +2055,31 @@ export default function DocumentsPage() {
         </Radio.Group>
       </Modal>
 
-      {/* 重命名弹窗（系列 / 列表行共用：文案与 testid 按来源区分） */}
-      <Modal
-        title={renameTarget?.isSeries ? `重命名系列「${renameTarget.title}」` : `重命名「${renameTarget?.title ?? ''}」`}
-        open={renameTarget !== null}
-        onCancel={() => setRenameTarget(null)}
-        onOk={() => renameMut.mutate()}
-        okButtonProps={{ disabled: !renameValue.trim(), loading: renameMut.isPending }}
-        okText="保存"
-        cancelText="取消"
-        destroyOnHidden
-      >
-        <Input
-          placeholder={renameTarget?.isSeries ? '系列名称' : '文档标题'}
-          value={renameValue}
-          onChange={e => setRenameValue(e.target.value)}
-          onPressEnter={() => renameValue.trim() && renameMut.mutate()}
-          autoFocus
-          data-testid={renameTarget?.isSeries ? 'doc-series-rename-input' : 'doc-rename-input'}
-        />
-      </Modal>
+      {/* 批量重命名（需求 0197）：规则 + 预览，提交走同一条 batch mutation */}
+      <BatchRenameModal
+        open={batchRenameOpen}
+        items={batchRenameItems}
+        pending={batchMut.isPending}
+        onClose={() => setBatchRenameOpen(false)}
+        onSubmit={payload => batchMut.mutate({ action: 'rename', ...payload })}
+      />
+
+      {/* 桌面列表行右键菜单（需求 0197 C4）：与行尾「更多」同一份 items */}
+      {ctxMenu && (
+        <Dropdown
+          open
+          trigger={[]}
+          onOpenChange={open => {
+            if (!open) setCtxMenu(null)
+          }}
+          menu={{
+            items: rowActionItems(ctxMenu.doc),
+            onClick: () => setCtxMenu(null),
+          }}
+        >
+          <div style={{ position: 'fixed', left: ctxMenu.x, top: ctxMenu.y, width: 0, height: 0 }} />
+        </Dropdown>
+      )}
 
       {/* 列表行移动弹窗：TreeSelect 选目标文件夹（排除自身及子孙，防环由后端二次校验） */}
       <Modal

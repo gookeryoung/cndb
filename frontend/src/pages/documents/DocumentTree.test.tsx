@@ -272,7 +272,7 @@ describe('DocumentTree 组件', () => {
         })
     })
 
-    it('右键文档节点：重命名提交 PATCH title', async () => {
+    it('右键文档节点：重命名就地编辑，回车提交 PATCH title（需求 0197）', async () => {
         const bodies: unknown[] = []
         server.use(
             http.patch('/api/v1/workspaces/:wid/documents/:docId', async ({ request }) => {
@@ -292,15 +292,88 @@ describe('DocumentTree 组件', () => {
         fireEvent.contextMenu(screen.getByTestId('doc-tree-doc-2'))
         fireEvent.click(await screen.findByText('重命名'))
 
-        // 弹窗回填原标题，改为新标题提交
-        const input = await screen.findByTestId('doc-tree-dialog-input')
+        // 就地输入框回填原标题，改为新标题后回车提交（不再弹 Modal）
+        const input = await screen.findByTestId('doc-tree-rename-input')
         expect(input).toHaveValue('需求说明')
         fireEvent.change(input, { target: { value: '需求说明-v2' } })
-        fireEvent.click(screen.getByRole('button', { name: /保\s*存/ }))
+        fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' })
 
         await waitFor(() => {
             expect(bodies).toEqual([{ title: '需求说明-v2' }])
         })
+    })
+
+    it('节点悬停铅笔就地改名；Esc 取消不发请求（需求 0197 C1/C2）', async () => {
+        const bodies: unknown[] = []
+        server.use(
+            http.patch('/api/v1/workspaces/:wid/documents/:docId', async ({ request }) => {
+                bodies.push(await request.json())
+                return HttpResponse.json(mockDocuments[1])
+            }),
+        )
+        renderTree()
+
+        await screen.findByTestId('doc-tree-folder-1')
+        fireEvent.click(screen.getByTestId('doc-tree-folder-1'))
+        await waitFor(() => expect(screen.getByTestId('doc-tree-doc-2')).toBeVisible())
+
+        const pencil = screen.getByTestId('doc-tree-rename-btn-2')
+        expect(pencil).toHaveAttribute('aria-label', '重命名：需求说明')
+        fireEvent.click(pencil)
+
+        const input = await screen.findByTestId('doc-tree-rename-input')
+        expect(input).toHaveValue('需求说明')
+        fireEvent.change(input, { target: { value: '放弃的标题' } })
+        fireEvent.keyDown(input, { key: 'Escape', code: 'Escape' })
+
+        await waitFor(() => expect(screen.queryByTestId('doc-tree-rename-input')).toBeNull())
+        expect(bodies).toEqual([])
+    })
+
+    it('F2 对最近点击的节点进入就地编辑并提交（需求 0197 C3）', async () => {
+        const bodies: unknown[] = []
+        server.use(
+            http.patch('/api/v1/workspaces/:wid/documents/:docId', async ({ request }) => {
+                bodies.push(await request.json())
+                return HttpResponse.json(mockDocuments[1])
+            }),
+        )
+        renderTree()
+
+        await screen.findByTestId('doc-tree-folder-1')
+        fireEvent.click(screen.getByTestId('doc-tree-folder-1'))
+        await waitFor(() => expect(screen.getByTestId('doc-tree-doc-2')).toBeVisible())
+
+        // 点节点即记录 F2 落点（点击文档会导航，测试里仍可用）
+        fireEvent.click(screen.getByTestId('doc-tree-doc-2'))
+        fireEvent.keyDown(screen.getByTestId('document-tree'), { key: 'F2', code: 'F2' })
+
+        const input = await screen.findByTestId('doc-tree-rename-input')
+        fireEvent.change(input, { target: { value: '需求说明-v3' } })
+        fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' })
+        await waitFor(() => expect(bodies).toEqual([{ title: '需求说明-v3' }]))
+    })
+
+    it('viewer 无铅笔入口、F2 无响应（需求 0197 C5）', async () => {
+        server.use(
+            http.get('/api/v1/workspaces/:wid/capabilities', () =>
+                HttpResponse.json({
+                    data_role: 'viewer',
+                    team_role: null,
+                    capabilities: ['READ'],
+                    sources: { data: 'workspace_member:viewer' },
+                })),
+        )
+        renderTree()
+
+        await screen.findByTestId('doc-tree-folder-1')
+        fireEvent.click(screen.getByTestId('doc-tree-folder-1'))
+        await waitFor(() => expect(screen.getByTestId('doc-tree-doc-2')).toBeVisible())
+
+        expect(screen.queryByTestId('doc-tree-rename-btn-2')).toBeNull()
+        fireEvent.click(screen.getByTestId('doc-tree-doc-2'))
+        fireEvent.keyDown(screen.getByTestId('document-tree'), { key: 'F2', code: 'F2' })
+        expect(screen.queryByTestId('doc-tree-rename-input')).toBeNull()
     })
 
     it('右键文件夹：移动到根目录提交 PATCH parent_id=0（移回根的约定）', async () => {

@@ -76,6 +76,41 @@ class TestDocumentEventAudit:
         assert len(_events(db, "document.restore")) == 1
         assert len(_events(db, "document.duplicate")) == 1
 
+    def test_rename_writes_event_with_previous_title(self, client, auth_headers, db):
+        """需求 0197：单篇 PATCH 与批量 rename 都写 document.rename，只记标题不落正文."""
+        wid = _ws(client, auth_headers, "审计-重命名")
+        doc = _create(client, auth_headers, wid, "原名", "正文不属事件")
+
+        r = client.patch(f"{API.format(wid=wid)}/{doc['id']}", json={"title": "新名"}, headers=auth_headers)
+        assert r.status_code == 200, r.text
+        events = _events(db, "document.rename")
+        assert len(events) == 1
+        assert events[0].target_id == str(doc["id"])
+        assert events[0].detail == {"previous_title": "原名"}
+        assert "→" in events[0].summary
+
+        # 同标题提交不产生第二条（空操作不审计）
+        assert (
+            client.patch(f"{API.format(wid=wid)}/{doc['id']}", json={"title": "新名"}, headers=auth_headers).status_code
+            == 200
+        )
+        assert len(_events(db, "document.rename")) == 1
+
+        other = _create(client, auth_headers, wid, "第二篇")
+        r2 = client.post(
+            f"{API.format(wid=wid)}/batch",
+            json={
+                "action": "rename",
+                "ids": [other["id"]],
+                "rename_mode": "prefix",
+                "rename_value": "批量-",
+            },
+            headers=auth_headers,
+        )
+        assert r2.status_code == 200, r2.text
+        assert len(_events(db, "document.rename")) == 2
+        assert _events(db, "document.rename")[-1].detail == {"previous_title": "第二篇"}
+
     def test_event_failure_does_not_break_request(self, client, auth_headers, monkeypatch):
         from cndb.plugins.documents.routers import documents as documents_router
 

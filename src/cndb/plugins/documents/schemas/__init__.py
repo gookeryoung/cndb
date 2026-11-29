@@ -62,12 +62,21 @@ class DocumentAiActionRequest(BaseModel):
 
 
 class DocumentBatchRequest(BaseModel):
-    """文档批量操作（移动 / 删除）."""
+    """文档批量操作（移动 / 删除 / 重命名）.
 
-    action: Literal["move", "delete"]
+    重命名（需求 0197）三档规则：``prefix`` 加前缀 / ``suffix`` 加后缀 /
+    ``replace`` 全文替换。``rename_value`` 是前缀、后缀或替换文本，
+    ``rename_find`` 只用于 ``replace`` 的查找串。
+    """
+
+    action: Literal["move", "delete", "rename"]
     ids: list[int] = Field(min_length=1, max_length=200)
     # move 专用：目标父节点（0 或 None = 根目录）
     parent_id: int | None = None
+    # rename 专用（需求 0197）
+    rename_mode: Literal["prefix", "suffix", "replace"] | None = None
+    rename_value: str | None = Field(default=None, max_length=500)
+    rename_find: str | None = Field(default=None, max_length=500)
 
 
 class ContentUpdate(BaseModel):

@@ -862,10 +862,18 @@ export const documentsApi = {
   updateMeta: (wid: number | string, docId: number | string, data: Record<string, unknown>) =>
     api.patch<DocumentItem>(`${base(wid)}/${docId}`, data).then(r => r.data),
 
-  /** 批量移动 / 删除：逐项校验，失败项在 skipped 中返回（不中断整批） */
+  /** 批量移动 / 删除 / 重命名：逐项校验，失败项在 skipped 中返回（不中断整批） */
   batch: (
     wid: number | string,
-    payload: { action: 'move' | 'delete'; ids: number[]; parent_id?: number | null },
+    payload: {
+      action: 'move' | 'delete' | 'rename'
+      ids: number[]
+      parent_id?: number | null
+      /** 重命名规则（需求 0197）：加前缀 / 加后缀 / 全文替换 */
+      rename_mode?: 'prefix' | 'suffix' | 'replace'
+      rename_value?: string
+      rename_find?: string
+    },
   ) =>
     api.post<{ action: string; updated: number; skipped: { id: number; reason: string }[] }>(
       `${base(wid)}/batch`,

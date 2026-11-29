@@ -14,6 +14,7 @@ import {
   LockOutlined,
   ApartmentOutlined,
   DeleteOutlined,
+  EditOutlined,
   FileAddOutlined,
   FolderAddOutlined,
   FolderOpenOutlined,
@@ -26,6 +27,8 @@ import {
 } from '@ant-design/icons'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { documentsApi } from '@/api/documents'
+import { useCapabilities } from '@/hooks/useCapabilities'
+import { DocumentTitleEdit, useDocumentTitleEdit } from './documentTitleEdit'
 import type { DocumentItem } from '@/api/documents'
 import TooltipDropdown from '@/components/TooltipDropdown'
 import SearchInput from '@/components/SearchInput'
@@ -155,7 +158,6 @@ interface MenuState {
 /** 就地操作弹窗状态 */
 type DialogState =
   | { kind: 'create'; type: 'doc' | 'folder'; parent: DocTreeNode | null }
-  | { kind: 'rename'; node: DocTreeNode }
   | { kind: 'move'; node: DocTreeNode }
   | null
 
@@ -166,6 +168,13 @@ export default function DocumentTree({ onNavigate }: { onNavigate?: () => void }
   const qc = useQueryClient()
   const workspaceId = Number(wid)
   const selectedId = docId != null ? Number(docId) : null
+  // 写入口径（H64）：改名走后端 require_editor，viewer 不显示铅笔 / F2
+  const { dataRole } = useCapabilities(Number.isFinite(workspaceId) ? workspaceId : null)
+  const canEdit = dataRole === 'owner' || dataRole === 'editor'
+  // 就地重命名（需求 0197）：与文档列表页共用同一套 hook / 输入框
+  const titleEdit = useDocumentTitleEdit(workspaceId)
+  // F2 的落点：最近一次点击 / 右键的节点，缺省回落到路由选中的文档
+  const [focusedId, setFocusedId] = useState<number | null>(null)
 
   const [expandedKeys, setExpandedKeys] = useState<React.Key[]>([])
   const [keyword, setKeyword] = useState('')
@@ -233,17 +242,6 @@ export default function DocumentTree({ onNavigate }: { onNavigate?: () => void }
       }
     },
     onError: () => message.error('创建失败'),
-  })
-
-  const renameMut = useMutation({
-    mutationFn: (vars: { id: number; title: string }) =>
-      documentsApi.updateMeta(workspaceId, vars.id, { title: vars.title }),
-    onSuccess: () => {
-      message.success('已重命名')
-      setDialog(null)
-      invalidate()
-    },
-    onError: () => message.error('重命名失败'),
   })
 
   const moveMut = useMutation({
@@ -329,6 +327,24 @@ export default function DocumentTree({ onNavigate }: { onNavigate?: () => void }
     />
   ), [openNodeMenu])
 
+  /** 节点悬停铅笔（需求 0197 C2）：改名不必先进「更多」或右键菜单 */
+  const renameButton = useCallback((node: DocTreeNode) => (
+    canEdit ? (
+      <Button
+        type="text"
+        size="small"
+        className="cn-doc-tree-rename"
+        icon={<EditOutlined />}
+        aria-label={`重命名：${node.title}`}
+        data-testid={`doc-tree-rename-btn-${node.id}`}
+        onClick={(event) => {
+          event.stopPropagation()
+          titleEdit.start(node)
+        }}
+      />
+    ) : null
+  ), [canEdit, titleEdit])
+
   /** 展开态集合（titleRender 里决定文件夹图标开/合） */
   const expandedSet = useMemo(() => new Set(expandedKeys.map(String)), [expandedKeys])
 
@@ -343,6 +359,21 @@ export default function DocumentTree({ onNavigate }: { onNavigate?: () => void }
         style={{ marginLeft: 6, fontSize: 'var(--cn-text-2xs)', color: 'var(--cn-brand-color)' }}
       />
     ) : null
+    if (titleEdit.editingId === node.id) {
+      return (
+        <span data-testid={`doc-tree-editing-${node.id}`}>
+          <DocumentTitleEdit
+            value={titleEdit.value}
+            onChange={titleEdit.setValue}
+            onCommit={titleEdit.commit}
+            onCancel={titleEdit.cancel}
+            pending={titleEdit.isPending}
+            testId="doc-tree-rename-input"
+            ariaLabel={`重命名 ${node.title}`}
+          />
+        </span>
+      )
+    }
     if (node.is_folder) {
       const FolderIcon = expandedSet.has(String(node.id)) ? FolderOpenOutlined : FolderOutlined
       return (
@@ -350,6 +381,7 @@ export default function DocumentTree({ onNavigate }: { onNavigate?: () => void }
           <FolderIcon style={{ marginRight: 6, color: 'var(--cn-warning, #faad14)' }} />
           {node.title}
           {pinMark}
+          {renameButton(node)}
           {moreButton(node)}
         </span>
       )
@@ -369,6 +401,7 @@ export default function DocumentTree({ onNavigate }: { onNavigate?: () => void }
         />
         {node.title}
         {pinMark}
+        {renameButton(node)}
         {moreButton(node)}
         <Tooltip title={`状态：${status.label}`}>
           <StatusIcon
@@ -389,7 +422,7 @@ export default function DocumentTree({ onNavigate }: { onNavigate?: () => void }
         )}
       </span>
     )
-  }, [moreButton, expandedSet])
+  }, [moreButton, renameButton, expandedSet, titleEdit])
 
   const treeNodes: DataNode[] = useMemo(() => {
     const toData = (node: DocTreeNode): DataNode => ({
@@ -474,12 +507,11 @@ export default function DocumentTree({ onNavigate }: { onNavigate?: () => void }
     {
       key: 'rename',
       label: '重命名',
-      icon: <PushpinOutlined rotate={90} />,
+      icon: <EditOutlined />,
+      // 需求 0197：改名改为就地编辑（不再弹窗）；viewer 无写权限时置灰
+      disabled: !canEdit,
       onClick: () => {
-        if (menu.node) {
-          setDialog({ kind: 'rename', node: menu.node })
-          setInputValue(menu.node.title)
-        }
+        if (menu.node) titleEdit.start(menu.node)
         setMenu({ open: false, x: 0, y: 0, node: null })
       },
     },
@@ -510,7 +542,20 @@ export default function DocumentTree({ onNavigate }: { onNavigate?: () => void }
   if (!Number.isFinite(workspaceId)) return null
 
   return (
-    <div data-testid="document-tree" style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+    <div
+      data-testid="document-tree"
+      style={{ display: 'flex', flexDirection: 'column', height: '100%' }}
+      onKeyDown={event => {
+        // F2 就地重命名（需求 0197 C3）：落到最近点击的节点，缺省用当前路由文档
+        if (event.key !== 'F2' || !canEdit) return
+        const target = focusedId ?? selectedId
+        if (target == null) return
+        const node = findNodeById(treeData, target)
+        if (!node) return
+        event.preventDefault()
+        titleEdit.start(node)
+      }}
+    >
       {/* 工具栏：新建 + 过滤 */}
       <div style={{ padding: '6px 8px 4px', display: 'flex', gap: 4 }}>
         <Button
@@ -621,6 +666,8 @@ export default function DocumentTree({ onNavigate }: { onNavigate?: () => void }
             onExpand={keys => setExpandedKeys(keys)}
             onSelect={(_keys, info) => {
               const node = info.node as unknown as { key: React.Key; isLeaf?: boolean }
+              // F2 的落点（需求 0197 C3）：点过的节点即使是文件夹也记下来
+              setFocusedId(Number(node.key))
               // 文件夹由树自身展开/收起；文档导航到编辑页
               if (!node.isLeaf) return
               navigate(`/w/${workspaceId}/documents/${node.key}`)
@@ -629,6 +676,7 @@ export default function DocumentTree({ onNavigate }: { onNavigate?: () => void }
             onRightClick={info => {
               const raw = info.node as unknown as { key: React.Key }
               const node = findNodeById(treeData, Number(raw.key))
+              setFocusedId(Number(raw.key))
               setMenu({ open: true, x: info.event.clientX, y: info.event.clientY, node })
             }}
           />
@@ -649,31 +697,25 @@ export default function DocumentTree({ onNavigate }: { onNavigate?: () => void }
         </Dropdown>
       )}
 
-      {/* 新建 / 重命名弹窗 */}
+      {/* 新建弹窗（重命名已改为就地编辑，需求 0197） */}
       <Modal
         title={
-          dialog?.kind === 'create'
-            ? dialog.type === 'folder'
-              ? `在「${dialog.parent?.title ?? '根目录'}」下新建文件夹`
-              : `在「${dialog.parent?.title ?? '根目录'}」下新建文档`
-            : '重命名'
+          dialog?.kind === 'create' && dialog.type === 'folder'
+            ? `在「${dialog.parent?.title ?? '根目录'}」下新建文件夹`
+            : `在「${dialog?.kind === 'create' ? dialog.parent?.title ?? '根目录' : '根目录'}」下新建文档`
         }
-        open={dialog?.kind === 'create' || dialog?.kind === 'rename'}
+        open={dialog?.kind === 'create'}
         onCancel={() => {
           setDialog(null)
           setInputValue('')
         }}
         onOk={() => {
           const title = inputValue.trim()
-          if (!title || !dialog) return
-          if (dialog.kind === 'create') {
-            createMut.mutate({ title, isFolder: dialog.type === 'folder', parentId: dialog.parent?.id ?? null })
-          } else {
-            renameMut.mutate({ id: dialog.node.id, title })
-          }
+          if (!title || dialog?.kind !== 'create') return
+          createMut.mutate({ title, isFolder: dialog.type === 'folder', parentId: dialog.parent?.id ?? null })
         }}
-        okButtonProps={{ disabled: !inputValue.trim(), loading: createMut.isPending || renameMut.isPending }}
-        okText={dialog?.kind === 'rename' ? '保存' : '创建'}
+        okButtonProps={{ disabled: !inputValue.trim(), loading: createMut.isPending }}
+        okText="创建"
         cancelText="取消"
         destroyOnHidden
       >
@@ -683,9 +725,8 @@ export default function DocumentTree({ onNavigate }: { onNavigate?: () => void }
           onChange={e => setInputValue(e.target.value)}
           onPressEnter={() => {
             const title = inputValue.trim()
-            if (!title || !dialog) return
-            if (dialog.kind === 'create') createMut.mutate({ title, isFolder: dialog.type === 'folder', parentId: dialog.parent?.id ?? null })
-            else renameMut.mutate({ id: dialog.node.id, title })
+            if (!title || dialog?.kind !== 'create') return
+            createMut.mutate({ title, isFolder: dialog.type === 'folder', parentId: dialog.parent?.id ?? null })
           }}
           autoFocus
           data-testid="doc-tree-dialog-input"

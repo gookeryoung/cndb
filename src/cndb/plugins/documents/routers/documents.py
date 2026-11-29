@@ -1288,10 +1288,11 @@ def batch_documents(
     current_user: Annotated[User, Depends(get_current_user)],
     db: Annotated[Session, Depends(get_db)],
 ) -> dict[str, Any]:
-    """批量移动 / 删除文档与文件夹.
+    """批量移动 / 删除 / 重命名文档与文件夹.
 
     - ``action=move``：把 ``ids`` 移动到 ``parent_id``（``0`` / ``None`` = 根目录）；
-    - ``action=delete``：软删除（文件夹连同子孙进入回收站）。
+    - ``action=delete``：软删除（文件夹连同子孙进入回收站）；
+    - ``action=rename``：按 ``rename_mode`` 规则改标题（需求 0197）。
 
     逐项校验：不存在 / 已删除 / 目标非法 / 防环等失败项**不中断**整批，
     统一放进 ``skipped`` 返回，便于前端提示「成功 N 项，跳过 M 项」。
@@ -1303,11 +1304,7 @@ def batch_documents(
     skipped: list[dict[str, Any]] = []
 
     def _load_ok(doc_id: int) -> Document | None:
-        doc = db.get(Document, doc_id)
-        if doc is None or doc.workspace_id != workspace_id or doc.is_deleted:
-            skipped.append({"id": doc_id, "reason": "文档不存在或已在回收站"})
-            return None
-        return doc
+        return _load_batch_doc(db, workspace_id, doc_id, skipped)
 
     if payload.action == "move":
         target = 0 if payload.parent_id is None else payload.parent_id
@@ -1330,6 +1327,9 @@ def batch_documents(
             services.content.invalidate_link_graph_cache(workspace_id)
         return {"action": "move", "updated": len(moved), "skipped": skipped}
 
+    if payload.action == "rename":
+        return _batch_rename(db, workspace_id, current_user, ids, payload, skipped)
+
     docs: list[Document] = []
     for doc_id in ids:
         doc = _load_ok(doc_id)
@@ -1337,6 +1337,83 @@ def batch_documents(
             docs.append(doc)
     updated = services.content.soft_delete_documents(db, workspace_id, docs, current_user)
     return {"action": "delete", "updated": updated, "skipped": skipped}
+
+
+def _load_batch_doc(db: Session, workspace_id: int, doc_id: int, skipped: list[dict[str, Any]]) -> Document | None:
+    """批量操作的逐项加载口径（移动 / 删除 / 重命名共用同一跳过文案）."""
+    doc = db.get(Document, doc_id)
+    if doc is None or doc.workspace_id != workspace_id or doc.is_deleted:
+        skipped.append({"id": doc_id, "reason": "文档不存在或已在回收站"})
+        return None
+    return doc
+
+
+def _batch_rename(
+    db: Session,
+    workspace_id: int,
+    current_user: User,
+    ids: list[int],
+    payload: DocumentBatchRequest,
+    skipped: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """批量重命名（需求 0197）：按 prefix / suffix / replace 规则逐项算新标题.
+
+    - 新标题 trim 后为空 → 跳过；与原标题相同 → 跳过（不产生空操作审计）；
+    - 每项都与单篇 PATCH 走同一 slug 重算与图谱失效口径；
+    - 成功后逐项写 ``document.rename`` 审计（需求 0173 口径：只记标题，不落正文）。
+    """
+    mode = payload.rename_mode
+    value = payload.rename_value or ""
+    find = payload.rename_find or ""
+    if mode is None:
+        raise BadRequestError("缺少 rename_mode")
+    if mode == "replace" and not find:
+        raise BadRequestError("替换模式需要非空查找内容")
+    if mode in ("prefix", "suffix") and not value.strip():
+        raise BadRequestError("缺少要追加的文本")
+
+    def _apply(title: str) -> str:
+        if mode == "prefix":
+            return f"{value}{title}"
+        if mode == "suffix":
+            return f"{title}{value}"
+        return title.replace(find, value)
+
+    renamed: list[tuple[Document, str]] = []
+    for doc_id in ids:
+        doc = _load_batch_doc(db, workspace_id, doc_id, skipped)
+        if doc is None:
+            continue
+        old_title = doc.title
+        new_title = _apply(old_title).strip()
+        if not new_title:
+            skipped.append({"id": doc.id, "reason": "新标题为空"})
+            continue
+        if len(new_title) > 500:
+            skipped.append({"id": doc.id, "reason": "新标题超长（最多 500 字）"})
+            continue
+        if new_title == old_title:
+            skipped.append({"id": doc.id, "reason": "标题未变化"})
+            continue
+        doc.title = new_title
+        doc.slug = services.parse.generate_slug(new_title, doc.id)
+        doc.updated_by_id = current_user.id
+        renamed.append((doc, old_title))
+    db.commit()
+    for doc, old_title in renamed:
+        _audit_document(
+            db,
+            workspace_id,
+            current_user,
+            "document.rename",
+            doc,
+            summary=f"重命名：{old_title} → {doc.title}",
+            detail={"previous_title": old_title},
+        )
+    if renamed:
+        # 改标题会改变 [[标题]] 的解析结果，图谱必须失效（需求 0182 C1）
+        services.content.invalidate_link_graph_cache(workspace_id)
+    return {"action": "rename", "updated": len(renamed), "skipped": skipped}
 
 
 @router.patch("/{doc_id}")
@@ -1351,7 +1428,10 @@ def update_document_meta(
     doc = services.visibility.get_visible_document_or_404(db, workspace_id, doc_id, current_user)
     services.content.require_editor(db, workspace_id, current_user)
 
+    previous_title: str | None = None
     if payload.title is not None:
+        if payload.title != doc.title:
+            previous_title = doc.title
         doc.title = payload.title
         doc.slug = services.parse.generate_slug(payload.title, doc.id)
     if payload.status is not None:
@@ -1392,6 +1472,16 @@ def update_document_meta(
     doc.updated_by_id = current_user.id
     db.commit()
     db.refresh(doc)
+    if previous_title is not None:
+        _audit_document(
+            db,
+            workspace_id,
+            current_user,
+            "document.rename",
+            doc,
+            summary=f"重命名：{previous_title} → {doc.title}",
+            detail={"previous_title": previous_title},
+        )
     # 改标题会改变 [[标题]] 的解析结果，图谱必须失效（需求 0182 C1）
     services.content.invalidate_link_graph_cache(workspace_id)
     return services.content.serialize_document(db, doc)

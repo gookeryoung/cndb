@@ -7,7 +7,7 @@
  *  - 选择、更多操作、可见性锁、置顶标识沿用原 testid，供既有用例与 e2e 复用。
  */
 
-import { Fragment, type ReactNode } from 'react'
+import { Fragment, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { Badge, Checkbox, Table, Tooltip, Typography } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 import { LockOutlined, PushpinOutlined } from '@ant-design/icons'
@@ -15,6 +15,7 @@ import type { DocumentItem } from '@/api/documents'
 import { formatMeta } from '@/components/Document/docFormat'
 import { formatSize } from '@/utils/formatSize'
 import { formatDate, formatTime, STATUS_LABELS } from './documentDisplay'
+import { DocumentTitleEdit } from './documentTitleEdit'
 import type { FolderSummary } from './seriesStats'
 
 const { Text } = Typography
@@ -38,6 +39,20 @@ export interface DocumentTableProps {
   renderRowActions: (doc: DocumentItem) => ReactNode
   emptyText?: ReactNode
   testId?: string
+  /** 就地重命名（需求 0197）：正在编辑的行 id 与输入框状态 */
+  editingId?: number | null
+  editValue?: string
+  onEditChange?: (next: string) => void
+  onEditCommit?: () => void
+  onEditCancel?: () => void
+  editPending?: boolean
+  /** 右键菜单与 F2（需求 0197）：由调用方决定写权限与菜单内容 */
+  onRowContextMenu?: (event: MouseEvent<HTMLElement>, doc: DocumentItem) => void
+  onRowKeyDown?: (event: KeyboardEvent<HTMLElement>, doc: DocumentItem) => void
+  /** 表头常驻全选（需求 0198 C1）：从零选中即可全选，不再依赖批量栏 */
+  onToggleAll?: (checked: boolean) => void
+  /** 行点击（需求 0198 C2）：带修饰键时为选择语义，由调用方分派 */
+  onRowActivate?: (event: MouseEvent<HTMLElement>, doc: DocumentItem) => void
 }
 
 export default function DocumentTable({
@@ -50,13 +65,44 @@ export default function DocumentTable({
   renderRowActions,
   emptyText,
   testId,
+  editingId = null,
+  editValue = '',
+  onEditChange,
+  onEditCommit,
+  onEditCancel,
+  editPending = false,
+  onRowContextMenu,
+  onRowKeyDown,
+  onToggleAll,
+  onRowActivate,
 }: DocumentTableProps) {
+  const allSelected = items.length > 0 && items.every(doc => selectedIds.includes(doc.id))
+  const someSelected = !allSelected && items.some(doc => selectedIds.includes(doc.id))
   const columns: ColumnsType<DocumentItem> = [
     {
       key: 'select',
-      width: 32,
+      // 44px：复选框 + token 内边距，整格可点（需求 0198 C5）
+      width: 44,
+      title: onToggleAll ? (
+        <Checkbox
+          checked={allSelected}
+          indeterminate={someSelected}
+          data-testid="doc-table-select-all"
+          aria-label={`全选本轮 ${items.length} 项`}
+          onChange={event => onToggleAll(event.target.checked)}
+        />
+      ) : null,
       render: (_, doc) => (
-        <span onClick={event => event.stopPropagation()}>
+        <span
+          className="cn-doc-select-cell"
+          onClick={event => {
+            // 整格可点：点复选框不冒泡到行（否则会打开 / 下钻）
+            event.stopPropagation()
+            // 点在复选框本体上交给 Checkbox 的 onChange，避免同一次点击切换两次
+            if ((event.target as HTMLElement).closest('.ant-checkbox')) return
+            onToggleSelected(doc.id)
+          }}
+        >
           <Checkbox
             checked={selectedIds.includes(doc.id)}
             data-testid={`doc-select-${doc.id}`}
@@ -87,7 +133,18 @@ export default function DocumentTable({
             />
             <div className="cn-doc-table-name-body">
               <div className="cn-doc-row-title-line">
+                {editingId === doc.id ? (
+                  <DocumentTitleEdit
+                    value={editValue}
+                    onChange={next => onEditChange?.(next)}
+                    onCommit={() => onEditCommit?.()}
+                    onCancel={() => onEditCancel?.()}
+                    pending={editPending}
+                    ariaLabel={`重命名 ${doc.title}`}
+                  />
+                ) : (
                 <Text strong className="cn-doc-title-single" title={doc.title}>{doc.title}</Text>
+                )}
                 {doc.pinned && (
                   <PushpinOutlined
                     aria-label="置顶"
@@ -192,7 +249,16 @@ export default function DocumentTable({
         tableLayout="fixed"
         locale={{ emptyText: emptyText ?? '暂无内容' }}
         onRow={doc => ({
-          onClick: () => onOpen(doc),
+          onClick: event => (onRowActivate ? onRowActivate(event, doc) : onOpen(doc)),
+          className: selectedIds.includes(doc.id) ? 'cn-doc-row-selected' : undefined,
+          onContextMenu: event => {
+            if (!onRowContextMenu) return
+            event.preventDefault()
+            onRowContextMenu(event, doc)
+          },
+          onKeyDown: event => onRowKeyDown?.(event, doc),
+          // 可聚焦：F2 就地重命名需要一个「当前行」的落点（需求 0197 C3）
+          tabIndex: 0,
           'data-testid': `doc-row-${doc.id}`,
           style: { cursor: 'pointer' },
         })}
