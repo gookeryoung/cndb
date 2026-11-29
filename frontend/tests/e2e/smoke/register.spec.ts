@@ -2,7 +2,7 @@
  *
  * 覆盖场景：
  * - 匿名访问 /register 可正常显示注册表单
- * - 注册成功后自动登录 → 进入 /w 工作区列表
+ * - 注册成功后自动登录 → 进入 /home 概览首页
  * - 重复用户名 → 显示错误提示
  *
  * 注：公开注册页已收窄为仅注册普通用户，不暴露三员角色选择.
@@ -41,7 +41,7 @@ test.describe("注册流程（仅 chromium-anon）", () => {
     await expect(page.getByPlaceholder("用户名")).toBeFocused()
   })
 
-  test("注册成功 → 自动登录 → 进入 /w 工作区列表", async ({ page }) => {
+  test("注册成功 → 自动登录 → 进入 /home 概览首页", async ({ page }) => {
     const username = uniqueUsername()
 
     await page.goto("/register")
@@ -49,11 +49,11 @@ test.describe("注册流程（仅 chromium-anon）", () => {
     await page.getByPlaceholder("密码").fill("testpass123")
     await page.getByRole("button", { name: /^注\s*册$/ }).click()
 
-    // 注册成功后自动登录，跳转到 /w
-    await page.waitForURL(/\/w$/)
-    // 工作区列表关键锚点
-    await expect(page.getByTestId("workspace-list")).toBeVisible()
-    await expect(page.getByRole("heading", { level: 3, name: /我的工作区/ })).toBeVisible()
+    // 注册成功后自动登录，跳转到 /home（需求 0206 C5）
+    await page.waitForURL(/\/home$/)
+    // 概览首页关键锚点
+    await expect(page.getByTestId("home-landing")).toBeVisible()
+    await expect(page.getByTestId("home-summary")).toBeVisible()
   })
 
   test("重复用户名 → 显示错误提示", async ({ page }) => {
@@ -63,7 +63,7 @@ test.describe("注册流程（仅 chromium-anon）", () => {
     await page.getByPlaceholder("密码").fill("testpass123")
     await page.getByRole("button", { name: /^注\s*册$/ }).click()
 
-    // 应该留在注册页，不跳转（toHaveURL 自动等待确认未重定向 /w）
+    // 应该留在注册页，不跳转（toHaveURL 自动等待确认未重定向 /home）
     await expect(page).toHaveURL(/\/register/);
     await expect(page.getByPlaceholder("用户名")).toBeVisible()
     await expect(page.getByPlaceholder("密码")).toBeVisible()

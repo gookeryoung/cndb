@@ -9,13 +9,13 @@ const TOUR_DONE_KEY = "cndb_onboarding_done_v1";
 /** 进入第一个工作区的员工表 Grid 页（与 grid.spec.ts 的 gotoGrid 同源） */
 async function gotoGrid(page: Page) {
   await page.goto("/");
-  await page.waitForURL(/\/w/);
+  await page.waitForURL(/\/home$/);
+  await page.goto("/w");
+  await page.waitForURL(/\/w$/);
 
-  if (page.url().match(/\/w\/?$/)) {
-    const firstRow = page.locator('[data-testid^="workspace-row-"]').first();
-    await expect(firstRow).toBeVisible({ timeout: 10000 });
-    await firstRow.locator(".cn-ws-row-main").first().click();
-  }
+  const firstRow = page.locator('[data-testid^="workspace-row-"]').first();
+  await expect(firstRow).toBeVisible({ timeout: 10000 });
+  await firstRow.locator(".cn-ws-row-main").first().click();
 
   await page.waitForURL(/\/w\/\d+/);
   await page.getByRole("menuitem", { name: /员工表/ }).click();

@@ -218,12 +218,12 @@ function assertWithinBaseline(
 
 async function gotoGrid(page: Page): Promise<void> {
   await page.goto("/")
-  await page.waitForURL(/\/w/)
-  if (page.url().match(/\/w\/?$/)) {
-    const firstRow = page.locator('[data-testid^="workspace-row-"]').first()
-    await expect(firstRow).toBeVisible({ timeout: 10000 })
-    await firstRow.locator(".cn-ws-row-main").first().click()
-  }
+  await page.waitForURL(/\/home$/)
+  await page.goto("/w")
+  await page.waitForURL(/\/w$/)
+  const firstRow = page.locator('[data-testid^="workspace-row-"]').first()
+  await expect(firstRow).toBeVisible({ timeout: 10000 })
+  await firstRow.locator(".cn-ws-row-main").first().click()
   await page.waitForURL(/\/w\/\d+/)
   await page.getByRole("menuitem", { name: /员工表/ }).click()
   await page.waitForURL(/\/tables\/\d+/)

@@ -65,11 +65,11 @@ test("登录页：表单校验 / 提交可用，且无 ref 相关运行期错误
   await submit.click();
   await expect(page.getByText("用户名或密码错误")).toBeVisible();
 
-  // 4) 立即改对提交（500ms 防抖窗口内的竞态）→ 必须真正进入 /w，不得被弹回
+  // 4) 立即改对提交（500ms 防抖窗口内的竞态）→ 必须真正进入 /home，不得被弹回
   await password.fill(DEMO_PASS);
   await submit.click();
-  await expect(page).toHaveURL(/\/w$/, { timeout: 30_000 });
-  await expect(page.getByTestId("workspace-list")).toBeVisible({ timeout: 30_000 });
+  await expect(page).toHaveURL(/\/home$/, { timeout: 30_000 });
+  await expect(page.getByTestId("home-landing")).toBeVisible({ timeout: 30_000 });
 
   // 5) 全程不得出现 ref 相关报错，也不得有未捕获异常
   const allMessages = [...pageErrors, ...consoleErrors].join("\n");

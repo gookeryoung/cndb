@@ -5,19 +5,17 @@ import type { Page } from "@playwright/test";
 const ANON = ["setup", "chromium-anon"];
 
 async function gotoGrid(page: Page) {
-  // 先进入应用根路径（登录后）
+  // 先进入应用根路径（登录后落到 /home 概览，需求 0206 C5）
   await page.goto("/");
+  await page.waitForURL(/\/home$/);
+  // 概览页不列工作区行，显式转到 /w 工作区列表
+  await page.goto("/w");
+  await page.waitForURL(/\/w$/);
 
-  // 等待离开登录页
-  await page.waitForURL(/\/w/);
-
-  // 如果停留在 /w（工作区列表），则点击第一个工作区行进入（GitHub 风格可折叠行列表）
-  if (page.url().match(/\/w\/?$/)) {
-    // 等待工作区列表行加载
-    const firstRow = page.locator('[data-testid^="workspace-row-"]').first();
-    await expect(firstRow).toBeVisible({ timeout: 10000 });
-    await firstRow.locator(".cn-ws-row-main").first().click();
-  }
+  // 点第一个工作区行进入（GitHub 风格可折叠行列表）
+  const firstRow = page.locator('[data-testid^="workspace-row-"]').first();
+  await expect(firstRow).toBeVisible({ timeout: 10000 });
+  await firstRow.locator(".cn-ws-row-main").first().click();
 
   // 现在应该在某个工作区下
   await page.waitForURL(/\/w\/\d+/);

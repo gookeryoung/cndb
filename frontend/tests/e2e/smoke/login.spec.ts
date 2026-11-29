@@ -35,14 +35,14 @@ test.describe("匿名（chromium-anon only）", () => {
     await expect(page.getByPlaceholder("用户名或邮箱")).toBeFocused();
   });
 
-  test("表单登录成功 → 进入工作区列表 /w", async ({ page }) => {
+  test("表单登录成功 → 进入 /home 概览首页", async ({ page }) => {
     await page.goto("/login");
     await page.getByPlaceholder("用户名或邮箱").fill("demo");
     await page.getByPlaceholder("密码").fill("demo1234");
     await page.getByRole("button", { name: /^登\s*录$/ }).click();
-    await page.waitForURL(/\/w$/);
-    await expect(page.getByTestId("workspace-list")).toBeVisible();
-    await expect(page.getByRole("heading", { level: 3, name: /我的工作区/ })).toBeVisible();
+    await page.waitForURL(/\/home$/);
+    await expect(page.getByTestId("home-landing")).toBeVisible();
+    await expect(page.getByTestId("home-landing-title")).toHaveText(/概览/);
   });
 
   test("错误密码 → 保留在登录页并显示错误", async ({ page }) => {
@@ -50,7 +50,7 @@ test.describe("匿名（chromium-anon only）", () => {
     await page.getByPlaceholder("用户名或邮箱").fill("demo");
     await page.getByPlaceholder("密码").fill("wrong-password");
     await page.getByRole("button", { name: /^登\s*录$/ }).click();
-    // 错误密码应保留在登录页，不跳转（toHaveURL 自动等待确认未重定向 /w）
+    // 错误密码应保留在登录页，不跳转（toHaveURL 自动等待确认未重定向 /home）
     await expect(page).toHaveURL(/\/login/);
     await expect(page.getByPlaceholder("用户名或邮箱")).toBeVisible();
     await expect(page.getByPlaceholder("密码")).toBeVisible();
@@ -68,8 +68,8 @@ test.describe("匿名（chromium-anon only）", () => {
 
     await page.getByPlaceholder("密码").fill("demo1234");
     await page.getByRole("button", { name: /^登\s*录$/ }).click();
-    await expect(page).toHaveURL(/\/w$/, { timeout: 15_000 });
-    await expect(page.getByTestId("workspace-list")).toBeVisible();
+    await expect(page).toHaveURL(/\/home$/, { timeout: 15_000 });
+    await expect(page.getByTestId("home-landing")).toBeVisible();
   });
 });
 
@@ -78,10 +78,9 @@ test.describe("匿名（chromium-anon only）", () => {
 test.describe("已登录会话（chromium-authed only）", () => {
   test.skip(isAnon, "anon 项目无 StorageState，跳过");
 
-  test("已登录访问根 / → 自动重定向到 /w 工作区列表", async ({ page }) => {
+  test("已登录访问根 / → 自动重定向到 /home 概览首页", async ({ page }) => {
     await page.goto("/");
-    await page.waitForURL(/\/w$/);
-    await expect(page.getByTestId("workspace-list")).toBeVisible();
-    await expect(page.getByRole("heading", { level: 3, name: /我的工作区/ })).toBeVisible();
+    await page.waitForURL(/\/home$/);
+    await expect(page.getByTestId("home-landing")).toBeVisible();
   });
 });

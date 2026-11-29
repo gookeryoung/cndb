@@ -21,8 +21,8 @@ test("登录并持久化 StorageState", async ({ page }) => {
   await passwordInput.fill(DEMO_PASS);
   await loginButton.click();
 
-  // 登录后进入 /w（工作区列表视图）
-  await page.waitForURL(/\/w$/);
+  // 登录后进入 /home 概览首页（需求 0206 C5：默认落地页由 /w 改为 /home）
+  await page.waitForURL(/\/home$/);
   // token 写入 localStorage 后才落盘 state，避免保存到空态
   await page.waitForFunction(
     () => !!window.localStorage.getItem("cndb_access_token"),
