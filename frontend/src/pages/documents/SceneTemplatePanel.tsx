@@ -19,6 +19,8 @@ import { SceneThumbnail } from './scene/SceneReadonlyView'
 import { sceneSvgDataUrl } from './scene/sceneSvg'
 import { sceneSummary } from './scene/sceneSvg'
 import { parseScene } from './scene/sceneModel'
+// 面板样式随本页 chunk 加载（docs/DESIGN_SYSTEM.md §1.1），不占首屏 CSS
+import './SceneTemplatePanel.css'
 
 export default function SceneTemplatePanel() {
   const { wid } = useParams()

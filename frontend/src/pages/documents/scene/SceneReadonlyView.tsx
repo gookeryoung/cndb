@@ -16,6 +16,8 @@ import { Alert, Button, Empty, Segmented, Space, Tag, Tooltip } from 'antd'
 import { DownloadOutlined, ExpandOutlined } from '@ant-design/icons'
 import { parseScene, sceneErrorText, type SceneParseResult } from './sceneModel'
 import { renderSceneSvg, sceneSvgDataUrl, type SceneSvgOptions } from './sceneSvg'
+// 本文件样式随所属 lazy chunk 加载（docs/DESIGN_SYSTEM.md §1.1）：.cn-scene-* 只有这里用
+import './SceneReadonlyView.css'
 
 export interface SceneReadonlyViewProps {
   /** 场景 JSON 正文（markdown 之外的另一个体裁） */

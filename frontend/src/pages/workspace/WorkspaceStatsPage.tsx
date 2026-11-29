@@ -26,6 +26,8 @@ import { formatSize } from '@/utils/formatSize'
 import { workspaceModulesFeatures, WORKSPACE_MODULE_LABEL, normalizeModules } from '@/utils/workspaceModules'
 import { VISIBILITY_LABEL } from '@/pages/settings/workspaceRoles'
 import { normalizeWorkspaceStatsSection } from './workspaceStatsSections'
+// 贡献统计样式随本页 chunk 加载（docs/DESIGN_SYSTEM.md §1.1）
+import './ContributionCharts.css'
 import ContributionCharts from './ContributionCharts'
 import {
   ContributionBreakdown,
