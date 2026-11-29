@@ -17,7 +17,30 @@ import path from "node:path"
 import { publishedDocRow, publishedDocUrl } from "./docFixtures"
 
 const ANON = ["setup", "chromium-anon"]
-const TOLERANCE = 0.15
+/**
+ * 容差按**指标类别**分开（2026-11-29 修复，基于真 runner 实测）。
+ *
+ * 体积类（js / css / font / total bytes）是**确定性**的：同一份代码在不同 runner 上
+ * 实测差异 ≤ 0.3%（只差构建 hash）。加了个重依赖 / 去掉一个 lazy 必然把它推上去，
+ * 所以保持 ±15% 的紧口径。
+ *
+ * 时序类（lcp / fcp）是**机器相关**的：同一份代码在 4 台不同 Azure region 的 runner 上
+ * 实测 coldGrid.lcp = 524 / 532 / 656 / 688ms（spread **+31%**），且同一次 run 内
+ * 5 条旅程的 lcp 同高同低（要么全在 524~536，要么全在 656~692）——这是机型 / 邻居噪声
+ * 造成的整机双峰，不是页面回归。而 `perf-baseline-ci.mjs` 每次 job 只在**一台** runner 上
+ * 跑 N 轮，采出的中位数天生是单机读数，无论重采多少次都盖不住跨机器方差：
+ * 实测同一份代码 5 条旅程全部 **2/4 次**超阈值（假阳性率约 50%）。
+ *
+ * 因此时序容差放宽到 +40%（覆盖实测 31% 并留余量），仍能拦住有意义的回归
+ * （lcp 532 → 745 以上必红），而真实回归的兜底靠与基线无关的硬上限
+ * （lcp/fcp 4500ms、eventMax 600ms、longTaskMax 400ms、DOM 8000）。
+ * ADR 0116 C10 要求「连续 10 次 CI 基线稳定后才收紧」——该前提从未满足过
+ * （ci 基线只采了 3 轮单机），这次是把口径回退到「不被环境方差误伤」的基线。
+ */
+const BYTE_TOLERANCE = 0.15
+const TIMING_TOLERANCE = 0.4
+/** 时序类指标：按 TIMING_TOLERANCE 比较，其余按 BYTE_TOLERANCE */
+const TIMING_METRICS = new Set(["lcp", "fcp"])
 /**
  * `ci` 段的时序基线曾采自「本地 CI=true 复现 runner」，与真 GitHub runner 差 20%~60%，
  * 因此 2026-11-28 曾临时放宽 `ci` 时序容差到 +60% 以分离「环境差」与「真回归」。
@@ -184,10 +207,12 @@ function assertWithinBaseline(
   for (const [key, expected] of Object.entries(baseline)) {
     if (typeof expected !== "number" || expected <= 0) continue
     const actual = metrics[key as keyof JourneyMetrics]
+    // 时序 / 体积分开容差：见文件头 TIMING_METRICS 说明（跨 runner 时序方差 +31%）
+    const tolerance = TIMING_METRICS.has(key) ? TIMING_TOLERANCE : BYTE_TOLERANCE
     expect(
       actual,
-      `${name} ${key} 超出基线：实际 ${actual}，基线 ${expected}（容差 +${TOLERANCE * 100}%）`,
-    ).toBeLessThanOrEqual(Math.ceil(expected * (1 + TOLERANCE)))
+      `${name} ${key} 超出基线：实际 ${actual}，基线 ${expected}（容差 +${tolerance * 100}%）`,
+    ).toBeLessThanOrEqual(Math.ceil(expected * (1 + tolerance)))
   }
 }
 

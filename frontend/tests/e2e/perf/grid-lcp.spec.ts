@@ -23,8 +23,18 @@ const ANON = ["setup", "chromium-anon"];
 
 /** 硬上限（ADR 0116 C10）：比基线推导值再兜一层，真实回归一定触发，环境再抖也不放过。 */
 const LCP_HARD_CAP_MS = 4500;
-/** 相对基线的容差（ADR 0116 C10：中位数 +10%）。 */
-const LCP_TOLERANCE = 0.1;
+/**
+ * 相对基线的容差（2026-11-29 从 +10% 改为 +40%，口径同 journeys.spec.ts）。
+ *
+ * 原 +10% 的前提是「基线来自真 runner 且连续 10 次稳定」（ADR 0116 C10），但该前提
+ * 从未满足：`perf-baseline-ci.mjs` 每次 job 只在**一台** runner 上跑 N 轮，采出的中位数
+ * 天生是单机读数，而 E2E 实际落在 4 个不同 Azure region。实测同一份代码：
+ * coldGrid.lcp = 524 / 532 / 656 / 688ms（spread +31%），且同一次 run 内 5 条旅程同高
+ * 同低 = 整机双峰；而 jsBytes 只差 0.3%（体积是确定性的）。
+ * +40% 覆盖实测 31% 并留余量，仍能拦住真回归（532 → 745 以上必红）；
+ * 与基线无关的硬上限 4500ms 仍是真回归的最终兜底。
+ */
+const LCP_TOLERANCE = 0.4;
 /** 基线缺失时回退的保守上限（与收紧前口径一致），避免没有基线就完全不设限。 */
 const LCP_FALLBACK_MS = 5000;
 

@@ -6,10 +6,22 @@
  * - 每个用例后清空 localStorage / sessionStorage，保证用例间隔离
  */
 import '@testing-library/jest-dom/vitest'
-import { act, cleanup } from '@testing-library/react'
+import { act, cleanup, configure } from '@testing-library/react'
 import { message } from 'antd'
 import { afterAll, afterEach, beforeAll, vi } from 'vitest'
 import { server } from './msw'
+
+// ── RTL 异步等待预算 ────────────────────────────────────────────────
+// 默认 `asyncUtilTimeout = 1000ms` 是给「单机单 worker」标定的。CI 的 vitest 分片带
+// v8 覆盖率插桩 + 4 worker 跑在 4 vCPU runner 上，一次 `findBy*` 可能要等 React 调度、
+// MSW 拦截回包与动态 `import()` 的 chunk 解析，实测能越过 1s（同一个文件本机全绿、
+// CI 报 `Unable to find ... [data-testid]`）。
+//
+// 注意这**不是**放宽断言：只把「等多久」拉长，等不到仍然失败；上限仍受
+// `testTimeout`（10s）约束，且 `findBy*` 一旦命中就立刻返回，快路径不受影响。
+// 反向验证：把该值临时调到 30ms，`DesignEditorPage.test.tsx` 与
+// `ContentTemplatePanel.test.tsx` 里恰好是 CI 报错的那几条用例变红。
+configure({ asyncUtilTimeout: 5_000 })
 
 // ── polyfill：matchMedia（antd 响应式断点依赖）────────────────────────
 if (typeof window !== 'undefined' && !window.matchMedia) {

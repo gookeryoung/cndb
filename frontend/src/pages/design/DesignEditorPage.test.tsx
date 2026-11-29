@@ -8,7 +8,7 @@
  * viewer 只读 / 版本回看与恢复（工具栏版本历史图标入口）.
  */
 
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi, beforeAll } from 'vitest'
 import { useEffect } from 'react'
 import { delay, http, HttpResponse } from 'msw'
 import { act, fireEvent, screen, waitFor } from '@testing-library/react'
@@ -17,6 +17,7 @@ import { startCompletion } from '@codemirror/autocomplete'
 import { Routes, Route } from 'react-router-dom'
 import DesignEditorPage, { AUTO_SAVE_DELAY, PARAMS_COLLAPSED_KEY, SPLIT_KEY } from './DesignEditorPage'
 import { renderProviders } from '@/test/render-providers'
+import { preloadDesignDrawers } from '@/test/preloadDesignDrawers'
 import { clearHiddenKeys, getHiddenKeys, setHiddenKeys } from './designVisibility'
 import { mockWorkspace, server } from '@/test/msw'
 import type {
@@ -98,6 +99,12 @@ vi.mock('./DesignMoreMenu', () => ({
 }))
 
 const AUTH = { initialAuth: { user: null, token: 'fake' } }
+
+// 版本历史 / 库引用 / 发布弹窗在页面里是 React.lazy（H31 首屏体积预算）。
+// 预加载成已缓存模块，避免 CI 高负载下 Suspense 的 chunk 解析越过 RTL 异步预算。
+beforeAll(async () => {
+  await preloadDesignDrawers()
+})
 
 const CONTENT = [
   'param width = 80',
