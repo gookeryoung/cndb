@@ -198,7 +198,7 @@ function ContributionSection({
         </div>
       )}
       {isError ? (
-        <Alert type="error" showIcon message="贡献统计加载失败" description="请稍后重试。" />
+        <Alert type="error" showIcon title="贡献统计加载失败" description="请稍后重试。" />
       ) : isEmpty ? (
         <div className="cn-ws-stats-empty" data-testid="ws-contribution-empty">
           <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无贡献数据" />

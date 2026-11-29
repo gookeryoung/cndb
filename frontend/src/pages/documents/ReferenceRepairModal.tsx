@@ -133,7 +133,7 @@ export default function ReferenceRepairModal({
         <Alert
           type="info"
           showIcon
-          message="修复会改写正文并生成新版本（可回滚）"
+          title="修复会改写正文并生成新版本（可回滚）"
           description="只替换失效的引用片段，代码块内文本与其余内容不变；「表格快照」是修复时刻的静态数据，之后不会随原表更新。"
         />
 

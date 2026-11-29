@@ -540,7 +540,7 @@ export default function ExportTemplatePanel() {
         <Alert
           type="info"
           showIcon
-          message="模板属于工作区"
+          title="模板属于工作区"
           description="请先进入一个工作区，再在「导出模板」页签管理该工作区的文档导出模板。"
         />
       </>
@@ -740,7 +740,7 @@ export default function ExportTemplatePanel() {
           type="warning"
           showIcon
           className="cn-doc-tpl-note"
-          message="只读浏览：仅工作区所有者 / 编辑者可以新增或修改模板。"
+          title="只读浏览：仅工作区所有者 / 编辑者可以新增或修改模板。"
         />
       )}
 

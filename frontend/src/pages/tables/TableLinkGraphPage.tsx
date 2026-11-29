@@ -931,7 +931,7 @@ export default function TableLinkGraphPage() {
           style={{ marginBottom: SPACE.lg }}
         />
       )}
-      {graphQuery.isError && <Alert type="error" showIcon message="关联图加载失败" />}
+      {graphQuery.isError && <Alert type="error" showIcon title="关联图加载失败" />}
 
       <div className="cn-tgraph-toolbar" data-testid="table-graph-filter-bar">
         <Input
@@ -1211,7 +1211,7 @@ export default function TableLinkGraphPage() {
           type="info"
           showIcon
           data-testid="table-graph-connect-hint"
-          message={`正在从「${connectFrom.name}」连线：点另一个表作为目标，按 ESC 取消`}
+          title={`正在从「${connectFrom.name}」连线：点另一个表作为目标，按 ESC 取消`}
           action={
             <Button size="small" data-testid="table-graph-connect-cancel" onClick={cancelConnect}>
               取消

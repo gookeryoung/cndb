@@ -158,7 +158,7 @@ export default function MoveDocumentModal({
             type="info"
             showIcon
             data-testid="move-document-empty"
-            message="没有可移动的目标工作区"
+            title="没有可移动的目标工作区"
             description="目标工作区需要「你是编辑者及以上」且已启用文档模块。"
           />
         ) : (
@@ -207,7 +207,7 @@ export default function MoveDocumentModal({
           type="warning"
           showIcon
           data-testid="move-document-impact"
-          message="移动后的影响"
+          title="移动后的影响"
           description={(
             <ul style={{ margin: 0, paddingInlineStart: 'var(--cn-space-lg)', fontSize: 'var(--cn-text-xs)' }}>
               <li>源工作区成员将不再能访问这些文档（含目录树、检索、版本与导出）。</li>

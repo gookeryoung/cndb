@@ -792,7 +792,7 @@ export default function DesignEditorPage() {
           type="info"
           showIcon
           data-testid="design-mobile-readonly-hint"
-          message="手机上仅支持查看设计，编辑请在桌面端进行"
+          title="手机上仅支持查看设计，编辑请在桌面端进行"
           description="3D 预览与参数编辑在移动端不可靠，需要改动源码 / 参数时请在桌面浏览器打开本页。"
         />
       )}
@@ -802,7 +802,7 @@ export default function DesignEditorPage() {
           type="info"
           showIcon
           data-testid="design-draft-recovery"
-          message="检测到未保存的编辑"
+          title="检测到未保存的编辑"
           description={
             `上次编辑基于 v${draftPrompt.base_version_number}`
             + `（当前 v${draftPrompt.current_version_number}），自动保存只写草稿、未生成版本。`
@@ -828,7 +828,7 @@ export default function DesignEditorPage() {
         <Alert
           type="error"
           showIcon
-          message="保存被拒绝（草稿已保留）"
+          title="保存被拒绝（草稿已保留）"
           description={saveError}
           closable
           onClose={() => setSaveError('')}
@@ -840,7 +840,7 @@ export default function DesignEditorPage() {
           type="warning"
           showIcon
           data-testid="design-stale-banner"
-          message="依赖的零件文件已更新，当前打开的是旧快照"
+          title="依赖的零件文件已更新，当前打开的是旧快照"
           description="历史版本按依赖快照复现（不取最新）；点击刷新将以最新依赖重新编译并保存新版本。"
           action={(
             <Button

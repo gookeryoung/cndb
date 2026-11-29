@@ -1219,7 +1219,7 @@ export default function DocumentGraphPage() {
           }
         />
       )}
-      {graphQuery.isError && <Alert type="error" showIcon message="图谱加载失败" />}
+      {graphQuery.isError && <Alert type="error" showIcon title="图谱加载失败" />}
 
       {/* 统计融入图 UI（0189 C6 修订）：读数变成画布右上角的胶囊簇，与图例 / 控制簇同一浮层语言；
           中心文档 Tag 也收进来，筛选条整体取消 */}

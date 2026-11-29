@@ -145,7 +145,7 @@ export default function LinkedTablePage() {
             type="warning"
             showIcon
             data-testid="linked-table-denied"
-            message="你目前无法读取该链接的数据"
+            title="你目前无法读取该链接的数据"
             description="链接为只读引用，需要你在源工作区具备读取权限。请联系源工作区拥有者把你加为查看者，或请其重新批准该链接。"
           />
         ) : fieldsLoading ? (

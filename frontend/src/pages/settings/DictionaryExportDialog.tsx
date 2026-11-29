@@ -151,7 +151,7 @@ export default function DictionaryExportDialog({
           type="warning"
           showIcon
           style={{ marginBottom: 12 }}
-          message="上次导出后表结构已变更"
+          title="上次导出后表结构已变更"
           description="字段有增删或类型 / 约束 / 顺序变化，建议重新导出以保持文档与实现一致。"
           data-testid="dictionary-stale-hint"
         />
