@@ -10,7 +10,7 @@
 |---|---|---|
 | 十分钟上手（工作区 → 数据表 → 视图 → 文档） | `/help/quick-start/workflow` | ADR 0105 |
 | 顶栏、页签、视图栏与常用入口 | `/help/quick-start/ui-tour` | ADR 0105 |
-| 主页「我的工作区 / 我的团队 / 我的视图」 | `/help/quick-start/ui-tour#help-entries--home` | 0160、0162、0204 |
+| 主页「概览 / 全部工作区 / 全部团队」三页与左栏导航 | `/help/quick-start/ui-tour#help-entries--home` | 0160、0162、0204、0206 |
 | 默认落地页顺序 | `/help/configuration/personal#help-landing` | 0161 |
 
 ## 协作与权限

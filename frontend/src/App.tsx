@@ -18,7 +18,9 @@ import { onAuthExpired } from '@/api/client'
 const MainLayout = lazy(() => import('@/layouts/MainLayout'))
 const LoginPage = lazy(() => import('@/pages/auth/LoginPage'))
 const RegisterPage = lazy(() => import('@/pages/auth/RegisterPage'))
+const HomeLanding = lazy(() => import('@/pages/home/HomeLanding'))
 const WorkspaceList = lazy(() => import('@/pages/workspace/WorkspaceList'))
+const TeamListPage = lazy(() => import('@/pages/team/TeamListPage'))
 const TeamPage = lazy(() => import('@/pages/team/TeamPage'))
 const LinkedTablePage = lazy(() => import('@/pages/grid/LinkedTablePage'))
 const TablesList = lazy(() => import('@/pages/workspace/TablesList'))
@@ -99,9 +101,12 @@ function AuthenticatedApp() {
         <Route path="/public/share/:token" element={<PublicSharePage />} />
 
         <Route path="/" element={<ProtectedRoute><MainLayout /></ProtectedRoute>}>
-          <Route index element={<Navigate to="/w" replace />} />
+          {/* 概览首页（需求 0206 C1）：/ 与登录后落到这里，与工作区列表 / 团队列表分层 */}
+          <Route index element={<Navigate to="/home" replace />} />
+          <Route path="home" element={<HomeLanding />} />
           <Route path="w" element={<WorkspaceList />} />
-          <Route path="teams" element={<TeamPage />} />
+          {/* 全部团队列表（需求 0206 C3）：此前 /teams 直接重定向到第一个团队，缺列表层 */}
+          <Route path="teams" element={<TeamListPage />} />
           {/* 团队上下文（需求 0157 C3）：/teams/:tid?section= 深链，选中团队来自 URL */}
           <Route path="teams/:tid" element={<TeamPage />} />
           <Route path="w/:wid" element={<WorkspaceLanding />} />
@@ -215,7 +220,7 @@ function AuthenticatedApp() {
           <Route path="help/:sectionKey/:topicKey" element={<HelpDocsPage />} />
         </Route>
 
-        <Route path="*" element={<Navigate to="/w" replace />} />
+        <Route path="*" element={<Navigate to="/home" replace />} />
         </Routes>
       </Suspense>
     </ErrorBoundary>

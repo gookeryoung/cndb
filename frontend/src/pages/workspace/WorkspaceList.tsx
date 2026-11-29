@@ -47,10 +47,8 @@ import {
   scopeOptions, type WorkspaceGroup, type WorkspaceScope,
 } from './workspaceGroups'
 import { formatDateTime, formatRelativeTime } from '@/utils/datetime'
-import { teamRoleLabel } from '@/utils/roleLabels'
 import WorkspaceSettingsModal from '@/pages/settings/WorkspaceSettingsModal'
 import WorkspaceBackupDialog from '@/pages/settings/WorkspaceBackupDialog'
-import MyViewsPanel from './MyViewsPanel'
 
 const { Title, Text } = Typography
 
@@ -201,13 +199,6 @@ export default function WorkspaceList() {
     )
   }, [workspaces, search, prefs?.workspace_order, effectiveScope])
 
-  /** 工作区 → 团队名（「我的视图」面板的收藏项要显示所属团队，避免只看到工作区名） */
-  const teamByWorkspaceId = useMemo(() => new Map(
-    workspaces
-      .filter(ws => ws.team)
-      .map(ws => [String(ws.id), ws.team!.name] as const),
-  ), [workspaces])
-
   const starred = filteredWorkspaces.filter(w => w.pinned)
   /** 是否展示团队层级（无团队归属时保持现状，C9） */
   const showTeamGrouping = hasTeamGrouping(teams, workspaces)
@@ -289,9 +280,10 @@ export default function WorkspaceList() {
 
   return (
     <div className="cn-page cn-home-page" data-testid="workspace-list">
-      {/* 左右双板块：左侧「我的工作区」卡片（标题 + 搜索 + 新建/导入 + 列表）与右侧「我的视图」卡片同高。
-          内容宽度由 `.cn-home-page` 的 max-width 收口（需求 0160 C2）：超宽屏不再把行拉成两头空。 */}
-      <div className="cn-home-split" data-testid="workspace-home-split">
+      {/* 单板块：本页只做「工作区列表」一件事（需求 0206 C2）。
+          「我的视图」右栏与「我的团队」板块已迁到概览首页 `/home`，
+          避免同一页并列三种职责（列表 / 我的视图 / 我的团队）。 */}
+      <div className="cn-ws-list-page" data-testid="workspace-list-panel">
         <div className="cn-home-main">
           {/* 工具栏 —— 移动端纵向堆叠：标题整行、搜索框占满、按钮均分，避免固定宽度导致横向溢出 */}
           <div
@@ -307,10 +299,12 @@ export default function WorkspaceList() {
             }}
           >
             <div>
-              <Title level={3} style={{ margin: 0 }}><FolderOpenOutlined style={{ marginRight: 8 }} />我的工作区</Title>
-              <Text type="secondary">
-                {showTeamGrouping ? '按团队分组浏览；收藏工作区置顶，团队内工作区平铺' : '选择或创建一个工作区开始协作'}
-              </Text>
+              {/* 需求 0206 C2 / C5：本页退化为**纯工作区列表**，标题与 rail / 切换器同名
+                  「全部工作区」（此前叫「我的工作区」，与 rail 分组同名却不同指）。
+                  「我的团队 / 我的视图 / 最近访问」已迁到概览首页 `/home`。 */}
+              <Title level={3} style={{ margin: 0 }} data-testid="workspace-list-title">
+                <FolderOpenOutlined style={{ marginRight: 8 }} />全部工作区
+              </Title>
             </div>
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
               <SearchInput
@@ -495,66 +489,7 @@ export default function WorkspaceList() {
           )}
         </div>
 
-        {/* 右侧「我的视图」：桌面固定宽分栏，<992px 由 CSS 堆叠到工作区下方 */}
-        <aside className="cn-home-aside" data-testid="workspace-home-aside">
-          <MyViewsPanel teamByWorkspaceId={teamByWorkspaceId} />
-        </aside>
       </div>
-
-      {/* 我的团队板块（2026-11-26 新增；需求 0204 C2 去掉 `teams.length > 0` 门控）：
-          主页内容区**常驻**团队入口，行内标注角色与规模；无团队时给出与「我的工作区」同范式的
-          引导（不是 Empty 空壳），并直接给「新建团队」一级动作。 */}
-      <section className="cn-home-teams" data-testid="home-teams-panel" aria-label="我的团队">
-        <header className="cn-myviews-head">
-          <TeamOutlined />
-          <span className="cn-myviews-title">我的团队</span>
-          <span className="cn-myviews-count" data-testid="home-teams-count">{teams.length}</span>
-        </header>
-        {teams.length === 0 ? (
-          <div className="cn-home-teams-empty" data-testid="home-teams-empty">
-            <p className="cn-home-teams-empty-text" data-testid="home-teams-empty-text">
-              团队是工作区的组织层：统一管理成员、策略与团队内工作区。
-              团队成员默认仍然看不到工作区数据，数据权限始终由各工作区的成员角色决定。
-            </p>
-            <div className="cn-home-teams-empty-actions">
-              <Button
-                type="primary"
-                icon={<PlusOutlined />}
-                data-testid="home-teams-empty-create"
-                onClick={() => navigate('/teams?create=1')}
-              >
-                新建团队
-              </Button>
-              <Button
-                icon={<ApartmentOutlined />}
-                data-testid="home-teams-empty-open"
-                onClick={() => navigate('/teams')}
-              >
-                打开团队页
-              </Button>
-            </div>
-          </div>
-        ) : (
-          <div className="cn-home-teams-list">
-            {teams.map(team => (
-              <button
-                key={team.id}
-                type="button"
-                className="cn-home-teams-row"
-                data-testid={`home-team-row-${team.id}`}
-                onClick={() => navigate(`/teams/${team.id}`)}
-              >
-                <span className="cn-home-teams-icon" aria-hidden><ApartmentOutlined /></span>
-                <span className="cn-home-teams-name">{team.name}</span>
-                <span className="cn-home-teams-hint">
-                  {teamRoleLabel(team.current_user_role)} · {team.member_count ?? 0} 成员 · {team.workspace_count ?? 0} 工作区
-                </span>
-                <ArrowRightOutlined className="cn-home-teams-arrow" aria-hidden />
-              </button>
-            ))}
-          </div>
-        )}
-      </section>
 
       {/* 新建工作区 Modal — 扩展字段；条件渲染避免 Form.useForm 在未挂载时触发 warning */}
       {createOpen && (

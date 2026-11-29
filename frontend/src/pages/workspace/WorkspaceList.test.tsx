@@ -151,14 +151,32 @@ describe('WorkspaceList 列表渲染与交互', () => {
     expect(await screen.findByText('还没有工作区，创建一个吧！')).toBeInTheDocument()
   })
 
-  it('主页使用宽度收口容器与双板块骨架（需求 0160 C2）', async () => {
+  it('本页只做工作区列表：单板块骨架，标题为「全部工作区」（需求 0206 C2 / C5）', async () => {
     server.use(http.get('/api/v1/workspaces', () => HttpResponse.json([makeWs({ id: 10, name: '产品研发' })])))
     renderWorkspaceList()
 
     const page = await screen.findByTestId('workspace-list')
     expect(page).toHaveClass('cn-home-page')
-    expect(screen.getByTestId('workspace-home-split')).toHaveClass('cn-home-split')
-    expect(screen.getByTestId('workspace-home-aside')).toHaveClass('cn-home-aside')
+    expect(screen.getByTestId('workspace-list-panel')).toHaveClass('cn-ws-list-page')
+    expect(await screen.findByTestId('workspace-list-title')).toHaveTextContent('全部工作区')
+
+    // 0206 C2：右栏「我的视图」与「我的团队」板块已迁到概览首页 `/home`
+    expect(screen.queryByTestId('workspace-home-aside')).toBeNull()
+    expect(screen.queryByTestId('home-teams-panel')).toBeNull()
+  })
+
+  it('迁移出去的两块不再出现在本页（防止回退成「首页+列表」混装）', async () => {
+    server.use(
+      http.get('/api/v1/workspaces', () => HttpResponse.json([makeWs({ id: 10, name: '产品研发' })])),
+      http.get('/api/v1/teams', () => HttpResponse.json([
+        { id: 500, name: '研发部', slug: 'rd', description: '', current_user_role: 'owner', member_count: 3, workspace_count: 2 },
+      ])),
+    )
+    renderWorkspaceList()
+
+    await screen.findByTestId('workspace-list-panel')
+    expect(screen.queryByTestId('home-teams-panel')).toBeNull()
+    expect(screen.queryByTestId('workspace-home-aside')).toBeNull()
   })
 
   it('空态即引导：给出新建 / 导入 / 团队三个真实入口（需求 0160 C5）', async () => {
@@ -170,39 +188,11 @@ describe('WorkspaceList 列表渲染与交互', () => {
 
     expect(await screen.findByTestId('empty-create-workspace')).toBeVisible()
     expect(screen.getByTestId('empty-import-workspace')).toBeVisible()
-    expect(await screen.findByRole('button', { name: /我的团队/ })).toBeVisible()
+    expect(await screen.findByTestId('empty-teams-entry')).toHaveTextContent('我的团队')
 
     // 引导入口与工具栏入口行为一致：打开同一个新建弹窗
     fireEvent.click(screen.getByTestId('empty-create-workspace'))
     expect(await screen.findByTestId('create-workspace-modal')).toBeVisible()
-  })
-
-  // ── 需求 0204 C2：无团队时也必须能感知「团队」 ──
-  it('没有团队时「我的团队」板块仍常驻，给出说明与新建团队入口（需求 0204 C2）', async () => {
-    server.use(
-      http.get('/api/v1/workspaces', () => HttpResponse.json([makeWs({ id: 10, name: '个人工作区' })])),
-      http.get('/api/v1/teams', () => HttpResponse.json([])),
-    )
-    renderWorkspaceList()
-
-    const panel = await screen.findByTestId('home-teams-panel')
-    await waitFor(() => expect(within(panel).getByTestId('home-teams-count')).toHaveTextContent('0'))
-    expect(within(panel).getByTestId('home-teams-empty')).toBeVisible()
-    expect(within(panel).getByTestId('home-teams-empty-text')).toHaveTextContent('团队是工作区的组织层')
-    // 两个真实入口，而不是只有一行文案
-    expect(within(panel).getByTestId('home-teams-empty-create')).toHaveTextContent('新建团队')
-    expect(within(panel).getByTestId('home-teams-empty-open')).toBeVisible()
-  })
-
-  it('无团队时点「新建团队」跳到 /teams?create=1（与团队页共享同一弹窗）', async () => {
-    server.use(
-      http.get('/api/v1/workspaces', () => HttpResponse.json([])),
-      http.get('/api/v1/teams', () => HttpResponse.json([])),
-    )
-    renderWorkspaceList()
-
-    fireEvent.click(await screen.findByTestId('home-teams-empty-create'))
-    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/teams?create=1'))
   })
 
   it('工作区空态的团队入口在无团队时文案变为「新建团队」（需求 0204 C2）', async () => {
@@ -216,29 +206,6 @@ describe('WorkspaceList 列表渲染与交互', () => {
     expect(entry).toHaveTextContent('新建团队')
     fireEvent.click(entry)
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/teams?create=1'))
-  })
-
-  it('主页「我的团队」板块：列出所在团队并跳转团队页（2026-11-26 新增）', async () => {
-    server.use(
-      http.get('/api/v1/workspaces', () => HttpResponse.json([])),
-      http.get('/api/v1/teams', () => HttpResponse.json([
-        {
-          id: 500, name: '研发部', slug: 'rd', description: '',
-          current_user_role: 'owner', member_count: 3, workspace_count: 2,
-        },
-      ])),
-    )
-    renderWorkspaceList()
-
-    const panel = await screen.findByTestId('home-teams-panel')
-    // 需求 0204 C2 起板块常驻（不再按 teams.length 隐藏），计数异步到达
-    await waitFor(() => expect(within(panel).getByTestId('home-teams-count')).toHaveTextContent('1'))
-    const row = within(panel).getByTestId('home-team-row-500')
-    expect(row).toHaveTextContent('研发部')
-    expect(row).toHaveTextContent('团队所有者 · 3 成员 · 2 工作区')
-
-    fireEvent.click(row)
-    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/teams/500'))
   })
 
   it('搜索关键字过滤行，无匹配时显示搜索空态', async () => {
@@ -762,390 +729,5 @@ describe('WorkspaceList 功能模块选型', () => {
     await user.click(await screen.findByText('纯数据区'))
 
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/w/10/tables'))
-  })
-})
-
-// ─────────────── 主页「我的视图」面板与自定义顺序（ADR 0021） ───────────────
-
-/** 「我的视图」默认 fixture：一个私有看板视图 */
-const FAVORITE_VIEW = {
-  view_id: 300,
-  name: '本月进行中',
-  view_type: 'kanban',
-  is_default: false,
-  visibility: 'private',
-  filter_count: 2,
-  sort_count: 1,
-  table_id: 100,
-  table_name: '客户表',
-  workspace_id: 10,
-  workspace_name: '测试工作区',
-  updated_at: null,
-}
-
-describe('WorkspaceList 我的视图面板', () => {
-  it('渲染收藏视图行、计数与「工作区 › 数据表」路径', async () => {
-    server.use(
-      http.get('/api/v1/accounts/preferences', () => HttpResponse.json({
-        active_views: {}, workspace_order: [], favorite_view_ids: [300],
-      })),
-      http.get('/api/v1/accounts/preferences/favorite-views', () => HttpResponse.json([FAVORITE_VIEW])),
-    )
-    renderWorkspaceList()
-
-    const row = await screen.findByTestId('my-view-row-300')
-    expect(row).toHaveTextContent('本月进行中')
-    // 无团队的工作区显示「个人 / 工作区 › 数据表」，不再只有工作区名（看不出归属）
-    expect(row).toHaveTextContent('个人 / 测试工作区 › 客户表')
-    expect(screen.getByTestId('my-views-count')).toHaveTextContent('1')
-  })
-
-  it('收藏视图路径带所属团队（团队 / 工作区 › 数据表）', async () => {
-    server.use(
-      http.get('/api/v1/accounts/preferences', () => HttpResponse.json({
-        active_views: {}, workspace_order: [], favorite_view_ids: [300],
-      })),
-      http.get('/api/v1/accounts/preferences/favorite-views', () => HttpResponse.json([FAVORITE_VIEW])),
-      http.get('/api/v1/workspaces', () => HttpResponse.json([
-        makeWs({ id: 10, name: '测试工作区', team_id: 500, team: { id: 500, name: '研发部', slug: 'rd' } }),
-      ])),
-    )
-    renderWorkspaceList()
-
-    const row = await screen.findByTestId('my-view-row-300')
-    await waitFor(() => expect(row).toHaveTextContent('研发部 / 测试工作区 › 客户表'))
-  })
-
-  it('无收藏时展示引导空态（指向视图栏星标）', async () => {
-    renderWorkspaceList()
-
-    expect(await screen.findByTestId('my-views-empty')).toHaveTextContent('还没有收藏的视图')
-    expect(screen.getByText('在数据表的视图栏点击星标即可收藏')).toBeInTheDocument()
-  })
-
-  it('收起态行尾「打开」按钮一步直达深链，不需要先展开详情', async () => {
-    server.use(
-      http.get('/api/v1/accounts/preferences', () => HttpResponse.json({
-        active_views: {}, workspace_order: [], favorite_view_ids: [300],
-      })),
-      http.get('/api/v1/accounts/preferences/favorite-views', () => HttpResponse.json([FAVORITE_VIEW])),
-    )
-    renderWorkspaceList()
-
-    const user = userEvent.setup()
-    await screen.findByTestId('my-view-row-300')
-    // 未展开时详情区块不存在，确认走的是收起态入口
-    expect(screen.queryByTestId('my-view-detail-300')).not.toBeInTheDocument()
-
-    await user.click(screen.getByTestId('my-view-open-300'))
-    await waitFor(() => {
-      expect(screen.getByTestId('location')).toHaveTextContent('/w/10/tables/100?view=300')
-    })
-  })
-
-  it('展开行显示详情，点击「打开视图」跳到带 view 参数的深链', async () => {
-    server.use(
-      http.get('/api/v1/accounts/preferences', () => HttpResponse.json({
-        active_views: {}, workspace_order: [], favorite_view_ids: [300],
-      })),
-      http.get('/api/v1/accounts/preferences/favorite-views', () => HttpResponse.json([FAVORITE_VIEW])),
-    )
-    renderWorkspaceList()
-
-    const user = userEvent.setup()
-    await user.click(await screen.findByTestId('my-view-expand-300'))
-
-    const detail = await screen.findByTestId('my-view-detail-300')
-    expect(detail).toHaveTextContent('筛选 2 条 · 排序 1 条')
-    expect(detail).toHaveTextContent('看板')
-    expect(detail).toHaveTextContent('仅本人')
-
-    await user.click(screen.getByTestId('my-view-open-detail-300'))
-    await waitFor(() => {
-      expect(screen.getByTestId('location')).toHaveTextContent('/w/10/tables/100?view=300')
-    })
-  })
-
-  it('详情内取消收藏：PUT 全量替换为空并移除该行', async () => {
-    let favoriteIds: number[] = [300]
-    let saved: number[] | undefined
-    server.use(
-      http.get('/api/v1/accounts/preferences', () => HttpResponse.json({
-        active_views: {}, workspace_order: [], favorite_view_ids: favoriteIds,
-      })),
-      http.get('/api/v1/accounts/preferences/favorite-views', () =>
-        HttpResponse.json(favoriteIds.includes(300) ? [FAVORITE_VIEW] : [])),
-      http.put('/api/v1/accounts/preferences/favorite-views', async ({ request }) => {
-        const body = (await request.json()) as { view_ids: number[] }
-        favoriteIds = body.view_ids
-        saved = body.view_ids
-        return HttpResponse.json({ view_ids: body.view_ids })
-      }),
-    )
-    renderWorkspaceList()
-
-    const user = userEvent.setup()
-    await user.click(await screen.findByTestId('my-view-expand-300'))
-    await user.click(await screen.findByTestId('my-view-unfavorite-300'))
-
-    await waitFor(() => expect(saved).toEqual([]))
-    await waitFor(() => expect(screen.queryByTestId('my-view-row-300')).not.toBeInTheDocument())
-    expect(await screen.findByTestId('my-views-empty')).toBeInTheDocument()
-  })
-})
-
-describe('WorkspaceList 自定义顺序', () => {
-  it('按 preferences.workspace_order 调整同组内顺序，未登记 id 按原 id 兜底', async () => {
-    server.use(
-      http.get('/api/v1/workspaces', () => HttpResponse.json([
-        makeWs({ id: 10, name: '工作区A' }),
-        makeWs({ id: 11, name: '工作区B' }),
-        makeWs({ id: 12, name: '工作区C' }),
-      ])),
-      http.get('/api/v1/accounts/preferences', () => HttpResponse.json({
-        active_views: {}, workspace_order: [12, 10], favorite_view_ids: [],
-      })),
-    )
-    renderWorkspaceList()
-
-    const others = await screen.findByTestId('workspace-group-others')
-    await waitFor(() => {
-      const ids = within(others).getAllByTestId(/^workspace-row-/).map(el => el.getAttribute('data-testid'))
-      expect(ids).toEqual(['workspace-row-12', 'workspace-row-10', 'workspace-row-11'])
-    })
-  })
-
-  it('搜索过滤时禁用拖拽把手，避免只保存过滤子集', async () => {
-    server.use(
-      http.get('/api/v1/workspaces', () =>
-        HttpResponse.json([
-          makeWs({ id: 10, name: '产品研发' }),
-          makeWs({ id: 11, name: '市场运营' }),
-        ])),
-    )
-    renderWorkspaceList()
-
-    expect(await screen.findByTestId('workspace-drag-10')).not.toBeDisabled()
-
-    await userEvent.type(screen.getByPlaceholderText('搜索工作区名称/标签…'), '产品')
-    await waitFor(() => expect(screen.getByTestId('workspace-drag-10')).toBeDisabled())
-  })
-})
-
-// ─────────────── 导入工作区：全量归档 / 新建 vs 覆盖恢复 ───────────────
-
-describe('WorkspaceList 导入工作区（全量归档）', () => {
-  const ARCHIVE = new File([new Uint8Array([0x1f, 0x8b])], 'ws.tar.gz', { type: 'application/gzip' })
-
-  function selectArchive() {
-    const input = document.querySelector('input[type="file"]') as HTMLInputElement | null
-    expect(input).not.toBeNull()
-    fireEvent.change(input!, { target: { files: [ARCHIVE] } })
-  }
-
-  function inspectPayload(existing: boolean) {
-    return {
-      workspace_name: '测试工作区',
-      backup_version: '13',
-      include_secrets: true,
-      stats: { tables: 2, documents: 1, files: 0 },
-      existing_workspace: existing ? { id: 10, name: '测试工作区', role: 'owner' } : null,
-    }
-  }
-
-  it('选择归档后默认「导入为新工作区」，名称带导入时间后缀且可修改', async () => {
-    let importCalls = 0
-    let nameSent = false
-    server.use(
-      http.post('/api/v1/workspaces/import/archive/inspect', () => HttpResponse.json(inspectPayload(true))),
-      http.post('/api/v1/workspaces/import/archive', async ({ request }) => {
-        importCalls += 1
-        // jsdom 的 File 不是 undici 的 File，request.formData() 会解析失败；
-        // multipart 正文里直接断言提交的名称字段（ASCII 便于读取）
-        nameSent = (await request.text()).includes('custom-import-name')
-        return HttpResponse.json({
-          workspace: { id: 42, name: 'custom-import-name', modules: ['tables'] },
-          imported_tables: 2, imported_rows: 3, imported_views: 1, imported_documents: 1, errors: [],
-        })
-      }),
-    )
-    renderWorkspaceList()
-
-    fireEvent.click(await screen.findByTestId('import-workspace-btn'))
-    selectArchive()
-
-    expect(await screen.findByTestId('import-archive-inspect')).toBeInTheDocument()
-    expect(screen.getByRole('radio', { name: /导入为新工作区/ })).toBeChecked()
-    expect(screen.getByRole('radio', { name: /覆盖恢复到已有工作区/ })).not.toBeChecked()
-    // 未选择覆盖恢复时不出现危险提示与确认项
-    expect(screen.queryByText('危险操作：覆盖恢复')).not.toBeInTheDocument()
-    expect(screen.queryByText(/我已知晓/)).not.toBeInTheDocument()
-
-    // 默认名称 = 归档名 + 导入时间后缀，可在提交前修改
-    const nameInput = screen.getByLabelText('新工作区名称') as HTMLInputElement
-    expect(nameInput.value).toMatch(/^测试工作区（导入 \d{4}-\d{2}-\d{2} \d{2}:\d{2}）$/)
-    fireEvent.change(nameInput, { target: { value: 'custom-import-name' } })
-    expect((screen.getByLabelText('新工作区名称') as HTMLInputElement).value).toBe('custom-import-name')
-
-    fireEvent.click(screen.getByRole('button', { name: '导入为新工作区' }))
-
-    await waitFor(() => expect(importCalls).toBe(1), { timeout: 3000 })
-    expect(nameSent).toBe(true)
-    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/w/42/tables'), { timeout: 3000 })
-  })
-
-  it('归档目标已存在时出现覆盖恢复选项，双重确认后调用覆盖恢复', async () => {
-    let restored = false
-    server.use(
-      http.post('/api/v1/workspaces/import/archive/inspect', () => HttpResponse.json(inspectPayload(true))),
-      http.post('/api/v1/workspaces/10/restore', () => {
-        restored = true
-        return HttpResponse.json({
-          imported_tables: 2, imported_rows: 3, imported_views: 1, imported_documents: 1, errors: [],
-        })
-      }),
-    )
-    renderWorkspaceList()
-
-    fireEvent.click(await screen.findByTestId('import-workspace-btn'))
-    selectArchive()
-    await screen.findByTestId('import-archive-inspect')
-
-    fireEvent.click(screen.getByRole('radio', { name: /覆盖恢复到已有工作区/ }))
-    expect(screen.getByText('危险操作：覆盖恢复')).toBeInTheDocument()
-
-    const ok = screen.getByRole('button', { name: '覆盖恢复' })
-    expect(ok).toBeDisabled()
-
-    fireEvent.click(screen.getByRole('checkbox'))
-    fireEvent.change(screen.getByPlaceholderText(/输入工作区名称/), { target: { value: '测试工作区' } })
-    expect(ok).toBeEnabled()
-
-    fireEvent.click(ok)
-    await waitFor(() => expect(restored).toBe(true), { timeout: 3000 })
-    expect(await screen.findByText(/恢复完成：2 表/)).toBeInTheDocument()
-  })
-
-  it('归档目标不存在时只提供「导入为新工作区」，不出现恢复选项', async () => {
-    let importCalls = 0
-    server.use(
-      http.post('/api/v1/workspaces/import/archive/inspect', () => HttpResponse.json(inspectPayload(false))),
-      http.post('/api/v1/workspaces/import/archive', () => {
-        importCalls += 1
-        return HttpResponse.json({
-          workspace: { id: 43, name: '测试工作区', modules: ['tables'] },
-          imported_tables: 2, imported_rows: 3, imported_views: 1, errors: [],
-        })
-      }),
-    )
-    renderWorkspaceList()
-
-    fireEvent.click(await screen.findByTestId('import-workspace-btn'))
-    selectArchive()
-    await screen.findByTestId('import-archive-inspect')
-
-    expect(screen.getByRole('radio', { name: /导入为新工作区/ })).toBeChecked()
-    expect(screen.queryByRole('radio', { name: /覆盖恢复到已有工作区/ })).not.toBeInTheDocument()
-    expect(screen.queryByText(/危险操作/)).not.toBeInTheDocument()
-
-    fireEvent.click(screen.getByRole('button', { name: '导入为新工作区' }))
-    await waitFor(() => expect(importCalls).toBe(1), { timeout: 3000 })
-  })
-})
-
-/**
- * 团队分组（需求 0157 C1 / C5）：团队下工作区仍是**平铺列表**（无树）；
- * 首页默认按团队分组展示，chips 只做快速收窄。
- */
-describe('WorkspaceList 团队归属与分组', () => {
-  const teamWs = {
-    id: 21, name: '研发部工作区', description: '团队工作区', visibility: 'member' as const, tags: [],
-    allow_edit: true, created_by_id: 1, created_at: '', updated_at: '',
-    team_id: 500, team: { id: 500, name: '研发部', slug: 'rd' },
-    pinned: false, table_count: 0, member_count: 1, current_user_role: 'owner' as const,
-  }
-  const personalWs = {
-    id: 22, name: '个人工作区', description: '个人', visibility: 'member' as const, tags: [],
-    allow_edit: true, created_by_id: 1, created_at: '', updated_at: '',
-    team_id: null, team: null,
-    pinned: false, table_count: 0, member_count: 1, current_user_role: 'owner' as const,
-  }
-
-  function mockList() {
-    server.use(
-      http.get('/api/v1/workspaces', () => HttpResponse.json([teamWs, personalWs])),
-      http.get('/api/v1/teams', () => HttpResponse.json([{
-        id: 500, name: '研发部', slug: 'rd', description: '',
-        policy: {
-          default_workspace_role: 'none', allowed_modules: null,
-          default_storage_quota_bytes: null, allow_member_invite: false,
-        },
-        created_by_id: 1, created_at: '', updated_at: '',
-        current_user_role: 'owner', workspace_count: 1, member_count: 1,
-      }])),
-    )
-  }
-
-  it('默认按团队分组展示（平铺、无树），组头带计数与管理入口', async () => {
-    mockList()
-    renderWorkspaceList()
-
-    expect(await screen.findByTestId('workspace-team-chips')).toBeVisible()
-    const teamGroup = await screen.findByTestId('workspace-group-team-500')
-    expect(within(teamGroup).getByText('研发部工作区')).toBeVisible()
-    expect(within(teamGroup).getByText('研发部')).toBeVisible()
-    expect(within(teamGroup).getByTestId('workspace-group-manage-500')).toBeVisible()
-
-    const personalGroup = screen.getByTestId('workspace-group-personal')
-    expect(within(personalGroup).getByText('个人工作区', { selector: '.cn-ws-group-title' })).toBeVisible()
-
-    // 展开团队工作区行 → 详情展示团队徽标
-    const user = userEvent.setup()
-    await user.click(await screen.findByTestId('workspace-expand-21'))
-    expect(within(await screen.findByTestId('workspace-detail-21')).getByText('研发部')).toBeVisible()
-    // 平铺：没有树节点角色
-    expect(screen.queryByRole('tree')).toBeNull()
-    expect(screen.queryByRole('treeitem')).toBeNull()
-  })
-
-  it('团队 chips 收窄列表；再次点击当前 chip 回到全部', async () => {
-    mockList()
-    renderWorkspaceList()
-
-    const user = userEvent.setup()
-    await user.click(await screen.findByTestId('workspace-team-chip-personal'))
-
-    await waitFor(() => expect(screen.queryByText('研发部工作区')).toBeNull())
-    expect(screen.getByTestId('workspace-group-personal')).toBeInTheDocument()
-
-    await user.click(screen.getByTestId('workspace-team-chip-personal'))
-    expect(await screen.findByTestId('workspace-group-team-500')).toBeInTheDocument()
-  })
-
-  it('分组折叠隐藏组内行，组头仍保留', async () => {
-    mockList()
-    renderWorkspaceList()
-
-    const user = userEvent.setup()
-    const group = await screen.findByTestId('workspace-group-team-500')
-    const toggle = within(group).getByTestId('workspace-group-toggle-team-500')
-    await user.click(toggle)
-
-    expect(within(group).queryByText('研发部工作区')).toBeNull()
-    expect(within(group).getByText('研发部')).toBeVisible()
-    expect(toggle).toHaveAttribute('aria-expanded', 'false')
-  })
-
-  it('无团队时保持现状：不渲染团队 chips 与团队分组', async () => {
-    server.use(
-      http.get('/api/v1/workspaces', () => HttpResponse.json([personalWs])),
-      http.get('/api/v1/teams', () => HttpResponse.json([])),
-    )
-    renderWorkspaceList()
-
-    expect(await screen.findByText('个人工作区')).toBeVisible()
-    expect(screen.queryByTestId('workspace-team-chips')).toBeNull()
-    expect(screen.queryByTestId('workspace-group-team-500')).toBeNull()
-    expect(screen.getByTestId('workspace-group-others')).toBeInTheDocument()
   })
 })

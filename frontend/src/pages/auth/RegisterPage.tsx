@@ -66,7 +66,7 @@ export default function RegisterPage() {
         nickname: values.nickname?.trim() || undefined,
       })
       message.success('注册成功，欢迎加入')
-      navigate('/w', { replace: true })
+      navigate('/home', { replace: true })
     } catch (err) {
       showRegisterError(err)
     }

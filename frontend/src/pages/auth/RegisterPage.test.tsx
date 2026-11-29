@@ -23,6 +23,7 @@ function renderRegister() {
   return renderProviders(
     <Routes>
       <Route path="/register" element={<RegisterPage />} />
+      <Route path="/home" element={<WorkspaceProbe />} />
       <Route path="/w" element={<WorkspaceProbe />} />
     </Routes>,
     { route: '/register' },
@@ -57,7 +58,8 @@ describe('RegisterPage 注册', () => {
     expect(await screen.findByText('至少 6 位')).toBeInTheDocument()
   })
 
-  it('注册成功自动登录并跳转 /w', async () => {
+  // 需求 0206 C1：注册后默认落概览首页 /home
+  it('注册成功自动登录并跳转 /home', async () => {
     server.use(
       http.post('/api/v1/accounts/auth/register', () =>
         HttpResponse.json({
@@ -68,7 +70,7 @@ describe('RegisterPage 注册', () => {
     renderRegister()
     await fillAndSubmit('bob', 'secret123')
 
-    await waitFor(() => expect(screen.getByTestId('ws-probe')).toHaveTextContent('/w'))
+    await waitFor(() => expect(screen.getByTestId('ws-probe')).toHaveTextContent('/home'))
     expect(await screen.findByText('注册成功，欢迎加入')).toBeInTheDocument()
   })
 

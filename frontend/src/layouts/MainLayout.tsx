@@ -14,7 +14,7 @@ import {
   SafetyCertificateOutlined, ToolOutlined,
   RobotOutlined, SnippetsOutlined, FolderFilled, FileTextOutlined, SortAscendingOutlined, PaperClipOutlined,
   MenuUnfoldOutlined, MenuFoldOutlined, FileAddOutlined,
-  LockOutlined, ApartmentOutlined, HolderOutlined,
+  LockOutlined, ApartmentOutlined, HolderOutlined, HomeOutlined,
 } from '@ant-design/icons'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { designsApi, systemApi, tableApi, tableGroupApi, teamApi, workspaceApi } from '@/api'
@@ -1347,7 +1347,18 @@ export default function MainLayout() {
                 </span>
               )
             )}
-            {/* 主页层级锚点（需求 0157 补充）：/w 无工作区上下文时显示静态「全部工作区」 */}
+            {/* 无工作区上下文时的层级锚点（需求 0157 补充；0206 C5 补齐三页同名锚点）：
+                /home = 概览、/w = 全部工作区、/teams* = 全部团队。
+                命名与 rail / 页面标题三处一致，不再出现「我的工作区」这种同名不同指的标签。 */}
+            {!currentWs && !wid && location === '/home' && (
+              <span
+                className="cn-header-team-crumb cn-header-team-crumb-personal"
+                data-testid="header-home-crumb"
+              >
+                <HomeOutlined />
+                <span>概览</span>
+              </span>
+            )}
             {!currentWs && !wid && location === '/w' && (
               <span
                 className="cn-header-team-crumb cn-header-team-crumb-personal"
@@ -1355,6 +1366,15 @@ export default function MainLayout() {
               >
                 <FolderOpenOutlined />
                 <span>全部工作区</span>
+              </span>
+            )}
+            {!currentWs && !wid && (location === '/teams' || location.startsWith('/teams/')) && (
+              <span
+                className="cn-header-team-crumb cn-header-team-crumb-personal"
+                data-testid="header-all-teams-crumb"
+              >
+                <ApartmentOutlined />
+                <span>全部团队</span>
               </span>
             )}
             {currentWs && <span className="cn-header-crumb-sep" aria-hidden>/</span>}

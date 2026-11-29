@@ -22,6 +22,7 @@ function renderLogin() {
   return renderProviders(
     <Routes>
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/home" element={<WorkspaceProbe />} />
       <Route path="/w" element={<WorkspaceProbe />} />
     </Routes>,
     { route: '/login' },
@@ -45,11 +46,12 @@ describe('LoginPage 登录', () => {
     expect(screen.queryByTestId('ws-probe')).not.toBeInTheDocument()
   })
 
-  it('登录成功跳转到 returnTo（默认 /w）', async () => {
+  // 需求 0206 C1：登录后默认落概览首页 /home（`/` 也重定向到它）
+  it('登录成功跳转到 returnTo（默认 /home 概览首页）', async () => {
     renderLogin()
     await fillAndSubmit('alice', 'secret123')
 
-    await waitFor(() => expect(screen.getByTestId('ws-probe')).toHaveTextContent('/w'))
+    await waitFor(() => expect(screen.getByTestId('ws-probe')).toHaveTextContent('/home'))
     expect(await screen.findByText('登录成功')).toBeInTheDocument()
   })
 

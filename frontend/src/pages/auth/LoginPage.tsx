@@ -11,7 +11,7 @@ export default function LoginPage() {
   const login = useAuthStore(s => s.login)
   const navigate = useNavigate()
   const [sp] = useSearchParams()
-  const returnTo = sp.get('return_to') || '/w'
+  const returnTo = sp.get('return_to') || '/home'
 
   const onFinish = async (values: { login: string; password: string }) => {
     try {
