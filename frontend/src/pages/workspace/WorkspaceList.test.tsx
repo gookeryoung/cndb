@@ -635,6 +635,10 @@ describe('WorkspaceList 功能模块选型', () => {
     for (const m of ['tables', 'documents', 'design']) {
       expect(within(modal).getByTestId(`module-card-${m}`)).toHaveAttribute('data-checked', 'true')
     }
+    // 设计模块带 beta 徽标，其它模块不带
+    expect(within(modal).getByTestId('module-badge-design')).toHaveTextContent('beta')
+    expect(within(modal).queryByTestId('module-badge-tables')).toBeNull()
+    expect(within(modal).queryByTestId('module-badge-documents')).toBeNull()
   })
 
   it('取消勾选数据表与文档（仅留设计）后创建，落地到设计页 /w/42/design', async () => {

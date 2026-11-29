@@ -22,11 +22,22 @@ export const WORKSPACE_MODULE_LABEL: Record<WorkspaceModule, string> = {
   design: '设计',
 }
 
+/**
+ * 模块成熟度徽标（创建 / 设置卡片上跟在模块名后的小标记）.
+ *
+ * 只有进入 public 之前的模块才登记在这里：`design` 的建模能力与导入 / 导出文件格式
+ * 仍在演进，建工作区时先给一句标识，避免用户按「稳定功能」预期使用。
+ * 未列出的模块不显示徽标。
+ */
+export const WORKSPACE_MODULE_BADGE: Partial<Record<WorkspaceModule, string>> = {
+  design: 'beta',
+}
+
 /** 模块一句话说明（创建/设置卡片展示） */
 export const WORKSPACE_MODULE_HINT: Record<WorkspaceModule, string> = {
   tables: '数据表、数据分析与数据同步（三者强绑定）',
   documents: '结构化文档协作与分享',
-  design: '结构 DSL 建模与 3D 实时预览',
+  design: '结构 DSL 建模与 3D 实时预览（beta：能力与文件格式仍在演进）',
 }
 
 /** 模块图标（antd 图标组件名，选型卡片渲染用） */

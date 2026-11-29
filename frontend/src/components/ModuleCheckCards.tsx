@@ -5,10 +5,10 @@
  * 作为 antd Form 受控组件使用（Form.Item name 提供 value/onChange）。
  */
 
-import { Space, Tooltip, Typography } from 'antd'
+import { Space, Tag, Tooltip, Typography } from 'antd'
 import { DatabaseOutlined, FileTextOutlined, ToolOutlined, CheckCircleFilled } from '@ant-design/icons'
 import {
-  WORKSPACE_MODULES, WORKSPACE_MODULE_LABEL, WORKSPACE_MODULE_HINT,
+  WORKSPACE_MODULES, WORKSPACE_MODULE_BADGE, WORKSPACE_MODULE_LABEL, WORKSPACE_MODULE_HINT,
 } from '@/utils/workspaceModules'
 import type { WorkspaceModule } from '@/utils/workspaceModules'
 
@@ -90,6 +90,19 @@ export default function ModuleCheckCards({ value, onChange, disabled }: Props) {
                   {MODULE_ICON[m]}
                 </span>
                 <Text strong>{WORKSPACE_MODULE_LABEL[m]}</Text>
+                {/* 成熟度徽标（需求：新建工作区给设计模块加 beta 提示）：未登记徽标的模块不渲染 */}
+                {WORKSPACE_MODULE_BADGE[m] && (
+                  <Tooltip title="该模块仍在演进：能力与导入 / 导出文件格式可能调整">
+                    <Tag
+                      bordered={false}
+                      color="purple"
+                      data-testid={`module-badge-${m}`}
+                      style={{ marginInlineEnd: 0, fontSize: 'var(--cn-text-2xs)', lineHeight: 1.6 }}
+                    >
+                      {WORKSPACE_MODULE_BADGE[m]}
+                    </Tag>
+                  </Tooltip>
+                )}
               </Space>
               {active && (
                 <CheckCircleFilled style={{ color: MODULE_COLOR[m] }} />
