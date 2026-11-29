@@ -107,6 +107,35 @@ function useOutlineHandler(source: 'compiled' | 'content' = 'compiled') {
   }))
 }
 
+/** 4 个同级零件的系统（需求 0193 P6 回归：中间项勾选不得波及后面的兄弟） */
+const SIBLINGS_DESIGN_ID = 22
+const SIBLING_KEYS = [0, 1, 2, 3].map(index => `design-${SIBLINGS_DESIGN_ID}-0-${index}`)
+const SIBLINGS_OUTLINE: DesignOutlineNode[] = [{
+  kind: 'system',
+  name: 'rover',
+  line: 10,
+  col: 1,
+  children: [
+    { kind: 'part', primitive: 'box', line: 11, col: 3 },
+    { kind: 'part', primitive: 'cyl', line: 12, col: 3 },
+    { kind: 'part', primitive: 'sphere', line: 13, col: 3 },
+    { kind: 'part', primitive: 'cone', line: 14, col: 3 },
+  ],
+}]
+
+function useSiblingsHandler() {
+  server.use(http.get('/api/v1/workspaces/10/designs', () => HttpResponse.json([
+    { ...DESIGN, id: SIBLINGS_DESIGN_ID },
+  ])))
+  server.use(http.get('/api/v1/workspaces/10/designs/:designId/outline', ({ params }) =>
+    HttpResponse.json({
+      design_id: Number(params.designId),
+      version_number: 2,
+      outline: { children: SIBLINGS_OUTLINE },
+      source: 'compiled',
+    })))
+}
+
 function useViewerHandler() {
   server.use(http.get('/api/v1/workspaces/10', () => HttpResponse.json({
     ...mockWorkspace, id: 10, current_user_role: 'viewer',
@@ -626,6 +655,42 @@ describe('设计侧栏 · 结构树勾选显隐（需求 0193 C1 / C4）', () =>
       expect(roverCheckbox?.classList.contains('ant-tree-checkbox-indeterminate')).toBe(true)
     })
     clearHiddenKeys(20)
+  })
+
+  // 需求 0193 P6 回归：勾选 / 取消勾选中间某一项，其后所有项都跟着变。
+  // 根因是 checkedKeys 派生用 `children.some(walk)`——命中第一个未勾子树就短路，
+  // 它之后的兄弟压根没被 walk，于是全部落不进 checkedKeys，被渲染成未勾选。
+  it('取消 / 恢复中间某一项：后面的兄弟项勾选态不变（P6）', async () => {
+    useSiblingsHandler()
+    renderNav(`/w/10/design/${SIBLINGS_DESIGN_ID}`)
+    expect(await screen.findByText('rover')).toBeInTheDocument()
+    await expandNode(`design-outline-node-design-${SIBLINGS_DESIGN_ID}-0`)
+
+    /** 某零件当前是否显示为已勾选 */
+    const isChecked = (key: string) => !!screen.getByTestId(`design-outline-node-${key}`)
+      .closest(SEL_TREENODE)?.querySelector(`${SEL_CHECKBOX}-checked`)
+    // 初始全勾（C1 默认态）
+    for (const key of SIBLING_KEYS) expect(isChecked(key)).toBe(true)
+
+    // 取消第 2 个零件（中间项）
+    fireEvent.click(screen.getByTestId(`design-outline-node-${SIBLING_KEYS[1]}`)
+      .closest(SEL_TREENODE)?.querySelector(SEL_CHECKBOX) as HTMLElement)
+    await waitFor(() => expect([...getHiddenKeys(SIBLINGS_DESIGN_ID)]).toEqual([SIBLING_KEYS[1]]))
+    // 只有被点的这一项变未勾；第 3 / 4 个零件仍是勾选态（旧实现会一起变未勾）
+    await waitFor(() => {
+      expect(isChecked(SIBLING_KEYS[1]!)).toBe(false)
+      expect(isChecked(SIBLING_KEYS[2]!)).toBe(true)
+      expect(isChecked(SIBLING_KEYS[3]!)).toBe(true)
+    })
+
+    // 再勾回中间项：后面的兄弟同样不受影响，集合回到全显
+    fireEvent.click(screen.getByTestId(`design-outline-node-${SIBLING_KEYS[1]}`)
+      .closest(SEL_TREENODE)?.querySelector(SEL_CHECKBOX) as HTMLElement)
+    await waitFor(() => expect(getHiddenKeys(SIBLINGS_DESIGN_ID).size).toBe(0))
+    await waitFor(() => {
+      for (const key of SIBLING_KEYS) expect(isChecked(key)).toBe(true)
+    })
+    clearHiddenKeys(SIBLINGS_DESIGN_ID)
   })
 
   it('刷新（重新挂载）后隐藏集合按 store 记忆保留、测试间互不串扰', async () => {

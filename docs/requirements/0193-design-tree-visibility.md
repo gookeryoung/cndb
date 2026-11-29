@@ -32,6 +32,7 @@
 | C8 | （P3 修复）「取消勾选和勾选过程中，视图的显示不能正确切换」 | 隐藏集合是**最小 key 集**（任意两 key 无祖先-后代关系），只记用户显式取消勾选的那一层；级联隐藏由判定期展开。`applyVisibilityChange` 维持该不变式：取消勾选 → 加入该 key 并丢掉其余后代 key；勾选 → 移除该 key **并移除其全部祖先 key**（「子件可见 + 父级隐藏」自相矛盾，勾上子件必须以撤销祖先隐藏为前提）。设计根节点自身也可取消勾选（隐藏整份设计）。侧栏受控勾选态做**祖先级压制**：父级未勾时整棵子树一律显示未勾 | `designVisibility.ts`（`applyVisibilityChange` / `ancestorKeys` / `minimizeHiddenKeys`）、`designOutline.ts`（`collectHiddenNodeIndices` 支持根 key）、`DesignStructureNav.tsx`（checkedKeys / halfCheckedKeys 祖先压制）、`DesignEditorPage.tsx`（派生前归约） | 单测：取消父级只留一个 key、勾回子件撤销祖先、往返恢复、根节点可隐藏、无变化不 emit、分段判定不吃 `1` / `10`；侧栏：取消父级后单独勾回子件生效；e2e：父级未勾时子节点未勾 + 勾回子件隐藏读数归零 |
 | C9 | （P4 修复）「取消勾选后再勾选结构，不能正确地更新结构」 | 勾选 / 取消勾选都要让**被操作 key 的整棵子树**与操作结果一致。`checkStrictly` 下 antd 对**半选**节点回送的永远是 `checked = true`（不会送 `false`），所以「勾选」分支必须同时清掉**后代 key**——只清自身 + 祖先时，子树里被单独取消勾选的 key 原封不动，父级仍半选、视口里那部分零件仍隐藏，点击 = 空操作。取消勾选 = 加入该 key 并丢掉后代（子树全隐藏）；勾选 = 移除该 key、全部祖先、全部后代（子树全显示） | `designVisibility.ts`（`applyVisibilityChange` 勾选分支补后代清理） | 单测：半选父节点勾选清掉后代 key、只清自己子树不影响兄弟、同时撤销祖先隐藏；侧栏：先隐藏子件 → 点父节点 → 集合清空且父级转全勾；e2e：半选父节点一次点击后隐藏读数归零 |
 | C10 | （P5 修复）「勾选时选中项和后面所有项都执行特定操作，应当只针对勾选项」 | 一次勾选只影响**被点的那个节点及其子树**，不得波及兄弟。勾选分支不能直接删掉祖先 key——祖先 key 的语义是「整棵子树隐藏」，一删就等于把目标项的**所有兄弟**也一并点亮。改为**祖先逐级兄弟下沉**：沿目标路径逐层下潜，把每层「路径之外的兄弟」标成隐藏，于是只有目标这一支变可见。下沉需要「一个 key 的直接子 key 是谁」，由侧栏把当前树结构（`childKeysOf`）传进 `applyVisibilityChange`；缺省时退化为整体撤销祖先（旧行为，不抛错）。 | `designVisibility.ts`（`applyVisibilityChange` 勾选分支 + `ChildKeysLookup` / `pathChildKey`）、`DesignStructureNav.tsx`（由 treeData 派生 `childKeysOf` 并传入） | 单测：取消父级后勾回子件兄弟仍隐藏 / 多层祖先逐级下沉 / 无兄弟时不产生多余 key / 缺 childKeysOf 退化不抛错；侧栏：勾选不波及后面的兄弟项；e2e：取消分组 → 勾回 box → 兄弟 cyl 仍未勾 + 分组半选 → 再点分组全勾 |
+| C11 | （P6 修复）「勾选或取消勾选中间某项，其后所有项均被勾选或取消勾选了」 | 勾选态派生必须**遍历全部兄弟**，不得短路。侧栏 `checkedKeys` 原本用 `children.some(child => walk(child, ancestorHidden))`，`some` 在第一个「有未勾项」的子树处立即返回，它之后的兄弟节点**根本不会被 walk**，这些 key 既不进 `checkedKeys` 也无其他状态把它们标成勾选 → 树上全部渲染成未勾（用户看到的就是「中间项一变，后面全跟着变」）。改为显式 `for` 循环遍历全部子节点并累计 `anyChildUnchecked`，使判定结果与兄弟顺序无关。 | `DesignStructureNav.tsx`（`checkedKeys` 派生的递归改为全遍历） | 侧栏：固定 4 兄弟树「只隐藏第 2 个零件 → 第 3/4 仍勾选」「勾回第 2 个 → 全部勾选且集合归零」（反向验证：改回 `some` 时该用例红） |
 | C5 | （测试约束） | 同轮补：`designOutline` 纯函数用例（隐藏集合下钻 / 半选判定）、`PreviewCanvas.test.ts`（visible 翻转 / stats）、`DesignStructureNav.test.tsx`（checkbox 渲染 / onCheck 回调 / 全部显示）、`DesignEditorPage.test.tsx`（状态贯通：勾选 → `data-hidden-nodes`） | 测试文件 | `make check-frontend` / `make e2e-affected` |
 
 ## 分期
@@ -44,6 +45,7 @@
 | P3 | 回归修复（C8）：勾选 / 取消勾选的切换语义（最小 key 集 + 祖先级压制） |
 | P4 | 回归修复（C9）：半选父节点勾选无效（勾选分支补后代清理） |
 | P5 | 回归修复（C10）：勾选波及兄弟（祖先逐级兄弟下沉） |
+| P6 | 回归修复（C11）：读侧勾选态派生短路 `some` → 后面的兄弟全部渲染成未勾 |
 
 ## 未决问题（实现前澄清）
 
@@ -195,3 +197,35 @@ P3 的做法是「先用 `visibleTreeKeys` 预判目标可见才滚」，但它�
 
 单测：`designOutline.test.ts` 31 → 35 例（`visibleTreeRows`：与 `visibleTreeKeys`
 同口径 / 前序而非广度优先 / 未展开时 `indexOf` 为 -1 / 展开后下标可直接用作滚动参数）。
+
+## P6 修复记录（2026-02-18）
+
+用户反馈「勾选或取消勾选中间某项，其后所有项均被勾选或取消勾选了」。P3–P5 修的都是
+**写侧**（隐藏集合语义、单次提交、兄弟下沉），这次落在**读侧**：侧栏 `checkedKeys` 的
+派生递归用
+
+```ts
+const anyChildUnchecked = children.some(child => walk(child, selfUnchecked))
+```
+
+`Array.prototype.some` 命中**第一个**「有未勾项」的子树就立即返回 `true`，**它之后的兄弟
+根本不会被 walk**。这些兄弟的 key 因此从来没被 push 进 `checkedKeys`，而 antd Tree 是受控
+模式（`checkedKeys={{ checked, halfChecked }}`），没被列出的 key 就渲染成未勾选——视觉上
+正是「取消勾选中间某一项，它后面所有项跟着一起取消勾选」。勾回去时同理（一半子树的勾选态
+本来就没被算过，跟着祖先 key 的变化一起翻）。
+
+修法：把 `some` 换成显式全遍历，判定结果与兄弟顺序无关：
+
+```ts
+let anyChildUnchecked = false
+for (const child of children) {
+  if (walk(child, selfUnchecked)) anyChildUnchecked = true
+}
+```
+
+复现与验证（先反向再正向）：4 个同级零件（box / cyl / sphere / cone），只隐藏第 2 个
+（`design-20-0-1`），旧实现下 `design-20-0-2` / `-3` 的 `ant-tree-checkbox-checked` 全部
+消失；修复后只有 `-1` 未勾，`-0/-2/-3` 仍勾选。新用例回到旧实现即红
+（`1 failed | 27 passed`），恢复即全绿，`DesignStructureNav.test.tsx` 27 → 28 例。
+
+门禁：`make check-fast`、`make test`、`make check-frontend` 全绿。

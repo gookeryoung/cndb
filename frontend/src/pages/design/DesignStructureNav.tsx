@@ -435,7 +435,14 @@ export default function DesignStructureNav({
     const walk = (node: DesignTreeDataNode, ancestorHidden: boolean): boolean => {
       const selfUnchecked = ancestorHidden || hiddenKeys.has(String(node.key))
       const children = node.children ?? []
-      const anyChildUnchecked = children.some(child => walk(child, selfUnchecked))
+      // **必须遍历全部子节点**，不能用 `children.some(...)`（需求 0193 P6）：
+      // `some` 在第一个未勾子树处短路返回，它之后的兄弟根本不会被 walk，
+      // 那些兄弟因此永远进不了 `checkedKeys` → 树上被渲染成未勾（勾选态和数据脱节），
+      // 用户看到的就是「取消勾选中间某一项，它后面所有项跟着一起取消勾选」，反向同理。
+      let anyChildUnchecked = false
+      for (const child of children) {
+        if (walk(child, selfUnchecked)) anyChildUnchecked = true
+      }
       const unchecked = selfUnchecked || (children.length > 0 && anyChildUnchecked)
       if (!unchecked) keys.push(String(node.key))
       return unchecked
