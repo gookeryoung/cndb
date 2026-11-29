@@ -1,4 +1,4 @@
-/** 文档模板页（ADR 0152 / 0169 / 0177 C3）—— 一个入口，两个分区.
+/** 文档模板页（ADR 0152 / 0169 / 0177 C3 / 0203 P3）—— 一个入口，三个分区.
  *
  * 两类模板模型独立、语义不同（导出模板 = Word / PDF 排版参数；内容模板 = 从模板新建
  * 文档的正文骨架），但入口收敛到同一个页面，用 `?kind=export|content` 分区（D4）：
@@ -14,17 +14,22 @@ import { useSearchParams } from 'react-router-dom'
 
 import ContentTemplatePanel from '@/pages/documents/ContentTemplatePanel'
 import ExportTemplatePanel from '@/pages/documents/ExportTemplatePanel'
+import SceneTemplatePanel from '@/pages/documents/SceneTemplatePanel'
 
-export type TemplateKind = 'export' | 'content'
+export type TemplateKind = 'export' | 'content' | 'scene'
 
-/** 从查询串解析分区：只认 `content`，其余（含缺省 / 脏值）一律按导出模板。 */
+/** 从查询串解析分区：只认 `content` / `scene`，其余（含缺省 / 脏值）一律按导出模板。 */
 export function resolveTemplateKind(kind: string | null): TemplateKind {
-  return kind === 'content' ? 'content' : 'export'
+  if (kind === 'content') return 'content'
+  if (kind === 'scene') return 'scene'
+  return 'export'
 }
 
 export default function DocumentTemplatesPage() {
   const [params] = useSearchParams()
-  if (resolveTemplateKind(params.get('kind')) === 'content') return <ContentTemplatePanel />
+  const kind = resolveTemplateKind(params.get('kind'))
+  if (kind === 'content') return <ContentTemplatePanel />
+  if (kind === 'scene') return <SceneTemplatePanel />
 
   return (
     <div className="cn-page cn-doc-tpl-page" data-testid="document-templates-page" data-kind="export">

@@ -307,16 +307,16 @@ def assert_writable_content_type(content_type: str) -> None:
 | P1 | 已落地 | `src/cndb/plugins/documents/services/scene/limits.py`、`src/cndb/plugins/documents/services/scene/validate.py`、`src/cndb/plugins/documents/services/scene/diff.py`、`src/cndb/plugins/documents/services/scene/svg.py`、`src/cndb/plugins/documents/services/content/write.py`、`src/cndb/plugins/documents/services/change_requests.py` | `tests/test_documents_scene.py`、`tests/test_documents_scene_api.py` | `f0680286` |
 | P2a | 已落地 | `frontend/src/components/Document/docFormat.ts`、`frontend/src/pages/documents/scene/sceneModel.ts`、`frontend/src/pages/documents/scene/sceneSvg.ts`、`frontend/src/pages/documents/scene/sceneValidate.ts`、`frontend/src/pages/documents/scene/SceneReadonlyView.tsx`、`frontend/src/pages/documents/DocumentEditorPage.tsx`、`frontend/src/pages/documents/DocumentsPage.tsx`、`frontend/src/components/commands.ts`、`frontend/src/index.css` | `frontend/src/pages/documents/scene/sceneModel.test.ts`、`frontend/src/pages/documents/scene/sceneSvg.test.ts`、`frontend/src/pages/documents/scene/sceneValidate.test.ts`、`frontend/src/pages/documents/scene/SceneReadonlyView.test.tsx`、`frontend/src/components/Document/docFormat.test.ts` | `3f86cec5` |
 | P2b | 未开始 | `frontend/src/pages/documents/scene/`、`frontend/scene-app/` | `frontend/src/pages/documents/scene/sceneDiff.test.ts` | — |
-| P3 | 未开始 | `src/cndb/plugins/documents/services/scene_builtins.py` | `tests/test_documents_scene_builtins.py` | — |
+| P3 | 已落地 | `src/cndb/plugins/documents/services/scene_builtins.py`、`src/cndb/plugins/documents/services/scene_templates.py`、`src/cndb/plugins/documents/routers/scene_templates.py`、`src/cndb/plugins/documents/plugin.py`、`frontend/src/api/sceneTemplates.ts`、`frontend/src/pages/documents/SceneTemplatePanel.tsx`、`frontend/src/pages/documents/DocumentTemplatesPage.tsx`、`frontend/src/layouts/MainLayout.tsx` | `tests/test_documents_scene_builtins.py`、`frontend/src/pages/documents/SceneTemplatePanel.test.tsx`、`frontend/src/pages/documents/DocumentTemplatesPage.test.tsx`、`frontend/src/layouts/MainLayout.test.tsx` | `<待提交>` |
 | P4 | 未开始 | `src/cndb/plugins/documents/services/importers/scene.py` | `tests/test_documents_scene_import.py` | — |
 
 > 状态只取「未开始 / 进行中 / 已落地」。标「已落地」的期必须有代码落点与测试文件；全期落地后由人确认 `Status` 是否改 `Accepted` / `Implemented`。`make adr-check` 会校验本表与代码、测试、CHANGELOG 的对应关系。
 
 ## 交接（会话结束更新）
 
-- 当前阶段：**Proposed / P0 + P1 + P2a 已落地**（P2b 起未开工）
+- 当前阶段：**Proposed / P0 + P1 + P2a + P3 已落地**（P2b 与 P4 未开工）
 - P2a 的口径修正（已回写 §8 分期）：只读态用**静态 SVG 渲染器**实现，不引入引擎；沙箱子应用随 P2b 一起落地。理由：只读态不需要交互，纯函数渲染器换来「零新依赖 / 零构建链变更 / 引擎不可用时仍可看 / 纯函数可测」四项收益，且让 P2a 的风险从「高」降到「中」
-- 已完成：需求卡片 `docs/requirements/0203-excalidraw-whiteboard.md`（C1..C20 + 同类应用对照）、本 ADR（D1..D16 + I1..I5，2026-12-03 二轮评审意见已并入）；**P0**：`kinds.py` 裁决单一入口 + `CONTENT_TYPE_SCENE="scene"` + 写入口白名单 + 文本管线排除（fts / links / graph / references / search 重建）+ 导出 400 守卫 + 分享响应带 `kind`；**P1**：`services/scene/`（`limits` / `validate` / `diff` / `svg` 四个纯函数模块）+ 写路径接入权威校验（建行前拒绝、不留痕迹）+ 修改申请元素级摘要（`diff_payload` 对场景返回 `scene` 子载荷）
+- 已完成：需求卡片 `docs/requirements/0203-excalidraw-whiteboard.md`（C1..C20 + 同类应用对照）、本 ADR（D1..D16 + I1..I5，2026-12-03 二轮评审意见已并入）；**P0**：`kinds.py` 裁决单一入口 + `CONTENT_TYPE_SCENE="scene"` + 写入口白名单 + 文本管线排除（fts / links / graph / references / search 重建）+ 导出 400 守卫 + 分享响应带 `kind`；**P3**：`services/scene_builtins.py` 四套内置模板（流程图 / 架构图 / 时间线 / 泳道，代码常量）+ 单一只读端点 `GET …/document-scene-templates/builtin` + 模板页第三区「白板模板」+ 「用它新建白板」/「导出 JSON」；**零迁移、零备份变更**（D8 的自定义模板表延后）；**P1**：`services/scene/`（`limits` / `validate` / `diff` / `svg` 四个纯函数模块）+ 写路径接入权威校验（建行前拒绝、不留痕迹）+ 修改申请元素级摘要（`diff_payload` 对场景返回 `scene` 子载荷）
 - 下一步：
   1. 人工评审本 ADR（重点：D1 仓储形态、D7 沙箱形态、D8 模板表延后、D14 取值名）；
   2. 评审通过后先做 **D7 spike**：搭最小 `scene-app` + 引擎 + 宿主 iframe，跑 `pnpm build` / 子应用 compat 检查 / 体积检查 / `chrome81-smoke` 白板用例，把实测结论回写 D7；

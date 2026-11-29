@@ -1,0 +1,197 @@
+/**
+ * 白板模板面板（ADR 0203 P3 / D8）：只读内置库 + 「用它新建白板」。
+ *
+ * 本期**没有**自定义模板：模板是后端代码常量（`services/scene_builtins.py`），
+ * 不入库、无写端点、不进备份。因此本面板刻意只有三类动作：
+ * 选中预览、用它新建白板、导出场景 JSON（便于离线备份 / 迁移）。
+ *
+ * 缩略图用前端静态 SVG 渲染器现算（`sceneSvg.ts`），服务端不存 SVG——
+ * 既避免用户可控 SVG 面（D15），也避免模板列表加载引擎（I5）。
+ */
+import { useMemo, useState } from 'react'
+import { Alert, Button, Empty, Input, Spin, Tag, Tooltip, message } from 'antd'
+import { DownloadOutlined, PlusOutlined } from '@ant-design/icons'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useNavigate, useParams } from 'react-router-dom'
+import { sceneTemplateApi, type BuiltinSceneTemplate } from '@/api/sceneTemplates'
+import { documentsApi } from '@/api/documents'
+import { SceneThumbnail } from './scene/SceneReadonlyView'
+import { sceneSvgDataUrl } from './scene/sceneSvg'
+import { sceneSummary } from './scene/sceneSvg'
+import { parseScene } from './scene/sceneModel'
+
+export default function SceneTemplatePanel() {
+  const { wid } = useParams()
+  const workspaceId = Number(wid)
+  const navigate = useNavigate()
+  const qc = useQueryClient()
+  const [keyword, setKeyword] = useState('')
+  const [selectedRef, setSelectedRef] = useState<string | null>(null)
+
+  const libraryQuery = useQuery({
+    queryKey: ['scene-templates-builtin', workspaceId],
+    queryFn: () => sceneTemplateApi.listBuiltin(workspaceId),
+    enabled: Number.isFinite(workspaceId),
+  })
+
+  const categories = useMemo(() => libraryQuery.data?.categories ?? [], [libraryQuery.data])
+  const allTemplates = useMemo(() => categories.flatMap(c => c.templates), [categories])
+
+  const filtered = useMemo(() => {
+    const kw = keyword.trim().toLowerCase()
+    if (!kw) return categories
+    return categories
+      .map(category => ({
+        ...category,
+        templates: category.templates.filter(
+          t =>
+            t.name.toLowerCase().includes(kw) ||
+            t.description.toLowerCase().includes(kw) ||
+            t.key.toLowerCase().includes(kw),
+        ),
+      }))
+      .filter(category => category.templates.length > 0)
+  }, [categories, keyword])
+
+  const selected: BuiltinSceneTemplate | null = useMemo(
+    () => allTemplates.find(t => t.ref === selectedRef) ?? allTemplates[0] ?? null,
+    [allTemplates, selectedRef],
+  )
+
+  const createMut = useMutation({
+    mutationFn: (template: BuiltinSceneTemplate) =>
+      documentsApi.create(workspaceId, {
+        title: template.name,
+        content: template.scene_json,
+        content_type: 'scene',
+      }),
+    onSuccess: doc => {
+      message.success('白板已创建')
+      void qc.invalidateQueries({ queryKey: ['documents', workspaceId] })
+      navigate(`/w/${workspaceId}/documents/${doc.id}`)
+    },
+    onError: () => message.error('创建失败'),
+  })
+
+  function exportJson(template: BuiltinSceneTemplate) {
+    const blob = new Blob([template.scene_json], { type: 'application/json;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const anchor = document.createElement('a')
+    anchor.href = url
+    anchor.download = `${template.name}.excalidraw`
+    anchor.click()
+    setTimeout(() => URL.revokeObjectURL(url), 0)
+  }
+
+  const preview = useMemo(() => {
+    if (!selected) return null
+    const summary = sceneSummary(selected.scene_json)
+    const parsed = parseScene(selected.scene_json)
+    // 一律走 data URL + <img>：img 上下文不执行脚本（D15），禁 dangerouslySetInnerHTML
+    return { summary, valid: parsed.ok, url: sceneSvgDataUrl(selected.scene_json, { width: 640 }) }
+  }, [selected])
+
+  return (
+    <div className="cn-page cn-doc-tpl-page cn-scene-tpl-page" data-testid="scene-template-page">
+      <div className="cn-page-head">
+        <div className="cn-page-head-title">
+          白板模板
+          <Tag style={{ marginInlineStart: 8 }}>内置</Tag>
+        </div>
+        <div className="cn-page-head-sub">
+          内置模板随应用发布、只读、不可编辑；选中后可直接新建一块白板
+        </div>
+      </div>
+
+      <Alert
+        type="info"
+        showIcon
+        style={{ marginBottom: 12 }}
+        title="本期只提供内置模板"
+        description="自定义白板模板需要独立的模板表与迁移，按 ADR 0203 D8 延后；现在可以先「用它新建」再改，或用「导出 JSON」备份下来。"
+      />
+
+      <div className="cn-scene-tpl-body">
+        <div className="cn-scene-tpl-list" data-testid="scene-template-list">
+          <Input.Search
+            placeholder="过滤模板…"
+            allowClear
+            value={keyword}
+            onChange={e => setKeyword(e.target.value)}
+            // testid 落在内层 input：Search 的外层是 div，fireEvent.change 无法设置值
+            data-testid="scene-template-search"
+            style={{ marginBottom: 12 }}
+          />
+          {libraryQuery.isLoading ? (
+            <div className="cn-state">
+              <Spin />
+            </div>
+          ) : filtered.length === 0 ? (
+            <Empty description="没有匹配的模板" />
+          ) : (
+            filtered.map(category => (
+              <div key={category.key} className="cn-scene-tpl-group" data-testid={`scene-tpl-group-${category.key}`}>
+                <div className="cn-scene-tpl-group-head">
+                  <span>{category.name}</span>
+                  <Tooltip title={category.description}>
+                    <span className="cn-scene-tpl-count">{category.templates.length}</span>
+                  </Tooltip>
+                </div>
+                {category.templates.map(template => (
+                  <button
+                    key={template.ref}
+                    type="button"
+                    className={`cn-scene-tpl-item${selected?.ref === template.ref ? ' is-active' : ''}`}
+                    onClick={() => setSelectedRef(template.ref)}
+                    data-testid={`scene-tpl-item-${template.key}`}
+                  >
+                    <SceneThumbnail content={template.scene_json} width={120} testId={`scene-tpl-thumb-${template.key}`} />
+                    <span className="cn-scene-tpl-item-name">{template.name}</span>
+                    <span className="cn-scene-tpl-item-desc">{template.description}</span>
+                  </button>
+                ))}
+              </div>
+            ))
+          )}
+        </div>
+
+        <div className="cn-scene-tpl-detail" data-testid="scene-template-detail">
+          {!selected ? (
+            <Empty description="选择一个模板查看详情" />
+          ) : (
+            <>
+              <div className="cn-scene-tpl-detail-head">
+                <span className="cn-scene-tpl-detail-name" data-testid="scene-tpl-name">
+                  {selected.name}
+                </span>
+                <Tag>{selected.ref}</Tag>
+              </div>
+              <div className="cn-scene-tpl-detail-meta" data-testid="scene-tpl-meta">
+                {preview?.valid
+                  ? `${preview.summary.elements} 个元素 · ${preview.summary.texts} 个文本卡片`
+                  : '模板正文无法解析'}
+              </div>
+              <div className="cn-scene-tpl-preview" data-testid="scene-tpl-preview">
+                {preview?.url ? <img src={preview.url} alt={`${selected.name} 预览`} /> : <Empty description="无预览" />}
+              </div>
+              <div className="cn-scene-tpl-actions">
+                <Button
+                  type="primary"
+                  icon={<PlusOutlined />}
+                  loading={createMut.isPending}
+                  onClick={() => createMut.mutate(selected)}
+                  data-testid="scene-tpl-create"
+                >
+                  用它新建白板
+                </Button>
+                <Button icon={<DownloadOutlined />} onClick={() => exportJson(selected)} data-testid="scene-tpl-export">
+                  导出 JSON
+                </Button>
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}

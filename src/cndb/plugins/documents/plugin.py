@@ -79,6 +79,7 @@ class DocumentsPlugin(PluginBase):
         from cndb.plugins.documents.routers.content_templates import router as content_templates_router
         from cndb.plugins.documents.routers.file_import import router as file_import_router
         from cndb.plugins.documents.routers.issues import router as issues_router
+        from cndb.plugins.documents.routers.scene_templates import router as scene_templates_router
         from cndb.plugins.documents.routers.share import share_router
         from cndb.plugins.documents.routers.tags import router as tags_router
         from cndb.plugins.documents.routers.templates import router as templates_router
@@ -90,6 +91,8 @@ class DocumentsPlugin(PluginBase):
         router.include_router(file_import_router)
         router.include_router(templates_router)
         router.include_router(content_templates_router)
+        # 场景（白板）模板内置库（ADR 0203 P3）：同为静态段前缀，先于 /{doc_id}
+        router.include_router(scene_templates_router)
         # /attachments 同样必须先于 /{doc_id}
         router.include_router(attachments_router)
         router.include_router(documents_router)

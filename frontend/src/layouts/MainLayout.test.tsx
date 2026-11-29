@@ -822,6 +822,30 @@ describe('MainLayout 文档区二级导航', () => {
         expect(screen.getByTestId('document-tab-templates')).toHaveAttribute('aria-selected', 'false')
     })
 
+    it('点击「白板模板」页签跳到模板页 scene 分区并激活（ADR 0203 P3）', async () => {
+        renderLayout(mockUser, '/w/10/documents')
+
+        await waitFor(() => {
+            expect(screen.getByTestId('documents-crumb')).toBeVisible()
+        })
+        fireEvent.click(screen.getByTestId('document-tab-scene-templates'))
+
+        await waitFor(() => {
+            expect(screen.getByTestId('documents-page-stub')).toHaveTextContent('/w/10/documents/templates?kind=scene')
+        })
+    })
+
+    it('落在 ?kind=scene 时「白板模板」页签激活、内容与导出模板不激活', async () => {
+        renderLayout(mockUser, '/w/10/documents/templates?kind=scene')
+
+        await waitFor(() => {
+            expect(screen.getByTestId('documents-crumb')).toBeVisible()
+        })
+        expect(screen.getByTestId('document-tab-scene-templates')).toHaveAttribute('aria-selected', 'true')
+        expect(screen.getByTestId('document-tab-templates')).toHaveAttribute('aria-selected', 'false')
+        expect(screen.getByTestId('document-tab-content-templates')).toHaveAttribute('aria-selected', 'false')
+    })
+
     it('直接落在文档质量检查页时「质量检查」页签激活', async () => {
         renderLayout(mockUser, '/w/10/documents/pipelines')
 

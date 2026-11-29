@@ -1523,6 +1523,12 @@ export default function DocumentsPage() {
                     onClick: () => openCreate('scene'),
                   },
                   {
+                    key: 'scene-from-template',
+                    icon: <SnippetsOutlined />,
+                    label: '从白板模板新建',
+                    onClick: () => navigate(`/w/${workspaceId}/documents/templates?kind=scene`),
+                  },
+                  {
                     key: 'from-template',
                     icon: <SnippetsOutlined />,
                     label: '从模板新建',

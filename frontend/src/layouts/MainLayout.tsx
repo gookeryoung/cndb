@@ -14,7 +14,7 @@ import {
   SafetyCertificateOutlined, ToolOutlined,
   RobotOutlined, SnippetsOutlined, FolderFilled, FileTextOutlined, SortAscendingOutlined, PaperClipOutlined,
   MenuUnfoldOutlined, MenuFoldOutlined, FileAddOutlined,
-  LockOutlined, ApartmentOutlined, HolderOutlined, HomeOutlined,
+  LockOutlined, ApartmentOutlined, HolderOutlined, HomeOutlined, HighlightOutlined,
 } from '@ant-design/icons'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { designsApi, systemApi, tableApi, tableGroupApi, teamApi, workspaceApi } from '@/api'
@@ -101,6 +101,8 @@ const DOCUMENT_SUBPAGES = [
   // 导出模板（ADR 0152 / 0177）：工作区级 Word / PDF 排版模板
   // 命名取直白一套（ADR 0177 C2 / D3）：「导出模板」/「内容模板」，不再用泛称「模板」
   { key: 'templates', label: '导出模板', icon: <SnippetsOutlined />, to: 'templates' },
+  // 白板模板（ADR 0203 P3）：本期只读内置库；放在最后，避免挤占内容 / 导出模板的常规位置
+  { key: 'scene-templates', label: '白板模板', icon: <HighlightOutlined />, to: 'templates?kind=scene' },
   // 附件（需求 0174）：工作区上传文件与孤儿回收
   { key: 'attachments', label: '附件', icon: <PaperClipOutlined />, to: 'attachments' },
   { key: 'change-requests', label: '修改申请', icon: <PullRequestOutlined />, to: 'change-requests' },
@@ -622,7 +624,9 @@ export default function MainLayout() {
   const activeDocumentTab = location === `/w/${wid}/documents`
     ? 'structure'
     : location.startsWith(`/w/${wid}/documents/templates`)
-      ? (new URLSearchParams(locationSearch).get('kind') === 'content' ? 'content-templates' : 'templates')
+      ? ({ content: 'content-templates', scene: 'scene-templates' }[
+          new URLSearchParams(locationSearch).get('kind') ?? ''
+        ] ?? 'templates')
       : location.startsWith(`/w/${wid}/documents/graph`)
         ? 'graph'
       : location.startsWith(`/w/${wid}/documents/content-templates`)
