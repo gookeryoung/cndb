@@ -5,6 +5,7 @@ import type { DesignOutlineNode } from '@/api'
 import {
   collectHiddenNodeIndices, collectNodeIndices, countParts, designEditorPath, groupLabel,
   outlineKeyPath, outlineToTree, primitiveLabel, resolveOutlinePath, visibleTreeKeys,
+  visibleTreeRows,
 } from './designOutline'
 
 const OUTLINE: DesignOutlineNode[] = [
@@ -338,5 +339,43 @@ describe('visibleTreeKeys（侧栏滚动静默修复：只滚已渲染的行）'
     ]))
     expect(visible.has('design-20-0-0-0-0')).toBe(true)
     expect(visible.has('design-20-0-0-0-0-0')).toBe(false)
+  })
+})
+
+describe('visibleTreeRows（滚动传 index 而非 key：绕开 findIndex 重试路径）', () => {
+  // 为什么需要有序列表：scrollTo({ key }) 内部走 data.findIndex，查不到就是 -1，
+  // 虚拟列表会逐帧重试 10 次后报 `reach the max limitation`；传 index 直接绕开。
+  it('前序顺序与 visibleTreeKeys 同口径', () => {
+    const expanded = new Set(['design-20', 'design-20-0', 'design-20-0-0'])
+    const rows = visibleTreeRows(INDEXED, 20, expanded)
+    expect(new Set(rows)).toEqual(visibleTreeKeys(INDEXED, 20, expanded))
+    expect(rows.length).toBe(visibleTreeKeys(INDEXED, 20, expanded).size)
+  })
+
+  it('根在前、子行紧随其父（前序而非广度优先）', () => {
+    const rows = visibleTreeRows(INDEXED, 20, new Set([
+      'design-20', 'design-20-0', 'design-20-0-0',
+    ]))
+    expect(rows[0]).toBe('design-20')
+    expect(rows[1]).toBe('design-20-0')
+    // chassis 的子树紧跟 chassis，sphere 在其后
+    const chassisAt = rows.indexOf('design-20-0-0')
+    const sphereAt = rows.indexOf('design-20-0-1')
+    expect(chassisAt).toBeGreaterThan(rows.indexOf('design-20-0'))
+    expect(sphereAt).toBeGreaterThan(chassisAt)
+  })
+
+  it('未展开时目标不在列表 → indexOf 返回 -1，调用方据此不滚', () => {
+    const rows = visibleTreeRows(INDEXED, 20, new Set(['design-20']))
+    expect(rows.indexOf('design-20-0-0-0')).toBe(-1)
+  })
+
+  it('展开后目标下标可用（滚动参数直接取它）', () => {
+    const rows = visibleTreeRows(INDEXED, 20, new Set([
+      'design-20', 'design-20-0', 'design-20-0-0', 'design-20-0-0-0',
+    ]))
+    const index = rows.indexOf('design-20-0-0-0-1')
+    expect(index).toBeGreaterThanOrEqual(0)
+    expect(rows[index]).toBe('design-20-0-0-0-1')
   })
 })

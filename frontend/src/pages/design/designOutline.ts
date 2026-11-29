@@ -237,22 +237,38 @@ export function collectHiddenNodeIndices(
 
 /** 树在给定展开态下**实际渲染出的行 key**（前序、只下探已展开节点）。
  *
- * 用途：`Tree.scrollTo({ key })` 只能滚到「当前已渲染」的行。目标节点尚未进入
- * 可见集合时调用，虚拟列表（`@rc-component/virtual-list`）找不到 index 会逐帧重试，
- * 10 次后向控制台丢一条 `Seems scrollTo with rc-virtual-list reach the max limitation`
- * ——即「用一次注定失败的调用来探测是否可滚」。这里先自己算出可见集合，
- * 目标不在其中就不调 scrollTo，从源头避免这条噪声（需求 0193 侧栏滚动静默修复）。
+ * 用途：`Tree.scrollTo` 只能滚到「当前已渲染」的行。虚拟列表
+ *（`@rc-component/virtual-list`）的 `useScrollTo` 在 `index < 0` 时会逐帧重试，
+ * 撞满 `MAX_TIMES = 10` 就向控制台丢
+ * `Seems scrollTo with rc-virtual-list reach the max limitation`。
+ * 这里自己算出可见行集合，目标不在其中就不调 scrollTo（需求 0193）。
  */
 export function visibleTreeKeys(
   nodes: DesignOutlineNode[],
   designId: number,
   expandedKeys: ReadonlySet<string>,
 ): Set<string> {
-  const visible = new Set<string>()
+  return new Set(visibleTreeRows(nodes, designId, expandedKeys))
+}
+
+/** 可见行的**有序 key 列表**（前序）。
+ *
+ * 除了「目标是否可见」，调用方还需要它在可见行里的**下标**：
+ * `scrollTo` 传 `{ key }` 时虚拟列表内部走 `data.findIndex(item => getKey(item) === key)`，
+ * 找不到（`-1`）就逐帧重试直到报警；传 `{ index }` 则直接用，不会命中这条重试路径。
+ * 两者取同一个前序顺序（flattenNodes 与树的行顺序一致），所以这里算出的下标可直接当
+ * `index` 用。
+ */
+export function visibleTreeRows(
+  nodes: DesignOutlineNode[],
+  designId: number,
+  expandedKeys: ReadonlySet<string>,
+): string[] {
+  const rows: string[] = []
   const walk = (level: DesignOutlineNode[], parentKey: string) => {
     level.forEach((node, index) => {
       const key = `${parentKey}-${index}`
-      visible.add(key)
+      rows.push(key)
       // 只有「有子节点且已展开」才下探：零件在展开集合里也不产生子行
       if (node.kind !== 'part' && node.children.length > 0 && expandedKeys.has(key)) {
         walk(node.children, key)
@@ -260,9 +276,9 @@ export function visibleTreeKeys(
     })
   }
   const rootKey = `design-${designId}`
-  visible.add(rootKey)
+  rows.push(rootKey)
   if (expandedKeys.has(rootKey)) walk(nodes, rootKey)
-  return visible
+  return rows
 }
 
 /** 大纲节点同一定位判定：接口来源不同（/outline 与 /ir 快照）时对象身份不同，按位置签名比较 */

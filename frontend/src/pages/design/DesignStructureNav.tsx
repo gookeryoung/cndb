@@ -30,7 +30,7 @@ import { formatDateTime } from '@/utils/datetime'
 import { usePersistedState } from '@/utils/persistedState'
 import {
   designEditorPath, latestDesignId, outlineKeyPath, outlineToTree, resolveOutlinePath,
-  visibleTreeKeys,
+  visibleTreeRows,
 } from './designOutline'
 import {
   applyVisibilityChange, minimizeHiddenKeys, useDesignHiddenKeys,
@@ -476,11 +476,16 @@ export default function DesignStructureNav({
 
   // 反向定位生效：展开祖先链 + 滚动到选中节点。
   //
-  // 滚动前必须先确认目标**已渲染**：`Tree.scrollTo({ key })` 走虚拟列表，目标不在
-  // 当前可见行集合内时会逐帧重试，撞满 10 次上限就向控制台丢
-  // `Seems scrollTo with rc-virtual-list reach the max limitation`（那是「用注定失败的
-  // 调用探测可滚性」的产物，不是真 bug）。这里用与受控 expandedKeys 同口径的
-  // `visibleTreeKeys` 预判：目标可见才滚，否则等 expandedKeys 落地后下一次 effect 再滚。
+  // 两个坑都在虚拟列表（`@rc-component/virtual-list` 的 `useScrollTo`）里：
+  // 1. **目标必须已进入可见行**：`index < 0` 时会逐帧重试，撞满 `MAX_TIMES = 10`
+  //    就向控制台丢 `Seems scrollTo with rc-virtual-list reach the max limitation`。
+  //    所以先用 `visibleTreeRows`（与受控 expandedKeys 同口径的前序列表）预判：
+  //    祖先链没展开就先展开并返回，下次 effect 再滚。
+  // 2. **必须传 `index` 而不是 `key`**：传 `key` 时内部走
+  //    `data.findIndex(item => getKey(item) === key)`，而这里的 `data` 是 rc-tree 的
+  //    flattenNodes —— 它与我们的 expandedKeys 在同一轮 getDerivedStateFromProps 里
+  //    重算，effect 执行时机与它并不保证重合；一旦查不到就是 `-1`，直接掉进上面那条
+  //    重试路径。传 `index` 则绕开 findIndex，不会命中该分支（需求 0193 噪声修复）。
   useEffect(() => {
     if (revealKeyPath.length === 0 || activeDesignId === undefined) return
     const ancestors = revealKeyPath.slice(0, -1)
@@ -493,8 +498,9 @@ export default function DesignStructureNav({
     }
     if (!outline) return
     const key = revealKeyPath[revealKeyPath.length - 1]!
-    if (!visibleTreeKeys(outline.nodes, activeDesignId, new Set(expandedKeys)).has(key)) return
-    const timer = window.setTimeout(() => treeRef.current?.scrollTo({ key }), 0)
+    const index = visibleTreeRows(outline.nodes, activeDesignId, new Set(expandedKeys)).indexOf(key)
+    if (index < 0) return
+    const timer = window.setTimeout(() => treeRef.current?.scrollTo({ index }), 0)
     return () => window.clearTimeout(timer)
   }, [revealKeyPath, activeDesignId, expandedKeys, outline])
 

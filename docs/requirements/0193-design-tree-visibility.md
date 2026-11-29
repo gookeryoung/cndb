@@ -166,3 +166,32 @@ e2e `design-tree-viewport-linkage.spec.ts` 真机 2 passed
 （注意 `data-hidden-nodes` 统计顶层 `node_index`，布尔分组下的兄弟零件共享同一顶层下标
 （ADR 0103 §4#1），因此兄弟粒度只能在树的勾选态上断言）。
 `make check-fast` / `make test` 全绿。
+
+## P6 附：侧栏 `scrollTo` 警告的机制加固（2026-02-18）
+
+控制台仍可见 `Seems `scrollTo` with `rc-virtual-list` reach the max limitation`
+（`installHook.js:1` 前缀 = React DevTools 注入，说明报出环境是 dev 模式）。
+
+读 `@rc-component/virtual-list/es/hooks/useScrollTo.js` 确认触发条件只有一条：
+`index < 0`（key 不在 `data` 里）时 `needCollectHeight` 恒为真，逐帧重试到
+`MAX_TIMES = 10` 即报警。而 `Tree.scrollTo({ key })` 内部正是
+`data.findIndex(item => getKey(item) === key)`，`data` 是 rc-tree 的 `flattenNodes`。
+
+P3 的做法是「先用 `visibleTreeKeys` 预判目标可见才滚」，但它只保证「按我们的
+`expandedKeys` 该行**应当**可见」，并不保证 rc-tree 内部 `flattenNodes` 此刻已经
+含该行；一旦查不到就是 `-1`，仍然掉进重试路径。
+
+本次加固（机制层面更可靠，但**未能在本机复现原警告**，因此不声称已修好）：
+新增 `visibleTreeRows`（与 `visibleTreeKeys` 同口径的前序有序列表），滚动参数由
+`{ key }` 改为 `{ index }` —— 传 `index` 时 `useScrollTo` 直接用，不再走
+`findIndex`，从机制上不可能命中 `index < 0` 那条重试分支。`visibleTreeKeys` 改为
+`new Set(visibleTreeRows(...))`，两者口径由同一实现保证。
+
+复现尝试（均未触发警告，记录以免后人重复）：40 个扁平零件深链末行、60 个扁平零件
+深链末行、嵌套 module（3 实例 × 30 零件）深链末行、同一设计两次深链切换；
+`{ key }` 与 `{ index }` 两种写法在上述场景下都无警告。dev 模式探针因
+`playwright.dev.config.ts` 的 vite dev 由用例自托管（`start-dev-server.ts`），
+探针无法直接连上 5175，未完成该路径的验证。
+
+单测：`designOutline.test.ts` 31 → 35 例（`visibleTreeRows`：与 `visibleTreeKeys`
+同口径 / 前序而非广度优先 / 未展开时 `indexOf` 为 -1 / 展开后下标可直接用作滚动参数）。
