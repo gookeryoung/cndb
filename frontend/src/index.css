@@ -1885,19 +1885,14 @@ button.ant-btn-primary:not([disabled]):not(.ant-btn-dangerous):active {
   min-width: 0;
 }
 
-/* 概览块：与「我的视图」面板同款卡片外观 */
-.cn-home-card,
-.cn-home-card-aside-wrap {
+/* 概览块：与「我的视图」面板同款卡片外观.
+   注意：「我的视图」不在此列 —— 它由 `MyViewsPanel` 自带卡片与标题头，
+   外层再套一层会出现两个「我的视图」（需求 0206 修复），故不提供 aside 包装类。 */
+.cn-home-card {
   padding: var(--cn-space-lg);
   border: 1px solid var(--cn-border);
   border-radius: var(--cn-radius-lg);
   background: var(--cn-bg-container);
-}
-
-.cn-home-card-aside-wrap {
-  padding: 0;
-  border: 0;
-  background: transparent;
 }
 
 .cn-home-card-head {
@@ -1906,10 +1901,6 @@ button.ant-btn-primary:not([disabled]):not(.ant-btn-dangerous):active {
   gap: var(--cn-space-sm);
   margin-bottom: var(--cn-space-md);
   color: var(--cn-text-secondary);
-}
-
-.cn-home-card-head-aside {
-  padding: 0 var(--cn-space-2xs);
 }
 
 .cn-home-card-title {

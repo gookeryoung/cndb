@@ -60,12 +60,15 @@
 | 级 | 命令 | 用途 | 预算 |
 |---|---|---|---|
 | **F0 静态** | `make check-fast` | 每轮改完立刻跑，红了先修 | ≤10s |
-| **F1 定向** | `make verify-changed` | 按 git 变更只跑相关测试（`BASE=origin/main` 可比远程分支） | ≤60s |
+| **F1 定向** | `make verify-changed`；前端小改用 `make test-frontend DIR=<目录或文件>` | 按 git 变更只跑相关测试；`test-frontend` 直接把路径交给 vitest、不做 related 图计算，单目录通常几秒 | ≤60s |
 | **F2 全量** | `make flow`；前端改动加 `make check-frontend` | 提交前 / 阶段收尾 | ≤3min / 单项 |
 | **F3 端到端** | `make e2e-affected` | 只跑受影响的 spec；全量 e2e 留给阶段收尾与 CI | ≤3min |
 
-- **F1 不替代 F2**：`verify-changed` 是快速反馈，提交前仍按 3.2 跑到对应级别全绿。
+- **F1 不替代 F2**：`verify-changed` / `test-frontend` 是快速反馈，提交前仍按 3.2 跑到对应级别全绿。
 - **F1 偏向多跑**：命中共享基础设施或筛选面过宽时自动回退全量；一个都没筛出也回退，不凭静态分析判定「无需验证」。
+- **内环禁止直接跑 F2 当反馈**（2026-12-02 实例）：改一处前端文案 / 单个组件，就去跑 `make check-frontend`（313 文件 / 约 3900 例 / 3 分钟）属于**用全量当反馈**，既超预算又把反馈周期拉长数十倍。正确顺序是 `make test-frontend DIR=<改动目录>` → 提交前一次 F2。
+  - 反例：改 `pages/home/HomeLanding.tsx` 后直接 `make check-frontend`（3min）；正例：`make test-frontend DIR=src/pages/home`（**4.7s**，16 例）。
+  - 注意 `scripts/verify_changed.py` 把 `frontend/src/index.css` / `frontend/src/test/*` 等列为「命中即回退全量」——这类改动**不豁免提交前的 F2**，但同样不必每轮都跑，改完仍先用 `test-frontend` 定位红点。
 - **只重跑失败**：`make retest` 读 pytest `lastfailed`；`lastfailed` 为空时会显式回退全量（`pytest --lf` 在空缓存下会静默跑全量，别直接用它）。
 - **超预算时先量后改**：打印分段耗时定位固定开销（环境启动、setup、seed），再针对性优化；不得用跳过用例、放宽覆盖率、`--no-verify` 换时间（H9–H12、H1）。
 - **e2e 复用**：`make e2e-reuse SPEC=...` 复用已 seed 的服务器，仅本地内环；默认路径与 CI 仍每次全新 seed。

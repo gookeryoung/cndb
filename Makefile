@@ -63,7 +63,7 @@ UVX_INDEX := --default-index https://mirrors.cloud.tencent.com/pypi/simple
 # package.json are unchanged the step is skipped at zero cost
 FRONTEND_DEPS := frontend/node_modules/.make-sync
 
-.PHONY: help env-guard sync free-dev-ports dev seed frontend-sync frontend-static frontend-coverage frontend-build \
+.PHONY: help env-guard sync free-dev-ports dev seed frontend-sync frontend-static frontend-coverage frontend-test frontend-build \
         build clean test cov lint typecheck e2e e2e-dev bench gitkeep-check adr-check constraint-check \
         check-fast check-docs check-backend check-frontend flow verify-changed verify-changed-plan retest \
         e2e-affected e2e-reuse check bump pub push pack-doctor pack pack-cache-clean \
@@ -104,6 +104,16 @@ frontend-static: $(FRONTEND_DEPS) ## Frontend static checks (patch + tsc + eslin
 
 frontend-coverage: $(FRONTEND_DEPS) ## Frontend tests + dual coverage thresholds (text + json-summary)
 	cd frontend && pnpm test:coverage
+
+# F1 targeted frontend feedback (AGENTS 3.3): run only the directory / file you just touched.
+# Unlike `make verify-changed`, this passes the path straight to vitest (no `related` graph
+# computation), so a single directory is typically a few seconds — use it as the inner-loop
+# feedback for a small edit. It is NOT a substitute for the F2 gate before committing.
+#   make test-frontend DIR=src/pages/home
+#   make test-frontend DIR=src/pages/home/HomeLanding.test.tsx
+DIR ?= src
+test-frontend: $(FRONTEND_DEPS) ## F1 frontend loop: run vitest on DIR only (default src; budget <=60s)
+	cd frontend && pnpm exec vitest run $(DIR)
 
 frontend-build: $(FRONTEND_DEPS) ## Build the frontend (Vite, output goes to src/cndb/static/)
 	cd frontend && pnpm build

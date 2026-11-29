@@ -11,7 +11,7 @@
  */
 
 import { describe, expect, it, beforeEach } from 'vitest'
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { Route, Routes, useLocation } from 'react-router-dom'
@@ -141,6 +141,34 @@ describe('HomeLanding 概览首页', () => {
     expect(row).toHaveTextContent(mockWorkspace.name)
     await user.click(row)
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(`/w/${mockWorkspace.id}/tables`))
+  })
+
+  // 需求 0206 修复：`MyViewsPanel` 自带标题头，外层不能再套一层，
+  // 否则首页会出现两个「我的视图」（曾因 HomeLanding 自己又渲染了一个卡片头而重复）。
+  it('「我的视图」标题在首页只出现一次（防止外层重复套标题头）', async () => {
+    server.use(
+      http.get('/api/v1/accounts/preferences', () => HttpResponse.json({
+        active_views: {}, workspace_order: [], favorite_view_ids: [300],
+      })),
+      http.get('/api/v1/accounts/preferences/favorite-views', () => HttpResponse.json([FAVORITE_VIEW])),
+    )
+    renderLanding()
+
+    await screen.findByTestId('my-view-row-300')
+    const aside = screen.getByTestId('home-landing-aside')
+    // 按**文本**断言而不是类名：任何形式的重复标题（无论带哪个 class）都应被抓到
+    const titles = within(aside).getAllByText('我的视图')
+    expect(titles).toHaveLength(1)
+    // 计数同样只应有一处（组件内的 my-views-count），外层不再自造一个
+    expect(within(aside).getAllByTestId('my-views-count')).toHaveLength(1)
+  })
+
+  it('「我的视图」无收藏时只出现一个标题与一处空态', async () => {
+    renderLanding()
+
+    await screen.findByTestId('my-views-empty')
+    const aside = screen.getByTestId('home-landing-aside')
+    expect(within(aside).getAllByText('我的视图')).toHaveLength(1)
   })
 
   it('没有最近访问时给说明而不是空白', async () => {

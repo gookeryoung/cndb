@@ -30,7 +30,6 @@ import {
 import { homeApi, teamApi, workspaceApi } from '@/api'
 import type { Team, Workspace } from '@/api'
 import MyViewsPanel from '@/pages/workspace/MyViewsPanel'
-import { useFavoriteViews } from '@/hooks/useFavoriteViews'
 import { readRecentWorkspaces } from '@/utils/recentWorkspaces'
 import type { RecentWorkspaceEntry } from '@/utils/recentWorkspaces'
 import { teamRoleLabel } from '@/utils/roleLabels'
@@ -95,7 +94,6 @@ export default function HomeLanding() {
     staleTime: 20_000,
     retry: false,
   })
-  const { data: favoriteViews = [] } = useFavoriteViews()
 
   /** 我担任 owner / admin 的团队数：`current_user_role` 已在载荷里，无需后端改动（C8） */
   const managedTeamCount = teams.filter(
@@ -250,14 +248,14 @@ export default function HomeLanding() {
         </div>
 
         <aside className="cn-home-landing-aside" data-testid="home-landing-aside">
-          {/* 我的视图（复用既有面板：拖拽排序 / 展开详情 / 深链全部保留） */}
-          <div className="cn-home-card-aside-wrap">
-            <div className="cn-home-card-head cn-home-card-head-aside">
-              <span className="cn-home-card-title">我的视图</span>
-              <span className="cn-myviews-count">{favoriteViews.length}</span>
-            </div>
-            <MyViewsPanel teamByWorkspaceId={teamByWorkspaceId} />
-          </div>
+          {/* 我的视图：`MyViewsPanel` **自带标题头**（星标 + 「我的视图」+ 计数），
+              这里不能再套一层，否则页面上会出现两个「我的视图」（需求 0206 修复）。
+              组件内还带 `id="my-views"` 深链锚点与滚动定位，外层重复头会干扰视觉层级。
+
+              与「我的团队 / 最近访问」不同，本页**完整渲染**全部收藏视图而不是截断 ≤5：
+              收藏视图没有独立的「全部视图」页可作出口，截断会让多出来的视图无处可去
+              （概览块的「每块有出口」约束在此由「完整渲染」替代「查看全部 →」）。 */}
+          <MyViewsPanel teamByWorkspaceId={teamByWorkspaceId} />
         </aside>
       </div>
     </div>
