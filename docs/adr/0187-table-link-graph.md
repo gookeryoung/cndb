@@ -88,9 +88,9 @@ Related: `src/cndb/plugins/tables/services/core/link_graph.py`、`src/cndb/plugi
 
 **接口层**：同文件（HTTP 路径、静态段先于 `/{table_id}`）。
 
-**前端**：`TableLinkGraphPage.test.tsx`（option 结构 / 选中与跳转 / 聚焦 BFS / 筛选 / 图例 / Inspector / 标签淡化 / 缩放锚点 / 截断提示）+ `MainLayout.test.tsx`（页签顺序）。
+**前端**：`TableLinkGraphPage.test.tsx`（option 结构 / 选中与跳转 / 聚焦 BFS / 筛选 / 图例 / Inspector / 标签淡化 / 缩放锚点 / 截断提示 / 复位重下发 / 三种状态）+ `MainLayout.test.tsx`（页签顺序 + **点页签落地 URL**）。
 
-**e2e（前端）**：P1 编辑能力落地时一并补（只读版不做 e2e）。
+**e2e（前端）**：`frontend/tests/e2e/critical/table-link-graph.spec.ts`（2026-11-30 补：点页签进图 / 画布真画出标签 / Inspector 打开表 / 筛选后复位 / 筛选无匹配出口）。**P0 曾定「只读版不做 e2e」，结果「页签跳错页」与「画布空白」这两类只存在于真实浏览器+真实 echarts 的缺陷全部漏网**——凡涉及画布渲染或路由落地的改动，e2e 不可省。
 
 ### 8. 分期
 
@@ -139,12 +139,24 @@ Related: `src/cndb/plugins/tables/services/core/link_graph.py`、`src/cndb/plugi
 ## 交接（会话结束更新）
 
 - 当前阶段：P0 已落地并提交（`2250fb9c`）；P1 已落地并提交（`2d4966bb`，2026-11-28）；P2 未开始。
-- 已完成：P0（后端聚合接口 + 缓存失效点 + 前端页面 + 页签入口 + 单测）；P1（`can_edit` 判定位、两步点击连线建边、Inspector 改 / 删边、改目标表的失效预检 + `force` 清理）。
+- **缺陷修复轮（2026-11-30，S0）**：用户报「关联图不能正确打开和运行」，按真实浏览器走查定位并修掉 7 处：
+  1. **入口打不开**：`MainLayout.TABLE_LEVEL_TAB_PATHS` 缺 `table-graph` 项，页签跳转拼成 `/w/:wid/table-graph` → `*` 兜底重定向 `/home`。C7 的「页签入口」自 P0 起就是坏的，单测只验了页签**存在与顺序**，没验**跳转落地**。
+  2. **「复位」失效或回滚旧数据**：`dispatchAction({type:'restore'})` 依赖 toolbox 注册的动作，本页按需引入下未注册（生产环境按钮无反应）；即便注册也是回滚到**首次** option 快照（实测把已筛选的图恢复成全图）。改为 `replaceMerge:['series']` 重下发当前 option。
+  3. **分组全一个颜色**：`GROUP_PALETTE` 引用了 `--cn-success` / `--cn-purple` / `--cn-cyan` / `--cn-magenta` / `--cn-gold` / `--cn-geekblue`，这些变量在 `index.css` 里不存在；`--cn-text-tertiary` 同样不存在。改用与文档图谱 `PALETTE` 同源的固定八色 + `--cn-text-muted`。
+  4. **图例分组键撞车**：虚拟节点 `group_id` 恒 null，与「未分组」表同键 → 图例只剩一个 chip、点一下隐掉两类。抽出 `groupKey()` 按虚拟节点负 id 分组。
+  5. **空白画布无提示（H30）**：补加载 / 空 / 筛选无匹配三态与出口；页根加 `cn-tgraph-page`、画布 `height:100%`（对齐 0189 C7）；图例从左上移到左下。
+  6. **切页签回来图变空**：只监听 `window.resize` 漏掉容器尺寸变化；补 `ResizeObserver`，并对 0×0 容器给兜底尺寸（否则 zrender 抛 `Cannot read properties of null`，整页白屏）。
+  7. **分组写路径缓存漏失效**：`groups.py` 建组 / 重排未调 `_invalidate_graph`（C6 口径）。
+- 已完成：P0（后端聚合接口 + 缓存失效点 + 前端页面 + 页签入口 + 单测）；P1（`can_edit` 判定位、两步点击连线建边、Inspector 改 / 删边、改目标表的失效预检 + `force` 清理）；缺陷修复轮（含新增 e2e）。
 - 下一步：P2（布局 / 备注持久化）需新表 + 迁移 + `backup_io`，届时按 S2 另行评审；P1 不新增写路径（D6），后续若要「拖拽连线」需先推翻 D5 并说明移动端方案。
 - 已知坑：
   - echarts `graphRoam` 缺省锚点是画布 (0,0)，缩放必须显式带 `originX/originY`（0168 踩过，本页已按中心锚点实现）；前端单测里 jsdom 无布局，断言缩放锚点前要 `Object.defineProperty` 显式给画布尺寸。
   - **echarts 的 `click` 处理器只挂一次**（在 init 的 useEffect 里），P1 引入「连线态」后必须经 ref（`connectFromRef` / `nodeByIdRef` / `pickConnectTargetRef`）读最新交互态，否则处理器会读到闭包里的旧值、或在依赖变化时被重挂而丢失 echarts 内部状态。
+  - **不要用 `dispatchAction({type:'restore'})` 做复位**（本缺陷轮 ②）：按需引入下该动作根本没注册，且语义是回滚到首帧 option 快照而不是「回到初始视角」。
+  - **`--cn-success` / `--cn-*` 彩色系主题变量并不存在**：往 echarts option 里塞 `var(--cn-xxx)` 前先确认 `index.css` 真的声明了它，否则 `getComputedStyle` 返回空串、全部回落成主色（本缺陷轮 ③）。
+  - **图表容器宽高为 0 时不能 eclipse init**：echarts 会拿 0×0 视图算变换，zrender 抛 `TypeError: Cannot read properties of null (reading '0')` 导致整页白屏；给兜底尺寸并补 `ResizeObserver`（本缺陷轮 ⑥）。
   - 两个 Modal（建边 / 改边）**共用同一个 `form` 实例**：打开前必须 `setFieldsValue` 把对应字段全量写一遍（含 `targetId`），否则会带上一次弹窗的残留值。
   - antd 6 会在两字中文按钮中间插空格（「复 位」「删 除」），前端测试用 `getByRole('button', { name })` 必须写正则 `/删\s*除/`，否则匹配不到。
+  - 画布标签超 18 字符会被 `nodeLabel` 截断，e2e 按标签定位节点时要控制表名长度。
   - 改目标表的失效判定按「新目标表中不存在的行 id」计算（D7）；若新目标表**物理表尚未创建**，合法行集为空，等于全部关联失效——这是有意的保守口径。
-- 最近一次全绿：`make flow` @ `2250fb9c`（2026-11-28，7944 passed / 17 skipped）
+- 最近一次全绿：`make flow` @ `2250fb9c`（2026-11-28，7944 passed / 17 skipped）；缺陷轮 @ 2026-11-30：前端全量 4051 passed、后端 `test_tables_link_graph.py` 17 passed、e2e `table-link-graph.spec.ts` 6 passed、`make check-fast` 全绿。

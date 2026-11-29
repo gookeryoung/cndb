@@ -77,6 +77,12 @@ function IssuesPageStub() {
     return <div data-testid="issues-page-stub">{loc.pathname}</div>
 }
 
+/** 关联图路由桩（需求 0187 C7） —— 展示 pathname 供断言 */
+function TableGraphStub() {
+    const loc = useLocation()
+    return <div data-testid="table-graph-stub">{loc.pathname}</div>
+}
+
 /** 表级子页路由桩 —— 数据表设置页，展示 pathname 供断言 */
 function TableSettingsStub() {
     const loc = useLocation()
@@ -124,6 +130,8 @@ function renderLayout(authUser: UserResponse, route = '/w/10/tables') {
                 <Route path="w/:wid/tables/:tid" element={<GridPageStub />} />
                 <Route path="w/:wid/tables/change-requests" element={<ChangeRequestsStub />} />
                 <Route path="w/:wid/tables/issues" element={<IssuesPageStub />} />
+                {/* 关联图（需求 0187 C7）：静态段必须先于 :tid，否则被当成表 id */}
+                <Route path="w/:wid/tables/graph" element={<TableGraphStub />} />
                 <Route path="w/:wid/tables/:tid/change-requests" element={<ChangeRequestsStub />} />
                 <Route path="w/:wid/tables/:tid/settings" element={<TableSettingsStub />} />
                 <Route path="w/:wid/design" element={<DesignsStub />} />
@@ -452,12 +460,31 @@ describe('MainLayout 顶栏导航重构（需求 0081）', () => {
     })
 
     it('落在质量检查段时页签行保持数据分析与数据同步（与数据分析行为一致）', async () => {
-        // 质量检查同为数据表段内的二级功能：切到 /pipelines 不收敛页签行
         renderLayout(mockUser, '/w/10/pipelines')
         await waitFor(() => expect(screen.getByTestId('ws-section-stub')).toBeVisible())
         expect(screen.getByRole('tab', { name: /数据分析/ })).toBeInTheDocument()
         expect(screen.getByRole('tab', { name: /数据同步/ })).toBeInTheDocument()
         expect(screen.getByRole('tab', { name: /质量检查/ })).toBeInTheDocument()
+    })
+
+    it('点「关联图」页签落到 /w/:wid/tables/graph（不得按页签 key 拼成 table-graph）', async () => {
+        // 回归：TABLE_LEVEL_TAB_PATHS 缺 'table-graph' 项时，onChange 会把 key 直当成路由段，
+        // 跳到 /w/10/table-graph → 命中 * 兜底重定向 /home，表现为「关联图点不开」
+        renderLayout(mockUser)
+        await waitFor(() => expect(screen.getByTestId('tables-page-stub')).toBeVisible())
+
+        fireEvent.click(screen.getByRole('tab', { name: /关联图/ }))
+        await waitFor(() => expect(screen.getByTestId('table-graph-stub')).toBeVisible())
+        expect(screen.getByTestId('table-graph-stub')).toHaveTextContent('/w/10/tables/graph')
+    })
+
+    it('落在关联图页时页签行仍显示数据表派生入口且「关联图」被激活', async () => {
+        renderLayout(mockUser, '/w/10/tables/graph')
+        await waitFor(() => expect(screen.getByTestId('table-graph-stub')).toBeVisible())
+        expect(screen.getByRole('tab', { name: /关联图/ })).toHaveAttribute('aria-selected', 'true')
+        // 表上下文判定：/tables/graph 不带 tid，不能被当成表详情页（否则激活态落到「数据表」）
+        expect(screen.getByRole('tab', { name: /数据列表/ })).toHaveAttribute('aria-selected', 'false')
+        expect(screen.getByRole('tab', { name: /数据分析/ })).toBeInTheDocument()
     })
 
     it('切到工作区设置时页签行不渲染质量检查', async () => {

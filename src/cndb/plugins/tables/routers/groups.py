@@ -121,6 +121,8 @@ def create_table_group(
     db.add(group)
     db.commit()
     db.refresh(group)
+    # 分组名 / 顺序进节点载荷（需求 0187 C6）：新建后不失效会让新分组在图上 30s 内不可见
+    _invalidate_graph(workspace_id)
     return group
 
 
@@ -139,6 +141,8 @@ def reorder_table_groups(
         if gid in by_id:
             by_id[gid].order = idx
     db.commit()
+    # 图例按分组 id 排序展示，重排后必须失效（需求 0187 C6）
+    _invalidate_graph(workspace_id)
     return (
         db.query(TableGroup)
         .filter(TableGroup.workspace_id == workspace_id)

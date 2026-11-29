@@ -82,6 +82,9 @@ export function clampSiderWidth(width: number): number {
 
 /** 数据表模块工作区级页签 → 路由段（其余页签 key 即路由段） */
 const TABLE_LEVEL_TAB_PATHS: Record<string, string> = {
+  // 关联图（需求 0187 C7）：路由段是 tables/graph，与页签 key 不同名，
+  // 缺这一项时会按 key 直拼成 /w/:wid/table-graph → 命中 * 兜底跳回 /home（实测）
+  'table-graph': 'tables/graph',
   'change-requests': 'tables/change-requests',
   issues: 'tables/issues',
 }

@@ -97,19 +97,29 @@ const HUB_TOP_N = 10
 /** 局部图最大深度：1 跳是直接引用，2 跳已接近全图噪声 */
 const MAX_FOCUS_DEPTH = 2
 
-/** 分组配色板（fallback）：分组超过 8 个时循环取色；虚拟节点固定中性灰 */
+/** 画布容器尚未完成布局（宽高为 0）时的兜底尺寸：避免 echarts 用 0x0 视图初始化而崩溃 */
+const FALLBACK_CANVAS_WIDTH = 800
+const FALLBACK_CANVAS_HEIGHT = 480
+
+/** 分组配色板（fallback）：分组超过 8 个时循环取色；虚拟节点固定中性灰。
+ *
+ * 色值必须是**能上 SVG 画布的实际颜色**：`--cn-success` / `--cn-purple` / `--cn-gold` 等
+ * 在 index.css 里根本不存在（全站只有 `--cn-brand-color` 与语义色 `--cn-*` 少量变量），
+ * 取到空值会让 `getComputedStyle` 回落成主色，结果所有分组一个颜色（已修的缺陷）。
+ * 这里改成与文档图谱 `PALETTE` 同源的固定八色，主题无关但稳定可辨。
+ */
 const GROUP_PALETTE = [
-  'var(--cn-brand-color)',
-  'var(--cn-success)',
-  'var(--cn-warning)',
-  'var(--cn-purple)',
-  'var(--cn-cyan)',
-  'var(--cn-magenta)',
-  'var(--cn-gold)',
-  'var(--cn-geekblue)',
+  '#56728f',
+  '#d4380d',
+  '#722ed1',
+  '#389e0d',
+  '#d46b08',
+  '#08979c',
+  '#2f54eb',
+  '#c41d7f',
 ] as const
 
-/** 每个分组一个稳定颜色：按分组 id 在色板中取位，未知分组回落未分组灰 */
+/** 每个分组一个稳定颜色：按分组 id 在色板中取位，未知分组回落主色 */
 function groupColor(node: LinkGraphNode, colors: ThemeColors): string {
   if (node.virtual) return colors.muted
   if (node.group_id == null) return colors.primary
@@ -136,7 +146,9 @@ function readThemeColors(): ThemeColors {
     container: read('--cn-bg-container', '#ffffff'),
     text: read('--cn-text-primary', '#1f2937'),
     primary: read('--cn-brand-color', '#2563eb'),
-    muted: read('--cn-text-tertiary', '#6b7280'),
+    // --cn-text-tertiary 不存在（index.css 只有 --cn-text-muted）：
+    // 回落值必须与真实灰阶一致，否则虚拟节点 / 边的颜色与其余弱化文字对不上
+    muted: read('--cn-text-muted', '#6b7280'),
   }
 }
 
@@ -224,9 +236,19 @@ const EMPTY_FILTERS: GraphFilters = { keyword: '', onlyIsolated: false, onlyExte
 interface FilterDeps {
   /** 中心表集合（局部图）；null 表示全图 */
   scope: Set<number> | null
-  /** 被图例关掉的分组 id（虚拟节点按其负 id 过滤） */
+  /** 被图例关掉的分组键（见 `groupKey`） */
   hiddenGroups: Set<number>
   degrees: Map<number, number>
+}
+
+/** 图例分组键：真实表按分组 id，虚拟节点按自己的负 id 各成一组。
+ *
+ * 虚拟节点的 `group_id` 恒为 null，若直接用 `group_id ?? 0` 会和「未分组」真实表
+ * 挤进同一组：图例只剩一个 chip、文案取首个节点（虚拟先到时变成「虚拟目标」），
+ * 且点一下会把未分组表一起隐掉。用负 id 当键后两者互不干扰。
+ */
+export function groupKey(node: LinkGraphNode): number {
+  return node.virtual ? node.id : node.group_id ?? 0
 }
 
 /** 一次遍历同时算可见节点与「两端都可见」的边：边不能只按源筛选，否则会挂到画布外 */
@@ -239,7 +261,7 @@ export function filterGraph(
   const keyword = filters.keyword.trim().toLowerCase()
   const kept = nodes.filter(node => {
     if (deps.scope && !deps.scope.has(node.id)) return false
-    if (deps.hiddenGroups.has(node.group_id ?? -0)) return false
+    if (deps.hiddenGroups.has(groupKey(node))) return false
     if (keyword && !node.name.toLowerCase().includes(keyword)) return false
     if (filters.onlyIsolated && (deps.degrees.get(node.id) ?? 0) > 0) return false
     // 只看外部关联：后端约定虚拟 id -1 = 其他工作区聚合（-2 = 已删除 / 不可访问）
@@ -482,6 +504,8 @@ export default function TableLinkGraphPage() {
   const { message } = AntApp.useApp()
   const containerRef = useRef<HTMLDivElement>(null)
   const chartRef = useRef<EChartsType | null>(null)
+  /** 最近一次下发的完整 option：复位要用**当前**筛选后的图重画，而不是某次历史快照 */
+  const optionRef = useRef<EChartsCoreOption | null>(null)
   /** 当前缩放倍率：只用于界面上「100%」这类读数，真值由 echarts 自己维护 */
   const zoomRef = useRef(1)
   const [zoomPct, setZoomPct] = useState(100)
@@ -540,14 +564,14 @@ export default function TableLinkGraphPage() {
     [visible.nodes, visible.edges, colors, metrics, selectedId],
   )
 
-  /** 图例按「当前图里出现的分组」生成，避免列一堆没有节点的分组 */
+  /** 图例按「当前图里出现的分组」生成（虚拟节点各自成组，见 `groupKey`） */
   const legend = useMemo(() => {
-    const groups = new Map<number | null, string>()
+    const groups = new Map<number, string>()
     for (const node of visible.nodes) {
-      const key = node.group_id ?? null
-      if (!groups.has(key)) groups.set(key, node.virtual ? '虚拟目标' : node.group_name || '未分组')
+      const key = groupKey(node)
+      if (!groups.has(key)) groups.set(key, node.virtual ? node.name : node.group_name || '未分组')
     }
-    return [...groups.entries()].sort((a, b) => (a[0] ?? 0) - (b[0] ?? 0))
+    return [...groups.entries()].sort((a, b) => a[0] - b[0])
   }, [visible.nodes])
 
   const isolated = useMemo(() => findIsolated(nodes, degrees), [nodes, degrees])
@@ -605,8 +629,15 @@ export default function TableLinkGraphPage() {
   const pickConnectTargetRef = useRef<(node: LinkGraphNode) => void>(() => {})
 
   useEffect(() => {
-    if (!containerRef.current || !graph) return
-    const chart = echarts.init(containerRef.current, undefined, { renderer: 'svg' })
+    const el = containerRef.current
+    if (!el || !graph) return
+    // 容器宽高为 0 时（切页签回来 / 首帧未完成布局 / 隐藏 tab）**不能**径直 init：
+    // echarts 会拿 0x0 视图去算变换，zrender 里直接抛
+    // `TypeError: Cannot read properties of null (reading '0')`，整页白屏。
+    // 给它一个兜底尺寸，拿到真实尺寸后（下面的 ResizeObserver / window.resize）再 resize。
+    const width = el.clientWidth > 0 ? el.clientWidth : FALLBACK_CANVAS_WIDTH
+    const height = el.clientHeight > 0 ? el.clientHeight : FALLBACK_CANVAS_HEIGHT
+    const chart = echarts.init(el, undefined, { renderer: 'svg', width, height })
     chartRef.current = chart
     // 单击只选中：图谱里点错一下就跳走是文档图谱首版最被诟病的交互。
     // P1 E4：连线态下单击的语义变成「选目标表」，故先看连线态（经 ref 读最新值，
@@ -645,8 +676,17 @@ export default function TableLinkGraphPage() {
     })
     const resize = () => chart.resize()
     window.addEventListener('resize', resize)
+    // 容器尺寸变化也要跟着重算（ADR 0187 已知坑）：本页画布是 flex 撑满的，
+    // 切到其他页签再回来、侧栏拖宽、Inspector 出现都可能改容器宽高；只监听 window.resize
+    // 会漏掉这些变化，表现为「图只占左上角一块」或「回到本页是空白」。
+    let observer: ResizeObserver | null = null
+    if (typeof ResizeObserver !== 'undefined' && containerRef.current) {
+      observer = new ResizeObserver(() => chart.resize())
+      observer.observe(containerRef.current)
+    }
     return () => {
       window.removeEventListener('resize', resize)
+      observer?.disconnect()
       chart.dispose()
       chartRef.current = null
     }
@@ -655,6 +695,7 @@ export default function TableLinkGraphPage() {
   useEffect(() => {
     // merge 而非 notMerge：全量重建会让力导向重新收敛，选中 / 筛选一次就整张图重排跳动
     chartRef.current?.setOption(option, false)
+    optionRef.current = option
   }, [option])
 
   /** 标签显隐单独下发：塞进主 option 会让每次缩放都重建并触发重排跳动 */
@@ -663,11 +704,26 @@ export default function TableLinkGraphPage() {
     chartRef.current?.setOption({ series: [{ label: { show: labelsVisible } }] })
   }, [labelsVisible, option])
 
-  /** 复位：'restore' 会把 option 重置回初始提交态，同时让力导向重新收敛 */
+  /** 复位：**不能**用 `dispatchAction({ type: 'restore' })`。
+   *
+   * 两个坑：
+   * 1) `restore` 动作由 toolbox 的 Restore feature 注册；本页 echarts 走按需引入
+   *    （只有 GraphChart / Tooltip / LabelLayout / SVGRenderer），生产构建 tree-shake 后
+   *    `actions['restore']` 不存在，`dispatchAction` 直接 return —— 按钮静默无效；
+   * 2) 即便注册了，`restore` 是把 option 回滚到**首次提交**的那一版快照，
+   *    筛选过 / 数据已刷新时会把旧节点画回来（实测：先 setOption 4 节点、再 merge 成 1 个，
+   *    restore 后 drawn data 变回 4）。
+   * 所以复位 = 用**当前** option 重下发 series（replaceMerge 让力导向重新收敛），
+   * 并显式把视图缩放交回 100%。
+   */
   const reset = useCallback(() => {
     zoomRef.current = 1
     syncZoomPct()
-    chartRef.current?.dispatchAction({ type: 'restore' })
+    const chart = chartRef.current
+    const current = optionRef.current
+    if (!chart || !current) return
+    // replaceMerge 只替换 series：option 里没有 zoom，新 series 实例的缩放自然回到 100%
+    chart.setOption(current, { replaceMerge: ['series'] })
   }, [syncZoomPct])
 
   /** 定位到某个节点：用它自带的邻接聚焦代替「移到中心」 */
@@ -862,7 +918,7 @@ export default function TableLinkGraphPage() {
   const hiddenCount = Math.max(0, (graph?.nodes?.length ?? 0) - visible.nodes.length)
 
   return (
-    <div className="cn-page" data-testid="table-graph-page">
+    <div className="cn-page cn-tgraph-page" data-testid="table-graph-page">
       <header className="cn-page-head">
         <div className="cn-page-head-main">
           <span className="cn-page-head-icon" aria-hidden><ApartmentOutlined /></span>
@@ -974,31 +1030,48 @@ export default function TableLinkGraphPage() {
 
       <div className="cn-tgraph-body">
         <div className="cn-tgraph-canvas-wrap">
+          {/* 加载态与空态（H30 / 0189 C10）：无提示的空白画布会让人以为图坏了 */}
+          {graphQuery.isPending && (
+            <div className="cn-state" data-testid="table-graph-loading-state">正在加载关联图…</div>
+          )}
+          {!graphQuery.isPending && !graphQuery.isError && nodes.length === 0 && (
+            <div className="cn-state" data-testid="table-graph-empty-state">
+              <p>这个工作区还没有可读的数据表，所以还没有可画的关联关系。</p>
+              <Button size="small" onClick={() => navigate(`/w/${workspaceId}/tables`)}>
+                去数据列表
+              </Button>
+            </div>
+          )}
+          {!graphQuery.isPending && !graphQuery.isError && nodes.length > 0 && visible.nodes.length === 0 && (
+            <div className="cn-state" data-testid="table-graph-filtered-empty-state">
+              <p>当前筛选条件下没有匹配的表。</p>
+              <Button size="small" data-testid="table-graph-clear-filters" onClick={() => setFilters(EMPTY_FILTERS)}>
+                清除筛选
+              </Button>
+            </div>
+          )}
           <div
             ref={containerRef}
             data-testid="table-graph-canvas"
             className="cn-tgraph-canvas"
-            style={{
-              width: '100%',
-              height: 'min(72vh, 720px)',
-              minHeight: 420,
-            }}
           />
           <div className="cn-tgraph-legend" data-testid="table-graph-legend">
             {legend.map(([key, label]) => {
-              const off = hiddenGroups.has(key ?? -0)
+              const off = hiddenGroups.has(key)
+              // testid 保持历史口径：未分组（key=0）仍叫 `-none`，虚拟节点用其负 id
+              const testKey = key === 0 ? 'none' : String(key)
               return (
                 <button
-                  key={String(key)}
+                  key={testKey}
                   type="button"
                   className={`cn-tgraph-legend-item${off ? ' cn-tgraph-legend-item-off' : ''}`}
-                  data-testid={`table-graph-legend-${key ?? 'none'}`}
+                  data-testid={`table-graph-legend-${testKey}`}
                   aria-pressed={!off}
-                  onClick={() => toggleGroup(key ?? -0)}
+                  onClick={() => toggleGroup(key)}
                 >
                   <span
                     className="cn-tgraph-legend-dot"
-                    style={{ background: groupColor({ id: key ?? 0, virtual: key == null || key < 0 } as LinkGraphNode, colors) }}
+                    style={{ background: groupColor({ id: key, group_id: key > 0 ? key : null, virtual: key < 0 } as LinkGraphNode, colors) }}
                   />
                   {label}
                 </button>

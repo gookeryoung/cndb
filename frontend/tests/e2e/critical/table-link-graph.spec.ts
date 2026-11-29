@@ -1,0 +1,196 @@
+/**
+ * Critical — 数据表关联图（需求 0187 P0/P1）。
+ *
+ * 覆盖：
+ * 1) **入口可用**：点工作区页签「关联图」落到 `/w/:wid/tables/graph`，页面真的渲染出画布与节点；
+ * 2) 画布真的画了东西：echarts SVG 里有节点标签，且与 `tables/link-graph` 的节点集一致；
+ * 3) 读数 / 图例 / 空态的自洽：图例 chip 覆盖全部出现过的分组，含虚拟聚合目标；
+ * 4) 复位不会把筛选结果冲掉（曾经的 `restore` 会回滚到首帧 option）。
+ *
+ * 为什么必须 E2E：本页缺陷最典型的表现是「点页签跳到了别的页面」与「画布空白」——
+ * 前者发生在前端路由拼接，后者发生在 echarts 按需引入 + 真实布局里。
+ * jsdom 单测把 echarts 整体 mock 掉，只能验 option 结构与事件语义，这两类都验不到。
+ *
+ * 数据准备走 API（确定性好），断言走真实浏览器。
+ */
+import { expect, test } from "../fixtures/auth";
+import type { APIRequestContext, Page } from "@playwright/test";
+
+import { apiCall, getAdminToken, getWorkspaceId } from "../helpers/api";
+
+/** seed：科研项目管理（admin 为 OWNER，至少含若干数据表） */
+const WORKSPACE_NAME = "科研项目管理";
+// 标签在画布上超 18 字符会被截断（`nodeLabel`），定位标签时用短名，
+// 后缀取时间戳尾段保证唯一。
+const stamp = String(Date.now()).slice(-6);
+const sourceName = `图源${stamp}`;
+const targetName = `图目标${stamp}`;
+
+let wid: number;
+let token: string;
+let sourceId: number;
+let targetId: number;
+
+// 串行：关联图是工作区级视图，beforeAll 只建一轮数据；并行 worker 各建一套会互相改总数。
+test.describe.configure({ timeout: 150_000, mode: "serial" });
+
+test.beforeAll(async ({ request }: { request: APIRequestContext }) => {
+    token = await getAdminToken(request);
+    wid = await getWorkspaceId(request, WORKSPACE_NAME);
+
+    const target = await apiCall(request, token, "post", `/workspaces/${wid}/tables`, {
+        name: targetName,
+    });
+    expect(target.status, JSON.stringify(target.body)).toBe(201);
+    targetId = (target.body as { id: number }).id;
+
+    const source = await apiCall(request, token, "post", `/workspaces/${wid}/tables`, {
+        name: sourceName,
+    });
+    expect(source.status, JSON.stringify(source.body)).toBe(201);
+    sourceId = (source.body as { id: number }).id;
+
+    // 源表 → 目标表 的一条关联（边 = 未回收的 link 字段）
+    const field = await apiCall(
+        request,
+        token,
+        "post",
+        `/workspaces/${wid}/tables/${sourceId}/fields`,
+        { name: "所属目标", field_type: "link", config: { target_table_id: targetId } },
+    );
+    expect(field.status, JSON.stringify(field.body)).toBe(201);
+});
+
+type LinkGraphPayload = {
+    nodes: Array<{ id: number; name: string; virtual: boolean; group_id: number | null }>;
+    edges: Array<{ id: number; source: number; target: number; target_state: string }>;
+    total: number;
+    truncated: boolean;
+    edges_out_of_view: number;
+};
+
+/**
+ * 打开关联图页并等到 `tables/link-graph` 落地（不靠固定 sleep）。
+ *
+ * 直接 goto，而不是点页签：本用例的第一条断言就是「点页签能到这里」，
+ * 其余用例若也从点页签开始，会把入口回归的失败原因混进渲染断言里。
+ */
+async function openGraph(page: Page, query = ""): Promise<LinkGraphPayload> {
+    const graphResponse = page.waitForResponse(
+        (r) => r.url().includes(`/workspaces/${wid}/tables/link-graph`) && r.status() === 200,
+        { timeout: 30_000 },
+    );
+    await page.goto(`/w/${wid}/tables/graph${query}`);
+    const payload = (await (await graphResponse).json()) as LinkGraphPayload;
+    await expect(page.getByTestId("table-graph-canvas")).toBeVisible({ timeout: 20_000 });
+    return payload;
+}
+
+/** 画布里的节点标签（每个已渲染节点一条，力导向布局落位后才有） */
+function graphLabels(page: Page) {
+    return page.locator('[data-testid="table-graph-canvas"] svg text');
+}
+
+/** 等某个标签落位：SVG `<text>` 的 innerText 为空，hasText 过滤器匹配不到，只能轮询 textContent */
+async function expectLabel(page: Page, text: string) {
+    await expect
+        .poll(
+            async () => (await graphLabels(page).evaluateAll((els) => els.map((e) => e.textContent ?? "")))
+                .some((t) => t.includes(text)),
+            { timeout: 20_000, message: `节点标签「${text}」未出现在画布上` },
+        )
+        .toBe(true);
+}
+
+test("点工作区页签「关联图」能进到关联图页（回归：曾经跳到 /home）", async ({ page }) => {
+    test.skip(test.info().project.name === "chromium-anon", "anon 项目跳过");
+
+    // 从数据列表出发，走真实点击链路：页签 key 是 table-graph，路由段是 tables/graph，
+    // 二者不同名，缺映射时会被拼成 /w/<wid>/table-graph → 命中 * 兜底重定向 /home
+    await page.goto(`/w/${wid}/tables`);
+    // 等页签行落位（数据列表页自身就带这行工作区级页签）
+    const graphTab = page.getByRole("tab", { name: "关联图" });
+    await expect(graphTab).toBeVisible({ timeout: 30_000 });
+    await graphTab.click();
+
+    await expect(page).toHaveURL(new RegExp(`/w/${wid}/tables/graph`), { timeout: 20_000 });
+    await expect(page.getByTestId("table-graph-page")).toBeVisible({ timeout: 20_000 });
+    // 页签自身进入激活态
+    await expect(page.getByRole("tab", { name: "关联图" })).toHaveAttribute("aria-selected", "true");
+});
+
+test("全图渲染：画布画出节点标签，图例覆盖全部分组", async ({ page }) => {
+    test.skip(test.info().project.name === "chromium-anon", "anon 项目跳过");
+
+    const graph = await openGraph(page);
+    expect(graph.truncated, "节点数超过上限时「共 Y」口径不成立").toBeFalsy();
+
+    // 读数与接口一致
+    await expect(page.getByTestId("table-graph-footer-stats")).toContainText(
+        `显示 ${graph.nodes.length} / 共 ${graph.nodes.length} 个节点`,
+    );
+
+    // 画布真的画出了本轮新建的两张表的标签
+    await expectLabel(page, sourceName);
+    await expectLabel(page, targetName);
+
+    // 图例：至少含未分组 chip，且文案不是被虚拟节点顶掉的「虚拟目标」
+    await expect(page.getByTestId("table-graph-legend")).toBeVisible();
+    await expect(page.getByTestId("table-graph-legend-none")).toBeVisible();
+
+    // 画布吃满可用高度（对齐知识图谱 0189 C7：不再写死 min(72vh, 720px)）
+    const canvasBox = await page.getByTestId("table-graph-canvas").boundingBox();
+    const viewport = page.viewportSize();
+    expect(canvasBox?.height ?? 0).toBeGreaterThan((viewport?.height ?? 0) * 0.5);
+});
+
+test("Inspector：单击节点出现详情，相邻表可跳转", async ({ page }) => {
+    test.skip(test.info().project.name === "chromium-anon", "anon 项目跳过");
+
+    await openGraph(page);
+    await expectLabel(page, sourceName);
+
+    // 点标签等价于点节点（标签与节点同属一个 echarts item）
+    await graphLabels(page).filter({ hasText: sourceName }).first().click();
+    const detail = page.getByTestId("table-graph-inspector-detail");
+    await expect(detail).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId("table-graph-inspector-title")).toHaveText(sourceName);
+    await expect(detail).toContainText("引用了 1 张表");
+
+    // 打开表 → 落到该表的网格页
+    await page.getByTestId("table-graph-inspector-open").click();
+    await expect(page).toHaveURL(new RegExp(`/w/${wid}/tables/${sourceId}`), { timeout: 20_000 });
+});
+
+test("筛选与复位：复位保留筛选结果，不会把全图画回来", async ({ page }) => {
+    test.skip(test.info().project.name === "chromium-anon", "anon 项目跳过");
+
+    const graph = await openGraph(page);
+
+    // 按表名筛选到只看本轮源表（两个新表都含 stamp，其余 seed 表不含）
+    await page.getByTestId("table-graph-filter-keyword").fill(stamp);
+    await expect(page.getByTestId("table-graph-footer-stats")).toContainText(
+        `显示 2 / 共 ${graph.nodes.length} 个节点`,
+    );
+
+    // 缩放后复位：倍率回 100%，且筛选结果仍在（曾经的 restore 会回滚到首帧的「未筛选」快照）
+    await page.getByTestId("table-graph-zoom-in").click();
+    await expect(page.getByTestId("table-graph-zoom-pct")).toHaveText("125%");
+    await page.getByTestId("table-graph-reset").click();
+    await expect(page.getByTestId("table-graph-zoom-pct")).toHaveText("100%");
+    await expect(page.getByTestId("table-graph-footer-stats")).toContainText("显示 2 /");
+});
+
+test("筛选无匹配时给「清除筛选」出口，而不是一块空画布", async ({ page }) => {
+    test.skip(test.info().project.name === "chromium-anon", "anon 项目跳过");
+
+    await openGraph(page);
+
+    await page.getByTestId("table-graph-filter-keyword").fill("绝不可能存在的表名-zzz");
+    const emptyState = page.getByTestId("table-graph-filtered-empty-state");
+    await expect(emptyState).toBeVisible({ timeout: 20_000 });
+
+    await page.getByTestId("table-graph-clear-filters").click();
+    await expect(emptyState).toBeHidden();
+    await expectLabel(page, sourceName);
+});

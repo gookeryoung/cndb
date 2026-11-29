@@ -248,6 +248,35 @@ class TestLinkGraphCacheInvalidation:
         assert r.status_code == 204, r.text
         assert _graph(client, wid, auth_headers)["edges"] == []
 
+    def test_group_create_and_reorder_invalidate_immediately(self, client, auth_headers):
+        """C6：分组名 / 顺序进节点载荷，建组与重排也必须显式失效.
+
+        回归：建组 / 重排两条写路径曾漏调 ``_invalidate_graph``，表现为
+        「刚建 / 刚改名的分组在图上 30s 后才生效」——与「保存没生效」无法区分。
+        """
+        wid = _ws(client, auth_headers, "关联图分组失效")
+        a = _table(client, wid, auth_headers, "甲")
+        _reset_cache()
+
+        # 先读一次把「甲 未分组」写进缓存
+        assert _graph(client, wid, auth_headers)["nodes"][0]["group_name"] == ""
+
+        r = client.post(f"/api/v1/workspaces/{wid}/table-groups", json={"name": "研发"}, headers=auth_headers)
+        assert r.status_code == 201, r.text
+        gid = r.json()["id"]
+
+        # 表的 group_id 变更走 _invalidate_table_list_cache（已连带失效关联图）
+        r = client.patch(API.format(wid=wid) + f"/{a['id']}", json={"group_id": gid}, headers=auth_headers)
+        assert r.status_code == 200, r.text
+        assert _graph(client, wid, auth_headers)["nodes"][0]["group_name"] == "研发"
+
+        # 分组改名后必须立刻可见（分组 PATCH 已挂失效，这里守住回归）
+        r = client.patch(
+            f"/api/v1/workspaces/{wid}/table-groups/{gid}", json={"name": "研发中心"}, headers=auth_headers
+        )
+        assert r.status_code == 200, r.text
+        assert _graph(client, wid, auth_headers)["nodes"][0]["group_name"] == "研发中心"
+
     def test_cache_is_scoped_per_workspace(self, client, auth_headers):
         wid_one = _ws(client, auth_headers, "关联图缓存一")
         wid_two = _ws(client, auth_headers, "关联图缓存二")

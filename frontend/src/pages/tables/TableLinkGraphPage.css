@@ -5,6 +5,12 @@
 
 /* 布局：筛选栏 → 画布 + 右侧 Inspector 两栏；窄屏（<768px）改为上下堆叠，
  * Inspector 退到画布下方，避免 390px 屏上画布被挤到只剩 100px。 */
+/* 页面填满内容区高度（对齐知识图谱 0189 C7）：只在本页加修饰类，不改全局 .cn-page */
+.cn-tgraph-page {
+  height: 100%;
+  min-height: 0;
+}
+
 .cn-tgraph-toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -16,18 +22,25 @@
 .cn-tgraph-body {
   display: flex;
   gap: var(--cn-space-lg);
-  align-items: flex-start;
-  margin-bottom: var(--cn-space-sm);
+  align-items: stretch;
+  flex: 1;
+  min-height: 0;
 }
 
 .cn-tgraph-canvas-wrap {
   position: relative;
   flex: 1;
   min-width: 0;
+  min-height: 0;
 }
 
-/* 画布底：底色 + 16px 极淡点阵（与文档图谱同款纹理，颜色走 themeMix 注册项） */
+/* 画布底：底色 + 16px 极淡点阵（与文档图谱同款纹理，颜色走 themeMix 注册项）；
+ * 高度由 flex 撑满（对齐 0189 C7）：原先内联写死 min(72vh, 720px)，
+ * 大屏下方留大片空白、小屏还得滚动。 */
 .cn-tgraph-canvas {
+  width: 100%;
+  height: 100%;
+  min-height: 420px;
   background-color: var(--cn-bg-canvas);
   background-image: radial-gradient(var(--cn-mix-border-soft-40-transparent) 1px, transparent 1px);
   background-size: 16px 16px;
@@ -35,10 +48,29 @@
   border-radius: var(--cn-radius-base);
 }
 
+/* 加载态 / 空态压在画布上方（H30）：不占布局位置，画布尺寸不因此跳动 */
+.cn-tgraph-canvas-wrap > .cn-state {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--cn-space-md);
+  background: var(--cn-bg-canvas);
+  border: 1px solid var(--cn-border);
+  border-radius: var(--cn-radius-base);
+}
+
+.cn-tgraph-canvas-wrap > .cn-state p {
+  margin: 0;
+}
+
 .cn-tgraph-inspector {
   flex: none;
   width: 260px;
-  max-height: min(72vh, 720px);
+  max-height: 100%;
   overflow: auto;
   padding: var(--cn-space-lg);
   border: 1px solid var(--cn-border);
@@ -89,11 +121,13 @@
   word-break: break-word;
 }
 
-/* 图例浮在画布左上角：横向 chip 行，避开节点云最密的中心区 */
+/* 图例浮在画布**左下角**（对齐 0189 C8）：左上角压住节点云最密区，
+ * 且与页头标题区视觉连成一片。 */
 .cn-tgraph-legend {
   position: absolute;
   left: var(--cn-space-md);
-  top: var(--cn-space-md);
+  bottom: var(--cn-space-md);
+  z-index: 2;
   display: flex;
   flex-wrap: wrap;
   gap: var(--cn-space-xs);
@@ -145,6 +179,11 @@
     flex-direction: column;
   }
 
+  /* 窄屏画布高度改用视口比例（H30：只允许这两个断点） */
+  .cn-tgraph-canvas {
+    height: 60vh;
+  }
+
   .cn-tgraph-inspector {
     width: 100%;
     max-height: 320px;
@@ -158,7 +197,7 @@
 
   .cn-tgraph-legend {
     left: var(--cn-space-xs);
-    top: var(--cn-space-xs);
+    bottom: var(--cn-space-xs);
     max-width: calc(100% - var(--cn-space-lg));
   }
 }

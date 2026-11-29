@@ -5,7 +5,7 @@
 - 日期：2026-11-28
 - 关联 ADR：无（S1，方案并入本卡片；可见性 / 权限口径 H17 / H53 / H64，前端约束 H21 / H24 / H25 / H29 / H30 / H31）
 - 关联前序：`docs/requirements/0168-document-knowledge-graph.md`、`0182-document-graph-explorer.md`、`0183`、`0184`（文档图谱范式，本卡复用同一套交互与视觉口径）
-- 状态：**P0 已落地**（2026-11-28 用户「先P0」，只读关联图，`2250fb9c`）；**P1 已落地**（2026-11-28 用户「立项」后实现，图上编辑关联，见下方「P1 范围」）
+- 状态：**P0 已落地**（2026-11-28 用户「先P0」，只读关联图，`2250fb9c`）；**P1 已落地**（2026-11-28 用户「立项」后实现，图上编辑关联，见下方「P1 范围」）；**缺陷修复轮已落地**（2026-11-30，「不能正确打开和运行」：入口跳转 / 复位 / 配色 / 图例分组 / 空态 / 画布尺寸 / 分组缓存失效，见下方「缺陷修复轮」）
 
 > 本卡片是需求原文与约束编号的唯一副本：需求变更后先改这里，再改代码（H26）。
 
@@ -97,8 +97,24 @@
 
 ## 落地结果
 
-- 代码落点：
+### 缺陷修复轮（2026-11-30，S0）
+
+用户报「数据表关联图功能不能正确打开和运行」。按真实浏览器（Playwright + 真实 echarts）走查，定位到 7 处互不相干的现场缺陷，均属「单测 mock 掉 echarts / 只验 option 结构」的盲区：
+
+| # | 现象 | 根因 | 修法 |
+|---|---|---|---|
+| 1 | 点页签「关联图」直接跳到 `/home` | `TABLE_LEVEL_TAB_PATHS` 缺 `table-graph` 项，key 被当路由段拼成 `/w/:wid/table-graph` | 补 `'table-graph': 'tables/graph'` |
+| 2 | 「复位」没反应 / 把筛选结果冲掉 | `dispatchAction({type:'restore'})` 依赖 toolbox 注册的动作（按需引入下不存在），且语义是回滚到**首次** option 快照 | 记录当前 option + `replaceMerge:['series']` 重下发 |
+| 3 | 所有分组一个颜色 | `GROUP_PALETTE` 引用不存在的 `--cn-success` / `--cn-purple` / `--cn-gold` 等；`--cn-text-tertiary` 同样不存在 | 改用与文档图谱同源的固定八色 + `--cn-text-muted` |
+| 4 | 图例只有一个 chip、分不开「未分组」与虚拟目标 | 虚拟节点 `group_id` 恒 null，原 `group_id ?? 0` 与未分组表同键 | 抽 `groupKey()`：虚拟节点用自身负 id |
+| 5 | 加载 / 空 / 筛选无匹配都是空白画布 | 缺三态与出口（H30） | 补三态 + 清除筛选 / 去数据列表；页根与画布高度对齐 0189 C7 |
+| 6 | 切页签回来图变空或只占左上角，极端情况整页白屏 | 只监听 `window.resize`；0×0 容器下 echarts 会抛 `Cannot read properties of null` | 补 `ResizeObserver` + 宽高为 0 时用兜底尺寸 |
+| 7 | 刚建 / 刚改名的分组 30s 后才在图上生效 | `groups.py` 建组 / 重排未调 `_invalidate_graph`（C6） | 两处补失效 |
+
+测试：前端 21 → 25 例（复位必须 `replaceMerge` 且不得派发 `restore`、三态、图例键分离）、`MainLayout.test.tsx` +2（点页签必须落到 `/w/:wid/tables/graph`）；后端 +1（建组 / 改名后读图立即生效）；**新增 e2e `table-link-graph.spec.ts` 6 例**——P0 曾定「只读版不做 e2e」，正是 ① / ⑤ / ⑥ 漏网的根因，此后凡涉及画布渲染或路由落地的改动都不得省 e2e。
+
+### 代码落点
   - 后端 `plugins/tables/services/core/link_graph.py`（新增：`build_link_graph` / `invalidate_link_graph_cache` / `reset_link_graph_cache`，30s 缓存 + 上限 500 + 可读表过滤 + 外部 / 已删目标聚合）、`plugins/tables/routers/tables.py`（`GET /link-graph`，静态段先于 `/{table_id}`）。
-  - 失效点：`_invalidate_table_list_cache`（表 CRUD）、`routers/fields.py`（字段 CRUD / 排序）、`routers/groups.py`（分组改名 / 删除）。
+  - 失效点：`_invalidate_table_list_cache`（表 CRUD）、`routers/fields.py`（字段 CRUD / 排序）、`routers/groups.py`（分组建 / 改名 / 重排 / 删除，建组与重排于 2026-11-30 补齐）。
   - 前端 `api/tables.ts`（`linkGraph` + 类型）、`pages/tables/TableLinkGraphPage.tsx`（新增，echarts graph/force 独立 lazy chunk、单击选中 / 双击打开、Inspector、图例、孤岛 / 枢纽、聚焦 BFS、缩放 / 复位）、`pages/tables/TableLinkGraphPage.css`（新增，随页 chunk）、`App.tsx`（路由）、`layouts/MainLayout.tsx`（二级页签「关联图」+ 激活态 + `TABLE_LEVEL_TAB_PATHS`）。
-- 测试：后端 `tests/test_tables_link_graph.py`；前端 `pages/tables/TableLinkGraphPage.test.tsx` + `MainLayout.test.tsx` 页签顺序用例同步。
+- 测试：后端 `tests/test_tables_link_graph.py`；前端 `pages/tables/TableLinkGraphPage.test.tsx` + `MainLayout.test.tsx` 页签顺序与跳转落地用例；e2e `frontend/tests/e2e/critical/table-link-graph.spec.ts`（2026-11-30 补）。

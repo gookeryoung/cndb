@@ -288,6 +288,85 @@ describe('关联图页（需求 0187 P0）', () => {
     await waitFor(() => expect(screen.getByTestId('table-graph-zoom-pct')).toHaveTextContent('100%'))
   })
 
+  it('复位不用 echarts restore：用当前 option 重下发 series（不让旧数据回滚）', async () => {
+    renderPage()
+    expect(await screen.findByTestId('table-graph-canvas')).toBeInTheDocument()
+    await waitFor(() => expect(echartsMock.on).toHaveBeenCalled())
+
+    // 先筛选到只剩一个节点，此时的 option 才是「当前应该画的东西」
+    fireEvent.change(screen.getByTestId('table-graph-filter-keyword'), { target: { value: '任务树' } })
+    await waitFor(() => {
+      const series = lastGraphOption() as { data: Array<{ id: string }> }
+      expect(series.data.map(item => item.id)).toEqual(['3'])
+    })
+
+    echartsMock.setOption.mockClear()
+    fireEvent.click(screen.getByTestId('table-graph-reset'))
+
+    // 不得走 toolbox 的 restore（按需引入下根本没注册，且会把 option 回滚到首帧快照）
+    expect(echartsMock.dispatchAction.mock.calls.some((c: unknown[]) =>
+      (c[0] as { type?: string })?.type === 'restore')).toBe(false)
+    // 而是 replaceMerge 重下发当前 option：筛选结果不能被复位成全图
+    const resetCall = echartsMock.setOption.mock.calls.at(-1) as [
+      { series?: Array<{ data?: Array<{ id: string }> }> },
+      { replaceMerge?: string[] },
+    ]
+    expect(resetCall?.[1]?.replaceMerge).toEqual(['series'])
+    expect(resetCall?.[0]?.series?.[0]?.data?.map(item => item.id)).toEqual(['3'])
+  })
+
+  it('加载态与空态：请求未回显加载文案，空工作区显空态与入口', async () => {
+    let resolveFetch: (() => void) | undefined
+    server.use(
+      http.get('/api/v1/workspaces/:wid/tables/link-graph', async () => {
+        await new Promise<void>(resolve => { resolveFetch = resolve })
+        return HttpResponse.json({ nodes: [], edges: [], total: 0, truncated: false, edges_out_of_view: 0 })
+      }),
+    )
+    renderPage()
+    await screen.findByTestId('table-graph-canvas')
+    expect(screen.getByTestId('table-graph-loading-state')).toHaveTextContent('正在加载关联图')
+
+    act(() => resolveFetch?.())
+    expect(await screen.findByTestId('table-graph-empty-state')).toHaveTextContent('还没有可读的数据表')
+    expect(screen.queryByTestId('table-graph-loading-state')).not.toBeInTheDocument()
+  })
+
+  it('筛选后无匹配时给「清除筛选」出口，而不是留一块空画布', async () => {
+    renderPage()
+    expect(await screen.findByTestId('table-graph-canvas')).toBeInTheDocument()
+    await waitFor(() => expect(lastGraphOption()).toBeDefined())
+
+    fireEvent.change(screen.getByTestId('table-graph-filter-keyword'), { target: { value: '不存在的表' } })
+    expect(await screen.findByTestId('table-graph-filtered-empty-state')).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('table-graph-clear-filters'))
+    await waitFor(() => {
+      const series = lastGraphOption() as { data: Array<{ id: string }> }
+      expect(series.data).toHaveLength(4)
+    })
+    expect(screen.queryByTestId('table-graph-filtered-empty-state')).not.toBeInTheDocument()
+  })
+
+  it('图例：虚拟聚合目标与「未分组」表分属不同 chip，互不影响显隐', async () => {
+    renderPage()
+    expect(await screen.findByTestId('table-graph-canvas')).toBeInTheDocument()
+    await waitFor(() => expect(lastGraphOption()).toBeDefined())
+
+    // 虚拟节点（-2）与未分组真实表（项目，group_id=null）曾挤在同一组，
+    // 点一下会把未分组表一起隐掉；修后各成一组
+    expect(screen.getByTestId('table-graph-legend--2')).toHaveTextContent('已删除')
+    expect(screen.getByTestId('table-graph-legend-none')).toHaveTextContent('未分组')
+
+    fireEvent.click(screen.getByTestId('table-graph-legend--2'))
+    await waitFor(() => {
+      const series = lastGraphOption() as { data: Array<{ id: string }> }
+      const ids = series.data.map(item => item.id)
+      // 只隐虚拟节点：未分组的「项目」必须还在
+      expect(ids).not.toContain('-2')
+      expect(ids).toContain('1')
+    })
+  })
+
   it('截断提示：超上限时展示「另有 N 条关联指向未展示的表」', async () => {
     server.use(
       http.get('/api/v1/workspaces/:wid/tables/link-graph', () => HttpResponse.json({
