@@ -52,8 +52,8 @@ export interface ManifoldSolid {
   delete(): void
 }
 
-/** 求值状态（与 0194 C3 的 `EvalStatus` 同口径） */
-export type EvalStatus = 'ok' | 'retry' | 'fallback'
+/** 求值状态（`fallback` = 退回骨架几何，见 0194 C3 / 0195 I3） */
+export type EvalStatus = 'ok' | 'fallback'
 
 /** 单节点求值结果 */
 export interface KernelResult {
@@ -240,7 +240,7 @@ export class ManifoldKernel {
     } catch {
       // 退化输入：退回骨架（图元级近似，不参与布尔），保证「看得见、不静默消失」
       const skeleton = this.skeletonOf(node, options)
-      options?.onFailure?.('fallback')
+      options?.onFailure?.()
       return { geometry: skeleton, status: 'fallback' }
     }
   }

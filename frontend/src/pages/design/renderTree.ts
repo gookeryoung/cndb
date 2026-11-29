@@ -33,8 +33,8 @@ export type TransformOp = [DesignTransformKind, [number, number, number]]
 export interface EvalOptions {
   /** 图元 `fn` 封顶；`null` / 缺省 = 全精度（默认口径） */
   fnCap?: number | null
-  /** 失败回调：`fallback` = 退回骨架几何（内核抛异常时） */
-  onFailure?: (kind: 'retry' | 'fallback') => void
+  /** 失败回调：内核抛异常、退回骨架几何时触发一次 */
+  onFailure?: () => void
 }
 
 /** 预览默认口径：全精度（0195 D3：换内核后不再需要 LOD 换速度） */

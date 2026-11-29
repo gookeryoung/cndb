@@ -171,15 +171,15 @@ describe('退化输入不再需要微偏移（C3 / 0194 根因修复）', () => 
   })
 
   it('非流形输入退回骨架并回报 fallback（不静默丢节点）', () => {
-    const failures: string[] = []
+    let failures = 0
     // 退化到无法构造实体的图元：内径大于外径的 tube（几何为空 / 非流形）
     const result = kernel.evalNode(
       { op: 'tube', od: 4, id: 10, h: 5, fn: 16 },
-      { onFailure: kind => failures.push(kind) },
+      { onFailure: () => { failures += 1 } },
     )
     // 要么正常出几何（内径裁掉全部），要么走 fallback；绝不允许「静默 null + ok」
     if (result.geometry === null) expect(result.status).toBe('ok')
-    expect(failures.length).toBeLessThanOrEqual(1)
+    expect(failures).toBeLessThanOrEqual(1)
   })
 })
 

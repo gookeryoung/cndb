@@ -675,7 +675,6 @@ export default function PreviewCanvas({
         designId: cacheScope.designId,
         contentHash: cacheScope.contentHash,
         fnCap: evalOptions.fnCap ?? null,
-        jitter: false,
       })
       : null
 

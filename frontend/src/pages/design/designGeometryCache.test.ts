@@ -23,31 +23,25 @@ const SCOPE = { workspaceId: 1, designId: 42, contentHash: 'abc123' }
 
 describe('缓存分区与键（纯函数）', () => {
   it('分区包含工作区 / 设计 / 内容哈希 / 求值口径', () => {
-    const partition = cachePartition({ ...SCOPE, fnCap: 24, jitter: true })
-    expect(partition).toBe('1/42/abc123/24-j')
+    const partition = cachePartition({ ...SCOPE, fnCap: 24 })
+    expect(partition).toBe('1/42/abc123/24')
   })
 
   it('完整档（fnCap=null）与快速档分区不同', () => {
-    const fast = cachePartition({ ...SCOPE, fnCap: 24, jitter: true })
-    const full = cachePartition({ ...SCOPE, fnCap: null, jitter: true })
+    const fast = cachePartition({ ...SCOPE, fnCap: 24 })
+    const full = cachePartition({ ...SCOPE, fnCap: null })
     expect(fast).not.toBe(full)
-    expect(full).toContain('full-j')
-  })
-
-  it('微偏移开关改变分区（几何不同，不能互相命中）', () => {
-    const on = cachePartition({ ...SCOPE, fnCap: 24, jitter: true })
-    const off = cachePartition({ ...SCOPE, fnCap: 24, jitter: false })
-    expect(on).not.toBe(off)
+    expect(full).toContain('full')
   })
 
   it('内容哈希变化即换分区（版本失效）', () => {
-    const a = cachePartition({ ...SCOPE, fnCap: 24, jitter: true })
-    const b = cachePartition({ ...SCOPE, contentHash: 'def456', fnCap: 24, jitter: true })
+    const a = cachePartition({ ...SCOPE, fnCap: 24 })
+    const b = cachePartition({ ...SCOPE, contentHash: 'def456', fnCap: 24 })
     expect(a).not.toBe(b)
   })
 
   it('cacheKey 拼接分区与形状哈希', () => {
-    expect(cacheKey('1/42/abc/24-j', 12345)).toBe('1/42/abc/24-j#12345')
+    expect(cacheKey('1/42/abc/24', 12345)).toBe('1/42/abc/24#12345')
   })
 
   it('geometryBytes 统计三块缓冲的总字节', () => {

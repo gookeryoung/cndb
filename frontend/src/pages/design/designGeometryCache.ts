@@ -5,8 +5,9 @@
  * `形状签名 → 序列化几何` 落到 IndexedDB，二次打开直接反序列化（12 MB 约 2 ms）。
  *
  * 键与失效：
- * - 分区 = `workspace_id/design_id/content_hash/lod-jitter`（`cachePartition`）——
- *   内容或预览开关变化即换分区，旧分区按容量淘汰，不会读到过期几何；
+ * - 分区 = `workspace_id/design_id/content_hash/fnCap`（`cachePartition`）——
+ *   内容或预览精度（兜底 LOD）变化即换分区，旧分区按容量淘汰，不会读到过期几何；
+ *   0195 起「共面微偏移」开关已下线，分区不再带 jitter 段（旧条目自然不命中）；
  * - 值 = `{ position, normal, index, at }`，`at` 供 LRU 淘汰；
  * - 容量上限 `MAX_CACHE_BYTES`（64 MB），超出按 `at` 最旧优先删除。
  *
@@ -31,16 +32,15 @@ export interface CachedGeometry {
   at: number
 }
 
-/** 分区键：内容 / 预览开关变化即换分区，避免读到过期几何 */
+/** 分区键：内容 / 预览精度变化即换分区，避免读到过期几何 */
 export function cachePartition(input: {
   workspaceId: number | string
   designId: number | string
   contentHash: string
   fnCap: number | null
-  jitter: boolean
 }): string {
   const cap = input.fnCap == null ? 'full' : String(input.fnCap)
-  return `${input.workspaceId}/${input.designId}/${input.contentHash}/${cap}-${input.jitter ? 'j' : 'n'}`
+  return `${input.workspaceId}/${input.designId}/${input.contentHash}/${cap}`
 }
 
 /** 完整缓存键（分区 + 形状哈希） */
