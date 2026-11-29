@@ -233,6 +233,11 @@ export interface GeometryKernel {
   `Incorrect response MIME type`；`designKernel/index.ts` 改用
   `manifold-3d/manifold.wasm?url&no-inline` + `locateFile` 注入，Node（vitest）下不注入；
   `designKernel/mesh.test.ts` 新增 2 例断言两条分支
+- 收尾修复（体积 / CI）：`DesignEditorPage` 内联的两个 Drawer（版本历史 / 复用模块引用）
+  按 H31 下沉为 `DesignVersionDrawer` / `DesignLibraryDrawer` 两个 lazy chunk，版本文案与
+  分组抽到 `designVersionMeta.ts`（避免 page ↔ drawer 循环依赖）：首屏 chunk 13.88 → 12.16 KiB
+  gzip，`bundle-budget` 由 FAIL 恢复全绿；另修 `ContentTemplatePanel.test.tsx`
+  以「列表已有行」当就绪信号导致的 CI 分片 flaky（改等真正要操作的控件）
 - 下一步：无（本 ADR 全部落地）。后续若需更高精度 / 更大规模，走新需求卡片
   （如 STEP/BREP 交换、`CrossSection` 拉伸建模、装配级实例化）
 - 已知坑：`manifold-3d` 的 embind 对象必须手动 `delete()`（`ManifoldKernel` 已包装计数）；

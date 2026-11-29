@@ -16,24 +16,19 @@
 
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  Alert, App as AntApp, Button, Drawer, Dropdown, Empty, Popconfirm, Segmented, Select, Skeleton, Space, Spin, Tag, Tooltip,
-  Typography,
+  Alert, App as AntApp, Button, Dropdown, Segmented, Skeleton, Space, Spin, Tag, Tooltip, Typography,
 } from 'antd'
 import type { InputNumberProps } from 'antd'
 import {
-  ArrowUpOutlined, BookOutlined, BorderOutlined, CheckCircleFilled, CloseCircleFilled, CompassOutlined,
-  DownloadOutlined, ExperimentOutlined, ExpandOutlined, HistoryOutlined, LoadingOutlined, RollbackOutlined,
+  BookOutlined, BorderOutlined, CheckCircleFilled, CloseCircleFilled, CompassOutlined,
+  DownloadOutlined, ExperimentOutlined, ExpandOutlined, HistoryOutlined, LoadingOutlined,
   SaveOutlined,
 } from '@ant-design/icons'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { designLibraryApi, designsApi, workspaceApi } from '@/api'
-import type {
-  DesignDiagnostic, DesignDraftPayload, DesignIR, DesignLibraryDependencyItem, DesignVersionItem,
-} from '@/api'
-import DocumentDiffView from '@/components/DiffView/DocumentDiffView'
+import type { DesignDiagnostic, DesignDraftPayload, DesignIR } from '@/api'
 import { useDebouncedCallback } from '@/hooks/useDebouncedCallback'
-import { formatDateTime } from '@/utils/datetime'
 import DslEditor from './DslEditor'
 import DesignParamsPanel from './DesignParamsPanel'
 import type { DslLibraryOption, DslPartOption } from './designCompletion'
@@ -44,8 +39,10 @@ import { EyeInvisibleOutlined, ThunderboltOutlined } from '@ant-design/icons'
 import { useDesignPreview } from './useDesignPreview'
 import type { PreviewStats, ViewportApi } from './PreviewCanvas'
 import { VIEW_PRESETS, type ViewOrientation } from './viewOrient'
-import { LIBRARY_VISIBILITY_META } from './libraryVisibility'
 
+// 版本历史 / 复用模块引用两个抽屉「点了才出现」：整块 lazy 到按需 chunk（H31 / 体积预算）
+const DesignVersionDrawer = lazy(() => import('./DesignVersionDrawer'))
+const DesignLibraryDrawer = lazy(() => import('./DesignLibraryDrawer'))
 // three 渲染整块 lazy：three + three-bvh-csg 只进设计编辑器 chunk（D4 体积预算）
 const PreviewCanvas = lazy(() => import('./PreviewCanvas'))
 // 工具栏动作（版本历史 / 导出）同样落在 three lazy 边界（exporters 引 three，ADR 0079 D5）
@@ -66,25 +63,6 @@ export const SPLIT_MAX = 75
 const NARROW_QUERY = '(max-width: 1023.98px)'
 /** 草稿自动保存防抖（ADR 0125 D1）：停止输入 3s 写个人草稿，不落版本 */
 export const AUTO_SAVE_DELAY = 3000
-/** 版本来源徽标文案 / 颜色（C4 / D9） */
-export const VERSION_TYPE_LABEL: Record<string, string> = {
-  manual: '主动保存',
-  auto: '检查点',
-  refresh: '依赖刷新',
-  rollback: '版本恢复',
-}
-const VERSION_TYPE_COLOR: Record<string, string> = {
-  manual: 'blue',
-  auto: 'default',
-  refresh: 'cyan',
-  rollback: 'orange',
-}
-/** 连续自动版本分组（C4）：段内仍可逐条展开 */
-interface VersionGroup {
-  key: string
-  items: DesignVersionItem[]
-}
-
 function readSplit(): number {
   try {
     const raw = window.localStorage.getItem(SPLIT_KEY)
@@ -320,18 +298,10 @@ export default function DesignEditorPage() {
     },
   })
 
-  // 辅助：依赖面板（ADR 0118 P1）——按需拉取当前直接引用的库模块
-  const { data: libraryRefs = [], isLoading: libraryRefsLoading } = useQuery({
-    queryKey: ['designs', wid, designId, 'dependencies'],
-    queryFn: () => designsApi.dependencies(wid, designId),
-    enabled: !!wid && !!designId && libraryPanelOpen,
-    select: data => data.library_items,
-  })
-
   /** 一键升级：把正文中锁定的 `lib:key@old` 改写为最新版本并立即保存（ADR 0118 P1） */
-  const upgradeLibraryRef = (item: DesignLibraryDependencyItem) => {
-    const from = `lib:${item.module_key}@${item.version_number}`
-    const to = `lib:${item.module_key}@${item.latest_version}`
+  const upgradeLibraryRef = (moduleKey: string, versionNumber: number, latestVersion: number) => {
+    const from = `lib:${moduleKey}@${versionNumber}`
+    const to = `lib:${moduleKey}@${latestVersion}`
     const next = content.split(from).join(to)
     if (next === content) {
       message.warning('正文中未找到该库引用，请手动修改')
@@ -345,37 +315,6 @@ export default function DesignEditorPage() {
     queryKey: ['designs', wid, designId, 'versions'],
     queryFn: () => designsApi.listVersions(wid, designId),
     enabled: !!wid && !!designId,
-  })
-
-  // 版本回看（P2）：历史侧栏内点选版本，看该版原文
-  const [viewingVersion, setViewingVersion] = useState<DesignVersionItem | null>(null)
-  const { data: viewingDetail, isLoading: viewingLoading } = useQuery({
-    queryKey: ['designs', wid, designId, 'versions', viewingVersion?.version_number],
-    queryFn: () => designsApi.getVersion(wid, designId, viewingVersion!.version_number),
-    enabled: viewingVersion != null,
-  })
-
-  // 版本恢复（P2）：以历史版原文重编译保存为新版本（viewer 不可用）
-  const restore = useMutation({
-    mutationFn: () => designsApi.restoreVersion(wid, designId, viewingVersion!.version_number),
-    onMutate: () => {
-      cancelAutoSave()
-    },
-    onSuccess: (restored) => {
-      message.success(`已恢复 v${viewingVersion?.version_number} 为第 ${restored.version_number} 版`)
-      setViewingVersion(null)
-      setHistoryOpen(false)
-      setContent(restored.content)
-      setOverrides({})
-      setSaveError('')
-      baseVersionRef.current = restored.version_number
-      setDraftPrompt(null)
-      setDraftResolved(true)
-      invalidate()
-    },
-    onError: (err) => {
-      message.error(err instanceof Error ? err.message : '恢复失败')
-    },
   })
 
   // 草稿自动保存（ADR 0125 D1/D3）：停止输入 3s 且编译无诊断时静默写个人草稿，不落版本；
@@ -426,7 +365,7 @@ export default function DesignEditorPage() {
     isViewer,
     compiling: preview.compiling,
     errors: preview.diagnostics.length,
-    busy: save.isPending || refresh.isPending || restore.isPending || autoInFlight.current,
+    busy: save.isPending || refresh.isPending || autoInFlight.current,
   }
   const [runAutoSave, cancelAutoSave] = useDebouncedCallback(() => {
     const guard = autoGuard.current
@@ -618,73 +557,6 @@ export default function DesignEditorPage() {
   // 最新版为自动小版本时，主动保存用于「标记为重要版本」（D7：同内容提升类型，不新增版本）
   const latestIsAuto = versions.length > 0 && versions[0].change_type === 'auto'
   const canSave = (dirty || latestIsAuto) && !isViewer && !preview.compiling && !autoSave.isPending
-
-  // 连续自动版本折叠为「N 个自动小版本」，段内仍可逐条展开（C4）
-  const versionGroups = useMemo<VersionGroup[]>(() => {
-    const groups: VersionGroup[] = []
-    for (const version of versions) {
-      const last = groups[groups.length - 1]
-      if (version.change_type === 'auto' && last && last.items[0].change_type === 'auto') {
-        last.items.push(version)
-      } else {
-        groups.push({ key: `v-${version.version_number}`, items: [version] })
-      }
-    }
-    return groups
-  }, [versions])
-  const [expandedAutoGroups, setExpandedAutoGroups] = useState<Record<string, boolean>>({})
-  const toggleAutoGroup = (key: string) => {
-    setExpandedAutoGroups(prev => ({ ...prev, [key]: !prev[key] }))
-  }
-
-  // 版本 DIFF（C5 / C6）：默认本版 vs 上一版，任选两版重新对比
-  const [diffBase, setDiffBase] = useState(1)
-  const [diffHead, setDiffHead] = useState(1)
-  const { data: versionDiff, isLoading: diffLoading } = useQuery({
-    queryKey: ['designs', wid, designId, 'diff', diffBase, diffHead],
-    queryFn: () => designsApi.getDiff(wid, designId, diffBase, diffHead),
-    enabled: historyOpen && viewingVersion != null,
-  })
-  const versionOptions = versions.map(version => ({
-    value: version.version_number,
-    label: `v${version.version_number}（${VERSION_TYPE_LABEL[version.change_type] ?? version.change_type}）`,
-  }))
-  const openVersion = (version: DesignVersionItem) => {
-    setViewingVersion(version)
-    setDiffHead(version.version_number)
-    setDiffBase(Math.max(1, version.version_number - 1))
-  }
-
-  const closeHistory = () => {
-    setHistoryOpen(false)
-    setViewingVersion(null)
-  }
-
-  /** 版本行：类型徽标 + 备注 + 时间（C4） */
-  const renderVersionRow = (version: DesignVersionItem) => (
-    <Button
-      key={version.id}
-      type="text"
-      block
-      className="cn-dsl-version-row"
-      aria-label={`回看版本 ${version.version_number}`}
-      onClick={() => openVersion(version)}
-    >
-      <Tag style={{ marginInlineEnd: 8 }}>v{version.version_number}</Tag>
-      <Tag
-        color={VERSION_TYPE_COLOR[version.change_type] ?? 'default'}
-        className={`cn-dsl-version-type cn-dsl-version-type--${version.change_type}`}
-      >
-        {VERSION_TYPE_LABEL[version.change_type] ?? version.change_type}
-      </Tag>
-      <span className="cn-dsl-version-text">
-        {version.comment ? version.comment : '未填写变更说明'}
-      </span>
-      <Text type="secondary" className="cn-dsl-version-time">
-        {formatDateTime(version.created_at)}
-      </Text>
-    </Button>
-  )
 
   const revealSourceLine = (line: number) => setSearchParams(
     prev => {
@@ -1061,211 +933,45 @@ export default function DesignEditorPage() {
         </div>
       </div>
 
-      {/* 版本历史侧栏：列表 → 选中版本回看原文 + 恢复入口（viewer 只读） */}
-      <Drawer
-        title={viewingVersion
-          ? `版本回看：v${viewingVersion.version_number}`
-          : `版本历史（${versions.length}）`}
-        open={historyOpen}
-        size={460}
-        onClose={closeHistory}
-        footer={viewingVersion != null && !isViewer ? (
-          <Space>
-            <Popconfirm
-              title={`以 v${viewingVersion.version_number} 原文重新编译并保存为新版本？`}
-              onConfirm={() => restore.mutate()}
-            >
-              <Button
-                type="primary"
-                danger
-                icon={<RollbackOutlined />}
-                loading={restore.isPending}
-                disabled={autoSave.isPending || save.isPending || refresh.isPending}
-              >
-                恢复此版本
-              </Button>
-            </Popconfirm>
-            <Button onClick={() => setViewingVersion(null)}>返回列表</Button>
-          </Space>
-        ) : null}
-      >
-        {viewingVersion == null ? (
-          versions.length === 0 ? (
-            <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无版本" />
-          ) : (
-            <div className="cn-dsl-version-list">
-              {versionGroups.map(group => {
-                const first = group.items[0]
-                if (first.change_type !== 'auto') return renderVersionRow(first)
-                const expanded = !!expandedAutoGroups[group.key]
-                const numbers = group.items.map(item => item.version_number)
-                return (
-                  <div key={group.key} className="cn-dsl-version-group">
-                    <Button
-                      type="text"
-                      block
-                      className="cn-dsl-version-row cn-dsl-version-row--auto"
-                      aria-expanded={expanded}
-                      data-testid={`design-auto-group-${group.key}`}
-                      onClick={() => toggleAutoGroup(group.key)}
-                    >
-                      <Tag color="default" style={{ marginInlineEnd: 8 }}>
-                        {group.items.length} 个检查点
-                      </Tag>
-                      <span className="cn-dsl-version-text">
-                        v{Math.min(...numbers)} – v{Math.max(...numbers)}
-                      </span>
-                      <Text type="secondary" className="cn-dsl-version-time">
-                        {expanded ? '收起' : '展开'}
-                      </Text>
-                    </Button>
-                    {expanded && group.items.map(renderVersionRow)}
-                  </div>
-                )
-              })}
-            </div>
-          )
-        ) : (
-          <>
-            <Space size={8} wrap style={{ marginBottom: 8 }}>
-              <Tag>第 {viewingVersion.version_number} 版</Tag>
-              <Tag
-                color={VERSION_TYPE_COLOR[viewingVersion.change_type] ?? 'default'}
-                className={`cn-dsl-version-type cn-dsl-version-type--${viewingVersion.change_type}`}
-              >
-                {VERSION_TYPE_LABEL[viewingVersion.change_type] ?? viewingVersion.change_type}
-              </Tag>
-              <Text type="secondary">
-                {formatDateTime(viewingDetail?.created_at ?? viewingVersion.created_at)}
-              </Text>
-            </Space>
-            {viewingDetail?.comment && <Text type="secondary">备注：{viewingDetail.comment}</Text>}
-            {viewingDetail && viewingDetail.dependencies.length > 0 && (
-              <div style={{ marginBottom: 8 }}>
-                <Text type="secondary">依赖快照：</Text>
-                <Space size={4} wrap>
-                  {viewingDetail.dependencies.map(dep => (
-                    <Tag key={dep.file_key}>{dep.file_key}@v{dep.version_number}</Tag>
-                  ))}
-                </Space>
-              </div>
-            )}
-            {/* 版本 DIFF（C6）：默认本版 vs 上一版，可任选两版；摘要先于文本差异 */}
-            <div className="cn-dsl-diff-controls">
-              <Select
-                size="small"
-                value={diffBase}
-                options={versionOptions}
-                aria-label="对比基准版本"
-                data-testid="design-diff-base"
-                onChange={setDiffBase}
-              />
-              <Text type="secondary">→</Text>
-              <Select
-                size="small"
-                value={diffHead}
-                options={versionOptions}
-                aria-label="对比目标版本"
-                data-testid="design-diff-head"
-                onChange={setDiffHead}
-              />
-            </div>
-            {versionDiff && (
-              <div className="cn-dsl-diff-summary" data-testid="design-version-diff-summary">
-                {versionDiff.summary.available ? (
-                  <Space direction="vertical" size={2}>
-                    <Text data-testid="design-diff-params">
-                      参数 +{versionDiff.summary.params.added.length}
-                      {' / -'}{versionDiff.summary.params.removed.length}
-                      {' / ~'}{versionDiff.summary.params.changed.length}
-                      {versionDiff.summary.params.changed.length > 0
-                        && `（${versionDiff.summary.params.changed.map(item => item.name).join('、')}）`}
-                    </Text>
-                    <Text>
-                      节点 {versionDiff.summary.nodes.base} → {versionDiff.summary.nodes.head}
-                    </Text>
-                    <Text>
-                      顶层装配 +{versionDiff.summary.assemblies.added.length}
-                      {' / -'}{versionDiff.summary.assemblies.removed.length}
-                    </Text>
-                  </Space>
-                ) : (
-                  <Text type="secondary">该版本缺少结构快照，仅显示文本差异</Text>
-                )}
-              </div>
-            )}
-            {diffLoading ? (
-              <Skeleton active paragraph={{ rows: 4 }} />
-            ) : (
-              <DocumentDiffView
-                diff={versionDiff?.diff ?? ''}
-                baseLabel={`v${diffBase}`}
-                headLabel={`v${diffHead}`}
-              />
-            )}
-            {viewingLoading ? (
-              <Skeleton active />
-            ) : (
-              <pre data-testid="design-version-content" className="cn-dsl-version-pre">
-                {viewingDetail?.content ?? ''}
-              </pre>
-            )}
-          </>
+      {/* 版本历史 / 复用模块引用：均为「点了才出现」的抽屉，按 H31 lazy 到按需 chunk */}
+      <Suspense fallback={null}>
+        {historyOpen && (
+          <DesignVersionDrawer
+            wid={wid}
+            designId={designId}
+            open={historyOpen}
+            isViewer={isViewer}
+            versions={versions}
+            onClose={() => setHistoryOpen(false)}
+            onRestored={(restored) => {
+              setContent(restored.content)
+              setOverrides({})
+              setSaveError('')
+              baseVersionRef.current = restored.version_number
+              setDraftPrompt(null)
+              setDraftResolved(true)
+              invalidate()
+            }}
+            onRestoreSuccess={(from, to) => message.success(`已恢复 v${from} 为第 ${to} 版`)}
+            onRestoreError={(err) => message.error(err instanceof Error ? err.message : '恢复失败')}
+          />
         )}
-      </Drawer>
-
-      {/* 依赖面板：库引用锁定版本 / 可见性 / 升级（ADR 0118 P1） */}
-      <Drawer
-        title="复用模块引用"
-        open={libraryPanelOpen}
-        size={420}
-        onClose={() => setLibraryPanelOpen(false)}
-      >
-        {libraryRefsLoading ? (
-          <Skeleton active />
-        ) : libraryRefs.length === 0 ? (
-          <Empty description="当前设计未引用复用模块" image={Empty.PRESENTED_IMAGE_SIMPLE} />
-        ) : (
-          <Space direction="vertical" size={10} style={{ width: '100%' }}>
-            {libraryRefs.map(item => (
-              <div
-                key={item.module_id}
-                data-testid={`design-library-ref-${item.module_id}`}
-                style={{
-                  display: 'flex', alignItems: 'center', gap: 8, padding: '8px 10px',
-                  border: '1px solid var(--cn-border-color, #f0f0f0)', borderRadius: 8,
-                }}
-              >
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div>
-                    <Text strong>{item.name}</Text>
-                    <Tag variant="filled" style={{ marginLeft: 6 }}>v{item.version_number}</Tag>
-                    <Tag variant="filled" color={LIBRARY_VISIBILITY_META[item.visibility]?.color ?? 'default'}>
-                      {LIBRARY_VISIBILITY_META[item.visibility]?.text ?? '私有'}
-                    </Tag>
-                    {item.is_archived && <Tag variant="filled" color="red">已归档</Tag>}
-                  </div>
-                  <Text type="secondary" code>{item.module_key}</Text>
-                  {item.has_update && (
-                    <Text type="secondary"> · 最新 v{item.latest_version}</Text>
-                  )}
-                </div>
-                {!isViewer && item.has_update && (
-                  <Button
-                    size="small"
-                    icon={<ArrowUpOutlined />}
-                    data-testid={`design-library-upgrade-${item.module_id}`}
-                    loading={save.isPending}
-                    onClick={() => upgradeLibraryRef(item)}
-                  >
-                    升级
-                  </Button>
-                )}
-              </div>
-            ))}
-          </Space>
+      </Suspense>
+      <Suspense fallback={null}>
+        {libraryPanelOpen && (
+          <DesignLibraryDrawer
+            wid={wid}
+            designId={designId}
+            open={libraryPanelOpen}
+            isViewer={isViewer}
+            saving={save.isPending}
+            onClose={() => setLibraryPanelOpen(false)}
+            onUpgrade={(moduleKey, versionNumber, latestVersion) => (
+              upgradeLibraryRef(moduleKey, versionNumber, latestVersion)
+            )}
+          />
         )}
-      </Drawer>
+      </Suspense>
 
       <Suspense fallback={null}>
         <PublishModuleModal

@@ -172,6 +172,7 @@ describe('文档内容模板页（需求 0169）', () => {
 
   it('新建模板调用 POST 并选中新模板', async () => {
     renderPage()
+    // nextTemplateName 读 items 判重，必须先等列表到位再点「新建模板」
     expect(await screen.findByTestId('content-template-row-1')).toBeInTheDocument()
     fireEvent.click(screen.getByTestId('content-template-create'))
     await waitFor(() => expect(createdNames).toEqual(['未命名模板']))
@@ -184,6 +185,7 @@ describe('文档内容模板页（需求 0169）', () => {
       ),
     )
     renderPage()
+    // 同上：名次要读 items，等列表行出现后再点
     expect(await screen.findByTestId('content-template-row-1')).toBeInTheDocument()
     fireEvent.click(screen.getByTestId('content-template-create'))
     await waitFor(() => expect(createdNames).toEqual(['未命名模板 2']))
@@ -205,7 +207,8 @@ describe('文档内容模板页（需求 0169）', () => {
 
   it('绑定排版模板后保存携带 export_template_ref（ADR 0177 C6）', async () => {
     renderPage()
-    expect(await screen.findByTestId('content-template-row-1')).toBeInTheDocument()
+    // 等右侧操作区就绪（而不是列表行）：列表可能先于内置库查询返回
+    await screen.findByTestId('content-template-export-template')
 
     const select = screen.getByTestId('content-template-export-template')
     fireEvent.mouseDown(select.querySelector('input')!)
@@ -217,7 +220,7 @@ describe('文档内容模板页（需求 0169）', () => {
 
   it('「去除标题序号」只剥标题行序号，保存后生效（ADR 0186 C6）', async () => {
     renderPage()
-    expect(await screen.findByTestId('content-template-row-1')).toBeInTheDocument()
+    await screen.findByTestId('template-markdown')
     fireEvent.change(screen.getByTestId('template-markdown'), {
       target: { value: '## 一、会议信息\n\n1. 第一条待办\n' },
     })
@@ -272,8 +275,9 @@ describe('内容模板能力对齐（ADR 0177 C5）', () => {
 
   it('创建副本调用服务端并以「原名 副本」选中新模板', async () => {
     renderPage()
-    expect(await screen.findByTestId('content-template-row-1')).toBeInTheDocument()
-    fireEvent.click(screen.getByTestId('content-template-duplicate'))
+    // 就绪信号必须是「右侧操作区已渲染」而不是「列表已有行」：列表先于内置库查询返回，
+    // 自动选中 effect 要等两个查询都 success 才跑，此时操作按钮尚未出现（CI 偶发 flaky）
+    fireEvent.click(await screen.findByTestId('content-template-duplicate'))
 
     await waitFor(() => expect(duplicated).toEqual([1]))
     expect(await screen.findByTestId('content-template-name')).toHaveValue('会议纪要 副本')
@@ -303,8 +307,7 @@ describe('内容模板能力对齐（ADR 0177 C5）', () => {
     Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: vi.fn() })
 
     renderPage()
-    await screen.findByTestId('content-template-row-1')
-    fireEvent.click(screen.getByTestId('content-template-export'))
+    fireEvent.click(await screen.findByTestId('content-template-export'))
 
     await waitFor(() => expect(createSpy).toHaveBeenCalled())
     const parsed = JSON.parse(await captured[0].text()) as {
@@ -319,7 +322,8 @@ describe('内容模板能力对齐（ADR 0177 C5）', () => {
 
   it('导入内容模板文件：同名自动加（导入）后逐条创建', async () => {
     renderPage()
-    await screen.findByTestId('content-template-row-1')
+    // 导入的「同名加（导入）」判重同样读 items，等列表到位
+    expect(await screen.findByTestId('content-template-row-1')).toBeInTheDocument()
     const file = new File(
       [
         JSON.stringify({
@@ -343,7 +347,8 @@ describe('内容模板能力对齐（ADR 0177 C5）', () => {
 
   it('导入排版模板文件时明确报错且不发创建请求', async () => {
     renderPage()
-    await screen.findByTestId('content-template-row-1')
+    // 导入的「同名加（导入）」判重同样读 items，等列表到位
+    expect(await screen.findByTestId('content-template-row-1')).toBeInTheDocument()
     const file = new File(
       [JSON.stringify({ kind: 'cndb-document-template', version: 1, templates: [] })],
       'report-template.json',
@@ -480,8 +485,7 @@ describe('内置内容模板库（ADR 0185）', () => {
 
   it('自定义模板能力回归：内置库存在时仍可保存 / 删除', async () => {
     renderPage()
-    expect(await screen.findByTestId('content-template-row-1')).toBeInTheDocument()
-    fireEvent.change(screen.getByTestId('template-markdown'), { target: { value: '## 改' } })
+    fireEvent.change(await screen.findByTestId('template-markdown'), { target: { value: '## 改' } })
     await waitFor(() => expect(screen.getByTestId('content-template-save')).toBeEnabled())
   })
 })
