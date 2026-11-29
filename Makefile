@@ -65,7 +65,8 @@ FRONTEND_DEPS := frontend/node_modules/.make-sync
 
 .PHONY: help env-guard sync free-dev-ports dev seed frontend-sync frontend-static frontend-coverage frontend-test frontend-build \
         build clean test cov lint typecheck e2e e2e-dev bench gitkeep-check adr-check constraint-check \
-        check-fast check-docs check-backend check-frontend flow verify-changed verify-changed-plan retest \
+        check-fast check-docs check-backend check-frontend flow verify-changed verify-changed-plan retest gate-report \
+        preflight cov-changed adr-index context-split \
         e2e-affected e2e-reuse check bump pub push pack-doctor pack pack-cache-clean \n        ops ops-check ops-maintain ops-apply \
         docker-dev docker-dev-down docker-stop docker-build docker-export dd ds ddd db de \
         patch minor major
@@ -139,9 +140,38 @@ gitkeep-check: ## Verify key .gitkeep files (missing ones break CI / packaging)
 
 adr-check: ## Verify ADR landing status, handoff sections and CHANGELOG references
 	uv run python scripts/check_adr_landing.py
+	uv run python scripts/adr_index.py --check
+
+adr-index: ## Regenerate docs/adr/INDEX.md (one line per ADR, for context-budgeted agents)
+	uv run python scripts/adr_index.py
+
+context-split: ## Regenerate docs/context/*.md glossary shards from CONTEXT.md (generated, never hand-edited)
+	uv run python scripts/context_split.py
 
 constraint-check: ## Verify hard-constraint ledger format, unique ids, source ADR and make targets (ADR 0119)
 	uv run python scripts/check_constraints.py
+
+# F0 in one process (requirement 0207 / ADR 0181): the six static checks used to be six separate
+# `uv run` invocations (~0.4s startup each on Windows, 40% of the budget) printing 110+ lines.
+# scripts/gates.py imports the governance scripts, calls ruff / pyrefly directly, skips the
+# frontend chain unless `frontend/**` changed, prints one line on success and records timings.
+GATE_ARGS ?=
+check-fast: env-guard ## F0 gate: static checks in one process, path aware, one line of output (budget <=2s)
+	uv run python scripts/gates.py $(GATE_ARGS)
+
+gate-report: ## Show F0 gate timings trend (p50 / p90 over the last 30 runs)
+	uv run python scripts/gate_report.py
+
+# Open a work round: environment + dirty tree + last round's failures + the F0 gates, in one
+# process and under two seconds. Catches a red baseline before any edit (requirement 0207 C3).
+preflight: ## Start-of-round check: env, dirty tree, last failures, F0 gates (budget <=2s)
+	uv run python scripts/preflight.py
+
+# Inner-loop coverage: only the files this change touched must reach 95%. Same threshold and
+# same line/branch/exclude rules as [tool.coverage.report]; the full `make cov` fail_under gate is
+# untouched (H10) and still runs in CI / at phase wrap-up (requirement 0207 C1).
+cov-changed: env-guard ## Inner loop: coverage gate on the changed source files only (budget <=60s)
+	@uv run python scripts/cov_changed.py --base $(BASE)
 
 e2e: frontend-build ## Frontend E2E (Playwright; webServer boots an isolated backend, run npx playwright install chromium first)
 	cd frontend && pnpm e2e
@@ -165,10 +195,9 @@ ROWS ?= 10000
 bench: env-guard ## Benchmark (10k-row import + query throughput on a temporary SQLite DB; make bench ROWS=100000 to scale)
 	uv run python scripts/bench_10k_rows.py --rows $(ROWS)
 
-# L1 config changes: lightweight static gates (no tests)
-check-fast: env-guard gitkeep-check adr-check constraint-check lint typecheck frontend-static ## L0 gate: lightweight static checks (no tests, run every round while implementing; budget <=10s)
-# L0 documentation changes: documentation checks only
-check-docs: gitkeep-check adr-check constraint-check ## Documentation gate (use when only *.md changed)
+# L1 config changes / L0 documentation changes: governance checks only (no code, no tests)
+check-docs: env-guard ## Documentation gate (use when only *.md changed)
+	uv run python scripts/gates.py --no-frontend --only-governance
 # L2 code changes: lightweight static gates + full backend suite (requirement 0181 four-level funnel, L2)
 flow: check-fast test ## L2 gate: lightweight static checks + full backend suite (budget <=3min)
 

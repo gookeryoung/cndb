@@ -74,12 +74,14 @@ def test_plan_backend_skips_without_python_change() -> None:
 @pytest.mark.parametrize(
     "path",
     [
-        "src/cndb/core/config.py",
-        "src/cndb/models/base.py",
         "src/cndb/app.py",
         "src/cndb/alembic/versions/abc.py",
         "tests/conftest.py",
+        "tests/helpers.py",
+        "tests/pipeline_helpers.py",
+        "tests/fixtures/data.json",
         "pyproject.toml",
+        "uv.lock",
         "pytest.ini",
     ],
 )
@@ -87,6 +89,18 @@ def test_plan_backend_danger_paths_fall_back_to_full(path: str) -> None:
     tests, why = verify_changed.plan_backend([path])
     assert tests is None, "危险路径必须回退全量"
     assert "shared infrastructure hit" in why
+
+
+@pytest.mark.parametrize("path", ["src/cndb/core/config.py", "src/cndb/models/base.py"])
+def test_plan_backend_core_and_models_are_no_longer_blanket_danger(path: str, fake_index: dict[str, set[str]]) -> None:
+    """需求 0207 C2：``core/`` / ``models/`` 退回到 import 前缀粒度。
+
+    整目录 danger 会让 35 个文件的任一处改动都跑全量 8000 例（最近 40 个提交命中 3 次），
+    而它们只是普通的 import 图公民。真正的 fail-safe 由「命中 >60% 回退全量」兜底，
+    那条断言在 ``test_plan_backend_too_wide_falls_back_to_full`` 里单独钉住。
+    """
+    _tests, why = verify_changed.plan_backend([path])
+    assert "shared infrastructure hit" not in why
 
 
 def test_plan_backend_selects_by_import_prefix(fake_index: dict[str, set[str]]) -> None:

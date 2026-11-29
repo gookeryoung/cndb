@@ -32,7 +32,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 ADR_DIR = ROOT / "docs" / "adr"
-SKIP_FILES = {"TEMPLATE.md", "README.md"}
+SKIP_FILES = {"TEMPLATE.md", "README.md", "INDEX.md"}
 VALID_STATUS = {"Proposed", "Accepted", "Implemented"}
 REMOVED_STATUS = {"Superseded", "Deprecated"}
 VALID_PHASE = ("未开始", "进行中", "已落地")

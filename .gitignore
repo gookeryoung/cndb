@@ -20,6 +20,8 @@ coverage.xml
 .pnpm-store/
 .pytmp/
 .pytest_cache/
+# F0 门禁耗时采样（scripts/gates.py 追加，scripts/gate_report.py 读；本地度量数据不入库）
+.gate/
 .pyrefly_cache/
 .ruff_cache/
 .screenshots/

@@ -60,14 +60,21 @@ def runnable(cmd: list[str]) -> list[str]:
 
 
 # Changing these paths makes the impact impossible to infer from the static import graph
-# -> full backend suite
+# -> full backend suite.
+#
+# Deliberately narrow (requirement 0207 C2): ``src/cndb/core/`` and ``src/cndb/models/`` used to
+# be listed here as whole directories, so touching any of those ~35 files forced the full
+# 8000-case suite — 3 of the last 40 commits hit that, and each time the targeted run lost all its
+# value. Those packages are ordinary import-graph citizens: a change to ``core/cache.py`` is
+# covered by the tests importing ``cndb.core.cache``, and the existing "selected > 60% -> full
+# suite" guard already catches genuinely wide changes. What stays here is only what really escapes
+# the import graph: test discovery, fixtures and dependencies.
 BACKEND_DANGER = (
-    "src/cndb/core/",
-    "src/cndb/models/",
     "src/cndb/app.py",
     "src/cndb/alembic/",
     "tests/conftest.py",
     "tests/helpers.py",
+    "tests/pipeline_helpers.py",
     "tests/fixtures/",
     "pyproject.toml",
     "uv.lock",
@@ -88,6 +95,9 @@ FRONTEND_SHARED = (
 MAX_SELECT_RATIO = 0.6
 # Passing too many entry files to one related run slows vitest's own graph computation
 MAX_FRONTEND_ENTRIES = 20
+
+# A changed file that is itself a test: running it directly is exact, no graph needed.
+FRONTEND_TEST_RE = re.compile(r"\.(test|spec)\.(ts|tsx)$")
 
 TEST_IMPORT_RE = re.compile(r"^\s*(?:from|import)\s+(cndb[\w.]*)", re.MULTILINE)
 
@@ -201,6 +211,26 @@ def plan_frontend(changed: list[str]) -> tuple[list[str] | None, str]:
     return [p[len("frontend/") :] for p in src_changed], "vitest related resolved from changed entries"
 
 
+def plan_frontend_direct(changed: list[str]) -> list[str] | None:
+    """Entries that can be run directly, without asking vitest to compute the module graph.
+
+    ``vitest related`` resolves which tests import the changed files — necessary for a source
+    change, but it is the slow path (measured: 2 entries -> 27 s of graph + 29 test files / 542
+    cases). When *every* changed frontend file is itself a test file, the graph would just
+    resolve each entry to itself, so the answer is already known and the graph computation is
+    pure overhead.
+
+    Returns the entry list when the whole change set is test files, or ``None`` when a source
+    file is involved and ``related`` must decide (fail-safe: no guessing about indirect tests).
+    """
+    entries = [p[len("frontend/") :] for p in changed if p.startswith("frontend/src/") and p.endswith((".ts", ".tsx"))]
+    if not entries:
+        return None
+    if all(FRONTEND_TEST_RE.search(path) for path in entries):
+        return entries
+    return None
+
+
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description="Run only the tests related to a git change (requirement 0181 C2)")
     parser.add_argument(
@@ -243,12 +273,17 @@ def main(argv: list[str]) -> int:
         print(f"[verify-changed] frontend: full suite ({frontend_why})")
         commands.append(("frontend full", ["pnpm", "exec", "vitest", "run"], FRONTEND))
     elif frontend_entries:
-        print(f"[verify-changed] frontend: {len(frontend_entries)} entry file(s) ({frontend_why})")
-        for path in frontend_entries:
-            print(f"  - {path}")
-        commands.append(
-            ("frontend targeted", ["pnpm", "exec", "vitest", "related", "--run", *frontend_entries], FRONTEND)
-        )
+        direct = plan_frontend_direct(changed)
+        if direct is not None:
+            print(f"[verify-changed] frontend: {len(direct)} test file(s) run directly (no graph resolution needed)")
+            commands.append(("frontend direct", ["pnpm", "exec", "vitest", "run", *direct], FRONTEND))
+        else:
+            print(f"[verify-changed] frontend: {len(frontend_entries)} entry file(s) ({frontend_why})")
+            for path in frontend_entries:
+                print(f"  - {path}")
+            commands.append(
+                ("frontend targeted", ["pnpm", "exec", "vitest", "related", "--run", *frontend_entries], FRONTEND)
+            )
     else:
         print(f"[verify-changed] frontend: skipped ({frontend_why})")
 
