@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 import tarfile
@@ -117,10 +118,19 @@ def _seed_workspace(client: TestClient, headers: dict[str, str], db, wid: int) -
     r = client.delete(f"{DOCS.format(wid=wid)}/{deleted_doc['id']}", headers=headers)
     assert r.status_code in (200, 204), r.text
 
-    # 附件（直接落盘 + 归属记录）
+    # 附件（直接落盘 + 归属记录）；带内容指纹以覆盖 ADR 0201 C10 的备份往返
     key = "backup-attach-test.txt"
-    resolve_workspace_file(wid, key).write_bytes("附件内容".encode())
-    db.add(FileOwner(file_key=key, workspace_id=wid, uploaded_by_id=user.id))
+    payload = "附件内容".encode()
+    resolve_workspace_file(wid, key).write_bytes(payload)
+    db.add(
+        FileOwner(
+            file_key=key,
+            workspace_id=wid,
+            uploaded_by_id=user.id,
+            content_hash=hashlib.sha256(payload).hexdigest(),
+            content_hash_algo="sha256",
+        )
+    )
 
     # 数据源会话（含密钥）
     db.add(
@@ -194,6 +204,9 @@ class TestArchiveStructure:
             assert backup["datasource_sessions"][0]["secrets"] == {"api_key": "k-123"}
             # 附件条目
             assert backup["file_owners"][0]["file_key"] == "backup-attach-test.txt"
+            # ADR 0201 C10：内容指纹随备份往返
+            assert backup["file_owners"][0]["content_hash"] == hashlib.sha256("附件内容".encode()).hexdigest()
+            assert backup["file_owners"][0]["content_hash_algo"] == "sha256"
             assert (archive.files_dir / "files" / "uploads" / "backup-attach-test.txt").is_file()
         finally:
             archive.cleanup()
@@ -269,6 +282,13 @@ class TestRestoreRoundtrip:
             == 1
         )
         assert resolve_workspace_file(wid, "backup-attach-test.txt").read_bytes() == "附件内容".encode()
+        restored_owner = (
+            db.query(FileOwner)
+            .filter(FileOwner.workspace_id == wid, FileOwner.file_key == "backup-attach-test.txt")
+            .one()
+        )
+        assert restored_owner.content_hash == hashlib.sha256("附件内容".encode()).hexdigest()
+        assert restored_owner.content_hash_algo == "sha256"
         # 会话密钥还原
         session = db.query(DatasourceSession).filter(DatasourceSession.workspace_id == wid).first()
         assert session is not None and session.secrets == {"api_key": "k-123"}
@@ -384,6 +404,35 @@ class TestPipelineImport:
         wid = _new_workspace(client, auth_headers, "空流水线")
         user = db.query(User).first()
         assert _import_pipelines(wid, {}, user, db) == (0, [])
+
+
+class TestLegacyBackupWithoutContentHash:
+    """ADR 0201 C10：旧备份没有 content_hash 键 → 按 NULL 还原，不报错."""
+
+    def test_restore_old_payload_leaves_hash_null(self, client, auth_headers, db):
+        from cndb.plugins.accounts.models import User
+        from cndb.plugins.files.models import FileOwner
+        from cndb.plugins.files.services import resolve_workspace_file
+        from cndb.plugins.workspaces.services.backup_io import import_backup_into_workspace
+
+        wid = _new_workspace(client, auth_headers, "旧包无指纹")
+        user = db.query(User).filter(User.workspace_id == wid).first() if False else db.query(User).first()
+        assert user is not None
+        # 落盘一份字节（模拟归档里的 files/uploads/...）
+        payload = b"legacy-without-hash"
+        resolve_workspace_file(wid, "old.png").write_bytes(payload)
+
+        backup = {
+            "version": "17",
+            "file_owners": [{"file_key": "old.png", "table_id": None, "row_id": None}],
+        }
+        result = import_backup_into_workspace(wid, backup, user, db, None)
+        assert list(getattr(result, "errors", []) or []) == []
+
+        owner = db.query(FileOwner).filter(FileOwner.workspace_id == wid, FileOwner.file_key == "old.png").one()
+        # 缺键 → NULL（I3：未计算），算法列取模型默认值
+        assert owner.content_hash is None
+        assert owner.content_hash_algo == "sha256"
 
 
 class TestPipelineBackupExclusions:

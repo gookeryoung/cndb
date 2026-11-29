@@ -5,7 +5,8 @@
 
 - GET  ""       列表（editor+）
 - POST /scan    体检（editor+，只读）
-- POST /purge   回收孤儿（owner，默认 dry-run）
+- POST /hash    补算单个附件的内容指纹（editor+，幂等）
+- POST /purge   回收孤儿与冗余副本（owner，默认 dry-run）
 """
 
 from __future__ import annotations
@@ -32,6 +33,12 @@ class PurgeRequest(BaseModel):
     """回收孤儿附件：默认 dry-run，需显式 false 才实际删除."""
 
     dry_run: bool = True
+
+
+class HashRequest(BaseModel):
+    """补算单个附件的内容指纹（ADR 0201 C8）."""
+
+    file_key: str
 
 
 def _require_owner(db: Session, workspace_id: int, user: User) -> None:
@@ -65,6 +72,18 @@ def scan_attachments(
     """附件体检（editor+，只读）：引用次数与孤儿清单."""
     require_editor(db, workspace_id, current_user)
     return attachments_service.scan_workspace_attachments(db, workspace_id)
+
+
+@router.post("/hash")
+def compute_hash(
+    workspace_id: int,
+    payload: HashRequest,
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+) -> dict[str, Any]:
+    """补算单个附件的内容指纹（editor+，幂等）：列表里「未计算」项的懒回填入口."""
+    require_editor(db, workspace_id, current_user)
+    return attachments_service.compute_attachment_hash(db, workspace_id, payload.file_key)
 
 
 @router.post("/purge")

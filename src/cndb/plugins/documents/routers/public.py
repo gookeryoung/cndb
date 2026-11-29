@@ -171,6 +171,8 @@ def access_shared_file(
         raise NotFoundError(_SHARE_GONE)
 
     media_type = mimetypes.guess_type(file_key)[0] or "application/octet-stream"
+    # 刻意**不**返回 ETag / 内容指纹（ADR 0201 C11 / D9）：对匿名访客暴露服务端内部
+    # 指纹无收益，且是可关联的侧信道；no-store 也确保分享页不会被缓存复用。
     return FileResponse(
         path=str(target),
         media_type=media_type,

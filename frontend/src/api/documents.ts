@@ -192,6 +192,9 @@ export interface AttachmentItem {
   document_id: number | null
   document_title: string | null
   has_owner: boolean
+  /** 内容指纹（ADR 0201）：小写 hex SHA-256；null = 尚未计算（显示「未计算」） */
+  content_hash: string | null
+  content_hash_algo: string | null
 }
 
 export interface AttachmentScanItem {
@@ -202,6 +205,15 @@ export interface AttachmentScanItem {
   orphan: boolean
   /** 冗余副本（需求 0200 C3）：同内容已有一份在用，这份零引用可回收 */
   redundant: boolean
+}
+
+/** 单条补算内容指纹（ADR 0201 C8）的返回 */
+export interface AttachmentHashResult {
+  file_key: string
+  content_hash: string
+  content_hash_algo: string
+  /** false = 已有哈希直接返回（幂等，未重算） */
+  recomputed: boolean
 }
 
 export interface AttachmentScanResult {
@@ -937,6 +949,12 @@ export const documentsApi = {
   listAttachments: (wid: number | string, params?: { q?: string; limit?: number; offset?: number }) =>
     api
       .get<{ items: AttachmentItem[]; total: number }>(`${base(wid)}/attachments`, { params })
+      .then(r => r.data),
+
+  /** 补算单个附件的内容指纹（editor+，幂等）：列表里「未计算」项的懒回填入口（ADR 0201 C8） */
+  computeAttachmentHash: (wid: number | string, fileKey: string) =>
+    api
+      .post<AttachmentHashResult>(`${base(wid)}/attachments/hash`, { file_key: fileKey })
       .then(r => r.data),
 
   /** 附件体检（editor+，只读） */

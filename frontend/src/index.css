@@ -5694,6 +5694,18 @@ body.theme-dark [style*="color:'#94a3b8'"] {
   flex: 0 0 auto;
 }
 
+/* 附件内容指纹（ADR 0201）：等宽字体让 12 位短形对齐易读，点击复制 */
+.cn-attachment-hash {
+  font-family: var(--cn-font-mono);
+  font-size: var(--cn-text-xs);
+  cursor: pointer;
+  color: var(--cn-text-secondary);
+}
+
+.cn-attachment-hash:hover {
+  color: var(--cn-brand-color);
+}
+
 /* 改名成功提示里的「撤销」按钮（需求 0199 C3）：贴住文案，不加额外间距 */
 .cn-doc-rename-toast {
   display: inline-flex;

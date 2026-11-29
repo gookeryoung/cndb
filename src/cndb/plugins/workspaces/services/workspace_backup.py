@@ -635,6 +635,9 @@ def _build_backup(
                 "file_key": fo.file_key,
                 "table_id": fo.table_id,
                 "row_id": fo.row_id,
+                # 内容指纹（ADR 0201 C10 / D8）：随备份往返；旧包缺键按 NULL 还原
+                "content_hash": fo.content_hash,
+                "content_hash_algo": fo.content_hash_algo,
             }
         )
         add_file(f"files/uploads/{fo.file_key}", resolve_workspace_file(workspace_id, fo.file_key))

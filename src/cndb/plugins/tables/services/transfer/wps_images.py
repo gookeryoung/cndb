@@ -17,14 +17,12 @@ import datetime as dt
 import logging
 import mimetypes
 import re
-import uuid
 import zipfile
 from collections.abc import Callable
 from dataclasses import dataclass
 from io import BytesIO
 from typing import Any
 
-from cndb.core.config import settings
 from cndb.plugins.tables.field_types import IMAGE_EXTENSIONS
 
 logger = logging.getLogger(__name__)
@@ -197,7 +195,7 @@ def parse_wps_cell_images(xlsx_bytes: bytes) -> dict[str, WpsCellImage]:
         return images
 
 
-def _build_meta(file_key: str, img: WpsCellImage) -> dict[str, Any]:
+def _build_meta(file_key: str, img: WpsCellImage, content_hash: str | None = None) -> dict[str, Any]:
     """构造附件同构的图片元数据 dict（与 files 路由上传返回一致）."""
     return {
         "file_key": file_key,
@@ -205,6 +203,8 @@ def _build_meta(file_key: str, img: WpsCellImage) -> dict[str, Any]:
         "size": len(img.data),
         "mime_type": img.mime_type,
         "created_at": dt.datetime.now(dt.UTC).isoformat(),
+        # 内容指纹（ADR 0201）：落盘路径才有，analyze 预览路径为 None
+        "content_hash": content_hash,
     }
 
 
@@ -267,11 +267,11 @@ def make_workspace_image_saver(workspace_id: int) -> Callable[[WpsCellImage], di
         if len(img.data) > _MAX_WPS_IMAGE_BYTES:
             logger.warning("WPS 图片 %s 超过 50MB 上限，导入时置空", img.displimg_id)
             return None
-        work_dir = settings.UPLOAD_DIR / str(workspace_id)
-        work_dir.mkdir(parents=True, exist_ok=True)
-        file_key = f"{uuid.uuid4().hex}{ext}"
-        (work_dir / file_key).write_bytes(img.data)
-        return _build_meta(file_key, img)
+        # 写盘统一走 files.services（ADR 0201 D3）：同时拿到内容指纹
+        from cndb.plugins.files.services import write_workspace_file
+
+        file_key, digest = write_workspace_file(workspace_id, img.data, ext)
+        return _build_meta(file_key, img, digest)
 
     return saver
 

@@ -25,6 +25,9 @@ from cndb.core.errors import BadRequestError, NotFoundError, PermissionDeniedErr
 from cndb.plugins.accounts.models import User
 from cndb.plugins.files.models import FileOwner
 
+#: 当前内容指纹算法（ADR 0201 D1）：与 content_hash 成对写入
+CONTENT_HASH_ALGO = "sha256"
+
 
 def record_owner(
     db: Session,
@@ -35,8 +38,12 @@ def record_owner(
     row_id: int | None = None,
     document_id: int | None = None,
     uploaded_by_id: int | None = None,
+    content_hash: str | None = None,
 ) -> FileOwner:
-    """登记文件归属（幂等：同 key 覆盖）."""
+    """登记文件归属（幂等：同 key 覆盖）.
+
+    ``content_hash`` 缺省为 ``None`` 即「未计算」——**不要**用空串冒充（ADR 0201 I3）。
+    """
     row = db.query(FileOwner).filter(FileOwner.file_key == file_key).first()
     if row is None:
         row = FileOwner(file_key=file_key, workspace_id=workspace_id)
@@ -46,6 +53,9 @@ def record_owner(
     row.row_id = row_id
     row.document_id = document_id
     row.uploaded_by_id = uploaded_by_id
+    if content_hash is not None:
+        row.content_hash = content_hash
+        row.content_hash_algo = CONTENT_HASH_ALGO
     db.commit()
     return row
 
@@ -93,6 +103,63 @@ def sha256_of_file(path: Path) -> str:
         for chunk in iter(lambda: handle.read(1024 * 1024), b""):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+def sha256_of_bytes(data: bytes) -> str:
+    """计算内存字节的 SHA-256（上传路径用；落盘路径用 ``sha256_of_file``）."""
+    return hashlib.sha256(data).hexdigest()
+
+
+def write_workspace_file(workspace_id: int, data: bytes, suffix: str = "") -> tuple[str, str]:
+    """落盘一个工作区文件并返回 ``(file_key, content_hash)``（**只写文件，不登记归属**）.
+
+    给「归属要延后才知道」的路径用（导入器先落盘、文档落库后 ``bind_pending`` 才
+    有 document_id；Obsidian 库导入同理）。其余路径直接用 ``store_workspace_bytes``。
+
+    写盘实现全仓只有这一份（ADR 0201 D3），哈希与写入同源，不会漏记。
+    """
+    import uuid as _uuid
+
+    key = f"{_uuid.uuid4().hex}{suffix}"
+    path = resolve_workspace_file(workspace_id, key)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+    return key, sha256_of_bytes(data)
+
+
+def store_workspace_bytes(
+    db: Session,
+    *,
+    workspace_id: int,
+    data: bytes,
+    suffix: str = "",
+    table_id: int | None = None,
+    row_id: int | None = None,
+    document_id: int | None = None,
+    uploaded_by_id: int | None = None,
+) -> tuple[str, str]:
+    """**唯一写盘入口**（ADR 0201 D3）：写文件 + 算内容指纹 + 登记归属.
+
+    Returns:
+        ``(file_key, content_hash)``
+
+    为什么要有这个单一入口：写盘此前分散在 6 处（上传端点 / 导入器 / Obsidian 两处 /
+    副本复制 / 跨工作区移动 / WPS 图片），逐点补哈希必然遗漏；收敛到一处后
+    「新增写盘路径忘记记哈希」在结构上不可能。副本复制与跨工作区移动字节不变，
+    直接 ``record_owner(..., content_hash=<源哈希>)``，不必重读文件。
+    """
+    key, digest = write_workspace_file(workspace_id, data, suffix)
+    record_owner(
+        db,
+        file_key=key,
+        workspace_id=workspace_id,
+        table_id=table_id,
+        row_id=row_id,
+        document_id=document_id,
+        uploaded_by_id=uploaded_by_id,
+        content_hash=digest,
+    )
+    return key, digest
 
 
 def find_duplicate_key(
@@ -225,6 +292,7 @@ def assert_can_attach_document(db: Session, *, document_id: int, workspace_id: i
 __all__ = [
     "CONTENT_DEDUP_MAX_CANDIDATES",
     "CONTENT_DEDUP_MIN_BYTES",
+    "CONTENT_HASH_ALGO",
     "assert_can_access",
     "assert_can_attach_document",
     "assert_can_attach_table",
@@ -234,5 +302,8 @@ __all__ = [
     "record_owner",
     "remove_workspace_file",
     "resolve_workspace_file",
+    "sha256_of_bytes",
     "sha256_of_file",
+    "store_workspace_bytes",
+    "write_workspace_file",
 ]

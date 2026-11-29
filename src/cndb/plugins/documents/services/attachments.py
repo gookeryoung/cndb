@@ -25,7 +25,12 @@ from cndb.core.config import settings
 from cndb.plugins.documents.models import Document
 from cndb.plugins.documents.services.content import latest_version, load_content
 from cndb.plugins.files.models import FileOwner
-from cndb.plugins.files.services import forget_owner, resolve_workspace_file, sha256_of_file
+from cndb.plugins.files.services import (
+    CONTENT_HASH_ALGO,
+    forget_owner,
+    resolve_workspace_file,
+    sha256_of_file,
+)
 
 # 孤儿判定保护期：刚上传、尚未保存到正文的文件可能正在编辑中，24h 内不判孤儿
 ORPHAN_MIN_AGE_SECONDS = 24 * 3600
@@ -55,22 +60,36 @@ def list_workspace_attachments(
     limit: int = 50,
     offset: int = 0,
 ) -> dict[str, Any]:
-    """附件列表（文件名 / 大小 / 归属文档 / 时间），按上传时间倒序分页."""
+    """附件列表（文件名 / 大小 / 归属文档 / 时间 / 内容指纹），按上传时间倒序分页.
+
+    关键词 ``q`` 同时匹配文件名与内容指纹（ADR 0201 C6）：运维 / 客诉场景里
+    用户手里往往只有一个哈希，能直接反查到附件。
+    """
     files = [path for path in _workspace_dir(workspace_id).iterdir() if path.is_file()]
     keyword = q.strip().lower()
+    owners = {
+        owner.file_key: owner
+        for owner in db.execute(select(FileOwner).where(FileOwner.workspace_id == workspace_id)).scalars()
+    }
     if keyword:
-        files = [path for path in files if keyword in path.name.lower()]
+
+        def _hit(path: Path) -> bool:
+            if keyword in path.name.lower():
+                return True
+            owner = owners.get(path.name)
+            return owner is not None and keyword in (owner.content_hash or "")
+
+        files = [path for path in files if _hit(path)]
     files.sort(key=lambda path: path.stat().st_mtime, reverse=True)
     total = len(files)
     page = files[offset : offset + limit]
-    keys = [path.name for path in page]
-    owners = {
-        owner.file_key: owner
-        for owner in db.execute(
-            select(FileOwner).where(FileOwner.workspace_id == workspace_id, FileOwner.file_key.in_(keys))
-        ).scalars()
+    # document_id 可空（文件未挂任何文档）：None 不参与标题查询，需显式收窄为 set[int]
+    document_ids = {
+        owner.document_id
+        for path in page
+        if (owner := owners.get(path.name)) is not None and owner.document_id is not None
     }
-    titles = _title_map(db, {owner.document_id for owner in owners.values() if owner.document_id})
+    titles = _title_map(db, document_ids)
     items = []
     for path in page:
         stat = path.stat()
@@ -84,6 +103,9 @@ def list_workspace_attachments(
                 "document_id": owner.document_id if owner else None,
                 "document_title": titles.get(owner.document_id) if owner and owner.document_id else None,
                 "has_owner": owner is not None,
+                # 内容指纹（ADR 0201）：NULL = 尚未计算，前端显示「未计算」而非伪值
+                "content_hash": owner.content_hash if owner else None,
+                "content_hash_algo": owner.content_hash_algo if owner else None,
             }
         )
     return {"items": items, "total": total}
@@ -111,9 +133,13 @@ def scan_workspace_attachments(db: Session, workspace_id: int) -> dict[str, Any]
         content = load_content(latest_version(db, doc.id), doc)
         for match in _FILE_REF_RE.finditer(content):
             refs[match.group(1)] += 1
-    owner_keys = set(db.execute(select(FileOwner.file_key).where(FileOwner.workspace_id == workspace_id)).scalars())
+    owners = {
+        owner.file_key: owner
+        for owner in db.execute(select(FileOwner).where(FileOwner.workspace_id == workspace_id)).scalars()
+    }
+    owner_keys = set(owners)
 
-    redundant = _redundant_keys(files, refs)
+    redundant = _redundant_keys(files, refs, owners)
 
     items = []
     orphan_bytes = 0
@@ -150,13 +176,20 @@ def scan_workspace_attachments(db: Session, workspace_id: int) -> dict[str, Any]
     }
 
 
-def _redundant_keys(files: list[Path], refs: Counter[str]) -> set[str]:
+def _redundant_keys(
+    files: list[Path],
+    refs: Counter[str],
+    owners: dict[str, FileOwner],
+) -> set[str]:
     """冗余副本（需求 0200 C3）：同 size 同 SHA-256 的分组里存在被引用成员时，
     其余 ``ref_count == 0`` 的成员可回收.
 
     为什么不能靠「零引用」直接判：表格 image / attachment 字段的引用不进正文扫描，
     所以零引用不等于没人用（这也正是 ``orphan`` 仍要求「无 FileOwner」的原因）。
     这里只在「同内容已有一份在用」时判冗余，语义是「同一份字节多存了几遍」。
+
+    指纹来源（ADR 0201 C7 / D6）：优先读持久化的 ``FileOwner.content_hash``，
+    仅对空值文件现算——否则每次体检都要把整个工作区的附件重读一遍。
     """
     by_size: dict[int, list[Path]] = {}
     for path in files:
@@ -170,10 +203,14 @@ def _redundant_keys(files: list[Path], refs: Counter[str]) -> set[str]:
             continue
         by_hash: dict[str, list[Path]] = {}
         for path in bucket:
-            try:
-                by_hash.setdefault(sha256_of_file(path), []).append(path)
-            except OSError:  # pragma: no cover
-                continue
+            owner = owners.get(path.name)
+            digest = owner.content_hash if owner and owner.content_hash_algo == CONTENT_HASH_ALGO else None
+            if digest is None:
+                try:
+                    digest = sha256_of_file(path)
+                except OSError:  # pragma: no cover
+                    continue
+            by_hash.setdefault(digest, []).append(path)
         for group in by_hash.values():
             if len(group) < 2:
                 continue
@@ -223,4 +260,38 @@ def purge_orphan_attachments(db: Session, workspace_id: int, *, dry_run: bool = 
         "removed_files": removed,
         "removed_bytes": removed_bytes,
         "removed_redundant": removed_redundant,
+    }
+
+
+def compute_attachment_hash(db: Session, workspace_id: int, file_key: str) -> dict[str, Any]:
+    """为单个附件补算 / 刷新内容指纹（ADR 0201 C8 懒回填）.
+
+    幂等：已有哈希时直接返回，除非 ``force``；文件缺失抛错由路由层翻译。
+    """
+    from cndb.core.errors import NotFoundError
+
+    owner = db.execute(
+        select(FileOwner).where(FileOwner.workspace_id == workspace_id, FileOwner.file_key == file_key)
+    ).scalar_one_or_none()
+    if owner is None:
+        raise NotFoundError("附件不存在或未登记归属")
+    if owner.content_hash and owner.content_hash_algo == CONTENT_HASH_ALGO:
+        return {
+            "file_key": file_key,
+            "content_hash": owner.content_hash,
+            "content_hash_algo": owner.content_hash_algo,
+            "recomputed": False,
+        }
+    path = resolve_workspace_file(workspace_id, file_key)
+    if not path.is_file():
+        raise NotFoundError("附件文件已丢失")
+    digest = sha256_of_file(path)
+    owner.content_hash = digest
+    owner.content_hash_algo = CONTENT_HASH_ALGO
+    db.commit()
+    return {
+        "file_key": file_key,
+        "content_hash": digest,
+        "content_hash_algo": CONTENT_HASH_ALGO,
+        "recomputed": True,
     }

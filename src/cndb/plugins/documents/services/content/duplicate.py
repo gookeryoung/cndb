@@ -56,9 +56,12 @@ def _unique_duplicate_title(db: Session, workspace_id: int, base_title: str) -> 
     return candidate[:500]
 
 
-def _copy_asset_file(workspace_id: int, source: Document) -> tuple[str, str, int]:
-    """复制原件字节到新 file_key（uuid + 原后缀），返回 (key, mime, size)."""
-    from cndb.plugins.files.services import resolve_workspace_file
+def _copy_asset_file(workspace_id: int, source: Document) -> tuple[str, str, int, str | None]:
+    """复制原件字节到新 file_key（uuid + 原后缀），返回 (key, mime, size, 内容指纹).
+
+    字节不变 → 直接沿用源文件的 `content_hash`（ADR 0201 D3），不必重读文件。
+    """
+    from cndb.plugins.files.services import resolve_workspace_file, sha256_of_file
 
     source_path = resolve_workspace_file(workspace_id, source.asset_file_key or "")
     if not source_path.is_file():
@@ -66,7 +69,7 @@ def _copy_asset_file(workspace_id: int, source: Document) -> tuple[str, str, int
     new_key = f"{uuid.uuid4().hex}{source_path.suffix}"
     target_path = resolve_workspace_file(workspace_id, new_key)
     shutil.copy2(source_path, target_path)
-    return new_key, source.asset_mime, int(source_path.stat().st_size)
+    return new_key, source.asset_mime, int(source_path.stat().st_size), sha256_of_file(target_path)
 
 
 def duplicate_document(
@@ -136,7 +139,7 @@ def _duplicate_node(
 
     tag_ids = _document_tag_ids(db, source.id)
     if source.asset_file_key:
-        new_key, mime, size = _copy_asset_file(workspace_id, source)
+        new_key, mime, size, digest = _copy_asset_file(workspace_id, source)
         new_doc = _pkg.create_document(
             db,
             workspace_id,
@@ -160,6 +163,8 @@ def _duplicate_node(
             workspace_id=workspace_id,
             document_id=new_doc.id,
             uploaded_by_id=user.id,
+            # 字节与源文件一致，直接沿用内容指纹（ADR 0201 D3）
+            content_hash=digest,
         )
         return new_doc
 

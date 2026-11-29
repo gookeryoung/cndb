@@ -38,6 +38,8 @@ const LIST = {
       document_id: 7,
       document_title: '图片文档',
       has_owner: true,
+      content_hash: 'a'.repeat(64),
+      content_hash_algo: 'sha256',
     },
     {
       file_key: 'orphan.png',
@@ -47,6 +49,8 @@ const LIST = {
       document_id: null,
       document_title: null,
       has_owner: false,
+      content_hash: null,
+      content_hash_algo: null,
     },
   ],
   total: 2,
@@ -156,6 +160,42 @@ describe('工作区附件页（需求 0174）', () => {
     await waitFor(() => expect(purged).toEqual({ dry_run: false }))
     // 回收成功后清空体检结果（列表重新拉取），汇总条随之消失
     await waitFor(() => expect(screen.queryByTestId('attachment-scan-summary')).toBeNull())
+  })
+
+  it('唯一标识列：有哈希显示短形并可复制，无哈希显示「未计算」+ 计算（ADR 0201 C5/C8）', async () => {
+    const computed: string[] = []
+    const written: string[] = []
+    server.use(
+      http.post('/api/v1/workspaces/:wid/documents/attachments/hash', async ({ request }) => {
+        const body = (await request.json()) as { file_key: string }
+        computed.push(body.file_key)
+        return HttpResponse.json({
+          file_key: body.file_key,
+          content_hash: 'b'.repeat(64),
+          content_hash_algo: 'sha256',
+          recomputed: true,
+        })
+      }),
+    )
+    // jsdom 没有 clipboard，注入桩以断言「复制的是全长」
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: async (text: string) => { written.push(text) } },
+    })
+
+    renderPage()
+
+    const hashed = await screen.findByTestId('attachment-hash-aaa.png')
+    // 短形 12 位 + 省略号，不是全长
+    expect(hashed).toHaveTextContent('sha256:aaaaaaaaaaaa…')
+    expect(hashed).not.toHaveTextContent('a'.repeat(64))
+    fireEvent.click(hashed)
+    await waitFor(() => expect(written).toEqual(['a'.repeat(64)]))
+
+    // 无哈希项：显示「未计算」+ 计算按钮，点击触发补算
+    expect(screen.getByText('未计算')).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('attachment-hash-compute-orphan.png'))
+    await waitFor(() => expect(computed).toEqual(['orphan.png']))
   })
 
   it('viewer 不显示回收入口', async () => {

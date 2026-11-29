@@ -1110,16 +1110,15 @@ class _AttachmentStore:
         self.assets_bytes = 0
         self._cache: dict[tuple[int, str], str] = {}
         self._pending: list[str] = []
+        #: file_key → 内容指纹（ADR 0201）：归属延后登记，哈希先在这里暂存
+        self._digests: dict[str, str] = {}
 
     def store(self, archive: VaultArchive, vault_path: str) -> str | None:
         if not self.enabled:
             return None
         data = archive.read(vault_path)
-        suffix = Path(vault_path).suffix.lower()
-        key = f"{uuid.uuid4().hex}{suffix}"
-        directory = Path(settings.UPLOAD_DIR) / str(self.workspace_id)
-        directory.mkdir(parents=True, exist_ok=True)
-        (directory / key).write_bytes(data)
+        key, digest = self._write(data, Path(vault_path).suffix)
+        self._digests[key] = digest
         self.written += 1
         self.bytes_written += len(data)
         return key
@@ -1127,14 +1126,17 @@ class _AttachmentStore:
     def store_asset(self, archive: VaultArchive, vault_path: str) -> str:
         """原件落盘：与附件同目录，但计入 assets 统计（压缩文档导入用）."""
         data = archive.read(vault_path)
-        suffix = Path(vault_path).suffix.lower()
-        key = f"{uuid.uuid4().hex}{suffix}"
-        directory = Path(settings.UPLOAD_DIR) / str(self.workspace_id)
-        directory.mkdir(parents=True, exist_ok=True)
-        (directory / key).write_bytes(data)
+        key, digest = self._write(data, Path(vault_path).suffix)
+        self._digests[key] = digest
         self.assets_written += 1
         self.assets_bytes += len(data)
         return key
+
+    def _write(self, data: bytes, suffix: str) -> tuple[str, str]:
+        """写盘统一走 files.services（ADR 0201 D3）：同时拿到内容指纹."""
+        from cndb.plugins.files.services import write_workspace_file
+
+        return write_workspace_file(self.workspace_id, data, suffix.lower())
 
     def bind_owner(self, document_id: int, file_key: str) -> None:
         """文档落库后登记归属（下载按文档权限校验）."""
@@ -1145,6 +1147,7 @@ class _AttachmentStore:
                 workspace_id=self.workspace_id,
                 document_id=document_id,
                 uploaded_by_id=getattr(self.user, "id", None),
+                content_hash=self._digests.get(file_key),
             )
         )
         self._cache[(document_id, file_key)] = file_key

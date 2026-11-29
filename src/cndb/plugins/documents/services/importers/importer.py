@@ -8,14 +8,12 @@ from __future__ import annotations
 
 import logging
 import posixpath
-import uuid
 from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
 from sqlalchemy.orm import Session
 
-from cndb.core.config import settings
 from cndb.core.errors import BadRequestError
 from cndb.plugins.documents.models import (
     CHANGE_TYPE_IMPORT,
@@ -66,8 +64,8 @@ class _UploadStore:
         self.bytes_written = 0
         self.asset_written = 0
         self.asset_bytes = 0
-        #: 已落盘但尚未登记归属的文件：(key, 字节数, 是否原件)
-        self._pending: list[tuple[str, int, bool]] = []
+        #: 已落盘但尚未登记归属的文件：(key, 字节数, 是否原件, 内容指纹)
+        self._pending: list[tuple[str, int, bool, str | None]] = []
 
     def store(self, data: bytes, name: str) -> str | None:
         """落盘一个内嵌图片，返回站点文件 key（未启用返回 None）."""
@@ -86,27 +84,29 @@ class _UploadStore:
         return key
 
     def _write(self, data: bytes, name: str, *, asset: bool = False) -> str:
+        # 写盘统一走 files.services（ADR 0201 D3）：它同时给出内容指纹，
+        # 待文档落库后连同归属一起写进 FileOwner。
+        from cndb.plugins.files.services import write_workspace_file
+
         suffix = Path(name).suffix.lower()
-        key = f"{uuid.uuid4().hex}{suffix}"
-        directory = Path(settings.UPLOAD_DIR) / str(self.workspace_id)
-        directory.mkdir(parents=True, exist_ok=True)
-        (directory / key).write_bytes(data)
+        key, digest = write_workspace_file(self.workspace_id, data, suffix)
         self.written += 1
         self.bytes_written += len(data)
-        self._pending.append((key, len(data), asset))
+        self._pending.append((key, len(data), asset, digest))
         return key
 
     def bind_pending(self, document_id: int) -> None:
         """把自上次绑定以来落盘的附件登记到该文档（下载按文档权限校验）."""
         if not self._pending:
             return
-        for key, _, _ in self._pending:
+        for key, _, _, digest in self._pending:
             self.db.add(
                 FileOwner(
                     file_key=key,
                     workspace_id=self.workspace_id,
                     document_id=document_id,
                     uploaded_by_id=getattr(self.user, "id", None),
+                    content_hash=digest,
                 )
             )
         self._pending.clear()
@@ -116,7 +116,7 @@ class _UploadStore:
         """丢弃本条已落盘但未登记的附件（逐条导入失败时清理，不留孤儿文件占配额）."""
         from cndb.plugins.files.services import remove_workspace_file
 
-        for key, size, asset in self._pending:
+        for key, size, asset, _digest in self._pending:
             remove_workspace_file(self.workspace_id, key)
             self.written -= 1
             self.bytes_written -= size

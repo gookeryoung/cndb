@@ -369,6 +369,11 @@ def main() -> None:
 
     register_docs_subparser(sub)
 
+    # files 子命令组（附件运维：内容指纹补算 —— ADR 0201 C8）
+    from cndb.cli.files import register_files_subparser
+
+    register_files_subparser(sub)
+
     # views 子命令组（视图运维：孤儿视图体检与回收 —— ADR 0003 D3 的唯一清理出口）
     from cndb.cli.views import register_views_subparser
 
@@ -446,6 +451,10 @@ def main() -> None:
         from cndb.cli.docs import docs_command
 
         docs_command(args)
+    elif args.command == "files":
+        from cndb.cli.files import files_command
+
+        files_command(args)
     elif args.command == "views":
         from cndb.cli.views import views_command
 

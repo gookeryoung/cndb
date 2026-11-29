@@ -40,6 +40,12 @@ class FileOwner(TimestampMixin, Base):
     uploaded_by_id: Mapped[int | None] = mapped_column(
         ForeignKey("accounts_user.id", ondelete="SET NULL"), nullable=True
     )
+    # 内容指纹（ADR 0201）：小写 hex SHA-256，NULL = 尚未计算。
+    # **只是属性，不是标识**：file_key 仍是定位与权限边界的唯一依据，
+    # 哈希不参与任何权限判定；同内容多份是合法状态（唯一索引会破坏权限模型）。
+    content_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # 算法标识，与 content_hash 成对写入；读取方遇未知算法视为「未计算」
+    content_hash_algo: Mapped[str] = mapped_column(String(16), nullable=False, default="sha256")
 
     def __repr__(self) -> str:  # pragma: no cover - 调试用
         return (

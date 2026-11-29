@@ -7,7 +7,7 @@
 
 import { useMemo, useState } from 'react'
 import { useParams } from 'react-router-dom'
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Alert,
   Button,
@@ -16,10 +16,16 @@ import {
   Space,
   Table,
   Tag,
+  Tooltip,
   Typography,
   message,
 } from 'antd'
-import { DeleteOutlined, PaperClipOutlined, SafetyCertificateOutlined } from '@ant-design/icons'
+import {
+  CopyOutlined,
+  DeleteOutlined,
+  PaperClipOutlined,
+  SafetyCertificateOutlined,
+} from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 
 import { documentsApi } from '@/api/documents'
@@ -38,6 +44,17 @@ export default function DocumentAttachmentsPage() {
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(20)
   const [scan, setScan] = useState<AttachmentScanResult | null>(null)
+  const qc = useQueryClient()
+
+  /** 单条补算内容指纹（ADR 0201 C8 懒回填） */
+  const hashMut = useMutation({
+    mutationFn: (fileKey: string) => documentsApi.computeAttachmentHash(workspaceId, fileKey),
+    onSuccess: result => {
+      message.success(`已计算内容指纹 ${result.content_hash.slice(0, 12)}…`)
+      void qc.invalidateQueries({ queryKey: ['document-attachments', workspaceId] })
+    },
+    onError: () => message.error('补算内容指纹失败'),
+  })
 
   const listQuery = useQuery({
     queryKey: ['document-attachments', workspaceId, keyword, page, pageSize],
@@ -116,6 +133,54 @@ export default function DocumentAttachmentsPage() {
         ) : (
           <Text type="secondary">未登记归属</Text>
         ),
+    },
+    {
+      title: '唯一标识',
+      dataIndex: 'content_hash',
+      width: 190,
+      render: (hash: string | null, row) => {
+        if (!hash) {
+          return (
+            <Space size={4}>
+              <Text type="secondary">未计算</Text>
+              <Button
+                size="small"
+                type="link"
+                data-testid={`attachment-hash-compute-${row.file_key}`}
+                loading={hashMut.isPending && hashMut.variables === row.file_key}
+                onClick={() => hashMut.mutate(row.file_key)}
+              >
+                计算
+              </Button>
+            </Space>
+          )
+        }
+        // 短形 12 位（完整 64 位不可读），悬停见全长，点击复制（ADR 0201 D5）
+        const short = `sha256:${hash.slice(0, 12)}…`
+        return (
+          <Tooltip title={`${hash}（点击复制完整指纹）`}>
+            <Text
+              className="cn-attachment-hash"
+              data-testid={`attachment-hash-${row.file_key}`}
+              role="button"
+              tabIndex={0}
+              onClick={() => {
+                void navigator.clipboard?.writeText(hash).then(
+                  () => message.success('已复制完整指纹'),
+                  () => message.error('复制失败'),
+                )
+              }}
+              onKeyDown={event => {
+                if (event.key === 'Enter') {
+                  void navigator.clipboard?.writeText(hash)
+                }
+              }}
+            >
+              {short} <CopyOutlined />
+            </Text>
+          </Tooltip>
+        )
+      },
     },
     {
       title: '状态',

@@ -286,7 +286,7 @@ async def upload_file(
         document_id=document_id,
     )
     if duplicate is not None:
-        dup_key, _digest = duplicate
+        dup_key, dup_digest = duplicate
         return {
             "file_key": dup_key,
             "filename": safe_name,
@@ -294,6 +294,8 @@ async def upload_file(
             "mime_type": mime,
             "created_at": dt.datetime.now(dt.UTC).isoformat(),
             "deduped": True,
+            "content_hash": dup_digest,
+            "content_hash_algo": files_service.CONTENT_HASH_ALGO,
         }
 
     # 工作区存储配额：管理员在管理台「空间分配」设定上限（默认 100MB）。
@@ -314,17 +316,13 @@ async def upload_file(
             ),
         )
 
-    # 生成稳定 file_key: uuid.ext（保留原始扩展名方便识别）
-    ext = suffix or ""
-    file_key = f"{uuid.uuid4().hex}{ext}"
-    target = _file_path(workspace_id, file_key)
-    target.write_bytes(content)
-
-    # 记录归属：下载/删除将按宿主对象（表/行/文档）的权限校验
-    files_service.record_owner(
+    # 写盘 + 算内容指纹 + 登记归属，统一走单一入口（ADR 0201 D3）：
+    # 生成稳定 file_key（uuid + 原扩展名）并顺带记下 SHA-256。
+    file_key, content_hash = files_service.store_workspace_bytes(
         db,
-        file_key=file_key,
         workspace_id=workspace_id,
+        data=content,
+        suffix=suffix or "",
         table_id=table_id,
         row_id=row_id,
         document_id=document_id,
@@ -343,6 +341,8 @@ async def upload_file(
         "mime_type": mime,
         "created_at": dt.datetime.now(dt.UTC).isoformat(),
         "deduped": False,
+        "content_hash": content_hash,
+        "content_hash_algo": files_service.CONTENT_HASH_ALGO,
     }
 
 
@@ -403,6 +403,14 @@ def download_file(
     if not use_inline:
         # 双重保险：nosniff 阻止浏览器基于内容嗅探推断 mime
         headers["X-Content-Type-Options"] = "nosniff"
+
+    # 强缓存（ADR 0201 C9 / D7）：file_key 不可变（内容寻址不做，去重只复用同内容 key），
+    # 因此按内容指纹给 immutable ETag；浏览器重复打开同一文档不再回源取图。
+    # 哈希未计算时退回现状响应头（不返回伪 ETag）。
+    owner = files_service.owner_of(db, file_key)
+    if owner is not None and owner.content_hash and owner.content_hash_algo == files_service.CONTENT_HASH_ALGO:
+        headers["ETag"] = f'"sha256:{owner.content_hash}"'
+        headers["Cache-Control"] = "private, max-age=31536000, immutable"
 
     return FileResponse(
         path=str(target),

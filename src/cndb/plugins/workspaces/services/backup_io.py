@@ -834,7 +834,7 @@ def _import_v9_extras(
     )
     from cndb.plugins.documents.services.content import external_version_path, latest_version, store_content_bytes
     from cndb.plugins.files.models import FileOwner
-    from cndb.plugins.files.services import resolve_workspace_file
+    from cndb.plugins.files.services import resolve_workspace_file, sha256_of_file
 
     errors: list[str] = []
 
@@ -1117,6 +1117,23 @@ def _import_v9_extras(
             owner.table_id = new_table_id
             owner.row_id = new_row_id
             owner.uploaded_by_id = current_user.id
+            # 内容指纹（ADR 0201 C10）：旧包无此键 → 保持 NULL，由 cndb files rehash 补算。
+            # 有值时校验落盘字节与备份记录一致，不一致只记 warning 不阻断（比"大小相符"强）。
+            backup_hash = fo.get("content_hash")
+            backup_algo = str(fo.get("content_hash_algo") or "sha256")
+            if isinstance(backup_hash, str) and backup_hash:
+                stored = resolve_workspace_file(workspace_id, file_key)
+                if stored.is_file():
+                    try:
+                        actual = sha256_of_file(stored)
+                    except OSError:  # pragma: no cover - 读失败就当无法校验
+                        actual = None
+                    if actual is not None and actual != backup_hash:
+                        errors.append(
+                            f"附件 {file_key} 内容指纹与备份不一致（备份 {backup_hash[:12]}…，实际 {actual[:12]}…）"
+                        )
+                owner.content_hash = backup_hash
+                owner.content_hash_algo = backup_algo
             db.commit()
         except Exception as exc:
             db.rollback()
