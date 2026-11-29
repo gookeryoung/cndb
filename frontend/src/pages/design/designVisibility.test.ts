@@ -139,6 +139,57 @@ describe('applyVisibilityChange：最小 key 集与勾选切换（需求 0193 �
     clearHiddenKeys(37)
   })
 
+  // 需求 0193 P5：勾选**只作用于被点的那个节点及其子树**，不得波及兄弟。
+  // 旧实现勾选时直接删掉祖先 key，而祖先 key 的语义是「整棵子树隐藏」，
+  // 一删就等于把目标项的**所有兄弟**也一并点亮——用户看到的是「勾选某一项，
+  // 它后面所有项都跟着变了」。修法：撤销祖先时把它换成其余子节点（兄弟下沉）。
+  describe('兄弟下沉：勾选不波及兄弟（P5）', () => {
+    /** rover → [chassis, sphere]，chassis → [box, cyl] */
+    const CHILDREN: Record<string, string[]> = {
+      'design-40': ['design-40-0'],
+      'design-40-0': ['design-40-0-0', 'design-40-0-1'],
+      'design-40-0-0': ['design-40-0-0-0', 'design-40-0-0-1'],
+    }
+    const childKeysOf = (key: string) => CHILDREN[key] ?? []
+
+    it('取消父级后勾回子件：兄弟仍然隐藏（不再被一并点亮）', () => {
+      applyVisibilityChange(40, 'design-40-0', true, childKeysOf) // 取消 rover
+      applyVisibilityChange(40, 'design-40-0-0', false, childKeysOf) // 只勾 chassis
+      // chassis 可见；rover 的另一个子项 sphere 必须仍然隐藏
+      expect([...getHiddenKeys(40)]).toEqual(['design-40-0-1'])
+      clearHiddenKeys(40)
+    })
+
+    it('多层祖先逐级下沉：只点亮目标这一支', () => {
+      // design-40 取消 → 只留 design-40（整份设计）
+      applyVisibilityChange(40, 'design-40', true, childKeysOf)
+      expect([...getHiddenKeys(40)]).toEqual(['design-40'])
+      // 勾回 box（rover → chassis → box）：沿路径的兄弟（sphere、cyl）必须保持隐藏
+      applyVisibilityChange(40, 'design-40-0-0-0', false, childKeysOf)
+      expect([...getHiddenKeys(40)].sort()).toEqual(['design-40-0-0-1', 'design-40-0-1'])
+      clearHiddenKeys(40)
+    })
+
+    it('没有兄弟时下沉不产生多余 key（勾回后祖先被完全撤销）', () => {
+      // design-41-0 是 design-41 的唯一子项
+      const only: Record<string, string[]> = {
+        'design-41': ['design-41-0'],
+        'design-41-0': ['design-41-0-0'],
+      }
+      applyVisibilityChange(41, 'design-41-0', true, key => only[key] ?? [])
+      applyVisibilityChange(41, 'design-41-0-0', false, key => only[key] ?? [])
+      expect(getHiddenKeys(41).size).toBe(0)
+      clearHiddenKeys(41)
+    })
+
+    it('缺 childKeysOf 时退化为整体撤销祖先（不抛错）', () => {
+      applyVisibilityChange(42, 'design-42-0', true)
+      applyVisibilityChange(42, 'design-42-0-0', false)
+      expect(getHiddenKeys(42).size).toBe(0)
+      clearHiddenKeys(42)
+    })
+  })
+
   it('设计根节点可取消勾选（隐藏整份设计）', () => {
     applyVisibilityChange(33, 'design-33', true)
     expect([...getHiddenKeys(33)]).toEqual(['design-33'])

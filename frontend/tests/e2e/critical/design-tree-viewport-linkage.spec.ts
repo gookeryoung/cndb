@@ -123,35 +123,46 @@ test.describe("树↔视口联动（0103 P2）", () => {
       await expect(host).not.toHaveAttribute("data-hidden-nodes", /\d+/, { timeout: 20_000 })
       await expect(host).toHaveAttribute("data-scene-groups", String(groups), { timeout: 20_000 })
 
-      // 8) 取消父级后单独勾回子件：可见性必须真的切回来（需求 0193 勾选切换修复）
-      //    旧实现把整棵子树的 key 都写进隐藏集合，勾回子件只移除它自己的 key，
-      //    父级 key 仍在 → 判定时整棵子树被跳过，勾选动作完全无效。
-      const parentKey = `design-outline-node-design-${designId}-0`
-      const childKey = `design-outline-node-design-${designId}-0-0`
-      await toggleCheck(page, parentKey)
-      await expect(host).toHaveAttribute("data-hidden-nodes", /\d+/, { timeout: 20_000 })
-      // 父级未勾时子节点必须显示为未勾（祖先级压制），否则点击语义会反过来
-      await expect(
-        page.locator(".ant-tree-treenode").filter({ has: page.getByTestId(childKey) })
-          .locator(".ant-tree-checkbox"),
-      ).not.toHaveClass(/ant-tree-checkbox-checked/)
-      // 勾回子件 → 隐藏读数归零（撤销父级隐藏）
-      await toggleCheck(page, childKey)
+      // 8) 勾选只作用于被点的那一项，**不波及它的兄弟**（需求 0193 P5）
+      //    本设计的 difference 分组下有 box（第 4 行）与 cyl 两个兄弟零件。
+      //    注意 `data-hidden-nodes` 统计的是**顶层 node_index**，而布尔分组下的
+      //    兄弟零件共享同一个顶层下标（ADR 0103 §4#1），所以兄弟粒度只能在树上看
+      //    勾选态——这也正是用户直接看到的反馈。
+      //    - P3 曾把整棵子树的 key 都写进隐藏集合，勾回 box 只移除它自己的 key，
+      //      父级 key 仍在 → 判定时整棵子树被跳过，勾选动作完全无效；
+      //    - P5 又发现反向过头：直接删祖先 key 会把父级的**其余子项**一并点亮，
+      //      用户看到「勾选某一项，它后面所有项都跟着变了」。
+      //    现在勾选 = 祖先逐级兄弟下沉，只有被点的那一支变可见。
+      const groupKey = `design-outline-node-design-${designId}-0-0`
+      const boxKey = `design-outline-node-design-${designId}-0-0-0`
+      const cylKey = `design-outline-node-design-${designId}-0-0-1`
+      const checkboxOf = (testId: string) =>
+        page.locator(".ant-tree-treenode").filter({ has: page.getByTestId(testId) })
+          .locator(".ant-tree-checkbox")
+      // 取消整个分组 → box 与 cyl 都未勾
+      await toggleCheck(page, groupKey)
+      await expect(checkboxOf(boxKey)).not.toHaveClass(/ant-tree-checkbox-checked/)
+      await expect(checkboxOf(cylKey)).not.toHaveClass(/ant-tree-checkbox-checked/)
+      // 勾回 box：box 转已勾，而兄弟 cyl **必须仍然未勾**
+      await toggleCheck(page, boxKey)
+      await expect(checkboxOf(boxKey)).toHaveClass(/ant-tree-checkbox-checked/)
+      await expect(checkboxOf(cylKey)).not.toHaveClass(/ant-tree-checkbox-checked/)
+      // 分组此时半选；再点分组 → 整棵子树全勾
+      await expect(checkboxOf(groupKey)).toHaveClass(/ant-tree-checkbox-indeterminate/)
+      await toggleCheck(page, groupKey)
+      await expect(checkboxOf(boxKey)).toHaveClass(/ant-tree-checkbox-checked/)
+      await expect(checkboxOf(cylKey)).toHaveClass(/ant-tree-checkbox-checked/)
       await expect(host).not.toHaveAttribute("data-hidden-nodes", /\d+/, { timeout: 20_000 })
 
       // 9) 半选父节点一次点击 = 全显（需求 0193 P4 修复）
       //    checkStrictly 下 antd 对半选节点只送 checked=true，旧实现只清自身 +
       //    祖先，子树里被单独取消勾选的 key 留在集合 → 点了等于没点。
-      const leafKey = `design-outline-node-design-${designId}-0-0-0`
-      await toggleCheck(page, leafKey)
+      await toggleCheck(page, boxKey)
       await expect(host).toHaveAttribute("data-hidden-nodes", /\d+/, { timeout: 20_000 })
-      const parentRow = page.locator(".ant-tree-treenode").filter({ has: page.getByTestId(parentKey) })
-      await expect(parentRow.locator(".ant-tree-checkbox"))
-        .toHaveClass(/ant-tree-checkbox-indeterminate/)
-      await toggleCheck(page, parentKey)
+      await expect(checkboxOf(groupKey)).toHaveClass(/ant-tree-checkbox-indeterminate/)
+      await toggleCheck(page, groupKey)
       await expect(host).not.toHaveAttribute("data-hidden-nodes", /\d+/, { timeout: 20_000 })
-      await expect(parentRow.locator(".ant-tree-checkbox"))
-        .toHaveClass(/ant-tree-checkbox-checked/)
+      await expect(checkboxOf(groupKey)).toHaveClass(/ant-tree-checkbox-checked/)
     } finally {
       if (designId) await safeDeleteDesign(request, designId)
     }

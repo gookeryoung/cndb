@@ -1,7 +1,7 @@
 # 需求卡片：装配结构树零组件显隐控制（勾选部分显示）
 
 - 编号：0193（S1，方案并入本卡片，无 ADR）
-- 状态：P0 + P1 已落地；P2 / P3 / P4（修复）已落地
+- 状态：P0 + P1 已落地；P2 / P3 / P4 / P5（修复）已落地
 - 日期：2026-02-17
 - 关联 ADR：无（方案并入本卡片）
 - 关联模块：设计（`frontend/src/pages/design/`）
@@ -31,6 +31,7 @@
 | C7 | （P2 修复）「取消再勾选后无法正确渲染」 | 视口的隐藏必须是 `group.visible = false`，**不得把节点从场景里摘掉**；重建后 `nodeGroupsRef` 覆盖全部已求值节点（含隐藏的）。旧实现跳过隐藏节点不建 Group，重新勾选时无对象可翻 visible、也无通路加回 → 零件永久消失。合并态（`mergedMeshRef`）在隐藏集合变化时必须重建；恢复全显示时合并回单一网格 | `PreviewCanvas.tsx`（`planSceneGroups` 纯函数 + `rebuildSceneMesh` / `setVisibleFromApi`）、画布 `data-scene-groups` 观测通道 | 单测：`planSceneGroups` 全隐藏仍保留全部节点、全显示升序；e2e：取消勾选后 `data-scene-groups` 不变、重新勾选 `data-hidden-nodes` 清除 |
 | C8 | （P3 修复）「取消勾选和勾选过程中，视图的显示不能正确切换」 | 隐藏集合是**最小 key 集**（任意两 key 无祖先-后代关系），只记用户显式取消勾选的那一层；级联隐藏由判定期展开。`applyVisibilityChange` 维持该不变式：取消勾选 → 加入该 key 并丢掉其余后代 key；勾选 → 移除该 key **并移除其全部祖先 key**（「子件可见 + 父级隐藏」自相矛盾，勾上子件必须以撤销祖先隐藏为前提）。设计根节点自身也可取消勾选（隐藏整份设计）。侧栏受控勾选态做**祖先级压制**：父级未勾时整棵子树一律显示未勾 | `designVisibility.ts`（`applyVisibilityChange` / `ancestorKeys` / `minimizeHiddenKeys`）、`designOutline.ts`（`collectHiddenNodeIndices` 支持根 key）、`DesignStructureNav.tsx`（checkedKeys / halfCheckedKeys 祖先压制）、`DesignEditorPage.tsx`（派生前归约） | 单测：取消父级只留一个 key、勾回子件撤销祖先、往返恢复、根节点可隐藏、无变化不 emit、分段判定不吃 `1` / `10`；侧栏：取消父级后单独勾回子件生效；e2e：父级未勾时子节点未勾 + 勾回子件隐藏读数归零 |
 | C9 | （P4 修复）「取消勾选后再勾选结构，不能正确地更新结构」 | 勾选 / 取消勾选都要让**被操作 key 的整棵子树**与操作结果一致。`checkStrictly` 下 antd 对**半选**节点回送的永远是 `checked = true`（不会送 `false`），所以「勾选」分支必须同时清掉**后代 key**——只清自身 + 祖先时，子树里被单独取消勾选的 key 原封不动，父级仍半选、视口里那部分零件仍隐藏，点击 = 空操作。取消勾选 = 加入该 key 并丢掉后代（子树全隐藏）；勾选 = 移除该 key、全部祖先、全部后代（子树全显示） | `designVisibility.ts`（`applyVisibilityChange` 勾选分支补后代清理） | 单测：半选父节点勾选清掉后代 key、只清自己子树不影响兄弟、同时撤销祖先隐藏；侧栏：先隐藏子件 → 点父节点 → 集合清空且父级转全勾；e2e：半选父节点一次点击后隐藏读数归零 |
+| C10 | （P5 修复）「勾选时选中项和后面所有项都执行特定操作，应当只针对勾选项」 | 一次勾选只影响**被点的那个节点及其子树**，不得波及兄弟。勾选分支不能直接删掉祖先 key——祖先 key 的语义是「整棵子树隐藏」，一删就等于把目标项的**所有兄弟**也一并点亮。改为**祖先逐级兄弟下沉**：沿目标路径逐层下潜，把每层「路径之外的兄弟」标成隐藏，于是只有目标这一支变可见。下沉需要「一个 key 的直接子 key 是谁」，由侧栏把当前树结构（`childKeysOf`）传进 `applyVisibilityChange`；缺省时退化为整体撤销祖先（旧行为，不抛错）。 | `designVisibility.ts`（`applyVisibilityChange` 勾选分支 + `ChildKeysLookup` / `pathChildKey`）、`DesignStructureNav.tsx`（由 treeData 派生 `childKeysOf` 并传入） | 单测：取消父级后勾回子件兄弟仍隐藏 / 多层祖先逐级下沉 / 无兄弟时不产生多余 key / 缺 childKeysOf 退化不抛错；侧栏：勾选不波及后面的兄弟项；e2e：取消分组 → 勾回 box → 兄弟 cyl 仍未勾 + 分组半选 → 再点分组全勾 |
 | C5 | （测试约束） | 同轮补：`designOutline` 纯函数用例（隐藏集合下钻 / 半选判定）、`PreviewCanvas.test.ts`（visible 翻转 / stats）、`DesignStructureNav.test.tsx`（checkbox 渲染 / onCheck 回调 / 全部显示）、`DesignEditorPage.test.tsx`（状态贯通：勾选 → `data-hidden-nodes`） | 测试文件 | `make check-frontend` / `make e2e-affected` |
 
 ## 分期
@@ -42,6 +43,7 @@
 | P2 | 回归修复（C6 / C7）：取消勾选后再勾选卡死与零件消失 |
 | P3 | 回归修复（C8）：勾选 / 取消勾选的切换语义（最小 key 集 + 祖先级压制） |
 | P4 | 回归修复（C9）：半选父节点勾选无效（勾选分支补后代清理） |
+| P5 | 回归修复（C10）：勾选波及兄弟（祖先逐级兄弟下沉） |
 
 ## 未决问题（实现前澄清）
 
@@ -138,3 +140,29 @@
 `designVisibility.test.ts` 17 → 20 例、`DesignStructureNav.test.tsx` 25 → 26 例、
 设计域 309 例；`make check-fast` / `make test` 全绿；e2e 补「半选父节点一次点击 → 隐藏读数
 归零 + 父级转全勾」。
+
+## P5 修复记录（2026-02-18）
+
+用户反馈「产品结构树勾选行为不正确，勾选时选中项和后面所有项都执行特定操作，应当只针对勾选项」。
+
+P3 / P4 把隐藏集合收敛成「最小 key 集」并补了勾选分支的后代清理，但**勾选仍会波及兄弟**：
+勾选分支直接删掉祖先 key，而祖先 key 的语义是「整棵子树隐藏」——一删就等于把目标项的
+**所有兄弟**也一并点亮。现场（`difference` 分组下有 `box` / `cyl` 两个零件）：
+
+1. 取消勾选分组 → 集合 = `{group}`，box 与 cyl 都隐藏；
+2. 勾回 `box` → 移除祖先 `group` → 集合空 → **cyl 跟着一起显示**，
+   用户看到的就是「勾选某一项，它后面所有项都跟着变了」。
+
+修法：勾选分支改为**祖先逐级兄弟下沉**——沿目标路径逐层下潜，把每层「路径之外的兄弟」
+标成隐藏，只留目标这一支可见。下沉需要知道「一个 key 的直接子 key 是谁」，这是纯字符串
+推不出来的，因此 `applyVisibilityChange` 新增可选参数 `childKeysOf`，由侧栏从当前
+`treeData` 派生并传入；缺省时退化为整体撤销祖先（旧行为，不抛错，便于非树调用方）。
+
+验证（先反向再正向）：把兄弟下沉临时去掉后，`designVisibility.test.ts` 2 例与 e2e 全红，
+且 e2e 报错点精确落在「cyl 应当未勾」；恢复即全绿。
+`designVisibility.test.ts` 20 → 24 例（新增「兄弟下沉」子组 4 例）、
+`DesignStructureNav.test.tsx` 26 → 27 例、设计域 314 例；
+e2e `design-tree-viewport-linkage.spec.ts` 真机 2 passed
+（注意 `data-hidden-nodes` 统计顶层 `node_index`，布尔分组下的兄弟零件共享同一顶层下标
+（ADR 0103 §4#1），因此兄弟粒度只能在树的勾选态上断言）。
+`make check-fast` / `make test` 全绿。

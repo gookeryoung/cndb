@@ -535,7 +535,40 @@ describe('设计侧栏 · 结构树勾选显隐（需求 0193 C1 / C4）', () =>
       // 子件的「勾上」会从集合移除自己，同时父级 key 仍在 → 勾选不应被静默吞掉
       const hidden = [...getHiddenKeys(20)]
       expect(hidden).not.toContain('design-20-0-0')
+      // 需求 0193 P5：**只作用于勾选项**——rover 的另一个子项 sphere 必须仍然隐藏，
+      // 旧实现删掉祖先 key = 把 rover 整棵子树（含 sphere）一并点亮。
+      expect(hidden).toEqual(['design-20-0-1'])
     })
+    clearHiddenKeys(20)
+  })
+
+  it('勾选某一项不会波及它之后的兄弟项（需求 0193 P5）', async () => {
+    useListHandler()
+    useOutlineHandler()
+    renderNav('/w/10/design/20')
+    expect(await screen.findByText('rover')).toBeInTheDocument()
+
+    // 先取消 rover（父级）→ 整棵子树隐藏
+    await expandNode('design-outline-node-design-20-0')
+    fireEvent.click(screen.getByTestId('design-outline-node-design-20-0')
+      .closest(SEL_TREENODE)
+      ?.querySelector(SEL_CHECKBOX) as HTMLElement)
+    await waitFor(() => expect([...getHiddenKeys(20)]).toEqual(['design-20-0']))
+
+    // 展开 chassis（rover 下第 0 个子项）并勾回它
+    await expandNode('design-outline-node-design-20-0-0')
+    fireEvent.click(screen.getByTestId('design-outline-node-design-20-0-0')
+      .closest(SEL_TREENODE)
+      ?.querySelector(SEL_CHECKBOX) as HTMLElement)
+    await waitFor(() => {
+      // chassis 可见；rover 的第 1 个子项 sphere（design-20-0-1）仍隐藏
+      expect([...getHiddenKeys(20)]).toEqual(['design-20-0-1'])
+    })
+    // 树上：sphere 仍显示未勾（兄弟不受影响）
+    const sphereRow = screen.getByTestId('design-outline-node-design-20-0-1')
+      .closest(SEL_TREENODE)
+      ?.querySelector(SEL_CHECKBOX) as HTMLElement
+    expect(sphereRow.classList.contains('ant-tree-checkbox-checked')).toBe(false)
     clearHiddenKeys(20)
   })
 

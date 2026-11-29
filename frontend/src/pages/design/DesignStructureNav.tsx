@@ -367,12 +367,11 @@ export default function DesignStructureNav({
   //
   // 单 key 提交同时天然满足「一次 emit」：父级取消只写 1 个 key，
   // 视口只重建一次（0193 P2 卡死修复）。
-  const onOutlineCheck: TreeProps['onCheck'] = (_checked, info) => {
-    if (activeDesignId === undefined) return
-    const key = String((info.node as DesignTreeDataNode).key)
-    applyVisibilityChange(activeDesignId, key, !info.checked)
-  }
-
+  //
+  // 勾选时需要「兄弟下沉」（见 designVisibility.applyVisibilityChange）：被撤销的祖先
+  // 要换成它的其余子节点，只点亮目标这一支，否则一删祖先 key 等于把目标项的**所有兄弟**
+  // 一并点亮（需求 0193 P5 修复：勾选时选中项和后面所有项都跟着变）。
+  // 下沉需要知道「一个 key 的直接子 key 是谁」，由当前树结构派生。
   const treeData = useMemo<DesignTreeDataNode[]>(() => {
     if (!outline || activeDesignId === undefined) return []
     const entries = outlineToTree(outline.nodes, activeDesignId)
@@ -386,6 +385,24 @@ export default function DesignStructureNav({
       children: entries.map(entryToTreeNode),
     }]
   }, [outline, activeDesignId, activeDesign])
+
+  /** key → 直接子 key 列表（兄弟下沉用，见 onOutlineCheck） */
+  const childKeysOf = useMemo(() => {
+    const index = new Map<string, string[]>()
+    const walk = (node: DesignTreeDataNode) => {
+      index.set(String(node.key), (node.children ?? []).map(child => String(child.key)))
+      node.children?.forEach(walk)
+    }
+    treeData.forEach(walk)
+    return (key: string) => index.get(key) ?? []
+  }, [treeData])
+
+  /** 勾选 / 取消勾选：只作用于被点的那个节点及其子树，**不波及兄弟**（0193 P5） */
+  const onOutlineCheck: TreeProps['onCheck'] = (_checked, info) => {
+    if (activeDesignId === undefined) return
+    const key = String((info.node as DesignTreeDataNode).key)
+    applyVisibilityChange(activeDesignId, key, !info.checked, childKeysOf)
+  }
 
   // 隐藏集合（0193 C1）：与编辑器视口同一 store（C3 单一状态源）。
   // 归约成最小 key 集再判定：旧数据 / 其他入口可能留下「级联冗余 key」，
