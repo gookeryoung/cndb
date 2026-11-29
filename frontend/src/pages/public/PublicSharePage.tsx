@@ -4,11 +4,14 @@
  * 只凭 URL 里的 token 读取单篇已发布文档。三态：加载 / 需要密码 / 不存在或已失效。
  */
 
-import { useMemo, useState } from 'react'
+import { lazy, Suspense, useMemo, useState } from 'react'
 import { Alert, Button, Input, Result, Space, Spin, Typography } from 'antd'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useParams } from 'react-router-dom'
 import MarkdownPreview from '@/components/Document/MarkdownPreview'
+
+// 白板只读视图（ADR 0203 P4）：按需加载，不影响 Markdown 分享页首屏（H31）
+const SceneReadonlyView = lazy(() => import('@/pages/documents/scene/SceneReadonlyView'))
 import publicShareApi, { type PublicShareDocument } from '@/api/publicShare'
 
 /** axios 错误 → HTTP 状态码（公开页据此区分「已失效」与「加载失败」） */
@@ -133,12 +136,19 @@ export default function PublicSharePage() {
   } else {
     body = (
       <article data-testid="public-share-content">
-        {/* 游客分享页免登录渲染正文引用图表（ADR 0048 D9）；数据表占位维持文本 */}
-        <MarkdownPreview
-          content={doc.content ?? ''}
-          shareToken={token}
-          publicFileBase={publicShareApi.fileUrl(token)}
-        />
+        {doc.kind === 'scene' ? (
+          /* 白板（ADR 0203 P4）：只读静态渲染，不给下载（分享是只读浏览场景） */
+          <Suspense fallback={<div style={{ padding: 24 }}>加载白板…</div>}>
+            <SceneReadonlyView content={doc.content ?? ''} title={doc.title} allowDownload={false} testIdPrefix="share-scene" />
+          </Suspense>
+        ) : (
+          /* 游客分享页免登录渲染正文引用图表（ADR 0048 D9）；数据表占位维持文本 */
+          <MarkdownPreview
+            content={doc.content ?? ''}
+            shareToken={token}
+            publicFileBase={publicShareApi.fileUrl(token)}
+          />
+        )}
       </article>
     )
   }

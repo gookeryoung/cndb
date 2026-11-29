@@ -30,6 +30,8 @@ from .formats import (
     MAX_ASSET_BYTES,
     MHTML_MODE_DEFAULT,
     MHTML_MODES,
+    SCENE_IMPORT_CONTENT_TYPE,
+    SCENE_SUFFIXES,
     SUPPORTED_SUFFIXES,
     asset_format,
     normalize_suffix,
@@ -146,6 +148,10 @@ def convert_file(
     if not item.data:
         raise UnsupportedImport("文件为空")
 
+    # ADR 0203 P4：白板场景文件（.excalidraw / Obsidian .canvas）→ 场景体裁
+    if suffix in SCENE_SUFFIXES:
+        return _convert_scene(item, suffix)
+
     fmt = asset_format(item.path)
     if fmt is not None:
         return _convert_asset(item, suffix, fmt.content_type, fmt.mime)
@@ -229,6 +235,28 @@ def _convert_asset(item: UploadedItem, suffix: str, content_type: str, mime: str
         asset=True,
         content_type=content_type,
         mime=mime,
+    )
+
+
+def _convert_scene(item: UploadedItem, suffix: str) -> ImportedDoc:
+    """白板场景文件 → 场景 JSON 正文（ADR 0203 P4）."""
+    from cndb.plugins.documents.services.scene import importers as scene_importers
+
+    title = clean_title(Path(item.path).stem)
+    try:
+        if suffix == ".canvas":
+            body = scene_importers.convert_obsidian_canvas(item.data, title=title)
+        else:
+            body = scene_importers.convert_excalidraw(item.data)
+    except scene_importers.SceneImportError as exc:
+        raise UnsupportedImport(str(exc)) from exc
+    return ImportedDoc(
+        path=item.path,
+        title=title,
+        body=body,
+        suffix=suffix,
+        content_type=SCENE_IMPORT_CONTENT_TYPE,
+        mime="application/json",
     )
 
 

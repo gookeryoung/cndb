@@ -22,6 +22,7 @@ from cndb.plugins.documents.models import (
     CONTENT_TYPE_MHTML,
     CONTENT_TYPE_PDF,
     CONTENT_TYPE_PPTX,
+    CONTENT_TYPE_SCENE,
     CONTENT_TYPE_WORD,
     CONTENT_TYPE_XLSX,
 )
@@ -29,6 +30,14 @@ from cndb.plugins.documents.services.text_formats import TEXT_SUFFIXES
 
 #: 一次能可靠转成 Markdown 的源格式（ADR 0010；MHTML 见 ADR 0049；文本族见需求 0135）
 CONVERTIBLE_SUFFIXES = (".md", ".markdown", ".docx", ".html", ".htm", ".mhtml", ".mht", *TEXT_SUFFIXES)
+
+#: 白板场景源格式（ADR 0203 P4）：转成**场景 JSON** 而不是 Markdown，
+#: 因此单独成一组，不进 ``CONVERTIBLE_SUFFIXES``（那条链路的产物是 markdown）。
+#: ``.canvas`` 是 Obsidian 画布的专有扩展名；``.excalidraw`` 为 Excalidraw 原生。
+SCENE_SUFFIXES: tuple[str, ...] = (".excalidraw", ".canvas")
+
+#: 场景文件的路由标记：``ImportedDoc.content_type`` 用它区分「转成场景」而非「转成 markdown」
+SCENE_IMPORT_CONTENT_TYPE = CONTENT_TYPE_SCENE
 
 
 @dataclass(frozen=True)
@@ -64,8 +73,8 @@ ASSET_FORMATS: dict[str, AssetFormat] = {
     ".bmp": AssetFormat(CONTENT_TYPE_IMAGE, "image/bmp", "图片"),
 }
 
-#: 全量白名单：可转换 + 原件族
-SUPPORTED_SUFFIXES: tuple[str, ...] = CONVERTIBLE_SUFFIXES + tuple(ASSET_FORMATS)
+#: 全量白名单：可转换 + 场景 + 原件族
+SUPPORTED_SUFFIXES: tuple[str, ...] = CONVERTIBLE_SUFFIXES + SCENE_SUFFIXES + tuple(ASSET_FORMATS)
 
 #: 原件单文件上限（图片 / PDF 普遍大于文本上限）
 MAX_ASSET_BYTES = 32 * 1024 * 1024

@@ -517,7 +517,9 @@ export interface VaultImportOptions {
 /** 支持导入的源文件后缀（与后端 SUPPORTED_SUFFIXES 对齐） */
 export const FILE_IMPORT_ACCEPT =
   '.md,.markdown,.txt,.text,.log,.csv,.tsv,.json,.yaml,.yml,.xml,.ini,.conf,.properties,.rst,' +
-  '.docx,.html,.htm,.mhtml,.mht,.pdf,.xlsx,.xls,.pptx,.ppt,.png,.jpg,.jpeg,.gif,.webp,.svg,.bmp'
+  '.docx,.html,.htm,.mhtml,.mht,.pdf,.xlsx,.xls,.pptx,.ppt,.png,.jpg,.jpeg,.gif,.webp,.svg,.bmp,' +
+  // 白板场景（ADR 0203 P4）：.excalidraw 原生 / .canvas Obsidian 画布
+  '.excalidraw,.canvas'
 
 /** 一条待上传文件：浏览器 File + 批次内相对路径（文件夹模式取 webkitRelativePath） */
 export interface FileImportEntry {

@@ -18,6 +18,7 @@ from cndb.core.errors import BadRequestError
 from cndb.plugins.documents.models import (
     CHANGE_TYPE_IMPORT,
     CONTENT_TYPE_PPTX,
+    CONTENT_TYPE_SCENE,
     DOC_STATUSES,
     Document,
 )
@@ -394,16 +395,37 @@ def import_files(
                 saved = _save_asset(db, workspace_id, user, store, item, doc, existing, parent, title, status, siblings)
                 outcome = "updated" if existing is not None else "created"
             elif existing is not None:
-                saved = content_service.update_content(
-                    db,
-                    workspace_id,
-                    existing.id,
-                    user,
-                    content=doc.body,
-                    change_summary="从文件导入覆盖",
-                    change_type=CHANGE_TYPE_IMPORT,
-                )
-                outcome = "updated"
+                # ADR 0203 P4：场景正文不能被 Markdown 文档覆盖，反之亦然——
+                # 同名但体裁不同时按改名处理（与原件族同一策略，见上方分支）。
+                if (doc.content_type == CONTENT_TYPE_SCENE) != (existing.content_type == CONTENT_TYPE_SCENE):
+                    title = _next_title(siblings, parent, title)
+                    existing = None
+                    order = len(siblings.get(parent, {}))
+                    saved = content_service.create_document(
+                        db,
+                        workspace_id,
+                        user,
+                        title=title,
+                        content=doc.body,
+                        parent_id=(parent or None),
+                        status=status,
+                        sort_order=order,
+                        change_type=CHANGE_TYPE_IMPORT,
+                        content_type=doc.content_type,
+                    )
+                    siblings.setdefault(parent, {})[title.strip().lower()] = saved
+                    outcome = "created"
+                else:
+                    saved = content_service.update_content(
+                        db,
+                        workspace_id,
+                        existing.id,
+                        user,
+                        content=doc.body,
+                        change_summary="从文件导入覆盖",
+                        change_type=CHANGE_TYPE_IMPORT,
+                    )
+                    outcome = "updated"
             else:
                 order = len(siblings.get(parent, {}))
                 saved = content_service.create_document(
@@ -416,6 +438,7 @@ def import_files(
                     status=status,
                     sort_order=order,
                     change_type=CHANGE_TYPE_IMPORT,
+                    content_type=doc.content_type,
                 )
                 siblings.setdefault(parent, {})[title.strip().lower()] = saved
                 outcome = "created"

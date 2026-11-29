@@ -60,6 +60,43 @@ describe('PublicSharePage', () => {
     expect(screen.getByText('只读分享')).toBeInTheDocument()
   })
 
+  it('白板分享：以只读白板渲染器展示，不给下载（ADR 0203 P4）', async () => {
+    const scene = JSON.stringify({
+      type: 'excalidraw',
+      version: 1,
+      elements: [
+        { id: 'a', type: 'text', x: 0, y: 0, text: '白板卡片' },
+        { id: 'b', type: 'rectangle', x: 0, y: 40, width: 80, height: 40 },
+      ],
+      appState: { viewBackgroundColor: '#ffffff' },
+    })
+    server.use(
+      http.get(META, () => HttpResponse.json({ title: '公开白板', has_password: false })),
+      http.get(CONTENT, () =>
+        HttpResponse.json({ title: '公开白板', updated_at: '2026-10-21T10:00:00Z', content: scene, kind: 'scene' })),
+    )
+
+    renderPage()
+
+    expect(await screen.findByTestId('share-scene-view')).toBeInTheDocument()
+    expect(screen.getByTestId('share-scene-meta')).toHaveTextContent('2 个元素')
+    // 分享是只读浏览场景：不提供下载
+    expect(screen.queryByTestId('share-scene-download')).not.toBeInTheDocument()
+    // 不落入 Markdown 渲染
+    expect(screen.queryByText('白板卡片')).not.toBeInTheDocument()
+  })
+
+  it('Markdown 分享仍走 Markdown 渲染（kind 缺省兼容旧载荷）', async () => {
+    server.use(
+      http.get(META, () => HttpResponse.json({ title: '旧载荷', has_password: false })),
+      http.get(CONTENT, () =>
+        HttpResponse.json({ title: '旧载荷', updated_at: '2026-10-21T10:00:00Z', content: '# 旧标题' })),
+    )
+    renderPage()
+    expect(await screen.findByText('旧标题')).toBeInTheDocument()
+    expect(screen.queryByTestId('share-scene-view')).not.toBeInTheDocument()
+  })
+
   it('meta 404：显示统一的「链接不存在或已失效」', async () => {
     server.use(http.get(META, () => new HttpResponse(null, { status: 404 })))
 

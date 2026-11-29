@@ -8,11 +8,13 @@ export interface PublicShareMeta {
   has_password: boolean
 }
 
-/** 公开文档载荷（后端白名单，仅这三个字段） */
+/** 公开文档载荷（后端白名单：标题 / 更新时间 / 正文 / 体裁） */
 export interface PublicShareDocument {
   title: string
   updated_at: string
   content?: string
+  /** 体裁（ADR 0203 P4）：scene = 白板，用只读白板渲染器而不是 Markdown */
+  kind?: 'text' | 'scene' | 'asset' | 'folder' | 'unknown'
 }
 
 const base = (token: string) => `/v1/documents/share/${encodeURIComponent(token)}`
