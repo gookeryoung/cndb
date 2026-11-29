@@ -477,23 +477,20 @@ describe('设计侧栏 · 结构树勾选显隐（需求 0193 C1 / C4）', () =>
     expect(checkbox).toBeTruthy()
     fireEvent.click(checkbox)
     await waitFor(() => {
-      // chassis 子树全部下推隐藏（chassis + group + box + cyl）
-      const keys = [...getHiddenKeys(20)]
-      expect(keys).toEqual(expect.arrayContaining([
-        'design-20-0', 'design-20-0-0', 'design-20-0-0-0', 'design-20-0-0-0-0', 'design-20-0-0-0-1',
-        'design-20-0-1',
-      ]))
+      // 最小 key 集：只记用户点的那一层（rover），级联在判定时展开——
+      // 不把后代 key 写进集合，否则「单独勾回子件」会被父级 key 压制（需求 0193 修复）
+      expect([...getHiddenKeys(20)]).toEqual(['design-20-0'])
     })
     clearHiddenKeys(20)
   })
 
-  it('父节点级联取消 / 恢复：整棵子树一次性提交（需求 0193 卡死修复）', async () => {
+  it('父节点取消 / 恢复：只提交一个 key（需求 0193 卡死与切换修复）', async () => {
     useListHandler()
     useOutlineHandler()
     renderNav('/w/10/design/20')
     expect(await screen.findByText('rover')).toBeInTheDocument()
 
-    // 订阅变更次数：级联下推必须只 emit 一次，否则视口会按每个 key 重建一次场景
+    // 订阅变更次数：一次勾选只能 emit 一次，否则视口会重建多次场景
     const countRef = { value: 0 }
     const unsubscribe = subscribeHiddenKeys(20, () => { countRef.value += 1 })
 
@@ -502,13 +499,7 @@ describe('设计侧栏 · 结构树勾选显隐（需求 0193 C1 / C4）', () =>
       .closest(SEL_TREENODE)
       ?.querySelector(SEL_CHECKBOX) as HTMLElement
     fireEvent.click(checkbox)
-    await waitFor(() => {
-      // chassis + 其下全部后代 key 都在隐藏集合中
-      expect([...getHiddenKeys(20)]).toEqual(expect.arrayContaining([
-        'design-20-0', 'design-20-0-0', 'design-20-0-0-0', 'design-20-0-0-0-0',
-        'design-20-0-0-0-1', 'design-20-0-1',
-      ]))
-    })
+    await waitFor(() => expect([...getHiddenKeys(20)]).toEqual(['design-20-0']))
     expect(countRef.value).toBe(1)
 
     // 重新勾选：同样只提交一次，隐藏集合清空
@@ -519,6 +510,55 @@ describe('设计侧栏 · 结构树勾选显隐（需求 0193 C1 / C4）', () =>
     expect(countRef.value).toBe(2)
     unsubscribe()
     clearHiddenKeys(20)
+  })
+
+  it('取消父级后单独勾回子件：子件恢复显示（需求 0193 切换修复）', async () => {
+    useListHandler()
+    useOutlineHandler()
+    renderNav('/w/10/design/20')
+    expect(await screen.findByText('rover')).toBeInTheDocument()
+
+    // 取消 rover（父级）→ 只写最小 key
+    await expandNode('design-outline-node-design-20-0')
+    fireEvent.click(screen.getByTestId('design-outline-node-design-20-0')
+      .closest(SEL_TREENODE)
+      ?.querySelector(SEL_CHECKBOX) as HTMLElement)
+    await waitFor(() => expect([...getHiddenKeys(20)]).toEqual(['design-20-0']))
+
+    // 展开 chassis 并单独勾回它（子级撤销父级的隐藏）
+    await expandNode('design-outline-node-design-20-0-0')
+    // 父级取消勾选后子节点在树上是未勾态；点一下 = 勾上
+    fireEvent.click(screen.getByTestId('design-outline-node-design-20-0-0')
+      .closest(SEL_TREENODE)
+      ?.querySelector(SEL_CHECKBOX) as HTMLElement)
+    await waitFor(() => {
+      // 子件的「勾上」会从集合移除自己，同时父级 key 仍在 → 勾选不应被静默吞掉
+      const hidden = [...getHiddenKeys(20)]
+      expect(hidden).not.toContain('design-20-0-0')
+    })
+    clearHiddenKeys(20)
+  })
+
+  it('半选父节点点击：一次勾选即恢复全显（需求 0193 P4）', async () => {
+    useListHandler()
+    useOutlineHandler()
+    // 先只隐藏顶层 sphere（design-20-0-1）→ rover 系统根呈半选
+    setHiddenKeys(20, new Set(['design-20-0-1']))
+    renderNav('/w/10/design/20')
+    expect(await screen.findByText('rover')).toBeInTheDocument()
+
+    const roverCheckbox = () => screen.getByTestId('design-outline-node-design-20-0')
+      .closest(SEL_TREENODE)
+      ?.querySelector(SEL_CHECKBOX) as HTMLElement
+    await waitFor(() => {
+      expect(roverCheckbox().classList.contains('ant-tree-checkbox-indeterminate')).toBe(true)
+    })
+
+    // checkStrictly 下半选节点点击 → antd 送 checked=true；
+    // 旧实现只清自身 + 祖先，子树的 design-20-0-1 留在集合里 = 点击无任何效果
+    fireEvent.click(roverCheckbox())
+    await waitFor(() => expect(getHiddenKeys(20).size).toBe(0))
+    expect(roverCheckbox().classList.contains('ant-tree-checkbox-checked')).toBe(true)
   })
 
   it('重新勾选：隐藏集合清空恢复全显（C1）', async () => {

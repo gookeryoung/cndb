@@ -191,11 +191,19 @@ export function collectNodeIndices(node: DesignOutlineNode): number[] {
 
 /** 取消勾选的树 key → 隐藏的顶层 nodes 下标集合（需求 0193 C1）.
  *
- * key 口径与 `outlineToTree` 一致（`parentKey-index` 路径）：每个取消勾选的 key
- * 在树里定位到对应子树，收集其内部全部 `node_index`。v4 及更早快照无 `node_index`
- * → 收集结果为空 = 不隐藏（与高亮的 I2 静默降级同一口径）。
- * 返回按大纲子树归属分组的数组：每项 `{ indices, keys }`，keys 为命中的取消勾选 key
- * （供测试 / 观测），indices 去重排序。
+ * key 口径与 `outlineToTree` 一致（`parentKey-index` 路径）。v4 及更早快照无
+ * `node_index` → 收集结果为空 = 不隐藏（与高亮的 I2 静默降级同一口径）。
+ *
+ * **集合语义：最小 key 集**（任意两个 key 之间不存在祖先-后代关系）。
+ * 隐藏集合只记「用户显式取消勾选的那一层」，级联在**判定时**展开。
+ * 旧实现反过来（取消父级时把整棵子树的 key 都写进集合），会制造一个死结：
+ * 取消 `chassis` 后集合含 `chassis / group / box / cyl`，此时**单独勾回 `box`**
+ * 只移除 box 自己的 key，`chassis` 仍在集合中、walk 到它就 continue → box 依然隐藏，
+ * 勾选动作看起来完全无效（需求 0193 修复：勾选 / 取消勾选切换不正确）。
+ * 最小 key 集下「勾回 box」= 把 box 从集合移除即可，父级不再压制子级。
+ *
+ * 返回 `{ indices, keys }`：keys 为命中的取消勾选 key（供测试 / 观测），
+ * indices 去重升序。
  */
 export function collectHiddenNodeIndices(
   nodes: DesignOutlineNode[],
@@ -205,6 +213,12 @@ export function collectHiddenNodeIndices(
   if (hiddenKeys.size === 0) return { indices: [], keys: [] }
   const indices = new Set<number>()
   const keys: string[] = []
+  const rootKey = `design-${designId}`
+  // 设计根节点本身也可被取消勾选（隐藏整份设计）：walk 只遍历子层，根要单独判
+  if (hiddenKeys.has(rootKey)) {
+    nodes.forEach(node => collectNodeIndices(node).forEach(i => indices.add(i)))
+    return { indices: [...indices].sort((a, b) => a - b), keys: [rootKey] }
+  }
   const walk = (level: DesignOutlineNode[], key: string) => {
     for (let index = 0; index < level.length; index += 1) {
       const node = level[index]
@@ -212,13 +226,43 @@ export function collectHiddenNodeIndices(
       if (hiddenKeys.has(nodeKey)) {
         keys.push(nodeKey)
         collectNodeIndices(node).forEach(i => indices.add(i))
-        continue // 子树已整体取消勾选，不再下探
+        continue // 该子树整体隐藏，无需再下探
       }
       if (node.kind !== 'part') walk(node.children, nodeKey)
     }
   }
-  walk(nodes, `design-${designId}`)
+  walk(nodes, rootKey)
   return { indices: [...indices].sort((a, b) => a - b), keys }
+}
+
+/** 树在给定展开态下**实际渲染出的行 key**（前序、只下探已展开节点）。
+ *
+ * 用途：`Tree.scrollTo({ key })` 只能滚到「当前已渲染」的行。目标节点尚未进入
+ * 可见集合时调用，虚拟列表（`@rc-component/virtual-list`）找不到 index 会逐帧重试，
+ * 10 次后向控制台丢一条 `Seems scrollTo with rc-virtual-list reach the max limitation`
+ * ——即「用一次注定失败的调用来探测是否可滚」。这里先自己算出可见集合，
+ * 目标不在其中就不调 scrollTo，从源头避免这条噪声（需求 0193 侧栏滚动静默修复）。
+ */
+export function visibleTreeKeys(
+  nodes: DesignOutlineNode[],
+  designId: number,
+  expandedKeys: ReadonlySet<string>,
+): Set<string> {
+  const visible = new Set<string>()
+  const walk = (level: DesignOutlineNode[], parentKey: string) => {
+    level.forEach((node, index) => {
+      const key = `${parentKey}-${index}`
+      visible.add(key)
+      // 只有「有子节点且已展开」才下探：零件在展开集合里也不产生子行
+      if (node.kind !== 'part' && node.children.length > 0 && expandedKeys.has(key)) {
+        walk(node.children, key)
+      }
+    })
+  }
+  const rootKey = `design-${designId}`
+  visible.add(rootKey)
+  if (expandedKeys.has(rootKey)) walk(nodes, rootKey)
+  return visible
 }
 
 /** 大纲节点同一定位判定：接口来源不同（/outline 与 /ir 快照）时对象身份不同，按位置签名比较 */

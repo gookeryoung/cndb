@@ -122,6 +122,36 @@ test.describe("树↔视口联动（0103 P2）", () => {
       await toggleCheck(page, `design-outline-node-design-${designId}-0-0`)
       await expect(host).not.toHaveAttribute("data-hidden-nodes", /\d+/, { timeout: 20_000 })
       await expect(host).toHaveAttribute("data-scene-groups", String(groups), { timeout: 20_000 })
+
+      // 8) 取消父级后单独勾回子件：可见性必须真的切回来（需求 0193 勾选切换修复）
+      //    旧实现把整棵子树的 key 都写进隐藏集合，勾回子件只移除它自己的 key，
+      //    父级 key 仍在 → 判定时整棵子树被跳过，勾选动作完全无效。
+      const parentKey = `design-outline-node-design-${designId}-0`
+      const childKey = `design-outline-node-design-${designId}-0-0`
+      await toggleCheck(page, parentKey)
+      await expect(host).toHaveAttribute("data-hidden-nodes", /\d+/, { timeout: 20_000 })
+      // 父级未勾时子节点必须显示为未勾（祖先级压制），否则点击语义会反过来
+      await expect(
+        page.locator(".ant-tree-treenode").filter({ has: page.getByTestId(childKey) })
+          .locator(".ant-tree-checkbox"),
+      ).not.toHaveClass(/ant-tree-checkbox-checked/)
+      // 勾回子件 → 隐藏读数归零（撤销父级隐藏）
+      await toggleCheck(page, childKey)
+      await expect(host).not.toHaveAttribute("data-hidden-nodes", /\d+/, { timeout: 20_000 })
+
+      // 9) 半选父节点一次点击 = 全显（需求 0193 P4 修复）
+      //    checkStrictly 下 antd 对半选节点只送 checked=true，旧实现只清自身 +
+      //    祖先，子树里被单独取消勾选的 key 留在集合 → 点了等于没点。
+      const leafKey = `design-outline-node-design-${designId}-0-0-0`
+      await toggleCheck(page, leafKey)
+      await expect(host).toHaveAttribute("data-hidden-nodes", /\d+/, { timeout: 20_000 })
+      const parentRow = page.locator(".ant-tree-treenode").filter({ has: page.getByTestId(parentKey) })
+      await expect(parentRow.locator(".ant-tree-checkbox"))
+        .toHaveClass(/ant-tree-checkbox-indeterminate/)
+      await toggleCheck(page, parentKey)
+      await expect(host).not.toHaveAttribute("data-hidden-nodes", /\d+/, { timeout: 20_000 })
+      await expect(parentRow.locator(".ant-tree-checkbox"))
+        .toHaveClass(/ant-tree-checkbox-checked/)
     } finally {
       if (designId) await safeDeleteDesign(request, designId)
     }

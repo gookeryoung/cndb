@@ -33,7 +33,9 @@ import DslEditor from './DslEditor'
 import DesignParamsPanel from './DesignParamsPanel'
 import type { DslLibraryOption, DslPartOption } from './designCompletion'
 import { collectHiddenNodeIndices, collectNodeIndices, resolveOutlinePath } from './designOutline'
-import { clearHiddenKeys, useDesignHiddenKeys } from './designVisibility'
+import {
+  clearHiddenKeys, minimizeHiddenKeys, useDesignHiddenKeys,
+} from './designVisibility'
 import { setPreviewPrefs, usePreviewPrefs } from './designPreviewPrefs'
 import { EyeInvisibleOutlined, ThunderboltOutlined } from '@ant-design/icons'
 import { useDesignPreview } from './useDesignPreview'
@@ -447,7 +449,11 @@ export default function DesignEditorPage() {
   const hiddenIndices = useMemo(() => {
     const outline = preview.ir?.outline?.children
     if (!outline || hiddenKeys.size === 0) return []
-    return collectHiddenNodeIndices(outline, Number(designId), hiddenKeys).indices
+    // minimizeHiddenKeys：把可能残留的「级联冗余 key」（旧数据 / 其他入口写入）
+    // 归约成最小 key 集，保证与侧栏「单独勾回子件」的口径一致（需求 0193 修复）
+    return collectHiddenNodeIndices(
+      outline, Number(designId), minimizeHiddenKeys(hiddenKeys),
+    ).indices
   }, [preview.ir, designId, hiddenKeys])
 
   // 视口就绪或隐藏集合变化：整集合替换语义下发（IR 重编译后也由 onViewportApi / 本 effect 补发）

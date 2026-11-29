@@ -30,8 +30,11 @@ import { formatDateTime } from '@/utils/datetime'
 import { usePersistedState } from '@/utils/persistedState'
 import {
   designEditorPath, latestDesignId, outlineKeyPath, outlineToTree, resolveOutlinePath,
+  visibleTreeKeys,
 } from './designOutline'
-import { setKeysHidden, useDesignHiddenKeys } from './designVisibility'
+import {
+  applyVisibilityChange, minimizeHiddenKeys, useDesignHiddenKeys,
+} from './designVisibility'
 import { entryToTreeNode, type DesignTreeDataNode } from './designTree'
 import {
   DEFAULT_ASSEMBLY_CONTENT, DEFAULT_PART_CONTENT,
@@ -354,46 +357,20 @@ export default function DesignStructureNav({
   const activeDesign = designs.find(item => item.id === activeDesignId) ?? null
 
   // 结构树勾选显隐（需求 0193 C1）：状态单一来源在 designVisibility store（与编辑器视口共用）。
-  // 隐藏集合存「取消勾选」的 key（空 = 全勾 = 全显示）；勾/取消父节点级联下推整棵子树（CAD 惯例）。
-  // 勾选框是唯一持久显隐入口：本页不读 hiddenKeys 渲染受控勾选态（虚拟滚动 + 受控
-  // checkedKeys 需要全量子树 key 集，读 store 的收益为零），onCheck 直接写 store，
-  // 视口侧（编辑器页）订阅同一 store 生效——状态源仍是单一的（0193 C3）。
+  // 隐藏集合存「取消勾选」的 key，且是**最小 key 集**（任意两个 key 无祖先-后代关系）：
+  // 只记用户显式取消勾选的那一层，级联隐藏由 collectHiddenNodeIndices 在判定时展开。
+  //
+  // 为什么不在写入时级联（旧实现）：取消父级会把整棵子树的 key 全部写进集合，
+  // 于是「取消 chassis → 再单独勾回 box」只移除 box 自己的 key，而 chassis 仍在集合中，
+  // 判定时 walk 到 chassis 就整棵子树跳过 → box 勾不回来，勾选切换看起来完全无效
+  // （需求 0193 修复）。最小 key 集下勾回 box 只需把 box 从集合移除。
+  //
+  // 单 key 提交同时天然满足「一次 emit」：父级取消只写 1 个 key，
+  // 视口只重建一次（0193 P2 卡死修复）。
   const onOutlineCheck: TreeProps['onCheck'] = (_checked, info) => {
-    if (activeDesignId === undefined || !outline) return
-    const node = info.node as DesignTreeDataNode
-    const key = String(node.key)
-    const hidden = !info.checked
-    // 级联下推：父节点勾/取消时，其全部后代 key 一并变更。
-    // 必须先收集、再**一次性提交**（setKeysHidden）：逐 key 提交会让订阅方
-    // （编辑器视口）每个 key 重建一次网格，大装配直接卡死（需求 0193 修复）。
-    const keys = [key]
-    if (node.meta?.type !== 'part') {
-      const locate = (level: DesignOutlineNode[], base: string): DesignOutlineNode | null => {
-        for (let index = 0; index < level.length; index += 1) {
-          const candidate = level[index]
-          const candidateKey = `${base}-${index}`
-          if (candidateKey === key) return candidate
-          if (candidate.kind !== 'part') {
-            const found = locate(candidate.children as DesignOutlineNode[], candidateKey)
-            if (found) return found
-          }
-        }
-        return null
-      }
-      const target = locate(outline.nodes, `design-${activeDesignId}`)
-      if (target) {
-        const collect = (level: DesignOutlineNode[], base: string) => {
-          level.forEach((child, index) => {
-            const childKey = `${base}-${index}`
-            keys.push(childKey)
-            if (child.kind !== 'part') collect(child.children as DesignOutlineNode[], childKey)
-          })
-        }
-        const targetChildren: DesignOutlineNode[] = 'children' in target ? target.children : []
-        collect(targetChildren, key)
-      }
-    }
-    setKeysHidden(activeDesignId, keys, hidden)
+    if (activeDesignId === undefined) return
+    const key = String((info.node as DesignTreeDataNode).key)
+    applyVisibilityChange(activeDesignId, key, !info.checked)
   }
 
   const treeData = useMemo<DesignTreeDataNode[]>(() => {
@@ -410,11 +387,19 @@ export default function DesignStructureNav({
     }]
   }, [outline, activeDesignId, activeDesign])
 
-  // 隐藏集合（0193 C1）：与编辑器视口同一 store（C3 单一状态源）
-  const hiddenKeys = useDesignHiddenKeys(activeDesignId)
+  // 隐藏集合（0193 C1）：与编辑器视口同一 store（C3 单一状态源）。
+  // 归约成最小 key 集再判定：旧数据 / 其他入口可能留下「级联冗余 key」，
+  // 不归约的话父级 key 会在下面 walk 时压制子节点勾选态，与单独勾回子件的操作打架。
+  const rawHiddenKeys = useDesignHiddenKeys(activeDesignId)
+  const hiddenKeys = useMemo(() => minimizeHiddenKeys(rawHiddenKeys), [rawHiddenKeys])
 
   // 受控勾选态（0193 C1）：隐藏集合存「取消勾选」的 key —— 节点自身或任一后代在集合中
   // 即未勾（视觉整体隐藏）；部分后代被取消则半选。root 设计节点永远不隐藏，恒勾。
+  //
+  // **祖先级压制**（0193 勾选切换修复）：父节点被取消勾选时，它的整棵子树在视口里
+  // 也是隐藏的，因此树上后代必须一律显示为未勾——旧实现只按节点自身 / 后代判定，
+  // 会出现「rover 未勾、其下 chassis 却显示已勾」的错位，用户点 chassis 看到的
+  // 是「取消勾选」，实际却是把 chassis 也加进隐藏集合，勾选状态越点越乱。
   const checkedKeys = useMemo<string[]>(() => {
     const root = treeData[0]
     if (!root) return []
@@ -429,34 +414,39 @@ export default function DesignStructureNav({
       return keys
     }
     const keys: string[] = []
-    const walk = (node: DesignTreeDataNode): boolean => {
+    /** 返回该节点子树是否「有未勾项」；ancestorHidden 为真时整棵子树一律未勾 */
+    const walk = (node: DesignTreeDataNode, ancestorHidden: boolean): boolean => {
+      const selfUnchecked = ancestorHidden || hiddenKeys.has(String(node.key))
       const children = node.children ?? []
-      const anyChildUnchecked = children.some(child => walk(child))
-      const selfUnchecked = hiddenKeys.has(String(node.key))
+      const anyChildUnchecked = children.some(child => walk(child, selfUnchecked))
       const unchecked = selfUnchecked || (children.length > 0 && anyChildUnchecked)
       if (!unchecked) keys.push(String(node.key))
       return unchecked
     }
-    walk(root)
+    walk(root, false)
     return keys
   }, [treeData, hiddenKeys])
 
   const halfCheckedKeys = useMemo<string[]>(() => {
     if (hiddenKeys.size === 0 || !treeData[0]) return []
     const keys: string[] = []
-    const walk = (node: DesignTreeDataNode): 'all' | 'none' | 'some' => {
+    /** ancestorHidden：祖先已整体取消勾选时，本节点既非半选也非全选（一律未勾） */
+    const walk = (node: DesignTreeDataNode, ancestorHidden: boolean): 'all' | 'none' | 'some' => {
+      if (ancestorHidden) return 'none'
       const children = node.children ?? []
       if (children.length === 0) {
         return hiddenKeys.has(String(node.key)) ? 'none' : 'all'
       }
-      const states = children.map(child => walk(child))
+      // 自身被取消勾选：整棵子树未勾，自身不是半选（它是被显式关掉的那个）
+      if (hiddenKeys.has(String(node.key))) return 'none'
+      const states = children.map(child => walk(child, false))
       const anySome = states.some(state => state === 'some')
       const mixed = anySome || (states.includes('all') && states.includes('none'))
       if (mixed && String(node.key) !== `design-${activeDesignId}`) keys.push(String(node.key))
       if (anySome || mixed) return 'some'
       return states[0]!
     }
-    if (treeData[0]) walk(treeData[0])
+    if (treeData[0]) walk(treeData[0], false)
     return keys
   }, [treeData, hiddenKeys, activeDesignId])
 
@@ -467,15 +457,29 @@ export default function DesignStructureNav({
     return outlineKeyPath(outline.nodes, path, activeDesignId)
   }, [outline, revealLine, activeDesignId])
 
-  // 反向定位生效：展开祖先链 + 滚动到选中节点（virtual 滚动由 Tree.scrollTo 处理）
+  // 反向定位生效：展开祖先链 + 滚动到选中节点。
+  //
+  // 滚动前必须先确认目标**已渲染**：`Tree.scrollTo({ key })` 走虚拟列表，目标不在
+  // 当前可见行集合内时会逐帧重试，撞满 10 次上限就向控制台丢
+  // `Seems scrollTo with rc-virtual-list reach the max limitation`（那是「用注定失败的
+  // 调用探测可滚性」的产物，不是真 bug）。这里用与受控 expandedKeys 同口径的
+  // `visibleTreeKeys` 预判：目标可见才滚，否则等 expandedKeys 落地后下一次 effect 再滚。
   useEffect(() => {
     if (revealKeyPath.length === 0 || activeDesignId === undefined) return
     const ancestors = revealKeyPath.slice(0, -1)
-    setExpandedKeys(prev => Array.from(new Set([...prev, `design-${activeDesignId}`, ...ancestors])))
+    const required = [`design-${activeDesignId}`, ...ancestors]
+    const missing = required.filter(key => !expandedKeys.includes(key))
+    if (missing.length > 0) {
+      // 先展开：expandedKeys 变更会重跑本 effect，那时目标才进入可见行集合
+      setExpandedKeys(prev => Array.from(new Set([...prev, ...required])))
+      return
+    }
+    if (!outline) return
     const key = revealKeyPath[revealKeyPath.length - 1]!
+    if (!visibleTreeKeys(outline.nodes, activeDesignId, new Set(expandedKeys)).has(key)) return
     const timer = window.setTimeout(() => treeRef.current?.scrollTo({ key }), 0)
     return () => window.clearTimeout(timer)
-  }, [revealKeyPath, activeDesignId])
+  }, [revealKeyPath, activeDesignId, expandedKeys, outline])
 
   function renderDesignTitle(
     designId: number,

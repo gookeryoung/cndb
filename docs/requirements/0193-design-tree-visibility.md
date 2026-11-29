@@ -1,7 +1,7 @@
 # 需求卡片：装配结构树零组件显隐控制（勾选部分显示）
 
 - 编号：0193（S1，方案并入本卡片，无 ADR）
-- 状态：P0 + P1 已落地；P2（修复）已落地
+- 状态：P0 + P1 已落地；P2 / P3 / P4（修复）已落地
 - 日期：2026-02-17
 - 关联 ADR：无（方案并入本卡片）
 - 关联模块：设计（`frontend/src/pages/design/`）
@@ -27,8 +27,10 @@
 | C2 | 「未勾选的不显示」 | 视口按隐藏集合持久显隐：`ViewportApi` 新增 `setVisible(indices, visible)`；`PreviewCanvas` 按 mesh ↔ `node_index` 分组置 `mesh.visible = false`（含 Worker CSG 精确结果与回退路径）；隐藏后包围盒 / fit / 统计按剩余可见网格计算 | `PreviewCanvas.tsx` | 单测 + 编辑器页测试：隐藏集合变化 → 对应 mesh visible 翻转；stats 节点数同步 |
 | C3 | （派生）两棵树状态一致 | 显隐状态提升为**编辑器页单一状态**（`Set<string>` 大纲 key），经 props / context 下发侧栏树与视口；侧栏树勾选 → 状态 → 视口生效；反向（未来视口拾取隐藏）也只改这一处。刷新 / 切产品重置为全显 | `DesignEditorPage.tsx`、`DesignStructureNav.tsx`（props 传入 checkedKeys / onCheck） | 单测：侧栏勾选后编辑器视口 `data-hidden-nodes`（可观测通道，仿 0103 高亮通道）同步 |
 | C4 | （派生）隐藏态可感知、可恢复 | 侧栏树头或视口工具条提供「全部显示」一键恢复（隐藏集合非空时出现）；状态条在隐藏非空时追加「隐藏 N」读数；勾选状态**会话级记忆**（切走再切回同一产品保留，刷新重置），复用 `usePersistedState` 口径 | `DesignStructureNav.tsx`、`DesignEditorPage.tsx` | 单测：勾选 → 切产品 → 切回，勾选保留；「全部显示」点击后集合清空、mesh 全亮 |
-| C6 | （P2 修复）「取消再勾选过程中卡死」 | 级联下推必须**一次提交**：父节点取消勾选要带上整棵子树的 key，禁止逐 key 写 store（每次写都触发订阅方重算隐藏下标 + 重建场景，大装配 = 数百次全量重建，主线程卡死）。store 新增 `setKeysHidden(designId, keys, hidden)` 汇总后只 emit 一次；无变化不 emit | `designVisibility.ts`（`setKeysHidden`）、`DesignStructureNav.tsx`（`onOutlineCheck` 先收集后提交） | 单测：级联 100 key 只通知 1 次、幂等不通知、混合增删按最终集合提交；侧栏用例断言一次勾选只 emit 一次 |
+| C6 | （P2 修复）「取消再勾选过程中卡死」 | 一次勾选动作**只提交一次 store 变更**：每次写都触发订阅方重算隐藏下标 + 重建场景，逐 key 写在大装配下 = 数百次全量重建（主线程卡死）。store 提供 `setKeysHidden` / `applyVisibilityChange`，两者都只在集合真的变化时 emit 一次；无变化不 emit | `designVisibility.ts`、`DesignStructureNav.tsx`（`onOutlineCheck` 单点提交） | 单测：批量 100 key 只通知 1 次、幂等不通知、一次勾选只 emit 一次 |
 | C7 | （P2 修复）「取消再勾选后无法正确渲染」 | 视口的隐藏必须是 `group.visible = false`，**不得把节点从场景里摘掉**；重建后 `nodeGroupsRef` 覆盖全部已求值节点（含隐藏的）。旧实现跳过隐藏节点不建 Group，重新勾选时无对象可翻 visible、也无通路加回 → 零件永久消失。合并态（`mergedMeshRef`）在隐藏集合变化时必须重建；恢复全显示时合并回单一网格 | `PreviewCanvas.tsx`（`planSceneGroups` 纯函数 + `rebuildSceneMesh` / `setVisibleFromApi`）、画布 `data-scene-groups` 观测通道 | 单测：`planSceneGroups` 全隐藏仍保留全部节点、全显示升序；e2e：取消勾选后 `data-scene-groups` 不变、重新勾选 `data-hidden-nodes` 清除 |
+| C8 | （P3 修复）「取消勾选和勾选过程中，视图的显示不能正确切换」 | 隐藏集合是**最小 key 集**（任意两 key 无祖先-后代关系），只记用户显式取消勾选的那一层；级联隐藏由判定期展开。`applyVisibilityChange` 维持该不变式：取消勾选 → 加入该 key 并丢掉其余后代 key；勾选 → 移除该 key **并移除其全部祖先 key**（「子件可见 + 父级隐藏」自相矛盾，勾上子件必须以撤销祖先隐藏为前提）。设计根节点自身也可取消勾选（隐藏整份设计）。侧栏受控勾选态做**祖先级压制**：父级未勾时整棵子树一律显示未勾 | `designVisibility.ts`（`applyVisibilityChange` / `ancestorKeys` / `minimizeHiddenKeys`）、`designOutline.ts`（`collectHiddenNodeIndices` 支持根 key）、`DesignStructureNav.tsx`（checkedKeys / halfCheckedKeys 祖先压制）、`DesignEditorPage.tsx`（派生前归约） | 单测：取消父级只留一个 key、勾回子件撤销祖先、往返恢复、根节点可隐藏、无变化不 emit、分段判定不吃 `1` / `10`；侧栏：取消父级后单独勾回子件生效；e2e：父级未勾时子节点未勾 + 勾回子件隐藏读数归零 |
+| C9 | （P4 修复）「取消勾选后再勾选结构，不能正确地更新结构」 | 勾选 / 取消勾选都要让**被操作 key 的整棵子树**与操作结果一致。`checkStrictly` 下 antd 对**半选**节点回送的永远是 `checked = true`（不会送 `false`），所以「勾选」分支必须同时清掉**后代 key**——只清自身 + 祖先时，子树里被单独取消勾选的 key 原封不动，父级仍半选、视口里那部分零件仍隐藏，点击 = 空操作。取消勾选 = 加入该 key 并丢掉后代（子树全隐藏）；勾选 = 移除该 key、全部祖先、全部后代（子树全显示） | `designVisibility.ts`（`applyVisibilityChange` 勾选分支补后代清理） | 单测：半选父节点勾选清掉后代 key、只清自己子树不影响兄弟、同时撤销祖先隐藏；侧栏：先隐藏子件 → 点父节点 → 集合清空且父级转全勾；e2e：半选父节点一次点击后隐藏读数归零 |
 | C5 | （测试约束） | 同轮补：`designOutline` 纯函数用例（隐藏集合下钻 / 半选判定）、`PreviewCanvas.test.ts`（visible 翻转 / stats）、`DesignStructureNav.test.tsx`（checkbox 渲染 / onCheck 回调 / 全部显示）、`DesignEditorPage.test.tsx`（状态贯通：勾选 → `data-hidden-nodes`） | 测试文件 | `make check-frontend` / `make e2e-affected` |
 
 ## 分期
@@ -38,6 +40,8 @@
 | P0 | C1 + C2 + C3：勾选显隐主链路（树 checkbox → 状态 → 视口 mesh visible） |
 | P1 | C4：全部显示入口 + 隐藏读数 + 会话级记忆 |
 | P2 | 回归修复（C6 / C7）：取消勾选后再勾选卡死与零件消失 |
+| P3 | 回归修复（C8）：勾选 / 取消勾选的切换语义（最小 key 集 + 祖先级压制） |
+| P4 | 回归修复（C9）：半选父节点勾选无效（勾选分支补后代清理） |
 
 ## 未决问题（实现前澄清）
 
@@ -71,3 +75,66 @@
 验证：`designVisibility.test.ts` 8 例、`DesignStructureNav.test.tsx` 24 例、
 `PreviewCanvas.test.ts` 15 例、设计域 288 例、前端双门槛覆盖率达标；
 `make check-fast` / `make test`（7973 passed）/ `check-browser-compat` / `bundle-budget` 全绿。
+
+## P3 修复记录（2026-02-18）
+
+用户反馈「取消勾选和勾选过程中，视图的显示不能正确切换」。P2 修掉了卡死与零件消失，
+但**隐藏集合的提交模型仍不自洽**，遗留两个语义缺陷：
+
+1. **级联写入制造死结（C8）**：P2 版取消父级时把整棵子树的 key 全写进集合。
+   `collectHiddenNodeIndices` 命中 key 就整棵子树 `continue`，于是
+   「取消 `chassis`（集合 = chassis/group/box/cyl）→ 单独勾回 `box`」
+   只移除 box 自己的 key，`chassis` 还在集合里 → 判定时跳过整棵子树 →
+   **勾选动作完全无效**。
+2. **设计根节点取消勾选无效（C8）**：`walk` 从 `design-<id>` 的子层开始，
+   根 key 从未被检查 → 点根节点取消勾选，隐藏集合写了但下标为空 = 什么都没隐藏。
+
+修法：隐藏集合改为**最小 key 集**（只记用户显式取消勾选的那一层，级联在判定期展开），
+并由 `applyVisibilityChange` 维护不变式——取消勾选丢掉被覆盖的后代 key；
+勾选则连同**祖先 key 一起移除**（子件可见 + 父级隐藏是自相矛盾的组合）。
+`collectHiddenNodeIndices` 补根 key 分支；侧栏 `checkedKeys` / `halfCheckedKeys` 改为
+**祖先级压制**（父级未勾时后代理所当然显示未勾），否则会出现「rover 未勾、chassis 却显示
+已勾」的错位，点下去语义正好相反。读侧再加 `minimizeHiddenKeys` 防御历史冗余 key。
+
+验证：`designVisibility.test.ts` 17 例、`designOutline.test.ts` 26 例、
+`DesignStructureNav.test.tsx` 25 例、设计域 300 例、前端双门槛覆盖率达标
+（核心 97.67% / branches 100%，全局 83.82%）；`make check-fast` / `make test`
+（7973 passed）全绿；e2e 补「父级未勾 → 子节点未勾 → 勾回子件隐藏归零」断言。
+
+## P3 附：侧栏反向定位的 `scrollTo` 警告（2026-02-18）
+
+控制台报 `Seems scrollTo with rc-virtual-list reach the max limitation`。
+来源是 `@rc-component/virtual-list` 的 `useScrollTo`：它按 key 在**当前已渲染的行**里
+找 index，找不到就逐帧重试，撞满 `MAX_TIMES = 10` 后打这条 warning —— 本质是
+「用一次注定失败的调用去探测可滚性」，不是真 bug，但会污染控制台。
+
+根因是调用点竞态：`setExpandedKeys` 之后一个 `setTimeout(0)` 立刻 `scrollTo`，
+目标节点可能还没进入展开后的可见行集合。修法：新增纯函数
+`visibleTreeKeys(nodes, designId, expandedKeys)` 按受控 `expandedKeys` 自行算出
+可见行集合；反向定位 effect 改为「祖先链未展开 → 先展开并返回（重跑 effect）→
+目标不在可见集合就不调 `scrollTo`」，并从源头消除这条噪声。副产物：该 effect
+补上 `expandedKeys` / `outline` 依赖，切设计后不再拿上一份大纲的滚动目标。
+
+## P4 修复记录（2026-02-18）
+
+用户反馈「取消勾选后再勾选结构，不能正确地更新结构」。P3 把隐藏集合改成最小 key 集后，
+**勾选分支**仍只覆盖了一半：`applyVisibilityChange(key, hidden=false)` 只移除该 key 与其
+**祖先**，不碰它的**后代**。而 `checkStrictly` 下 antd 对半选节点回送的永远是
+`checked = true`（`onNodeCheck` 里 `checkedKeys = arrAdd(oriCheckedKeys, key)`，没有
+「半选 → 取消」这条路），于是现场变成：
+
+1. 取消勾选 `box`（`design-<id>-0-0-0`）→ 集合 = `{box}`，`difference` 分组与 `chassis`
+   呈半选，视口里 box 消失；
+2. 点 `chassis`（半选）想「把这一层都勾上」→ antd 送 `checked = true` →
+   只移除 `chassis` 与祖先（本来就不在集合里）→ **集合毫无变化**，box 依然隐藏，
+   父级依然半选 —— 就是「取消勾选后再勾选结构，结构没更新」。
+
+修法：勾选分支补一条「删除所有后代 key」，与取消勾选分支的后代清理对称——一次操作
+让被点 key 的整棵子树收敛到目标态（取消 = 子树全隐藏且只记父级；勾选 = 子树全显示）。
+`minimizeHiddenKeys` 的不变式不受影响（清得更干净，仍是合法最小集）。
+
+验证（先反向再正向）：把后代清理临时去掉后，新加的 3 例全红
+（`designVisibility.test.ts` 2 例 + `DesignStructureNav.test.tsx` 1 例），恢复即全绿。
+`designVisibility.test.ts` 17 → 20 例、`DesignStructureNav.test.tsx` 25 → 26 例、
+设计域 309 例；`make check-fast` / `make test` 全绿；e2e 补「半选父节点一次点击 → 隐藏读数
+归零 + 父级转全勾」。

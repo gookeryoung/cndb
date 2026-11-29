@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import type { DesignOutlineNode } from '@/api'
 import {
   collectHiddenNodeIndices, collectNodeIndices, countParts, designEditorPath, groupLabel,
-  outlineKeyPath, outlineToTree, primitiveLabel, resolveOutlinePath,
+  outlineKeyPath, outlineToTree, primitiveLabel, resolveOutlinePath, visibleTreeKeys,
 } from './designOutline'
 
 const OUTLINE: DesignOutlineNode[] = [
@@ -285,5 +285,58 @@ describe('collectHiddenNodeIndices（需求 0193 C1：勾选显隐下钻）', ()
     const result = collectHiddenNodeIndices(OUTLINE, 20, new Set(['design-20-0']))
     expect(result.keys).toEqual(['design-20-0'])
     expect(result.indices).toEqual([])
+  })
+
+  it('取消勾选设计根节点：整份设计全部下标隐藏（需求 0193 修复）', () => {
+    // walk 只遍历子层，根 key 必须单独判；旧实现下这一步返回空 = 点了没反应
+    const result = collectHiddenNodeIndices(INDEXED, 20, new Set(['design-20']))
+    expect(result.keys).toEqual(['design-20'])
+    expect(result.indices).toEqual([0, 1])
+  })
+
+  it('最小 key 集：父级在集合中时子级 key 不重复命中', () => {
+    const result = collectHiddenNodeIndices(INDEXED, 20, new Set(['design-20-0', 'design-20-0-0']))
+    expect(result.keys).toEqual(['design-20-0'])
+    expect(result.indices).toEqual([0, 1])
+  })
+})
+
+describe('visibleTreeKeys（侧栏滚动静默修复：只滚已渲染的行）', () => {
+  it('根未展开：只有根一行', () => {
+    expect([...visibleTreeKeys(INDEXED, 20, new Set())]).toEqual(['design-20'])
+  })
+
+  // INDEXED 形态：根下一层 = rover(design-20-0)；
+  // rover 下 = chassis(design-20-0-0) / sphere(design-20-0-1)；
+  // chassis 下 = 分组(design-20-0-0-0)；分组下 = box / cyl。
+  it('根展开：其直接子节点可见（rover），孙层仍不可见', () => {
+    const visible = visibleTreeKeys(INDEXED, 20, new Set(['design-20']))
+    expect([...visible].sort()).toEqual(['design-20', 'design-20-0'])
+    expect(visible.has('design-20-0-0')).toBe(false)
+  })
+
+  it('逐层展开：每层按前序展开该层已展开节点的子行', () => {
+    const visible = visibleTreeKeys(INDEXED, 20, new Set([
+      'design-20', 'design-20-0', 'design-20-0-0',
+    ]))
+    // chassis 已展开 → 其下分组可见；分组的 box / cyl 仍未展开
+    expect([...visible].sort()).toEqual([
+      'design-20', 'design-20-0', 'design-20-0-0', 'design-20-0-0-0', 'design-20-0-1',
+    ].sort())
+  })
+
+  it('未展开的子树不进入可见集合（scrollTo 前据此预判，避免撞虚拟列表重试上限）', () => {
+    const visible = visibleTreeKeys(INDEXED, 20, new Set(['design-20']))
+    expect(visible.has('design-20-0-0-0')).toBe(false)
+  })
+
+  it('展开到分组层：分组下的零件可见；零件本身再放进展开集合也不产生子行', () => {
+    const visible = visibleTreeKeys(INDEXED, 20, new Set([
+      'design-20', 'design-20-0', 'design-20-0-0', 'design-20-0-0-0',
+      // 零件被误放进展开集合：无 children，不得凭空产生子行
+      'design-20-0-0-0-0',
+    ]))
+    expect(visible.has('design-20-0-0-0-0')).toBe(true)
+    expect(visible.has('design-20-0-0-0-0-0')).toBe(false)
   })
 })

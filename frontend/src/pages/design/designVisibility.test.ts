@@ -2,8 +2,8 @@
 
 import { afterEach, describe, expect, it } from 'vitest'
 import {
-  clearHiddenKeys, getHiddenKeys, setHiddenKeys, setKeysHidden, subscribeHiddenKeys,
-  toggleHiddenKey,
+  ancestorKeys, applyVisibilityChange, clearHiddenKeys, getHiddenKeys, isDescendantKey,
+  minimizeHiddenKeys, setHiddenKeys, setKeysHidden, subscribeHiddenKeys, toggleHiddenKey,
 } from './designVisibility'
 
 /** 测试期建立的订阅，用例结束统一退订（store 是模块级单例） */
@@ -85,5 +85,104 @@ describe('designVisibility store', () => {
       expect([...getHiddenKeys(9)].sort()).toEqual(['a', 'b', 'c'])
       clearHiddenKeys(9)
     })
+  })
+})
+
+describe('applyVisibilityChange：最小 key 集与勾选切换（需求 0193 修复）', () => {
+  it('取消勾选父级：只记父级，并丢掉已被覆盖的后代 key', () => {
+    // 先有子件隐藏，再取消父级 → 后代被祖先覆盖，集合收敛为单个父级 key
+    applyVisibilityChange(30, 'design-30-0-0', true)
+    applyVisibilityChange(30, 'design-30-0', true)
+    expect([...getHiddenKeys(30)]).toEqual(['design-30-0'])
+    clearHiddenKeys(30)
+  })
+
+  it('单独勾回子件：撤销其祖先的隐藏（否则「子件可见 + 父级隐藏」自相矛盾）', () => {
+    applyVisibilityChange(31, 'design-31-0', true)
+    // 勾上 chassis：父级 rover 的隐藏必须一起撤销
+    applyVisibilityChange(31, 'design-31-0-0', false)
+    expect(getHiddenKeys(31).size).toBe(0)
+    clearHiddenKeys(31)
+  })
+
+  it('取消再勾选同一节点：往返后回到全显示', () => {
+    applyVisibilityChange(32, 'design-32-0-0-0', true)
+    expect(getHiddenKeys(32).has('design-32-0-0-0')).toBe(true)
+    applyVisibilityChange(32, 'design-32-0-0-0', false)
+    expect(getHiddenKeys(32).size).toBe(0)
+  })
+
+  // 需求 0193 P4：checkStrictly 下 antd 对**半选**节点回送的永远是 checked=true
+  // （不会送 false），所以「勾选」必须能一次把整棵子树的隐藏清掉，否则
+  // 「取消勾选子件 → 再勾父节点」= 空操作，视口里那部分零件永远回不来。
+  it('半选父节点勾选：清掉子树里被单独取消勾选的后代 key', () => {
+    applyVisibilityChange(35, 'design-35-0-1', true) // 先隐藏一个子件 → 父级半选
+    applyVisibilityChange(35, 'design-35-0', false) // 再点父级（antd 送 checked=true）
+    expect(getHiddenKeys(35).size).toBe(0)
+    clearHiddenKeys(35)
+  })
+
+  it('半选父节点勾选：只清自己子树，兄弟子树不受影响', () => {
+    applyVisibilityChange(36, 'design-36-0-1', true)
+    applyVisibilityChange(36, 'design-36-1-0', true)
+    applyVisibilityChange(36, 'design-36-0', false)
+    expect([...getHiddenKeys(36)]).toEqual(['design-36-1-0'])
+    clearHiddenKeys(36)
+  })
+
+  it('半选父节点勾选：同时撤销祖先隐藏（勾父级 = 整条链可见）', () => {
+    applyVisibilityChange(37, 'design-37-0-0-1', true)
+    applyVisibilityChange(37, 'design-37-0', true) // 取消更上层 → 收敛为 design-37-0
+    expect([...getHiddenKeys(37)]).toEqual(['design-37-0'])
+    applyVisibilityChange(37, 'design-37-0-0', false)
+    expect(getHiddenKeys(37).size).toBe(0)
+    clearHiddenKeys(37)
+  })
+
+  it('设计根节点可取消勾选（隐藏整份设计）', () => {
+    applyVisibilityChange(33, 'design-33', true)
+    expect([...getHiddenKeys(33)]).toEqual(['design-33'])
+    applyVisibilityChange(33, 'design-33', false)
+    expect(getHiddenKeys(33).size).toBe(0)
+  })
+
+  it('无实际变化时不 emit（避免无谓的视口重建）', () => {
+    applyVisibilityChange(34, 'design-34-0', true)
+    let emits = 0
+    const unsubscribe = subscribeHiddenKeys(34, () => { emits += 1 })
+    applyVisibilityChange(34, 'design-34-0', true)
+    applyVisibilityChange(34, 'design-34-9', false)
+    expect(emits).toBe(0)
+    unsubscribe()
+    clearHiddenKeys(34)
+  })
+
+  it('祖先 / 后代判定按 - 分段：同级编号不被当成父子（1 与 10）', () => {
+    // design-1-10 与 design-1-1 是同一父下的第 1 / 第 10 个兄弟，不是父子
+    expect(isDescendantKey('design-1-10', 'design-1-1')).toBe(false)
+    expect(isDescendantKey('design-1-1', 'design-1-10')).toBe(false)
+    // 真后代：编号段确实多一段
+    expect(isDescendantKey('design-1-1-2', 'design-1-1')).toBe(true)
+    expect(ancestorKeys('design-1-2-3')).toEqual(['design-1-2', 'design-1'])
+    // 两段即设计根，无更高祖先
+    expect(ancestorKeys('design-1')).toEqual([])
+  })
+})
+
+describe('minimizeHiddenKeys：读侧归约（历史冗余 key 防御）', () => {
+  it('祖先与后代同时存在时只保留祖先', () => {
+    expect([...minimizeHiddenKeys(
+      new Set(['design-2-0', 'design-2-0-0', 'design-2-0-0-0', 'design-2-1']),
+    )].sort()).toEqual(['design-2-0', 'design-2-1'])
+  })
+
+  it('无祖先-后代关系时原样保留', () => {
+    expect([...minimizeHiddenKeys(new Set(['design-2-0-0', 'design-2-1']))].sort())
+      .toEqual(['design-2-0-0', 'design-2-1'])
+  })
+
+  it('空集合 / 单元素', () => {
+    expect(minimizeHiddenKeys(new Set()).size).toBe(0)
+    expect([...minimizeHiddenKeys(new Set(['design-2']))]).toEqual(['design-2'])
   })
 })
