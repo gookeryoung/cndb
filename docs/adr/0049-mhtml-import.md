@@ -183,8 +183,8 @@ Related: `src/cndb/plugins/documents/services/importers/`、`src/cndb/plugins/do
 
 ## 交接（会话结束更新）
 
-- 当前阶段：P0-P2 全部落地（2026-10-27）；同日按真实快照 MHTML 完成两轮转换保真修复（D9-D12 `57547a08`；D13 内联 SVG → `.svg` 附件 `26678596`）
-- 已完成：需求卡片与 ADR（用户确认全部未决问题）→ P0 解析器 + reader 分派（提交 `5b563bea`）→ P1 关态 `_assets` 展开 + 接口测试（`4e9fed9f`）→ P2 前端入口与 CHANGELOG（`6878197e`）→ 真实样例核对与 D9-D12 修复（`57547a08`）→ D13 内联 SVG 落盘（`26678596`，判定层 6 例：`<pre>` / `<figure>` / 无 sink 占位 / 空元素自闭合 / 脚本剥除 / MHTML 层 SVG）
+- 当前阶段：P0-P2 全部落地（2026-10-27）；同日按真实快照 MHTML 完成两轮转换保真修复（D9-D12 `57547a08`；D13 内联 SVG → `.svg` 附件 `26678596`）；2026-12-01 按需求 0196 扩展 D9 锚点口径
+- 已完成：需求卡片与 ADR（用户确认全部未决问题）→ P0 解析器 + reader 分派（提交 `5b563bea`）→ P1 关态 `_assets` 展开 + 接口测试（`4e9fed9f`）→ P2 前端入口与 CHANGELOG（`6878197e`）→ 真实样例核对与 D9-D12 修复（`57547a08`）→ D13 内联 SVG 落盘（`26678596`，判定层 6 例：`<pre>` / `<figure>` / 无 sink 占位 / 空元素自闭合 / 脚本剥除 / MHTML 层 SVG）→ **D9 锚点口径扩展（需求 0196）**：`base_url` 兜底链补顶层 `Snapshot-Content-Location`、相对自身链接改按 `base_url` basename 判定、`<a name>` 与 `MsoHeading*` 入锚点索引、死链告警、预览链路自身链接改写为纯 `#fragment`
 - 下一步：如需 SVG 语义命名或转位图，先改本 ADR 再动代码（当前 `.svg` 原样落盘最保真）
-- 已知坑：① 转换器对 QP 编码仅承诺 HTML 文本 part 保真，二进制 QP 素材不承诺字节级还原（边界 8，现实生产者对图片一律 base64）；② OFF 态 `conflict=skip` 时 MHTML 被跳过但其素材仍会落为图片文档（预扫描先于冲突判定，D4 口径，量级小可接受）；③ 内联 SVG 落盘依赖浏览器把渲染结果（含 `foreignObject` 内 HTML 空元素）写进 MHTML，若源 SVG 本身残缺则告警跳过（边界 9）
-- 最近一次全绿：2026-10-27 D13 修复后 `make check-fast` 全绿、`make test` 全绿（导入判定层 123 例 + 接口层 36 例）
+- 已知坑：① 转换器对 QP 编码仅承诺 HTML 文本 part 保真，二进制 QP 素材不承诺字节级还原（边界 8，现实生产者对图片一律 base64）；② OFF 态 `conflict=skip` 时 MHTML 被跳过但其素材仍会落为图片文档（预扫描先于冲突判定，D4 口径，量级小可接受）；③ 内联 SVG 落盘依赖浏览器把渲染结果（含 `foreignObject` 内 HTML 空元素）写进 MHTML，若源 SVG 本身残缺则告警跳过（边界 9）；④ 锚点映射只覆盖「能归属到某个标题」的锚点，脚注 / 引注类无标题锚点仍映射到最近标题（需求 0196 C5 会汇总告警，不伪造内容）；⑤ Office 标题只认白名单（`MsoHeading*` / `role=heading`+`aria-level`），不按字号 / 加粗猜标题，否则正文段落会被误升级成标题
+- 最近一次全绿：2026-12-01 需求 0196 落地后 `make check-fast` 全绿、`make verify-changed` 全绿（导入判定层 151 例 + 前端定向 45 例）

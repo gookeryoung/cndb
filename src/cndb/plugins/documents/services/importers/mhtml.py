@@ -20,7 +20,7 @@ from pathlib import Path
 from urllib.parse import unquote, urljoin, urlsplit
 
 from .errors import UnsupportedImport
-from .html import _MIME_SUFFIX, ImageSink, _mhtml_entry, convert_html
+from .html import _MIME_SUFFIX, ImageSink, _mhtml_entry, convert_html, location_self_fragment
 from .normalize import decode_text
 
 #: 正文引用的合成相对路径前缀（import_attachments 关闭时素材落为该目录下的图片文档，D4）
@@ -156,15 +156,29 @@ def convert_mhtml(
 __all__ = ["ASSET_DIR", "ImageSink", "build_preview_html", "convert_mhtml", "parse_mhtml", "parse_mhtml_full"]
 
 
+def _snapshot_location(message: Message) -> str:
+    """顶层 ``Snapshot-Content-Location`` 头（Chrome / Edge / Word 快照的根文档地址）.
+
+    Chrome「另存为 MHTML」把原始网页地址写在这里，根 HTML part 上往往**没有**
+    ``Content-Location``。不读它 → ``base_url`` 为空 → 目录里的绝对链接全部落空
+    （需求 0196 C1）。
+    """
+    return (message.get("Snapshot-Content-Location") or "").strip()
+
+
 def parse_mhtml_full(
     data: bytes,
 ) -> tuple[str, str, list[tuple[str, str, str, bytes]], list[tuple[str, str, str]], list[tuple[str, str, bytes]]]:
-    """解析 MHTML → ``(根 HTML, 根 Content-Location, 图片素材, 样式表, 其他资源)``（需求 0064 C7/C8）.
+    """解析 MHTML → ``(根 HTML, 根 HTML 地址, 图片素材, 样式表, 其他资源)``（需求 0064 C7/C8）.
 
     在 :func:`parse_mhtml` 基础上额外保留：
 
     - 样式表 ``[(location, content_id, css 文本)]``（``text/css`` part）；
     - 其他资源 ``[(location, content_type, 字节)]``（字体等非图片非 CSS part）。
+
+    第二个返回值为「根 HTML 地址」（用作链接判定的 ``base_url``），取值优先级
+    （需求 0196 C1）：根 part 的 ``Content-Location`` → 顶层 ``Snapshot-Content-Location``
+    → 首个非空 part 级 ``Content-Location`` → 空。
 
     导入转换链路（:func:`parse_mhtml` / :func:`convert_mhtml`）仍按 D6 丢弃这些 part，
     仅预览链路使用。
@@ -200,6 +214,18 @@ def parse_mhtml_full(
             aux.append((location, ctype, payload))
     if not html_text.strip():
         raise UnsupportedImport("MHTML 文件中没有 HTML 内容")
+    if not html_location:
+        html_location = _snapshot_location(message)
+    if not html_location:
+        # 快照头被裁掉时退回任一 part 级 Content-Location（同属源站同一目录）
+        html_location = next(
+            (
+                location
+                for location in [loc for loc, _, _, _ in resources] + [loc for loc, _, _ in stylesheets]
+                if location
+            ),
+            "",
+        )
     return html_text, html_location, resources, stylesheets, aux
 
 
@@ -240,6 +266,10 @@ def _data_uri(payload: bytes | str, mime: str | None = None) -> str:
 _AssetEntry = tuple[bytes | str, str | None]
 
 _LINK_TAG_RE = re.compile(r"<link\b[^>]*>", re.IGNORECASE)
+#: ``<a …>`` 开始标签（预览链路自身链接改写只处理链接，不动 ``<link>`` / ``<base>``）
+_ANCHOR_TAG_RE = re.compile(r"<a\b[^>]*>", re.IGNORECASE)
+#: 标签内的 ``href`` 属性
+_ANCHOR_HREF_RE = re.compile(r"\bhref\s*=\s*(?:\"([^\"]*)\"|'([^']*)')", re.IGNORECASE)
 _TAG_ATTR_RE = re.compile(r"\b(rel|href)\s*=\s*(?:\"([^\"]*)\"|'([^']*)'|([^\s>]+))", re.IGNORECASE)
 _SRCSET_ATTR_RE = re.compile(r"(\bsrcset\s*=\s*)(?:\"([^\"]*)\"|'([^']*)')", re.IGNORECASE)
 _STYLE_BLOCK_RE = re.compile(r"(<style\b[^>]*>)(.*?)(</style>)", re.IGNORECASE | re.DOTALL)
@@ -313,13 +343,18 @@ def _basename_counts(locations: list[str]) -> dict[str, int]:
 
 
 def build_preview_html(data: bytes) -> str:
-    """MHTML 字节流 → 自包含预览 HTML（需求 0064 C1/C2/C7-C9）.
+    """MHTML 字节流 → 自包含预览 HTML（需求 0064 C1/C2/C7-C9，需求 0196 C6/C7）.
 
     - 根 HTML 原样保留（含内联 ``<style>``）；
     - 命中素材索引的 ``<img src>`` / ``srcset`` 候选内联为 ``data:`` URI；
     - 命中样式表索引的 ``<link rel="stylesheet">`` 原位替换为内联 ``<style>``；
     - 内联样式表与既有 ``<style>`` 块中的 ``url(...)``（背景图 / 字体等）同样内联；
     - 未命中引用保留原样；解析失败抛 ``UnsupportedImport``。
+
+    目录导航（需求 0196 C6）：指向根文档自身的链接（``file:///…/page.html#s01`` /
+    ``page.html#s02`` / ``#s03``）重写为纯 ``#fragment``——预览 HTML 就是原快照，
+    元素 ``id`` / ``name`` 都在，不需要映射到 ``doc-h-``；沙箱 iframe 内因此能原生跳转。
+    跨文档链接原样保留（快照没打包对端文件，伪造内容反而误导）。
 
     产出的 HTML 仅在沙箱内渲染，脚本一律不执行。
     """
@@ -373,9 +408,22 @@ def build_preview_html(data: bytes) -> str:
     def rewrite_style_block(match: re.Match[str]) -> str:
         return match.group(1) + _rewrite_css_urls(match.group(2), url_index, html_location) + match.group(3)
 
+    def rewrite_anchor(match: re.Match[str]) -> str:
+        """单个 ``<a>`` 标签：命中自身时只换 href 值，其余属性原样（需求 0196 C6）."""
+
+        def rewrite_href(inner: re.Match[str]) -> str:
+            href = (inner.group(1) or inner.group(2) or "").strip()
+            fragment = location_self_fragment(href, base_url=html_location, path="")
+            if fragment is None:
+                return inner.group(0)
+            return f'href="#{fragment}"'
+
+        return _ANCHOR_HREF_RE.sub(rewrite_href, match.group(0))
+
     html = _LINK_TAG_RE.sub(inline_link, html_text)
     html = _STYLE_BLOCK_RE.sub(rewrite_style_block, html)
     html = _SRCSET_ATTR_RE.sub(rewrite_srcset, html)
+    html = _ANCHOR_TAG_RE.sub(rewrite_anchor, html)
     # <img src> 内联放最后：与 html 转换器同一查找入口，只替换 src 值本身
     out: list[str] = []
     pos = 0
@@ -389,4 +437,17 @@ def build_preview_html(data: bytes) -> str:
         out.append(_data_uri(entry[0], entry[1]))
         pos = end
     out.append(html[pos:])
-    return "".join(out)
+    return _inject_target_style("".join(out))
+
+
+#: 预览用跳转反馈样式：``:target`` 命中时给一节视觉提示（需求 0196 C7）
+_TARGET_STYLE = "<style>:target { outline: 2px solid var(--cn-brand-color, #3b82f6); outline-offset: 2px; }</style>"
+
+
+def _inject_target_style(html: str) -> str:
+    """把 ``:target`` 样式插到 ``</head>`` 前（无 head 则前置）；纯 CSS，不放开脚本（C8）."""
+    lowered = html.lower()
+    index = lowered.find("</head>")
+    if index >= 0:
+        return html[:index] + _TARGET_STYLE + html[index:]
+    return _TARGET_STYLE + html

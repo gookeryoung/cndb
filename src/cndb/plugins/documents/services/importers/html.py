@@ -62,6 +62,12 @@ _BLOCK_CONTAINERS = frozenset(
 _CELL_TAGS = frozenset({"td", "th"})
 #: ``<svg>`` 原始标签名提取（``<svg`` / ``<foreignObject`` 等，保留大小写）
 _TAG_NAME_RE = re.compile(r"<\s*([^\s/>]+)")
+#: Word / Office「另存为网页」的标题样式名（需求 0196 C4）
+_HEADING_CLASS_RE = re.compile(r"^MsoHeading([1-9])$", re.IGNORECASE)
+#: Word 目录行样式名：必须排除，否则目录项会被当成标题自指（需求 0196 C4）
+_TOC_CLASS_RE = re.compile(r"^MsoToc[1-9]$", re.IGNORECASE)
+#: 正文 Markdown 里的文内锚点引用（死链告警，需求 0196 C5）
+_ANCHOR_REF_RE = re.compile(r"\]\((#[^)\s]+)\)")
 #: SVG 安全清洗（存入站内附件前剥离可执行内容；ADR 0049 D13）
 _SVG_SCRIPT_RE = re.compile(r"<script\b[^>]*>.*?</script\s*>", re.IGNORECASE | re.DOTALL)
 _SVG_SCRIPT_SELF_RE = re.compile(r"<script\b[^>]*/>", re.IGNORECASE)
@@ -226,6 +232,8 @@ class _Ctx:
     mhtml_resources: Mapping[str, tuple[str, bytes]] | None = None
     base_url: str = ""
     anchors: dict[str, str] = field(default_factory=dict)
+    #: 正文实际渲染出的标题锚点（死链判定基准，需求 0196 C5）
+    rendered_anchors: set[str] = field(default_factory=set)
     _local_keys: dict[str, str] = field(default_factory=dict)
 
 
@@ -256,8 +264,53 @@ def _find_first(root: _Node, tag: str) -> _Node | None:
 
 def _first_heading(root: _Node) -> _Node | None:
     for node in _walk(root):
-        if node.tag in _HEADING_TAGS:
+        if _heading_level(node):
             return node
+    return None
+
+
+def _heading_level(node: _Node) -> int:
+    """节点的标题级别（1-6）；非标题返回 0（需求 0196 C4）.
+
+    除 ``h1``-``h6`` 外额外识别 Office / Word 导出的标题形态：
+
+    - ``class="MsoHeading1".."MsoHeading9"``（Word「另存为网页」的样式名，级别截到 6）；
+    - ``role="heading"`` + ``aria-level="1".."6"``（无障碍标注的等价写法）。
+
+    ``MsoToc1``..``MsoToc9`` 显式排除：目录行本身带该样式，当成标题会让目录自指。
+    只做白名单，不按字号 / 加粗猜测——误判会把正文段落变成标题，破坏大纲与导出编号。
+    """
+    if node.tag in _HEADING_TAGS:
+        return int(node.tag[1])
+    for token in (node.attrs.get("class") or "").split():
+        if _TOC_CLASS_RE.match(token):
+            return 0
+        matched = _HEADING_CLASS_RE.match(token)
+        if matched:
+            return min(int(matched.group(1)), 6)
+    if (node.attrs.get("role") or "").strip().lower() == "heading":
+        try:
+            level = int((node.attrs.get("aria-level") or "").strip())
+        except ValueError:
+            return 0
+        return level if 1 <= level <= 6 else 0
+    return 0
+
+
+def _next_heading(siblings: list[_Node | str], start: int) -> _Node | None:
+    """从 ``start`` 起向后找首个标题（含子树）；无则 None.
+
+    Word / 快照常见的「锚点与标题同级并列」写法：``<a name="_Toc1"></a><h2>结论</h2>``。
+    锚点元素自身无标题，向**后**找比向**前**找（最近已过标题）准确得多（需求 0196 C3）。
+    """
+    for sibling in siblings[start:]:
+        if not isinstance(sibling, _Node):
+            continue
+        if _heading_level(sibling):
+            return sibling
+        found = _first_heading(sibling)
+        if found is not None:
+            return found
     return None
 
 
@@ -271,32 +324,51 @@ def _heading_anchor(text: str) -> str:
 
 
 def _anchor_index(root: _Node, skip: set[_Node]) -> dict[str, str]:
-    """``id → 预览标题锚点``（ADR 0049 D9）：章节 / 标题自带 id 时改指向其所属标题.
+    """``id`` / ``name`` → 预览标题锚点（ADR 0049 D9，需求 0196 C3）：锚点指向其所属标题.
 
     原文档的目录链接是 ``#s01``，但 Markdown 不保留元素 id；预览区标题 id 由标题文本生成，
-    因此把已知 id 映射到同算法产出的 ``doc-h-…``，文内跳转才真正生效。被当作文档标题剥离
+    因此把已知锚点名映射到同算法产出的 ``doc-h-…``，文内跳转才真正生效。被当作文档标题剥离
     的标题不入索引（否则锚点指向不存在的标题）。
+
+    键同时收 ``id`` 与 ``<a name="…">``（Word / 老式快照的目录锚点主力写法）；同一元素两者
+    并存时 ``id`` 优先。归属标题按「自身是标题 → 子节点内首个标题 → 后续兄弟首个标题 →
+    之前最近的标题」依次退化。
     """
     anchors: dict[str, str] = {}
     latest: list[_Node | None] = [None]
 
-    def visit(node: _Node) -> None:
-        if node.tag in _HEADING_TAGS and node not in skip:
+    def visit(node: _Node, siblings: list[_Node | str], index: int, enclosing: _Node | None) -> None:
+        level = _heading_level(node)
+        if level and node not in skip:
             latest[0] = node
-        key = (node.attrs.get("id") or "").strip()
-        if key and key not in anchors:
-            heading = node if node.tag in _HEADING_TAGS else _first_heading(node)
-            if heading is None or heading in skip:
-                # 引注等无标题的锚点退化到所在位置之前最近的标题（点击可落到该节）
-                heading = latest[0]
+        keys = [(node.attrs.get("id") or "").strip(), (node.attrs.get("name") or "").strip()]
+        if any(key and key not in anchors for key in keys):
+            # 归属标题：自身是标题 → 所在子树内首个标题 → 祖先标题（Word 把锚点写在
+            # 标题段内部：``<h1><a name="_Toc1"></a>标题</h1>``）→ 后续兄弟首个标题 →
+            # 之前最近的标题
+            if level:
+                # 自身就是标题：被当作文档标题剥离时不向外借锚点（否则会错指下一节）
+                heading = node if node not in skip else latest[0]
+            else:
+                heading = _first_heading(node)
+                if heading is None or heading in skip:
+                    heading = enclosing if enclosing is not None and enclosing not in skip else None
+                if heading is None:
+                    heading = _next_heading(siblings, index + 1)
+                if heading is None or heading in skip:
+                    heading = latest[0]
             text = collapse_whitespace(_node_text(heading)).strip() if heading is not None else ""
             if text:
-                anchors[key] = _heading_anchor(text)
-        for child in node.children:
+                for key in keys:
+                    if key:
+                        anchors.setdefault(key, _heading_anchor(text))
+        inner = node if level else enclosing
+        children = node.children
+        for position, child in enumerate(children):
             if isinstance(child, _Node):
-                visit(child)
+                visit(child, children, position, inner)
 
-    visit(root)
+    visit(root, [root], 0, None)
     return anchors
 
 
@@ -478,12 +550,32 @@ def _svg_image_markdown(node: _Node, ctx: _Ctx) -> str:
     return f"_[图表未导入：{name}]_"
 
 
-def _same_document_fragment(ctx: _Ctx, href: str) -> str | None:
-    """指向「本文档自身」的链接 → 文内锚点；其余返回 None（ADR 0049 D9）.
+def _self_basename(base_url: str, path: str) -> str:
+    """本文档的「文件名」基准：优先 ``base_url`` 的 basename，回退 ``path`` 的 basename.
 
-    快照类 HTML / MHTML 的目录与引注链接多是 ``file:///.../同一文件.html#s01``，入库后该
-    路径不存在；命中自身时优先映射到对应标题锚点（``#doc-h-…``），无对应标题则保留
-    ``#fragment``。跨文档链接不动。
+    MHTML 的 ``path`` 是 ``page.mhtml``，而目录链接写的是 ``page.html#s01``（原始网页名），
+    因此必须以 ``base_url`` 为准，否则相对自身链接 100% 落空（需求 0196 C2）。
+    """
+    if base_url:
+        try:
+            resolved = unquote(urlsplit(base_url).path)
+        except ValueError:  # pragma: no cover - 非法 base_url 极罕见
+            resolved = ""
+        name = resolved.replace("\\", "/").rsplit("/", 1)[-1]
+        if name:
+            return name
+    return posixpath.basename((path or "").replace("\\", "/"))
+
+
+def location_self_fragment(href: str, *, base_url: str = "", path: str = "") -> str | None:
+    """``href`` 指向本文档自身时返回其 fragment（已 URL 解码），否则 None.
+
+    判定口径（ADR 0049 D9 / 需求 0196 C2/C6，转换与预览两条链路共用）：
+
+    - 纯 fragment（``#s01``）恒为本文档；
+    - 带 scheme / netloc：与 ``base_url`` 的 (scheme, netloc, path) 全等才算自身；
+    - 相对路径（``page.html#x`` / ``./page.html#x`` / ``/doc/page.html#x``）：basename 与
+      ``base_url``（缺省回退 ``path``）的 basename 相同才算自身。
     """
     try:
         parts = urlsplit(href)
@@ -491,24 +583,36 @@ def _same_document_fragment(ctx: _Ctx, href: str) -> str | None:
         return None
     if not parts.fragment:
         return None
-    mapped = f"#{ctx.anchors.get(unquote(parts.fragment), parts.fragment)}"
+    fragment = unquote(parts.fragment)
     if not parts.scheme and not parts.netloc and not parts.path:
-        # 纯 fragment（`#s01`）本就指向本文档
-        return mapped
+        return fragment
     if parts.scheme or parts.netloc:
-        if not ctx.base_url:
+        if not base_url:
             return None
         try:
-            base = urlsplit(ctx.base_url)
+            base = urlsplit(base_url)
         except ValueError:  # pragma: no cover - base_url 来自解析后的 Content-Location
             return None
         if (parts.scheme, parts.netloc, unquote(parts.path)) != (base.scheme, base.netloc, unquote(base.path)):
             return None
-        return mapped
+        return fragment
     name = unquote(parts.path).replace("\\", "/").rsplit("/", 1)[-1]
-    if name and name == posixpath.basename(ctx.path.replace("\\", "/")):
-        return mapped
+    if name and name == _self_basename(base_url, path):
+        return fragment
     return None
+
+
+def _same_document_fragment(ctx: _Ctx, href: str) -> str | None:
+    """指向「本文档自身」的链接 → 文内锚点；其余返回 None（ADR 0049 D9）.
+
+    快照类 HTML / MHTML 的目录与引注链接多是 ``file:///.../同一文件.html#s01``，入库后该
+    路径不存在；命中自身时优先映射到对应标题锚点（``#doc-h-…``），无对应标题则保留
+    ``#fragment``。跨文档链接不动。判定本身见 :func:`location_self_fragment`。
+    """
+    fragment = location_self_fragment(href, base_url=ctx.base_url, path=ctx.path)
+    if fragment is None:
+        return None
+    return f"#{ctx.anchors.get(fragment, fragment)}"
 
 
 def _inline(node: _Node | str, ctx: _Ctx) -> str:
@@ -671,11 +775,16 @@ def _blocks(node: _Node, ctx: _Ctx, *, skip: set[_Node]) -> list[str]:
         if child.tag in _SKIP_TAGS:
             continue
         tag = child.tag
-        if tag in _HEADING_TAGS:
+        level = _heading_level(child)
+        if level:
             flush()
             text = _inline(child, ctx).strip()
             if text:
-                out.append("#" * int(tag[1]) + " " + text)
+                # 渲染出的锚点登记两种文本口径（inline 含 ``**`` 标记 / 纯文本），
+                # 死链判定因此不会把「命中但标记不同」的标题误判为死链（C5）
+                ctx.rendered_anchors.add(_heading_anchor(text))
+                ctx.rendered_anchors.add(_heading_anchor(collapse_whitespace(_node_text(child)).strip()))
+                out.append("#" * level + " " + text)
         elif tag == "p":
             flush()
             text = _inline(child, ctx).strip()
@@ -783,7 +892,26 @@ def convert_html(
     ctx.anchors = _anchor_index(parser.root, skip)
     blocks = _blocks(scope, ctx, skip=skip)
     body = "\n\n".join(block for block in blocks if block.strip())
+    _dead_anchor_warnings(ctx, body)
     return title, body, ctx.warnings
 
 
-__all__ = ["ImageSink", "LocalImages", "convert_html"]
+def _dead_anchor_warnings(ctx: _Ctx, body: str) -> None:
+    """汇总「文内锚点无对应标题」的死链告警（需求 0196 C5）.
+
+    只报数量与首个示例：长文档逐条列出会刷屏，而用户按 ``#fragment`` 搜索即可定位。
+    正文链接一律保留原样，不改写、不删除。
+    """
+    dead: list[str] = []
+    for match in _ANCHOR_REF_RE.finditer(body):
+        fragment = unquote(match.group(1)[1:])
+        if not fragment or fragment in ctx.rendered_anchors or fragment in dead:
+            continue
+        dead.append(fragment)
+    if not dead:
+        return
+    sample = ", ".join(f"#{name}" for name in dead[:3])
+    ctx.warnings.append(f"未映射的文内锚点：{len(dead)} 个（示例：{sample}）")
+
+
+__all__ = ["ImageSink", "LocalImages", "convert_html", "location_self_fragment"]

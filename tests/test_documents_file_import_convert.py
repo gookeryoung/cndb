@@ -1142,6 +1142,124 @@ class TestMhtmlConvert:
         assert "[外部](https://example.com/other#x)" in body
         assert warnings == []
 
+    # ── 目录导航修复（需求 0196）──
+
+    def test_mhtml_snapshot_location_used_as_base_url(self):
+        """只有顶层 ``Snapshot-Content-Location`` 时绝对自身链接也要能映射（C1）."""
+        html = (
+            "<html><head><title>快照页</title></head><body>"
+            '<a href="https://example.com/page#s01">导言</a>'
+            "<h2 id='s01'>导言</h2></body></html>"
+        )
+        # 只剥 part 级 Content-Location，保留顶层 Snapshot-Content-Location
+        data = _make_mhtml(html).replace(b"\r\nContent-Location: https://example.com/page", b"")
+        assert b"Snapshot-Content-Location: https://example.com/page" in data
+        _, body, warnings, _ = mhtml_converter.convert_mhtml(data, "page.mhtml")
+        assert "[导言](#doc-h-导言)" in body
+        assert warnings == []
+
+    def test_mhtml_no_location_keeps_absolute_links(self):
+        """两处地址都缺失时无法判定自身，链接原样保留（与修复前一致）."""
+        html = (
+            "<html><head><title>无地址</title></head><body>"
+            '<a href="https://example.com/page#s01">导言</a>'
+            "<h2 id='s01'>导言</h2></body></html>"
+        )
+        data = _make_mhtml(html).replace(b"Snapshot-Content-Location: https://example.com/page\r\n", b"")
+        data = data.replace(b"\r\nContent-Location: https://example.com/page", b"")
+        assert b"Content-Location" not in data
+        _, body, _, _ = mhtml_converter.convert_mhtml(data, "page.mhtml")
+        assert "[导言](https://example.com/page#s01)" in body
+
+    def test_mhtml_relative_self_link_rewritten(self):
+        """``page.html#x`` / ``/dir/page.html#x`` 与根文档同名的相对链接（C2）."""
+        html = (
+            "<html><head><title>相对页</title></head><body>"
+            '<a href="page.html#s01">甲</a>'
+            '<a href="/dir/page.html#s02">乙</a>'
+            '<a href="other.html#s03">丙</a>'
+            "<h2 id='s01'>甲节</h2><h2 id='s02'>乙节</h2>"
+            "<h2 id='s03'>丙节</h2></body></html>"
+        )
+        data = _make_mhtml(html).replace(
+            b"https://example.com/page",
+            b"https://example.com/dir/page.html",
+        )
+        _, body, _, _ = mhtml_converter.convert_mhtml(data, "快照.mhtml")
+        assert "[甲](#doc-h-甲节)" in body
+        assert "[乙](#doc-h-乙节)" in body
+        # basename 不同 → 跨文档链接原样保留
+        assert "[丙](other.html#s03)" in body
+
+    def test_mhtml_named_anchor_links_to_following_heading(self):
+        """``<a name="_Toc…">`` 映射到其所属 / 紧随的标题，而不是上一个标题（C3）."""
+        html = (
+            "<html><head><title>Word 导出</title></head><body>"
+            '<p><a href="#_Toc1">一、背景</a></p>'
+            '<p><a href="#_Toc2">二、方案</a></p>'
+            "<h1><a name='_Toc1'></a>一、背景</h1><p>正文A</p>"
+            "<h1><a name='_Toc2'></a>二、方案</h1><p>正文B</p>"
+            "</body></html>"
+        )
+        _, body, _, _ = mhtml_converter.convert_mhtml(_make_mhtml(html), "word.mhtml")
+        assert "[一、背景](#doc-h-一背景)" in body
+        assert "[二、方案](#doc-h-二方案)" in body
+
+    def test_mhtml_office_heading_styles_become_headings(self):
+        """``MsoHeading*`` / ``role=heading`` 转成标题，``MsoToc*`` 不转（C4）."""
+        html = (
+            "<html><head><title>Office 导出</title></head><body>"
+            '<p class="MsoToc1"><a href="#h2">1 背景 .... 1</a></p>'
+            '<p class="MsoHeading1">1 背景</p>'
+            '<p class="MsoHeading2">1.1 现状</p>'
+            '<div role="heading" aria-level="3">1.1.1 细节</div>'
+            "</body></html>"
+        )
+        _, body, _, _ = mhtml_converter.convert_mhtml(_make_mhtml(html), "office.mhtml")
+        assert "# 1 背景" in body
+        assert "## 1.1 现状" in body
+        assert "### 1.1.1 细节" in body
+        # 目录行保持普通段落，不得变成标题
+        assert "[1 背景 .... 1](#h2)" in body
+        assert "# 1 背景 .... 1" not in body
+
+    def test_mhtml_dead_anchor_warning(self):
+        """无对应标题的文内锚点汇总为一条告警，正文链接保留（C5）."""
+        html = (
+            '<html><head><title>引注页</title></head><body><h2>正文</h2><p>引用<a href="#fn1">[1]</a></p></body></html>'
+        )
+        _, body, warnings, _ = mhtml_converter.convert_mhtml(_make_mhtml(html), "cite.mhtml")
+        assert "[[1]](#fn1)" in body
+        assert len(warnings) == 1
+        assert "未映射的文内锚点：1 个" in warnings[0]
+        assert "#fn1" in warnings[0]
+
+    def test_mhtml_no_dead_anchor_warning_when_all_mapped(self):
+        html = (
+            '<html><head><title>正常页</title></head><body><a href="#s01">导言</a><h2 id="s01">导言</h2></body></html>'
+        )
+        _, _, warnings, _ = mhtml_converter.convert_mhtml(_make_mhtml(html), "ok.mhtml")
+        assert warnings == []
+
+    def test_preview_html_rewrites_self_links(self):
+        """预览链路把自身链接改写为 ``#fragment``，跨文档链接保留（C6）."""
+        html = (
+            "<html><head><title>预览页</title></head><body>"
+            '<a href="https://example.com/page#s01">甲</a>'
+            '<a href="page.html#s02">乙</a>'
+            '<a href="https://other.example/x#y">丙</a>'
+            "<h2 id='s01'>甲</h2><h2 id='s02'>乙</h2></body></html>"
+        )
+        preview = mhtml_converter.build_preview_html(
+            _make_mhtml(html).replace(b"https://example.com/page", b"https://example.com/dir/page.html")
+        )
+        assert 'href="#s01"' in preview
+        assert 'href="#s02"' in preview
+        assert 'href="https://other.example/x#y"' in preview
+        # 跳转反馈样式（C7）：纯 CSS，不引入脚本
+        assert ":target" in preview
+        assert "<script" not in preview.lower()
+
     def test_empty_and_broken_rejected(self):
         with pytest.raises(UnsupportedImport):
             mhtml_converter.convert_mhtml(_make_mhtml(""), "page.mhtml")
