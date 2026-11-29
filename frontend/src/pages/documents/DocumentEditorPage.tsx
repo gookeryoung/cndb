@@ -16,7 +16,6 @@ import {
 import { useNavigate, useParams } from 'react-router-dom'
 import {
   Alert,
-  Breadcrumb,
   Button,
   Divider,
   Drawer,
@@ -70,6 +69,8 @@ import {
 } from '@ant-design/icons'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import FindReplaceBar from '@/components/Document/FindReplaceBar'
+import PathCrumb, { type PathCrumbItem } from '@/components/PathCrumb'
+import { setHoveredPathKey } from '@/components/pathHover'
 import { ancestorChain } from './DocumentTree'
 import { pushRecentDoc } from './recentDocs'
 import { loadSplitOpen, loadSplitSync, saveSplitOpen, saveSplitSync } from './splitPrefs'
@@ -797,14 +798,24 @@ export default function DocumentEditorPage() {
     enabled: Number.isFinite(workspaceId),
   })
 
-  const pathItems = useMemo(() => {
+  /** 导航路径（需求 0202 C1/C2）：每一级都是真 `<a href>`（可聚焦 / AT 认链接 / 中键新标签），
+   * 点击走 SPA 导航。改造前用的是 `<a onClick>`（无 href）→ 不可 Tab、读屏不认作链接。 */
+  const pathItems = useMemo<PathCrumbItem[]>(() => {
     const chain = ancestorChain(treeQuery.data ?? [], id)
+    // 祖先链含自身 → 末项作为 current 纯文本，其余可点
     const segments = chain.slice(0, -1)
     return [
-      { key: 'root', title: <a onClick={() => navigate(`/w/${wid}/documents`)}>文档</a> },
+      {
+        key: 'root',
+        label: '文档',
+        href: `/w/${wid}/documents`,
+        onNavigate: () => navigate(`/w/${wid}/documents`),
+      },
       ...segments.map(node => ({
         key: String(node.id),
-        title: <a onClick={() => navigate(`/w/${wid}/documents?parent=${node.id}`)}>{node.title}</a>,
+        label: node.title,
+        href: `/w/${wid}/documents?parent=${node.id}`,
+        onNavigate: () => navigate(`/w/${wid}/documents?parent=${node.id}`),
       })),
     ]
   }, [treeQuery.data, id, navigate, wid])
@@ -1490,10 +1501,11 @@ export default function DocumentEditorPage() {
       >
         <div style={{ minWidth: 0 }}>
           {pathItems.length > 1 && (
-            <Breadcrumb
-              data-testid="doc-path-crumb"
-              style={{ fontSize: 'var(--cn-text-xs)', marginBottom: 2 }}
+            <PathCrumb
               items={pathItems}
+              compact={isMobile}
+              testId="doc-path-crumb"
+              onHoverItem={setHoveredPathKey}
             />
           )}
           <Space wrap>

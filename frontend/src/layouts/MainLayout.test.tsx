@@ -4,12 +4,13 @@
  */
 
 import { describe, expect, it, vi, beforeEach } from 'vitest'
-import { screen, waitFor, fireEvent, within } from '@testing-library/react'
+import { act, screen, waitFor, fireEvent, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { Routes, Route, useLocation } from 'react-router-dom'
 import MainLayout, { clampSiderWidth } from './MainLayout'
 import { renderProviders } from '@/test/render-providers'
 import { mockDocuments, mockTeam, mockUser, mockWorkspace, server } from '@/test/msw'
+import { setHoveredPathKey } from '@/components/pathHover'
 import type { UserResponse, WorkspaceModule } from '@/api'
 import type { ResponsiveState } from '@/hooks/useResponsive'
 
@@ -1337,6 +1338,40 @@ describe('MainLayout 侧边栏随功能段切换（需求 0065）', () => {
             if (!el) continue
             expect(el.getAttribute('style'), `${sel} 不应有内联 style`).toBeNull()
         }
+    })
+
+    // ── 需求 0202 C6 / C7：路径 ↔ 侧栏联动 ──
+    it('C6：进入文档 / 文件夹时把树里的目标行滚进可视区（reveal）', async () => {
+        const spy = vi.spyOn(Element.prototype, 'scrollIntoView')
+        try {
+            renderLayout(mockUser, '/w/10/documents/2')
+            await waitFor(() => expect(screen.getByTestId('sider-documents')).toBeVisible())
+            // 树节点渲染后 reveal effect 才会命中目标行
+            await screen.findByTestId('doc-tree-doc-2')
+            await waitFor(() => expect(spy).toHaveBeenCalled())
+        } finally {
+            spy.mockRestore()
+        }
+    })
+
+    it('C7：路径悬停 → 侧栏对应树节点加联动高亮类，移出后清除', async () => {
+        renderLayout(mockUser, '/w/10/documents')
+
+        await waitFor(() => expect(screen.getByTestId('sider-documents')).toBeVisible())
+        const row = await screen.findByTestId('doc-tree-doc-1')
+        expect(row.classList.contains('cn-doc-sider-title-path-hover')).toBe(false)
+
+        act(() => setHoveredPathKey('1'))
+        await waitFor(() => {
+            expect(screen.getByTestId('doc-tree-doc-1').classList
+                .contains('cn-doc-sider-title-path-hover')).toBe(true)
+        })
+
+        act(() => setHoveredPathKey(null))
+        await waitFor(() => {
+            expect(screen.getByTestId('doc-tree-doc-1').classList
+                .contains('cn-doc-sider-title-path-hover')).toBe(false)
+        })
     })
 
     it('C10：文档树为空时给出空态与「新建文档」动作', async () => {

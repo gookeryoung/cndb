@@ -8,7 +8,6 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   Alert,
   Badge,
-  Breadcrumb,
   Button,
   Card,
   Checkbox,
@@ -83,6 +82,8 @@ import { DOC_STATUS_META, formatDate, formatTime, STATUS_COLORS, STATUS_LABELS }
 import { formatMeta } from '@/components/Document/docFormat'
 import CnListMeta from '@/components/CnListMeta'
 import ContextMenuAnchor from '@/components/ContextMenuAnchor'
+import PathCrumb, { type PathCrumbItem } from '@/components/PathCrumb'
+import { setHoveredPathKey } from '@/components/pathHover'
 import TrashDrawer from './TrashDrawer'
 import DocumentImportModal from './DocumentImportModal'
 import type { DocTreeNode } from './DocumentTree'
@@ -873,22 +874,48 @@ export default function DocumentsPage() {
   const mobileUpButton = parentId !== null && (
     <Button icon={<ArrowLeftOutlined />} aria-label="上一级" onClick={goUp} />
   )
+  /** 面包屑路径段（需求 0202 C1）：根 + 全部中间层都可点，末段作为 current 纯文本。
+   *
+   * 改造前只有根「文档」可点、中间层与当前层全是纯文本 → 深层只能靠「上一级」逐级退，
+   * 无法跨级跳到上上层（同类应用 GitHub / Confluence 均允许任意层跳转）。 */
+  // 纯派生（不使用 useMemo）：本组件在下方有提前 return（无效工作区），
+  // hook 必须全部位于其之前；这段计算只是几次 map，不值得为它调整 hook 顺序。
+  const pathItems: PathCrumbItem[] = [
+    {
+      key: 'root',
+      label: '文档',
+      href: `/w/${workspaceId}/documents`,
+      onNavigate: () => setParentId(null),
+    },
+    // breadcrumbItems 是「根 → 当前文件夹」的完整祖先链（含当前层）。
+    // 当前层作为 current 纯文本（C1），其余全部可点。
+    ...breadcrumbItems.slice(0, -1).map(b => ({
+      key: String(b.id),
+      label: b.title,
+      href: `/w/${workspaceId}/documents?parent=${b.id}`,
+      onNavigate: () => setParentId(b.id),
+    })),
+  ]
+
+  /** 当前文件夹标题（根层为 undefined）：面包屑末段 + 页面 H1 共用 */
+  const currentFolderTitle = breadcrumbItems[breadcrumbItems.length - 1]?.title
+
   const breadcrumbNode = (
-    <Breadcrumb
-      items={[
-        { title: <a onClick={() => setParentId(null)}>文档</a> },
-        ...breadcrumbItems.map(b => ({ title: b.title })),
-      ]}
+    <PathCrumb
+      items={pathItems}
+      current={currentFolderTitle}
+      testId="doc-path-crumb"
+      onHoverItem={setHoveredPathKey}
     />
   )
-  /** 移动端面包屑（需求 0167 C3）：层级过深时中间折叠为「…」，首尾始终可见 */
+  /** 移动端面包屑（需求 0167 C3 折叠口径延续到 PathCrumb C5）：>2 段折叠中间层，首尾始终可见 */
   const mobileBreadcrumbNode = (
-    <Breadcrumb
-      items={[
-        { title: <a onClick={() => setParentId(null)}>文档</a> },
-        ...(breadcrumbItems.length > 2 ? [{ title: '…' }] : []),
-        ...(breadcrumbItems.length > 2 ? breadcrumbItems.slice(-2) : breadcrumbItems).map(b => ({ title: b.title })),
-      ]}
+    <PathCrumb
+      items={pathItems}
+      current={currentFolderTitle}
+      compact
+      testId="doc-path-crumb-mobile"
+      onHoverItem={setHoveredPathKey}
     />
   )
   const renderSearchInput = (style: CSSProperties) => (
@@ -1708,9 +1735,12 @@ export default function DocumentsPage() {
               ariaLabel={`重命名系列 ${currentSeries.folder.title}`}
             />
           ) : (
-            <Text strong className="cn-doc-series-name" title={currentSeries.folder.title}>
+            /* 需求 0202 C4：「我在哪」必须有一等公民。改造前这个层级没有标题元素，
+             * 唯一表示位置的是 12px 浅色面包屑 → 直接造成「路径不够醒目」。
+             * 这里把文件夹名提升为真 `<h1>`（尺寸 / 字重同步上调），读屏也能定位页面主标题。 */
+            <h1 className="cn-doc-series-name" title={currentSeries.folder.title} data-testid="doc-path-title">
               {currentSeries.folder.title}
-            </Text>
+            </h1>
           )}
           {Object.entries(currentSeries.statusCounts).map(([st, n]) => (
             <Tag key={st} color={STATUS_COLORS[st] ?? 'default'} className="cn-doc-series-tag">

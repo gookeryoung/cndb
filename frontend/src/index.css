@@ -5501,6 +5501,14 @@ body.theme-dark [style*="color:'#94a3b8'"] {
   text-overflow: ellipsis;
 }
 
+/* 路径 → 侧栏联动高亮（需求 0202 C7）：鼠标在面包屑某一级上时，
+ * 侧栏对应节点同步加一层浅底，让「这条路在树里在哪」一眼可见。
+ * 只加底色 + 圆角，不动行高 / 不换字色（避免与选中态抢注意力）。 */
+.cn-doc-sider-tree .cn-doc-sider-title-path-hover {
+  border-radius: var(--cn-radius-sm);
+  background: var(--cn-bg-text-hover, rgba(0, 0, 0, 0.04));
+}
+
 .cn-doc-sider-tree .cn-doc-sider-title .anticon {
   flex-shrink: 0;
   margin-left: var(--cn-space-xs);
@@ -5987,6 +5995,108 @@ body.theme-dark [style*="color:'#94a3b8'"] {
   flex: 0 0 auto;
 }
 
+/* ─────────────── 导航路径（面包屑，需求 0202 C2 / C3）───────────────
+ * 目标：路径要做「醒目的导航控件」而不是次要注释。
+ * 改造前：12px + 次要文字色 + 只有根可点，看上去跟说明文字同级。
+ * 这里统一为 13px + 主文字色，每级是可聚焦链接（hover / focus 转品牌色 + 浅底），
+ * 当前项加粗且不可点（`aria-current="page"` 已在组件里带上）。
+ * 颜色全部走 --cn-* token，hover 底色用 antd 的 --cn-bg-text-hover（与官方链接 hover 同口径），
+ * 不新增静态描边 / 投影（H25）。 */
+.cn-path-crumb {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.cn-path-crumb-list {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  gap: var(--cn-space-hairline);
+  font-size: var(--cn-text-sm);
+  line-height: 1.6;
+}
+
+.cn-path-crumb-seg {
+  display: flex;
+  align-items: center;
+  gap: var(--cn-space-hairline);
+  min-width: 0;
+  flex: 0 1 auto;
+}
+
+.cn-path-crumb-sep {
+  color: var(--cn-text-muted);
+  font-size: var(--cn-text-3xs);
+  flex-shrink: 0;
+}
+
+.cn-path-crumb-link {
+  display: inline-block;
+  max-width: 220px;
+  padding: 0 var(--cn-space-xs);
+  border-radius: var(--cn-radius-sm);
+  color: var(--cn-text-primary);
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+.cn-path-crumb-link:hover {
+  color: var(--cn-brand-color);
+  background: var(--cn-bg-text-hover, rgba(0, 0, 0, 0.04));
+}
+
+.cn-path-crumb-link:focus-visible {
+  outline: 2px solid var(--cn-brand-color);
+  outline-offset: 1px;
+  color: var(--cn-brand-color);
+}
+
+.cn-path-crumb-current {
+  max-width: 260px;
+  padding: 0 var(--cn-space-xs);
+  color: var(--cn-text-primary);
+  font-weight: var(--cn-weight-medium);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cn-path-crumb-ellipsis {
+  padding: 0 var(--cn-space-xs);
+  border: 0;
+  border-radius: var(--cn-radius-sm);
+  background: transparent;
+  color: var(--cn-text-secondary);
+  font-size: var(--cn-text-sm);
+  line-height: 1.6;
+  cursor: pointer;
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+.cn-path-crumb-ellipsis:hover {
+  color: var(--cn-brand-color);
+  background: var(--cn-bg-text-hover, rgba(0, 0, 0, 0.04));
+}
+
+.cn-path-crumb-ellipsis:focus-visible {
+  outline: 2px solid var(--cn-brand-color);
+  outline-offset: 1px;
+}
+
+/* 窄屏：路径段可用宽度更少，收紧单段上限并允许横向不换行 */
+@media (max-width: 767.98px) {
+  .cn-path-crumb-link,
+  .cn-path-crumb-current {
+    max-width: 128px;
+  }
+}
+
 /* 窄桌面：标签 / 状态收进气泡，纵向排列保持可读 */
 .cn-doc-filter-panel {
   display: flex;
@@ -6098,13 +6208,19 @@ body.theme-dark [style*="color:'#94a3b8'"] {
   flex-shrink: 0;
 }
 
+/* 系列（文件夹）名 = 下钻层级的页面标题（需求 0202 C4）：
+ * 改造前该层级没有标题元素，位置全靠 12px 浅色面包屑 → 「路径不够醒目」。
+ * 现渲染为真 `<h1>`，尺寸 / 字重上调到与页面标题同级；h1 默认 margin 要清掉。 */
 .cn-doc-series-name {
   min-width: 0;
   max-width: 40%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: var(--cn-text-md);
+  margin: 0;
+  font-size: var(--cn-text-lg);
+  font-weight: var(--cn-weight-semibold);
+  line-height: 1.4;
 }
 
 .cn-doc-series-tag.ant-tag {

@@ -22,6 +22,7 @@ import type { TableGroup, TableSummary, Team, Workspace } from '@/api'
 import { useTableHoverPrefetch } from '@/pages/workspace/tablePrefetch'
 import { documentsApi } from '@/api/documents'
 import { ancestorChain, buildDocTree, type DocTreeNode } from '@/pages/documents/DocumentTree'
+import { useHoveredPathKey } from '@/components/pathHover'
 import {
   WORKSPACE_SETTINGS_SECTIONS, normalizeWorkspaceSettingsSection,
 } from '@/pages/settings/workspaceSettingsSections'
@@ -112,7 +113,8 @@ const DESIGN_SUBPAGES = [
 ] as const
 
 /** 文档树节点 → antd Tree 节点：文件夹/文档区分图标，原始节点挂在 docNode 供点击导航. */
-function toTreeNode(node: DocTreeNode): DataNode {
+/** 大纲节点 → antd 节点（`hoveredKey` 用于路径联动高亮，需求 0202 C7） */
+function toTreeNode(node: DocTreeNode, hoveredKey: string | null = null): DataNode {
   // 格式图标与文档页树同口径（docFormat 单点维护）：PDF / 图片等按格式区分形状与配色
   const fmt = formatMeta(node.content_type, node.is_folder)
   const FormatIcon = fmt.Icon
@@ -124,7 +126,15 @@ function toTreeNode(node: DocTreeNode): DataNode {
     // 可见性提示：未发布的文档同事看不到，明确告知以免误以为"文档丢了"（与旧文档树口径一致）
     // 单行省略：文本占满剩余宽度截断（完整标题放 title 悬停提示），私有锁等尾缀图标不参与截断
     title: (
-      <span className="cn-doc-sider-title" title={node.title} data-testid={`doc-tree-doc-${node.id}`}>
+      <span
+        className={
+          hoveredKey === String(node.id)
+            ? 'cn-doc-sider-title cn-doc-sider-title-path-hover'
+            : 'cn-doc-sider-title'
+        }
+        title={node.title}
+        data-testid={`doc-tree-doc-${node.id}`}
+      >
         <span className="cn-doc-sider-title-text">{node.title}</span>
         {!node.is_folder && node.visibility === 'private' && (
           <Tooltip title="未发布：仅你与工作区所有者可见">
@@ -138,7 +148,7 @@ function toTreeNode(node: DocTreeNode): DataNode {
       </span>
     ),
     docNode: node,
-    children: node.children.map(toTreeNode),
+    children: node.children.map(child => toTreeNode(child, hoveredKey)),
   } as DataNode
 }
 
@@ -383,6 +393,26 @@ export default function MainLayout() {
     return [...ancestorChain(docsTreeData ?? [], Number(activeDocId)).map(d => String(d.id)), ...rootFolders]
   }, [docTree, docsTreeData, activeDocId])
   const docTreeExpanded = docTreeState.expanded ?? autoExpanded
+  // 路径 → 侧栏联动（需求 0202 C7）：面包屑悬停的层级，对应节点加高亮类
+  const hoveredPathKey = useHoveredPathKey()
+  // 侧栏 reveal（需求 0202 C6）：当前文档 / 目录变化时把树里的目标行滚进可视区。
+  // 与设计结构树（DesignStructureNav）已有的 scrollTo 口径对齐 —— 深链进入后
+  // 选中节点可能落在滚动区外，侧栏就看不到「我在哪」。expand 交给 autoExpanded，
+  // 这里只负责滚动，且用 block:'nearest' 避免把已可见行也顶到顶部。
+  const docTreeRef = useRef<HTMLDivElement | null>(null)
+  const docParentId = searchParams.get('parent')
+  const revealKey = activeDocId ?? docParentId
+  useEffect(() => {
+    if (!revealKey || !docTreeRef.current) return
+    // 树是虚拟列表：节点可能尚未渲染，等一帧让展开态生效后再找
+    const raf = requestAnimationFrame(() => {
+      const row = docTreeRef.current?.querySelector<HTMLElement>(
+        `[data-testid="doc-tree-doc-${CSS.escape(revealKey)}"]`,
+      )
+      row?.scrollIntoView({ block: 'nearest' })
+    })
+    return () => cancelAnimationFrame(raf)
+  }, [revealKey, docTreeExpanded])
   // 展开全部 / 收起全部：图标随切换变化（收起态下一键展开全部节点，展开态下一键收起）
   const treeCollapsed = docTreeState.collapsedAll
   const toggleTreeExpanded = () => {
@@ -929,7 +959,8 @@ export default function MainLayout() {
     if (!wid) return null
     // 树排序（文件夹恒在前，参考 Obsidian）+ 标题过滤后转 antd 节点
     const sortedTree = sortDocTree(docTree, docSort)
-    const treeData: DataNode[] = filterDocTree(sortedTree, docTreeKeyword).map(toTreeNode)
+    const treeData: DataNode[] = filterDocTree(sortedTree, docTreeKeyword)
+      .map(node => toTreeNode(node, hoveredPathKey))
     return (
       /* 统一面板（0190 C7）：标题行 → 过滤行 → 工具行 → 树。
        * 原先这三段各写行内 style，左内边距分别为 space-lg / space-lg / space-xs，
@@ -1006,7 +1037,7 @@ export default function MainLayout() {
                 </Button>
               </div>
             ) : (
-              <div className="cn-doc-nav-tree">
+              <div className="cn-doc-nav-tree" ref={docTreeRef}>
                 <Tree
                   blockNode
                   showIcon

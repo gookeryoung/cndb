@@ -400,6 +400,71 @@ describe('DocumentsPage 排序与 URL 状态', () => {
     })
 })
 
+describe('DocumentsPage 导航路径（需求 0202）', () => {
+    function renderPage(route = '/w/10/documents') {
+        return renderProviders(
+            <Routes>
+                <Route path="/w/:wid/documents" element={<DocumentsPage />} />
+                <Route path="/w/:wid/documents/:docId" element={<div data-testid="editor-stub" />} />
+            </Routes>,
+            { route, initialAuth: { user: mockUser, token: 'fake-token' } },
+        )
+    }
+
+    it('C1：每级都可点（根 + 全部中间层），当前层是纯文本 + aria-current', async () => {
+        // 深链到「会议纪要」（id 3，父级 1）→ 路径 = 文档 / 产品文档 / 会议纪要
+        renderPage('/w/10/documents?parent=3')
+        await screen.findByTestId('doc-series-detail')
+
+        const crumb = screen.getByTestId('doc-path-crumb')
+        const root = within(crumb).getByTestId('doc-path-crumb-item-root')
+        expect(root.tagName).toBe('A')
+        expect(root).toHaveAttribute('href', '/w/10/documents')
+
+        // 中间层「产品文档」必须可点（改造前这里是纯文本，无法跨级跳）
+        const mid = within(crumb).getByTestId('doc-path-crumb-item-1')
+        expect(mid.tagName).toBe('A')
+        expect(mid).toHaveAttribute('href', '/w/10/documents?parent=1')
+
+        // 当前层纯文本 + aria-current
+        const current = within(crumb).getByTestId('doc-path-crumb-current')
+        expect(current.tagName).toBe('SPAN')
+        expect(current).toHaveAttribute('aria-current', 'page')
+    })
+
+    it('C1：点中间层跨级跳转（不经过「上一级」逐级退）', async () => {
+        renderPage('/w/10/documents?parent=3')
+        await screen.findByTestId('doc-series-detail')
+
+        fireEvent.click(screen.getByTestId('doc-path-crumb-item-root'))
+        await waitFor(() => expect(window.location.search).not.toContain('parent='))
+    })
+
+    it('C4：下钻时当前文件夹标题是页面 H1（不再只有一条浅色面包屑）', async () => {
+        renderPage('/w/10/documents?parent=1')
+        await screen.findByTestId('doc-series-detail')
+
+        const title = screen.getByTestId('doc-path-title')
+        expect(title.tagName).toBe('H1')
+        expect(title).toHaveTextContent('产品文档')
+    })
+
+    it('C4：根层不渲染文件夹标题', async () => {
+        renderPage('/w/10/documents')
+        await screen.findByTestId('doc-toolbar-desktop')
+        expect(screen.queryByTestId('doc-path-title')).toBeNull()
+    })
+
+    it('C5：深层路径折叠中间层，保留首尾', async () => {
+        renderPage('/w/10/documents?parent=3')
+        await screen.findByTestId('doc-series-detail')
+        const crumb = screen.getByTestId('doc-path-crumb')
+        // 3 段（文档 / 产品文档 / 会议纪要）：桌面不折叠，没有 … 按钮
+        expect(within(crumb).queryByTestId('doc-path-crumb-ellipsis')).toBeNull()
+        expect(within(crumb).getByTestId('doc-path-crumb-item-1')).toBeInTheDocument()
+    })
+})
+
 describe('DocumentsPage 批量操作', () => {
     function renderPage(route = '/w/10/documents?parent=1') {
         return renderProviders(
