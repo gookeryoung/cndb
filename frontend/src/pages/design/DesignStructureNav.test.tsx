@@ -10,7 +10,9 @@ import { http, HttpResponse } from 'msw'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { Route, Routes, useLocation } from 'react-router-dom'
 import DesignStructureNav from './DesignStructureNav'
-import { clearHiddenKeys, getHiddenKeys, setHiddenKeys } from './designVisibility'
+import {
+  clearHiddenKeys, getHiddenKeys, setHiddenKeys, subscribeHiddenKeys,
+} from './designVisibility'
 import { renderProviders } from '@/test/render-providers'
 import { mockWorkspace, server } from '@/test/msw'
 import type { DesignDetail, DesignListItem, DesignOutlineNode } from '@/api'
@@ -482,6 +484,40 @@ describe('设计侧栏 · 结构树勾选显隐（需求 0193 C1 / C4）', () =>
         'design-20-0-1',
       ]))
     })
+    clearHiddenKeys(20)
+  })
+
+  it('父节点级联取消 / 恢复：整棵子树一次性提交（需求 0193 卡死修复）', async () => {
+    useListHandler()
+    useOutlineHandler()
+    renderNav('/w/10/design/20')
+    expect(await screen.findByText('rover')).toBeInTheDocument()
+
+    // 订阅变更次数：级联下推必须只 emit 一次，否则视口会按每个 key 重建一次场景
+    const countRef = { value: 0 }
+    const unsubscribe = subscribeHiddenKeys(20, () => { countRef.value += 1 })
+
+    await expandNode('design-outline-node-design-20-0')
+    const checkbox = screen.getByTestId('design-outline-node-design-20-0')
+      .closest(SEL_TREENODE)
+      ?.querySelector(SEL_CHECKBOX) as HTMLElement
+    fireEvent.click(checkbox)
+    await waitFor(() => {
+      // chassis + 其下全部后代 key 都在隐藏集合中
+      expect([...getHiddenKeys(20)]).toEqual(expect.arrayContaining([
+        'design-20-0', 'design-20-0-0', 'design-20-0-0-0', 'design-20-0-0-0-0',
+        'design-20-0-0-0-1', 'design-20-0-1',
+      ]))
+    })
+    expect(countRef.value).toBe(1)
+
+    // 重新勾选：同样只提交一次，隐藏集合清空
+    fireEvent.click(screen.getByTestId('design-outline-node-design-20-0')
+      .closest(SEL_TREENODE)
+      ?.querySelector(SEL_CHECKBOX) as HTMLElement)
+    await waitFor(() => expect(getHiddenKeys(20).size).toBe(0))
+    expect(countRef.value).toBe(2)
+    unsubscribe()
     clearHiddenKeys(20)
   })
 

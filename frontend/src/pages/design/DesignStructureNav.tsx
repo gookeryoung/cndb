@@ -31,7 +31,7 @@ import { usePersistedState } from '@/utils/persistedState'
 import {
   designEditorPath, latestDesignId, outlineKeyPath, outlineToTree, resolveOutlinePath,
 } from './designOutline'
-import { toggleHiddenKey, useDesignHiddenKeys } from './designVisibility'
+import { setKeysHidden, useDesignHiddenKeys } from './designVisibility'
 import { entryToTreeNode, type DesignTreeDataNode } from './designTree'
 import {
   DEFAULT_ASSEMBLY_CONTENT, DEFAULT_PART_CONTENT,
@@ -363,32 +363,37 @@ export default function DesignStructureNav({
     const node = info.node as DesignTreeDataNode
     const key = String(node.key)
     const hidden = !info.checked
-    toggleHiddenKey(activeDesignId, key, hidden)
-    // 级联下推：父节点勾/取消时，其全部后代 key 同步加入/移出隐藏集合
-    if (node.meta?.type === 'part') return
-    const locate = (level: DesignOutlineNode[], base: string): DesignOutlineNode | null => {
-      for (let index = 0; index < level.length; index += 1) {
-        const candidate = level[index]
-        const candidateKey = `${base}-${index}`
-        if (candidateKey === key) return candidate
-        if (candidate.kind !== 'part') {
-          const found = locate(candidate.children as DesignOutlineNode[], candidateKey)
-          if (found) return found
+    // 级联下推：父节点勾/取消时，其全部后代 key 一并变更。
+    // 必须先收集、再**一次性提交**（setKeysHidden）：逐 key 提交会让订阅方
+    // （编辑器视口）每个 key 重建一次网格，大装配直接卡死（需求 0193 修复）。
+    const keys = [key]
+    if (node.meta?.type !== 'part') {
+      const locate = (level: DesignOutlineNode[], base: string): DesignOutlineNode | null => {
+        for (let index = 0; index < level.length; index += 1) {
+          const candidate = level[index]
+          const candidateKey = `${base}-${index}`
+          if (candidateKey === key) return candidate
+          if (candidate.kind !== 'part') {
+            const found = locate(candidate.children as DesignOutlineNode[], candidateKey)
+            if (found) return found
+          }
         }
+        return null
       }
-      return null
+      const target = locate(outline.nodes, `design-${activeDesignId}`)
+      if (target) {
+        const collect = (level: DesignOutlineNode[], base: string) => {
+          level.forEach((child, index) => {
+            const childKey = `${base}-${index}`
+            keys.push(childKey)
+            if (child.kind !== 'part') collect(child.children as DesignOutlineNode[], childKey)
+          })
+        }
+        const targetChildren: DesignOutlineNode[] = 'children' in target ? target.children : []
+        collect(targetChildren, key)
+      }
     }
-    const target = locate(outline.nodes, `design-${activeDesignId}`)
-    if (!target) return
-    const cascade = (level: DesignOutlineNode[], base: string) => {
-      level.forEach((child, index) => {
-        const childKey = `${base}-${index}`
-        toggleHiddenKey(activeDesignId, childKey, hidden)
-        if (child.kind !== 'part') cascade(child.children as DesignOutlineNode[], childKey)
-      })
-    }
-    const targetChildren: DesignOutlineNode[] = 'children' in target ? target.children : []
-    cascade(targetChildren, key)
+    setKeysHidden(activeDesignId, keys, hidden)
   }
 
   const treeData = useMemo<DesignTreeDataNode[]>(() => {

@@ -150,6 +150,20 @@ export function fitDistance(fovDeg: number, aspect: number, radius: number, padd
   return (Math.max(radius, 1) * padding) / Math.tan(Math.min(halfV, halfH))
 }
 
+/** 场景分组计划（纯函数，需求 0193 修复的回归点）。
+ *
+ * 返回**全部已求值节点**（含隐藏的）+ 各自的 visible 标志：
+ * 「隐藏」只能是 `visible = false`，**不能把节点从场景里摘掉**——摘掉之后重新勾选
+ * 就没有任何对象可以翻回来，用户看到的是「取消再勾选，零件永久消失」。
+ * 提取成纯函数是为了让这条不变式能被 jsdom 单测直接钉住（WebGL 挂载无法在单测里跑）。
+ */
+export function planSceneGroups(
+  indices: Iterable<number>,
+  hidden: ReadonlySet<number>,
+): Array<{ index: number; visible: boolean }> {
+  return [...indices].sort((a, b) => a - b).map(index => ({ index, visible: !hidden.has(index) }))
+}
+
 /** 计算把相机放到能框住包围盒的距离（对角视角） */
 export function frameCamera(camera: THREE.PerspectiveCamera, box: THREE.Box3, fit = 1.6): boolean {
   if (box.isEmpty()) return false
@@ -212,6 +226,10 @@ export default function PreviewCanvas({
   const [highlightCount, setHighlightCount] = useState(0)
   // 隐藏中的实体数（0193 C2）：同上，data-hidden-nodes 供测试 / 观测
   const [hiddenCount, setHiddenCount] = useState(0)
+  // 场景里实际挂着的分组网格数：data-scene-groups 供测试 / 观测。
+  // 不变式 = 「隐藏的节点也必须留在场景里（只翻 visible）」，这个读数一旦掉到
+  // 可见节点数就说明隐藏节点被从场景里摘掉了（需求 0193 回归点）。
+  const [sceneGroups, setSceneGroups] = useState(0)
   // 求值失败计数（0194 C3）：写进 data 属性供测试 / e2e 观测
   const [evalFailed, setEvalFailed] = useState(0)
   const genRef = useRef(0)
@@ -223,6 +241,8 @@ export default function PreviewCanvas({
   const nodeGeometriesRef = useRef<Map<number, THREE.BufferGeometry[]>>(new Map())
   // 当前隐藏集合（0193 C2）：IR 重建 / 求值替换后按此恢复显隐
   const hiddenRef = useRef<Set<number>>(new Set())
+  /** 静态合并网格（无隐藏时才存在）：几何由本组件生成，需自己 dispose */
+  const mergedMeshRef = useRef<THREE.Mesh | null>(null)
   const trianglesRef = useRef(0)
   const lastStatsAtRef = useRef(0)
 
@@ -237,12 +257,22 @@ export default function PreviewCanvas({
   }
 
   /** 显隐应用（0193 C2）：按 nodeGroupsRef（index → Group）置 visible；
-   * 静态合并网格场景在 rebuildStaticMesh 里按 hiddenRef 排除，这里只负责分组态 */
+   * 静态合并网格场景在 rebuildSceneMesh 里按 hiddenRef 排除，这里只负责分组态 */
+  /** 场景读数同步（供 data-hidden-nodes / data-scene-groups 观测）。
+   * sceneGroups = **场景里代表的节点数**（含隐藏的）：分组态取分组数，
+   * 合并态取几何缓存数（合并后分组已清空，但节点仍在合并结果里）。 */
+  const syncSceneCounts = () => {
+    setHiddenCount(hiddenRef.current.size)
+    setSceneGroups(mergedMeshRef.current
+      ? nodeGeometriesRef.current.size
+      : nodeGroupsRef.current.size)
+  }
+
   const applyGroupVisibility = () => {
     for (const [index, nodeGroup] of nodeGroupsRef.current) {
       nodeGroup.visible = !hiddenRef.current.has(index)
     }
-    setHiddenCount(hiddenRef.current.size)
+    syncSceneCounts()
   }
 
   // ── WebGL 场景：仅挂载一次（上下文创建失败降级为提示块，不抛错） ──
@@ -436,60 +466,77 @@ export default function PreviewCanvas({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  /** 重建静态合并网格（0193 C2）：按缓存几何合并可见节点为单一 mesh；
-   * 无缓存几何（求值未回齐）时不动，等收口后再合并 */
-  const rebuildStaticMesh = () => {
+  /** 重建场景网格（0193 C2）
+   *
+   * **不变式**：`nodeGeometriesRef` 里每个已求值节点都有一份 Group（**含隐藏的**），
+   * 隐藏只体现为 `group.visible = false`。
+   *
+   * 旧实现把隐藏节点直接跳过：既不建 Group 也不进 `nodeGroupsRef`，于是
+   * 「取消勾选 → 重建」之后这些节点在场景里彻底不存在，重新勾选时既没有对象可翻
+   * visible、也没有别的通路把它们加回来——用户看到的就是「取消再勾选后零件再也回不来」
+   * （需求 0193 修复）。
+   * 几何所有权在 `nodeGeometriesRef`（高亮也复用），这里只解挂、不 dispose。
+   */
+  const rebuildSceneMesh = () => {
     const group = groupRef.current
     if (!group) return
-    // 清掉旧网格（分组或旧静态）
-    for (const nodeGroup of nodeGroupsRef.current.values()) {
-      nodeGroup.traverse(obj => {
-        if (obj instanceof THREE.Mesh) obj.geometry.dispose()
-      })
-    }
+    // 解挂旧网格（分组态 / 静态合并态都走这一条）
+    for (const nodeGroup of nodeGroupsRef.current.values()) nodeGroup.clear()
     nodeGroupsRef.current.clear()
+    if (mergedMeshRef.current) {
+      mergedMeshRef.current.geometry.dispose()
+      mergedMeshRef.current = null
+    }
     group.clear()
     trianglesRef.current = 0
-    let mergedAny = false
-    for (const [index, geometries] of nodeGeometriesRef.current) {
-      if (hiddenRef.current.has(index)) continue
+
+    // 每个节点都建 Group（含隐藏），隐藏只翻 visible（不变式见 planSceneGroups）
+    for (const { index, visible } of planSceneGroups(nodeGeometriesRef.current.keys(), hiddenRef.current)) {
+      const geometries = nodeGeometriesRef.current.get(index) ?? []
       const nodeGroup = new THREE.Group()
       for (const geometry of geometries) {
         nodeGroup.add(new THREE.Mesh(geometry, getMaterial()))
         trianglesRef.current += Math.floor(geometry.getAttribute('position').count / 3)
       }
+      nodeGroup.visible = visible
       nodeGroupsRef.current.set(index, nodeGroup)
       group.add(nodeGroup)
-      mergedAny = true
     }
-    // 无隐藏时才合并：draw call 收益只在「全显示」这个绝大多数时间所处的状态下拿
-    if (mergedAny && hiddenRef.current.size === 0 && nodeGeometriesRef.current.size > 1) {
+
+    // 全显示时合并成单一网格取 draw call 收益（0193 C2 原意：主态是全显示）
+    if (hiddenRef.current.size === 0 && nodeGeometriesRef.current.size > 1) {
       const flat: THREE.BufferGeometry[] = []
       for (const geometries of nodeGeometriesRef.current.values()) flat.push(...geometries)
       try {
         const merged = mergeGeometries(flat.map(toMergable), false)
         if (merged) {
           merged.computeVertexNormals()
-          group.clear()
+          for (const nodeGroup of nodeGroupsRef.current.values()) nodeGroup.clear()
           nodeGroupsRef.current.clear()
-          group.add(new THREE.Mesh(merged, getMaterial()))
+          group.clear()
+          const mesh = new THREE.Mesh(merged, getMaterial())
+          mergedMeshRef.current = mesh
+          group.add(mesh)
           trianglesRef.current = Math.floor(merged.getAttribute('position').count / 3)
         }
       } catch {
         // 合并失败保留分组态
       }
     }
-    setHiddenCount(hiddenRef.current.size)
+    syncSceneCounts()
   }
 
-  /** 显隐 API（0193 C2）：整集合替换语义；静态网格态需要重建，分组态只翻 visible */
+  /** 显隐 API（0193 C2）：整集合替换语义。
+   *
+   * 分组态下只需翻 `visible`（O(节点数)，无几何动作）；静态合并态必须重建——
+   * 合并态把全部节点合成一个 mesh，隐藏集合只体现在重建结果里。 */
   const setVisibleFromApi = (indices: number[]) => {
     hiddenRef.current = new Set(indices)
-    const cached = nodeGeometriesRef.current.size
-    const grouped = nodeGroupsRef.current.size
-    // 有静态网格（nodeGroups 只有 1 个 mesh 或为空且缓存齐）→ 重建；否则只翻分组 visible
-    const isStatic = grouped === 0 && cached > 1
-    if (isStatic) rebuildStaticMesh()
+    const alreadyMerged = mergedMeshRef.current !== null
+    // 需要重建的两种情形：当前是合并态（隐藏集合只体现在合并结果里），
+    // 或刚恢复成全显示且多节点（值得合并回静态网格拿 draw call 收益）。
+    const worthMerging = hiddenRef.current.size === 0 && nodeGeometriesRef.current.size > 1
+    if (alreadyMerged || worthMerging) rebuildSceneMesh()
     else applyGroupVisibility()
     reportStats(irRef.current, true)
   }
@@ -524,12 +571,17 @@ export default function PreviewCanvas({
     const controls = controlsRef.current
     if (!group || !camera) return
     // 清理旧几何
-    for (const nodeGroup of nodeGroupsRef.current.values()) {
-      nodeGroup.traverse(obj => {
-        if (obj instanceof THREE.Mesh) obj.geometry.dispose()
-      })
+    // 分组态几何归 nodeGeometriesRef（IR 换了整体废弃，必须 dispose）；
+    // 静态合并态的 merged 几何是本组件生成的，单独 dispose。
+    if (mergedMeshRef.current) {
+      mergedMeshRef.current.geometry.dispose()
+      mergedMeshRef.current = null
     }
+    for (const nodeGroup of nodeGroupsRef.current.values()) nodeGroup.clear()
     nodeGroupsRef.current.clear()
+    for (const geometries of nodeGeometriesRef.current.values()) {
+      for (const geometry of geometries) geometry.dispose()
+    }
     nodeGeometriesRef.current.clear()
     hiddenRef.current = new Set(hiddenRef.current)  // 引用不变，内容交由 setVisible 重发
     group.clear()
@@ -569,8 +621,10 @@ export default function PreviewCanvas({
       remaining -= 1
       if (remaining > 0 || finalized) return
       finalized = true
-      if (hiddenRef.current.size === 0) rebuildStaticMesh()
-      applyGroupVisibility()
+      // 统一走重建：它会把隐藏节点也建成 Group（只翻 visible），全显示时顺带合并。
+      // 旧实现只在无隐藏时重建、否则只翻 visible——隐藏节点因未建 Group 而无处恢复
+      // （需求 0193 修复：取消勾选后再勾选，零件回不来）。
+      rebuildSceneMesh()
       reportStats(ir, true)
       handlerRef.current = null
     }
@@ -725,6 +779,7 @@ export default function PreviewCanvas({
       data-testid="design-preview-host"
       data-highlight-nodes={highlightCount > 0 ? highlightCount : undefined}
       data-hidden-nodes={hiddenCount > 0 ? hiddenCount : undefined}
+      data-scene-groups={sceneGroups > 0 ? sceneGroups : undefined}
       data-eval-failed={evalFailed > 0 ? evalFailed : undefined}
       data-kernel-down={kernelDown ? 'true' : undefined}
       style={{ width: '100%', height: '100%', minHeight: 320 }}

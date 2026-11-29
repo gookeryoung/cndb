@@ -52,6 +52,15 @@ async function safeDeleteDesign(request: APIRequestContext, designId: number) {
     .catch(() => undefined)
 }
 
+/** 点击某树节点行的勾选框（checkable 树；testid 在标题内，需回溯到 treenode） */
+async function toggleCheck(page: Page, testId: string) {
+  await page
+    .locator(".ant-tree-treenode")
+    .filter({ has: page.getByTestId(testId) })
+    .locator(".ant-tree-checkbox")
+    .click()
+}
+
 /** 点击树节点所在行的展开箭头（testid 在标题内，需回溯到 treenode） */
 async function expandNode(page: Page, testId: string) {
   await page
@@ -100,6 +109,19 @@ test.describe("树↔视口联动（0103 P2）", () => {
       // 5) 反向定位：侧栏同步选中该零件节点（C1② / D9）
       const selected = page.locator(".ant-tree-treenode-selected")
       await expect(selected).toContainText("立方体", { timeout: 15_000 })
+
+      // 6) 取消勾选 → 隐藏读数出现，且场景里仍保留该节点的分组（只是 visible=false）
+      const groups = Number((await host.getAttribute("data-scene-groups")) ?? "0")
+      expect(groups).toBeGreaterThan(0)
+      await toggleCheck(page, `design-outline-node-design-${designId}-0-0`)
+      await expect(host).toHaveAttribute("data-hidden-nodes", /\d+/, { timeout: 20_000 })
+      // 不变式：隐藏只翻 visible，节点不许从场景里摘掉（否则重新勾选回不来）
+      await expect(host).toHaveAttribute("data-scene-groups", String(groups), { timeout: 20_000 })
+
+      // 7) 重新勾选 → 恢复全显（需求 0193 修复：旧实现此处零件永久消失）
+      await toggleCheck(page, `design-outline-node-design-${designId}-0-0`)
+      await expect(host).not.toHaveAttribute("data-hidden-nodes", /\d+/, { timeout: 20_000 })
+      await expect(host).toHaveAttribute("data-scene-groups", String(groups), { timeout: 20_000 })
     } finally {
       if (designId) await safeDeleteDesign(request, designId)
     }

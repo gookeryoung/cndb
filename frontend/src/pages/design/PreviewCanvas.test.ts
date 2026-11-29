@@ -1,7 +1,9 @@
 /** 视口纯函数单测（ADR 0103 C3 / 需求 0194 C2 C5）：fitDistance、形状哈希、Worker 池规模. */
 
 import { describe, expect, it, vi } from 'vitest'
-import { createDesignWorkerPool, fitDistance, prefixMatrixOf, shapeHash } from './PreviewCanvas'
+import {
+  createDesignWorkerPool, fitDistance, planSceneGroups, prefixMatrixOf, shapeHash,
+} from './PreviewCanvas'
 import { splitCommonTransform } from './renderTree'
 import type { DesignIRNode } from '@/api'
 
@@ -100,5 +102,35 @@ describe('Worker 池规模（需求 0194 C5）', () => {
     } finally {
       vi.unstubAllGlobals()
     }
+  })
+})
+
+describe('planSceneGroups（需求 0193 修复：隐藏只翻 visible，不许摘节点）', () => {
+  it('隐藏的节点仍然留在场景分组里，只是 visible=false（取消再勾选可恢复）', () => {
+    const plan = planSceneGroups([0, 1, 2], new Set([0, 2]))
+    expect(plan).toEqual([
+      { index: 0, visible: false },
+      { index: 1, visible: true },
+      { index: 2, visible: false },
+    ])
+  })
+
+  it('全隐藏也保留全部节点（旧实现会返回空 = 零件永久消失）', () => {
+    const plan = planSceneGroups([0, 1, 2], new Set([0, 1, 2]))
+    expect(plan).toHaveLength(3)
+    expect(plan.every(item => item.visible === false)).toBe(true)
+  })
+
+  it('全显示时全部可见且按 index 升序（与重建顺序一致，便于断言）', () => {
+    expect(planSceneGroups([2, 0, 1], new Set()).map(item => item.index)).toEqual([0, 1, 2])
+    expect(planSceneGroups([2, 0, 1], new Set()).every(item => item.visible)).toBe(true)
+  })
+
+  it('空缓存返回空计划（未求值节点不伪造分组）', () => {
+    expect(planSceneGroups([], new Set([0]))).toEqual([])
+  })
+
+  it('隐藏集合里不存在的下标不影响结果（IR 换了但集合未清）', () => {
+    expect(planSceneGroups([0], new Set([7]))).toEqual([{ index: 0, visible: true }])
   })
 })
