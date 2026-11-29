@@ -211,9 +211,9 @@ export interface GeometryKernel {
 
 | 期 | 状态 | 代码落点 | 测试 | 提交 |
 |---|---|---|---|---|
-| P0 | 已落地 | `frontend/src/pages/design/designKernel/index.ts`、`frontend/src/pages/design/designKernel/manifold.ts`、`frontend/src/pages/design/designKernel/mesh.ts` | `frontend/src/pages/design/designKernel/manifold.test.ts`、`frontend/src/pages/design/designKernel/mesh.test.ts` | `pending` |
-| P1 | 已落地 | `frontend/src/pages/design/designWorker.ts`、`frontend/vite.config.ts`、`frontend/scripts/bundle-budget.json` | `frontend/src/pages/design/designWorker.test.ts` | `pending` |
-| P2 | 已落地 | `frontend/src/pages/design/designPreviewPrefs.ts`、`frontend/src/pages/design/exporters.ts`、`frontend/src/pages/design/PreviewCanvas.tsx`、`frontend/src/pages/design/DesignMoreMenu.tsx` | `frontend/src/pages/design/designPreviewPrefs.test.ts`、`frontend/src/pages/design/exporters.test.ts`、`frontend/src/pages/design/PreviewCanvas.test.ts`、`frontend/src/pages/design/DesignEditorPage.test.tsx` | `pending` |
+| P0 | 已落地 | `frontend/src/pages/design/designKernel/index.ts`、`frontend/src/pages/design/designKernel/manifold.ts`、`frontend/src/pages/design/designKernel/mesh.ts` | `frontend/src/pages/design/designKernel/manifold.test.ts`、`frontend/src/pages/design/designKernel/mesh.test.ts` | `0b43e95e` |
+| P1 | 已落地 | `frontend/src/pages/design/designWorker.ts`、`frontend/vite.config.ts`、`frontend/scripts/bundle-budget.json` | `frontend/src/pages/design/designWorker.test.ts` | `0b43e95e` |
+| P2 | 已落地 | `frontend/src/pages/design/designPreviewPrefs.ts`、`frontend/src/pages/design/exporters.ts`、`frontend/src/pages/design/PreviewCanvas.tsx`、`frontend/src/pages/design/DesignMoreMenu.tsx` | `frontend/src/pages/design/designPreviewPrefs.test.ts`、`frontend/src/pages/design/exporters.test.ts`、`frontend/src/pages/design/PreviewCanvas.test.ts`、`frontend/src/pages/design/DesignEditorPage.test.tsx` | `0b43e95e` |
 
 ## 交接（会话结束更新）
 
