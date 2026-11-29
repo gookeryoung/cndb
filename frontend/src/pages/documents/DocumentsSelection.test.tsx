@@ -5,7 +5,7 @@
 
 import { describe, expect, it, vi } from 'vitest'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
-import { Routes, Route } from 'react-router-dom'
+import { Routes, Route, useLocation } from 'react-router-dom'
 import { http, HttpResponse } from 'msw'
 import DocumentsPage from './DocumentsPage'
 import { renderProviders } from '@/test/render-providers'
@@ -21,11 +21,18 @@ vi.mock('@/hooks/useResponsive', async () => {
   return { ...actual, useResponsive: () => responsiveState }
 })
 
+/** 编辑器路由桩：只展示 pathname，供「Enter 打开」断言 */
+function EditorStub() {
+  const loc = useLocation()
+  return <div data-testid="doc-editor-stub">{loc.pathname}</div>
+}
+
 /** 进入「产品文档」系列（mock 的文档 2 / 3 都是文件夹 1 的子级） */
 function renderSeries() {
   return renderProviders(
     <Routes>
       <Route path="/w/:wid/documents" element={<DocumentsPage />} />
+      <Route path="/w/:wid/documents/:docId" element={<EditorStub />} />
     </Routes>,
     { route: '/w/10/documents?parent=1', initialAuth: { user: mockUser, token: 'fake-token' } },
   )
@@ -166,5 +173,89 @@ describe('文档多选（需求 0198）', () => {
     expect(screen.getByTestId('doc-select-3')).toBeChecked()
     // 未发生任何导航：仍是列表页
     expect(screen.getByTestId('doc-list')).toBeInTheDocument()
+  })
+})
+
+describe('跨层级选择与批量栏计数（需求 0199 C1/C2）', () => {
+  it('C1 进入 / 返回层级后选择集保留', async () => {
+    renderSeries()
+
+    fireEvent.click(await screen.findByTestId('doc-select-2'))
+    await screen.findByTestId('doc-batch-bar')
+    expect(selectedCount()).toBe(1)
+
+    // 返回根层：选择集保留，并提示「不在当前视图」（C2）
+    fireEvent.click(screen.getByRole('button', { name: /上一级/ }))
+    expect(await screen.findByTestId('doc-folder-table')).toBeInTheDocument()
+    expect(selectedCount()).toBe(1)
+    expect(screen.getByTestId('doc-batch-offlevel')).toHaveTextContent('其中 1 项不在当前视图')
+
+    // 再进回子层：提示消失（该项重新可见）
+    fireEvent.click(screen.getByTestId('doc-row-1'))
+    expect(await screen.findByTestId('doc-file-table')).toBeInTheDocument()
+    expect(screen.queryByTestId('doc-batch-offlevel')).toBeNull()
+  })
+
+  it('C2 同层级选择不出现「不在当前视图」，含文件夹时显示文件夹数', async () => {
+    renderSeries()
+
+    // 勾选子文件夹（id 3）与文档（id 2）→ 都在当前视图
+    fireEvent.click(await screen.findByTestId('doc-select-3'))
+    fireEvent.click(screen.getByTestId('doc-select-2'))
+    await screen.findByTestId('doc-batch-bar')
+    expect(screen.queryByTestId('doc-batch-offlevel')).toBeNull()
+    expect(screen.getByTestId('doc-batch-count')).toHaveTextContent('已选 2 项（含 1 个文件夹）')
+  })
+})
+
+describe('列表键盘导航（需求 0199 C7）', () => {
+  it('↓ 移动焦点、Space 切换选中、Shift+↓ 扩选、Enter 打开', async () => {
+    const patches: unknown[] = []
+    server.use(
+      http.patch('/api/v1/workspaces/:wid/documents/:docId', async ({ params, request }) => {
+        patches.push({ id: params.docId, body: await request.json() })
+        return HttpResponse.json(mockDocuments[1])
+      }),
+    )
+    renderSeries()
+
+    const row3 = await screen.findByTestId('doc-row-3')
+    fireEvent.keyDown(row3, { key: 'ArrowDown' })
+    const row2 = screen.getByTestId('doc-row-2')
+    expect(document.activeElement).toBe(row2)
+
+    fireEvent.keyDown(row2, { key: ' ' })
+    await screen.findByTestId('doc-batch-bar')
+    expect(selectedCount()).toBe(1)
+
+    // Shift+↑ 在已选基础上扩选相邻行（区间并集；DOM 顺序是「子文件夹表 → 文档表」）
+    fireEvent.keyDown(row2, { key: 'ArrowUp', shiftKey: true })
+    expect(selectedCount()).toBe(2)
+    expect(screen.getByTestId('doc-select-3')).toBeChecked()
+
+    // Enter 打开聚焦行：文档 → 导航到编辑器
+    fireEvent.keyDown(screen.getByTestId('doc-row-2'), { key: 'Enter' })
+    await waitFor(() => expect(screen.getByTestId('doc-editor-stub')).toHaveTextContent('/w/10/documents/2'))
+    expect(patches).toEqual([])
+  })
+
+  it('Delete 有选中时删选中、无选中时删聚焦行，均二次确认', async () => {
+    const payloads: unknown[] = []
+    server.use(
+      http.post('/api/v1/workspaces/:wid/documents/batch', async ({ request }) => {
+        payloads.push(await request.json())
+        return HttpResponse.json({ action: 'delete', updated: 2, skipped: [] })
+      }),
+    )
+    renderSeries()
+
+    fireEvent.click(await screen.findByTestId('doc-select-2'))
+    await screen.findByTestId('doc-batch-bar')
+    fireEvent.keyDown(screen.getByTestId('doc-row-2'), { key: 'Delete' })
+
+    const dialog = await screen.findByRole('dialog')
+    expect(dialog).toHaveTextContent('删除选中的 1 项')
+    fireEvent.click(within(dialog).getByRole('button', { name: /^删\s*除$/ }))
+    await waitFor(() => expect(payloads).toEqual([{ action: 'delete', ids: [2] }]))
   })
 })

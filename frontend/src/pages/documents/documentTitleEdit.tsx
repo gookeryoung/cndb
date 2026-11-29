@@ -7,10 +7,13 @@
  *  - 成功后只失效 `['documents', wid]`，树与列表由 React Query 统一刷新。
  */
 
-import { useCallback, useState } from 'react'
-import { App as AntApp, Input } from 'antd'
+import { useCallback, useRef, useState } from 'react'
+import { App as AntApp, Button, Input } from 'antd'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { documentsApi } from '@/api/documents'
+
+/** 撤销 toast 的固定 key：连续改名时后一条替换前一条，避免堆叠 */
+const RENAME_MESSAGE_KEY = 'doc-rename-undo'
 
 /** 可编辑对象只需 id + title（列表行 / 树节点 / 文件夹卡片同构） */
 export interface TitleEditable {
@@ -37,14 +40,55 @@ export function useDocumentTitleEdit(workspaceId: number): DocumentTitleEditStat
   const qc = useQueryClient()
   const [editing, setEditing] = useState<{ id: number; original: string } | null>(null)
   const [value, setValue] = useState('')
+  /** 提交前的标题（需求 0199 C3）：成功后用它做「撤销」的反向 PATCH */
+  const previousTitleRef = useRef<string | null>(null)
+
+  const undoMutation = useMutation({
+    mutationFn: (vars: { id: number; title: string }) =>
+      documentsApi.updateMeta(workspaceId, vars.id, { title: vars.title }),
+    onSuccess: () => {
+      message.destroy(RENAME_MESSAGE_KEY)
+      message.success('已撤销')
+      void qc.invalidateQueries({ queryKey: ['documents', workspaceId] })
+    },
+    onError: (err: unknown) => message.error(err instanceof Error && err.message ? err.message : '撤销失败'),
+  })
+
+  /** 成功提示兼撤销入口：6s 内点「撤销」按原标题改回（需求 0199 C3） */
+  const offerUndo = useCallback(
+    (id: number, previous: string) => {
+      message.open({
+        key: RENAME_MESSAGE_KEY,
+        type: 'success',
+        duration: 6,
+        content: (
+          <span className="cn-doc-rename-toast">
+            已重命名
+            <Button
+              type="link"
+              size="small"
+              data-testid="doc-rename-undo"
+              onClick={() => undoMutation.mutate({ id, title: previous })}
+            >
+              撤销
+            </Button>
+          </span>
+        ),
+      })
+    },
+    [message, undoMutation],
+  )
 
   const mutation = useMutation({
     mutationFn: (vars: { id: number; title: string }) =>
       documentsApi.updateMeta(workspaceId, vars.id, { title: vars.title }),
-    onSuccess: () => {
-      message.success('已重命名')
+    onSuccess: (_data, vars) => {
       setEditing(null)
       setValue('')
+      const previous = previousTitleRef.current
+      previousTitleRef.current = null
+      if (previous != null) offerUndo(vars.id, previous)
+      else message.success('已重命名')
       void qc.invalidateQueries({ queryKey: ['documents', workspaceId] })
     },
     onError: (err: unknown) => {
@@ -71,6 +115,7 @@ export function useDocumentTitleEdit(workspaceId: number): DocumentTitleEditStat
       setValue('')
       return
     }
+    previousTitleRef.current = editing.original
     mutation.mutate({ id: editing.id, title })
   }, [editing, value, mutation])
 

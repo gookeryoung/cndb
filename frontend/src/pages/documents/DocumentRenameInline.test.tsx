@@ -94,6 +94,27 @@ describe('文档重命名就地化（需求 0197）', () => {
     expect(bodies).toEqual([])
   })
 
+  it('C3 改名后可撤销：点「撤销」按原标题反向 PATCH（需求 0199 C3）', async () => {
+    const bodies: unknown[] = []
+    server.use(
+      http.patch('/api/v1/workspaces/:wid/documents/:docId', async ({ request }) => {
+        bodies.push(await request.json())
+        return HttpResponse.json(mockDocuments[1])
+      }),
+    )
+    renderPage()
+
+    fireEvent.click(await screen.findByTestId('doc-row-rename-btn-2'))
+    const input = await screen.findByTestId('doc-rename-input')
+    fireEvent.change(input, { target: { value: '改错了' } })
+    fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' })
+    await waitFor(() => expect(bodies).toEqual([{ title: '改错了' }]))
+
+    const undo = await screen.findByTestId('doc-rename-undo')
+    fireEvent.click(undo)
+    await waitFor(() => expect(bodies).toEqual([{ title: '改错了' }, { title: '需求说明' }]))
+  })
+
   it('C3 F2 对聚焦行进入就地编辑', async () => {
     capturePatches()
     renderPage()

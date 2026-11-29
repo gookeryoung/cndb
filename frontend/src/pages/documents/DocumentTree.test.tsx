@@ -3,14 +3,16 @@
  */
 
 import { describe, expect, it, vi } from 'vitest'
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { Routes, Route, Outlet, useLocation } from 'react-router-dom'
 import { http, HttpResponse } from 'msw'
 import DocumentTree, {
     ancestorChain,
     buildDocTree,
     descendantIds,
+    flattenVisibleIds,
     planDropMove,
+    planMultiDrag,
 } from './DocumentTree'
 import { renderProviders } from '@/test/render-providers'
 import { mockDocuments, mockUser, server } from '@/test/msw'
@@ -50,6 +52,46 @@ describe('descendantIds 子孙集合', () => {
     it('含自身与全部子孙（用于移动环检测）', () => {
         const tree = buildDocTree(mockDocuments)
         expect(descendantIds(tree[0]).sort()).toEqual([1, 2, 3])
+    })
+})
+
+describe('flattenVisibleIds 可见顺序（需求 0199 C4）', () => {
+    it('未展开的子树不进入顺序，展开后按前序插入', () => {
+        const tree = buildDocTree(mockDocuments)
+        const nodes = tree.map(node => ({
+            key: node.id,
+            title: node.title,
+            children: node.children.length > 0 ? node.children.map(c => ({ key: c.id, title: c.title })) : undefined,
+        }))
+        expect(flattenVisibleIds(nodes, new Set())).toEqual([1])
+        expect(flattenVisibleIds(nodes, new Set(['1']))).toEqual([1, 2, 3])
+    })
+})
+
+describe('planMultiDrag 多选拖拽（需求 0199 C6）', () => {
+    const tree = buildDocTree(mockDocuments)
+
+    it('勾选的多项都移到目标父级', () => {
+        const ops = planMultiDrag(tree, [2, 3], 1, 0)
+        expect(ops).toEqual([
+            { id: 2, parent_id: 1 },
+            { id: 3, parent_id: 1 },
+        ])
+    })
+
+    it('拖到根层同级位置时 parent_id 为空（移回根目录）', () => {
+        // 目标 1 是根文件夹，rel=1 → 新父级 = 目标的父级 = null
+        const ops = planMultiDrag(tree, [2], 1, 1)
+        expect(ops).toEqual([{ id: 2, parent_id: undefined }])
+    })
+
+    it('目标非文件夹 / 全部落在目标子树内时整体拦截', () => {
+        // rel=0 要求目标是文件夹：2 是文档
+        expect(planMultiDrag(tree, [3], 2, 0)).toBeNull()
+        // 只勾了父文件夹 1，拖进它自己的子文件夹 3 → 全被防环过滤 → 拦截
+        expect(planMultiDrag(tree, [1], 3, 0)).toBeNull()
+        // 混合勾选时只跳过落在子树内的项，其余照常移动
+        expect(planMultiDrag(tree, [1, 2], 3, 0)).toEqual([{ id: 2, parent_id: 3 }])
     })
 })
 
@@ -374,6 +416,90 @@ describe('DocumentTree 组件', () => {
         fireEvent.click(screen.getByTestId('doc-tree-doc-2'))
         fireEvent.keyDown(screen.getByTestId('document-tree'), { key: 'F2', code: 'F2' })
         expect(screen.queryByTestId('doc-tree-rename-input')).toBeNull()
+    })
+
+    /** 取某节点行的勾选框（antd 渲染为 role=checkbox 的 span） */
+    function checkboxOf(nodeTestId: string): HTMLElement {
+        const row = screen.getByTestId(nodeTestId).closest('.ant-tree-treenode') as HTMLElement
+        return within(row).getByRole('checkbox') as HTMLElement
+    }
+
+    it('勾选两个节点出现批量条，点击节点仍导航（需求 0199 C4/C5）', async () => {
+        renderTree()
+        await screen.findByTestId('doc-tree-folder-1')
+        fireEvent.click(screen.getByTestId('doc-tree-folder-1'))
+        await waitFor(() => expect(screen.getByTestId('doc-tree-doc-2')).toBeVisible())
+
+        expect(screen.queryByTestId('doc-tree-batch-bar')).toBeNull()
+        fireEvent.click(checkboxOf('doc-tree-doc-2'))
+        fireEvent.click(checkboxOf('doc-tree-folder-3'))
+        const bar = await screen.findByTestId('doc-tree-batch-bar')
+        expect(bar).toHaveTextContent('已选 2 项')
+
+        // 勾选不影响点击导航语义（勾选框与标题是两条独立路径）
+        fireEvent.click(screen.getByTestId('doc-tree-doc-2'))
+        await waitFor(() =>
+            expect(screen.getByTestId('doc-editor-stub')).toHaveTextContent('/w/10/documents/2'))
+    })
+
+    it('Shift+勾选按可见顺序区间勾选（需求 0199 C4）', async () => {
+        renderTree()
+        await screen.findByTestId('doc-tree-folder-1')
+        fireEvent.click(screen.getByTestId('doc-tree-folder-1'))
+        await waitFor(() => expect(screen.getByTestId('doc-tree-doc-2')).toBeVisible())
+
+        // 可见顺序 = [1, 2, 3]：锚点 1，Shift 勾到 3 → 区间内三个节点全部勾上
+        fireEvent.click(checkboxOf('doc-tree-folder-1'))
+        expect(screen.getByTestId('doc-tree-batch-bar')).toHaveTextContent('已选 1 项')
+        fireEvent.click(checkboxOf('doc-tree-folder-3'), { shiftKey: true })
+
+        const bar = await screen.findByTestId('doc-tree-batch-bar')
+        expect(bar).toHaveTextContent('已选 3 项')
+        expect(checkboxOf('doc-tree-doc-2')).toBeChecked()
+    })
+
+    it('批量条：删除提交 action=delete 与勾选 ids（需求 0199 C5）', async () => {
+        const payloads: unknown[] = []
+        server.use(
+            http.post('/api/v1/workspaces/:wid/documents/batch', async ({ request }) => {
+                payloads.push(await request.json())
+                return HttpResponse.json({ action: 'delete', updated: 2, skipped: [] })
+            }),
+        )
+        renderTree()
+        await screen.findByTestId('doc-tree-folder-1')
+        fireEvent.click(screen.getByTestId('doc-tree-folder-1'))
+        await waitFor(() => expect(screen.getByTestId('doc-tree-doc-2')).toBeVisible())
+
+        fireEvent.click(checkboxOf('doc-tree-doc-2'))
+        fireEvent.click(checkboxOf('doc-tree-folder-3'))
+        await screen.findByTestId('doc-tree-batch-bar')
+        fireEvent.click(screen.getByTestId('doc-tree-batch-delete'))
+        fireEvent.click(await screen.findByRole('button', { name: /^删\s*除$/ }))
+
+        await waitFor(() => expect(payloads).toEqual([{ action: 'delete', ids: [2, 3] }]))
+    })
+
+    it('批量条：移动打开目标选择并提交 action=move（需求 0199 C5）', async () => {
+        const payloads: unknown[] = []
+        server.use(
+            http.post('/api/v1/workspaces/:wid/documents/batch', async ({ request }) => {
+                payloads.push(await request.json())
+                return HttpResponse.json({ action: 'move', updated: 1, skipped: [] })
+            }),
+        )
+        renderTree()
+        await screen.findByTestId('doc-tree-folder-1')
+        fireEvent.click(screen.getByTestId('doc-tree-folder-1'))
+        await waitFor(() => expect(screen.getByTestId('doc-tree-doc-2')).toBeVisible())
+
+        fireEvent.click(checkboxOf('doc-tree-doc-2'))
+        await screen.findByTestId('doc-tree-batch-bar')
+        fireEvent.click(screen.getByTestId('doc-tree-batch-move'))
+        // 默认目标（根目录）直接确认
+        fireEvent.click(await screen.findByRole('button', { name: /^移\s*动$/ }))
+
+        await waitFor(() => expect(payloads).toEqual([{ action: 'move', ids: [2], parent_id: 0 }]))
     })
 
     it('右键文件夹：移动到根目录提交 PATCH parent_id=0（移回根的约定）', async () => {

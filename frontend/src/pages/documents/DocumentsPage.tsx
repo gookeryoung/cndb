@@ -149,6 +149,8 @@ export default function DocumentsPage() {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const qc = useQueryClient()
+  // 键盘导航的落点容器（需求 0199 C7）：行顺序即视觉顺序
+  const pageRef = useRef<HTMLDivElement | null>(null)
   const workspaceId = Number(wid)
   const { isMobile, width } = useResponsive()
   // 窄桌面（如 900px 且侧栏展开）：标签 / 状态收进「筛选」气泡，保证页头仍为单行
@@ -202,7 +204,7 @@ export default function DocumentsPage() {
   }, [setSearchParams])
 
   const setParentId = useCallback((id: number | null) => {
-    setSelectedIds([])  // 进入下一层级时清空多选，避免跨层级误操作
+    // 需求 0199 C1：选择集跨层级保留（Finder / Notion 口径），只在批量操作成功与「取消选择」时清空
     updateParams({ parent: id })
   }, [updateParams])
 
@@ -401,6 +403,8 @@ export default function DocumentsPage() {
     mutationFn: (docId: number) => documentsApi.remove(workspaceId, docId),
     onSuccess: (_data, docId) => {
       message.success('已删除')
+      // 需求 0199 C1：只移除被删项，其余跨层级选择保留
+      setSelectedIds(prev => prev.filter(id => id !== docId))
       // 删除的是当前系列详情时回退到其上级
       if (docId === parentId) {
         const folderDoc = currentSeries?.folder
@@ -699,6 +703,12 @@ export default function DocumentsPage() {
     return map
   }, [treeQuery.data, listItems])
 
+  /** C2：已选里不在当前视图的项（其它层级 / 被筛选隐藏）——批量操作仍会包含它们 */
+  const notVisibleSelectedCount = useMemo(() => {
+    const visible = new Set(visibleOrder)
+    return selectedIds.filter(id => !visible.has(id)).length
+  }, [selectedIds, visibleOrder])
+
   /** 批量重命名弹窗的数据源（保持勾选顺序，缺失项自动忽略） */
   const batchRenameItems = useMemo(
     () => selectedIds.map(id => docById.get(id)).filter((d): d is { id: number; title: string } => !!d),
@@ -710,11 +720,80 @@ export default function DocumentsPage() {
     setCtxMenu({ x: event.clientX, y: event.clientY, doc })
   }
 
-  /** F2 就地重命名（需求 0197 C3）：无写权限时不拦截按键 */
+  /** 当前页面的行元素（按 DOM 顺序 = 视觉顺序，排除行内按钮等派生 testid） */
+  const rowElements = () =>
+    Array.from(pageRef.current?.querySelectorAll<HTMLElement>('[data-testid^="doc-row-"]') ?? [])
+      .filter(el => /^doc-row-\d+$/.test(el.dataset.testid ?? ''))
+
+  /** 删除确认（需求 0199 C7）：有选中删选中，否则删聚焦行；两者都二次确认 */
+  const confirmDelete = (doc: DocumentItem) => {
+    if (selectedIds.length > 0) {
+      modal.confirm({
+        title: `删除选中的 ${selectedIds.length} 项？`,
+        content: '文件夹将连同其中所有文档一起移入回收站。',
+        okText: '删除',
+        okType: 'danger',
+        cancelText: '取消',
+        onOk: () => batchMut.mutate({ action: 'delete', ids: selectedIds }),
+      })
+      return
+    }
+    modal.confirm({
+      title: doc.is_folder ? `删除文件夹「${doc.title}」？` : `确认删除「${doc.title}」？`,
+      okText: '删除',
+      okType: 'danger',
+      cancelText: '取消',
+      onOk: () => deleteMut.mutate(doc.id),
+    })
+  }
+
+  /**
+   * 行键盘（需求 0197 C3 / 0199 C7）：
+   * `F2` 就地重命名、`↑`/`↓` 移动焦点、`Shift+↑↓` 扩选、`Space` 切换选中、
+   * `Enter` 打开 / 下钻、`Delete` 删除（二次确认）。
+   */
   const handleRowKeyDown = (event: ReactKeyboardEvent<HTMLElement>, doc: DocumentItem) => {
-    if (event.key !== 'F2' || !canEdit) return
-    event.preventDefault()
-    titleEdit.start(doc)
+    if (event.key === 'F2') {
+      if (!canEdit) return
+      event.preventDefault()
+      titleEdit.start(doc)
+      return
+    }
+    const rows = rowElements()
+    const current = rows.indexOf(event.currentTarget as HTMLElement)
+    const rowIdAt = (index: number): number | null => {
+      const el = rows[index]
+      if (!el) return null
+      el.focus()
+      return Number((el.dataset.testid ?? '').replace('doc-row-', ''))
+    }
+    switch (event.key) {
+      case 'ArrowDown':
+      case 'ArrowUp': {
+        event.preventDefault()
+        const next = rowIdAt(current + (event.key === 'ArrowDown' ? 1 : -1))
+        if (next != null && event.shiftKey) selectRange(next)
+        return
+      }
+      case ' ':
+      case 'Spacebar': {
+        event.preventDefault()
+        toggleSelected(doc.id)
+        return
+      }
+      case 'Enter': {
+        event.preventDefault()
+        openDoc(doc)
+        return
+      }
+      case 'Delete': {
+        event.preventDefault()
+        confirmDelete(doc)
+        return
+      }
+      default:
+        return
+    }
   }
 
   /** 批量跨工作区移动时的「含几个文件夹」提示（ADR 0155） */
@@ -1275,7 +1354,7 @@ export default function DocumentsPage() {
     : false
 
   return (
-    <div style={{ padding: isMobile ? 10 : 16 }} onKeyDown={handlePageKeyDown}>
+    <div ref={pageRef} style={{ padding: isMobile ? 10 : 16 }} onKeyDown={handlePageKeyDown}>
       {/* 工具栏 */}
       {isMobile ? (
         /* 移动端工具栏（需求 0167 C1）：只保留一行；搜索按需展开，筛选进底部 Drawer */
@@ -1458,7 +1537,16 @@ export default function DocumentsPage() {
             >
               全选
             </Checkbox>
-            <Text type="secondary">已选 {selectedIds.length} 项</Text>
+            <Text type="secondary" data-testid="doc-batch-count">
+              已选 {selectedIds.length} 项{selectedFolderCount > 0 ? `（含 ${selectedFolderCount} 个文件夹）` : ''}
+            </Text>
+            {notVisibleSelectedCount > 0 && (
+              <Tooltip title="这些项不在当前视图（其它层级或被筛选隐藏），批量操作仍会包含它们">
+                <Text type="secondary" data-testid="doc-batch-offlevel">
+                  其中 {notVisibleSelectedCount} 项不在当前视图
+                </Text>
+              </Tooltip>
+            )}
             {/* 批量重命名（需求 0197 Q1 并入）：勾选 1 项直入就地输入框，≥2 项走规则弹窗 */}
             {canEdit && (
               <Tooltip title="重命名">

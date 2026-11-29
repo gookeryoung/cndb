@@ -4,10 +4,10 @@
 选中态由路由驱动（/w/:wid/documents/:docId），编辑文档时自动展开其祖先链。
 */
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import {
-  Tooltip, App as AntApp, Button, Dropdown, Empty, Input, Modal, Tree, TreeSelect } from 'antd'
+  Tooltip, App as AntApp, Button, Dropdown, Empty, Input, Modal, Space, Tree, TreeSelect, Typography } from 'antd'
 import type { DataNode } from 'antd/es/tree'
 import type { ChangeEvent } from 'react'
 import {
@@ -103,6 +103,44 @@ export interface DropOp {
 }
 
 /**
+ * 多选拖拽规划（需求 0199 C6）：把勾选集合里的每一项都移到目标父级。
+ *
+ * 返回 null 表示整体被拦截（目标不存在 / 目标非文件夹 / 全部项都在目标子树内）；
+ * 逐项跳过自身与「目标在其子树内」的项（防环），其余照常移动——与单节点拖拽同一口径。
+ */
+export function planMultiDrag(
+  roots: DocTreeNode[],
+  ids: number[],
+  targetId: number,
+  rel: DropRel,
+): DropOp[] | null {
+  const targetNode = findByKey(roots, targetId)
+  if (!targetNode) return null
+  if (rel === 0 && !targetNode.is_folder) return null
+  const newParentId = rel === 0 ? targetId : (targetNode.parent_id ?? null)
+  const movable = ids.filter(id => {
+    const node = findByKey(roots, id)
+    if (!node || id === targetId) return false
+    return newParentId == null || !new Set(descendantIds(node)).has(newParentId)
+  })
+  if (movable.length === 0) return null
+  return movable.map(id => ({ id, parent_id: newParentId ?? undefined }))
+}
+
+/** 展开态下的可见顺序（需求 0199 C4）：Shift 区间勾选按这份顺序取区间 */
+export function flattenVisibleIds(nodes: DataNode[], expanded: Set<string>): number[] {
+  const out: number[] = []
+  const walk = (list: DataNode[]) => {
+    for (const node of list) {
+      out.push(Number(node.key))
+      if (node.children && expanded.has(String(node.key))) walk(node.children as DataNode[])
+    }
+  }
+  walk(nodes)
+  return out
+}
+
+/**
  * 规划拖拽移动：返回需逐项 PATCH 的操作序列；返回 null 表示被拦截。
  *
  * 拦截条件：目标为拖拽节点自身或其子孙（防环）、或目标非文件夹却要求成为其子节点。
@@ -161,6 +199,8 @@ type DialogState =
   | { kind: 'move'; node: DocTreeNode }
   | null
 
+const { Text } = Typography
+
 export default function DocumentTree({ onNavigate }: { onNavigate?: () => void }) {
   const { wid, docId } = useParams<{ wid: string; docId?: string }>()
   const navigate = useNavigate()
@@ -175,6 +215,11 @@ export default function DocumentTree({ onNavigate }: { onNavigate?: () => void }
   const titleEdit = useDocumentTitleEdit(workspaceId)
   // F2 的落点：最近一次点击 / 右键的节点，缺省回落到路由选中的文档
   const [focusedId, setFocusedId] = useState<number | null>(null)
+  // 树内多选（需求 0199 C4）：勾选框不级联，与「点击导航」互不影响
+  const [checkedIds, setCheckedIds] = useState<number[]>([])
+  const checkAnchorRef = useRef<number | null>(null)
+  const [batchMoveOpen, setBatchMoveOpen] = useState(false)
+  const [batchMoveTarget, setBatchMoveTarget] = useState<number>(0)
 
   const [expandedKeys, setExpandedKeys] = useState<React.Key[]>([])
   const [keyword, setKeyword] = useState('')
@@ -258,6 +303,25 @@ export default function DocumentTree({ onNavigate }: { onNavigate?: () => void }
     onError: () => message.error('移动失败'),
   })
 
+  /** 树内批量移动 / 删除（需求 0199 C5）：复用文档批量端点，逐项 skipped 不中断整批 */
+  const batchMut = useMutation({
+    mutationFn: (payload: { action: 'move' | 'delete'; ids: number[]; parent_id?: number | null }) =>
+      documentsApi.batch(workspaceId, payload),
+    onSuccess: res => {
+      const label = res.action === 'move' ? '移动' : '删除'
+      if (res.skipped.length > 0) {
+        message.warning(`已${label} ${res.updated} 项，跳过 ${res.skipped.length} 项（${res.skipped[0].reason}）`)
+      } else {
+        message.success(`已${label} ${res.updated} 项`)
+      }
+      setCheckedIds([])
+      checkAnchorRef.current = null
+      setBatchMoveOpen(false)
+      invalidate()
+    },
+    onError: () => message.error('批量操作失败'),
+  })
+
   const deleteMut = useMutation({
     mutationFn: (id: number) => documentsApi.remove(workspaceId, id),
     onSuccess: () => {
@@ -309,6 +373,27 @@ export default function DocumentTree({ onNavigate }: { onNavigate?: () => void }
   const openNodeMenu = useCallback((node: DocTreeNode, x: number, y: number) => {
     setMenu({ open: true, x, y, node })
   }, [])
+
+  /** 勾选切换（需求 0199 C4）：不级联（checkStrictly），勾选也不影响点击导航 */
+  const toggleChecked = useCallback((id: number) => {
+    checkAnchorRef.current = id
+    setCheckedIds(prev => (prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]))
+  }, [])
+
+  /** Shift+勾选：按展开后的可见顺序取区间（并集，锚点缺失时退化为单点切换） */
+  const checkRange = useCallback((id: number, order: number[]) => {
+    const anchor = checkAnchorRef.current
+    const from = anchor == null ? -1 : order.indexOf(anchor)
+    const to = order.indexOf(id)
+    if (from < 0 || to < 0) {
+      toggleChecked(id)
+      return
+    }
+    const [lo, hi] = from <= to ? [from, to] : [to, from]
+    const range = order.slice(lo, hi + 1)
+    setCheckedIds(prev => Array.from(new Set([...prev, ...range])))
+    checkAnchorRef.current = id
+  }, [toggleChecked])
 
   /** 节点「更多」按钮：桌面悬停显现、触摸端常显；右键菜单在触摸设备不可达，必须有可点入口 */
   const moreButton = useCallback((node: DocTreeNode) => (
@@ -442,6 +527,24 @@ export default function DocumentTree({ onNavigate }: { onNavigate?: () => void }
     }
     return treeData.map(filter).filter((n): n is DocTreeNode => n !== null).map(toData)
   }, [treeData, keyword, titleRender])
+
+  /** 树内批量移动目标（需求 0199 C5）：全部文件夹，排除所选节点及其子孙（防环） */
+  const batchMoveTreeData = useMemo(() => {
+    if (!batchMoveOpen) return []
+    const excluded = new Set<number>()
+    for (const id of checkedIds) {
+      const node = findNodeById(treeData, id)
+      if (node) for (const cid of descendantIds(node)) excluded.add(cid)
+    }
+    const toOption = (node: DocTreeNode): DataNode & { value: number } => ({
+      key: node.id,
+      value: node.id,
+      title: node.title,
+      disabled: excluded.has(node.id),
+      children: node.children.filter(c => c.is_folder).map(toOption),
+    })
+    return [{ value: 0, title: '（根目录）', children: treeData.filter(n => n.is_folder).map(toOption) }]
+  }, [batchMoveOpen, checkedIds, treeData])
 
   /** 移动目标下拉数据：全部文件夹，排除自身及其子孙 */
   const moveTreeData = useMemo(() => {
@@ -642,6 +745,16 @@ export default function DocumentTree({ onNavigate }: { onNavigate?: () => void }
               // antd dropPosition 为展开列表绝对索引，换算为相对目标的 -1/0/1
               const posParts = String(info.node.pos).split('-')
               const rel = (info.dropPosition - Number(posParts[posParts.length - 1])) as DropRel
+              // 多选拖拽（需求 0199 C6）：拖动的是已勾选节点且勾选数 > 1 → 整批移入目标父级
+              if (checkedIds.length > 1 && checkedIds.includes(dragId)) {
+                const batchOps = planMultiDrag(treeData, checkedIds, targetId, rel)
+                if (!batchOps) {
+                  message.warning('不能移动到自身或其子孙节点内')
+                  return
+                }
+                dropMut.mutate(batchOps)
+                return
+              }
               const ops = planDropMove(treeData, dragId, targetId, rel)
               if (!ops || ops.length === 0) {
                 if (!ops) message.warning('不能移动到自身或其子孙节点内')
@@ -661,6 +774,16 @@ export default function DocumentTree({ onNavigate }: { onNavigate?: () => void }
               dropMut.mutate(ops)
             }}
             treeData={treeNodes}
+            /* 勾选框不级联（需求 0199 C4）：只表达「选中了哪几项」，不下发父子联动 */
+            checkable
+            checkStrictly
+            checkedKeys={{ checked: checkedIds, halfChecked: [] }}
+            onCheck={(_keys, info) => {
+              const id = Number(info.node.key)
+              const shiftKey = Boolean((info.nativeEvent as MouseEvent | undefined)?.shiftKey)
+              if (shiftKey) checkRange(id, flattenVisibleIds(treeNodes, expandedSet))
+              else toggleChecked(id)
+            }}
             expandedKeys={expandedKeys}
             selectedKeys={selectedId != null ? [selectedId] : []}
             onExpand={keys => setExpandedKeys(keys)}
@@ -682,6 +805,58 @@ export default function DocumentTree({ onNavigate }: { onNavigate?: () => void }
           />
         )}
       </div>
+
+      {/* 树内批量条（需求 0199 C5）：勾选任意节点后出现，移动 / 删除 / 取消 */}
+      {checkedIds.length > 0 && (
+        <div className="cn-doc-tree-batch" data-testid="doc-tree-batch-bar">
+          <Text type="secondary" style={{ fontSize: 'var(--cn-text-xs)' }}>已选 {checkedIds.length} 项</Text>
+          <Space size={4}>
+            <Tooltip title="移动所选到…">
+              <Button
+                size="small"
+                icon={<ApartmentOutlined />}
+                aria-label="移动所选到…"
+                data-testid="doc-tree-batch-move"
+                onClick={() => {
+                  setBatchMoveTarget(0)
+                  setBatchMoveOpen(true)
+                }}
+              />
+            </Tooltip>
+            <Tooltip title="删除所选">
+              <Button
+                size="small"
+                danger
+                icon={<DeleteOutlined />}
+                aria-label="删除所选"
+                data-testid="doc-tree-batch-delete"
+                loading={batchMut.isPending}
+                onClick={() => {
+                  modal.confirm({
+                    title: `删除选中的 ${checkedIds.length} 项？`,
+                    content: '文件夹将连同其中所有文档一起移入回收站。',
+                    okText: '删除',
+                    okType: 'danger',
+                    cancelText: '取消',
+                    onOk: () => batchMut.mutate({ action: 'delete', ids: checkedIds }),
+                  })
+                }}
+              />
+            </Tooltip>
+            <Button
+              size="small"
+              type="text"
+              data-testid="doc-tree-batch-clear"
+              onClick={() => {
+                setCheckedIds([])
+                checkAnchorRef.current = null
+              }}
+            >
+              取消
+            </Button>
+          </Space>
+        </div>
+      )}
 
       {/* 右键菜单：固定定位到点击位置 */}
       {menu.open && (
@@ -730,6 +905,27 @@ export default function DocumentTree({ onNavigate }: { onNavigate?: () => void }
           }}
           autoFocus
           data-testid="doc-tree-dialog-input"
+        />
+      </Modal>
+
+      {/* 树内批量移动弹窗（需求 0199 C5）：目标排除所选节点及其子孙 */}
+      <Modal
+        title={`移动选中的 ${checkedIds.length} 项到…`}
+        open={batchMoveOpen}
+        onCancel={() => setBatchMoveOpen(false)}
+        onOk={() => batchMut.mutate({ action: 'move', ids: checkedIds, parent_id: batchMoveTarget })}
+        confirmLoading={batchMut.isPending}
+        okText="移动"
+        cancelText="取消"
+        destroyOnHidden
+      >
+        <TreeSelect
+          style={{ width: '100%' }}
+          treeDefaultExpandAll
+          value={batchMoveTarget}
+          onChange={(v: number) => setBatchMoveTarget(v)}
+          treeData={batchMoveTreeData}
+          data-testid="doc-tree-batch-move-target"
         />
       </Modal>
 

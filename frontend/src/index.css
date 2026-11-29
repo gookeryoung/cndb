@@ -5672,6 +5672,35 @@ body.theme-dark [style*="color:'#94a3b8'"] {
   background: var(--cn-bg-selected-strong);
 }
 
+/* 左树勾选行（需求 0199 C4）：勾选框由 antd 渲染，勾中时整行铺选中底色。
+ * 用 antd 的 `-treenode-checkbox-checked` 类钩子，不用 `:has`（Chrome 81 基线不支持）。 */
+.cn-doc-tree .ant-tree-treenode-checkbox-checked .ant-tree-node-content-wrapper {
+  background: var(--cn-bg-selected);
+}
+
+.cn-doc-tree .ant-tree-treenode-checkbox-checked .ant-tree-node-content-wrapper:hover {
+  background: var(--cn-bg-selected-strong);
+}
+
+/* 树内批量条（需求 0199 C5）：贴在树面板底部，与工具栏同一条左基线 */
+.cn-doc-tree-batch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cn-space-xs);
+  padding: var(--cn-space-xs) var(--cn-space-sm);
+  border-top: 1px solid var(--cn-border);
+  background: var(--cn-bg-container);
+  flex: 0 0 auto;
+}
+
+/* 改名成功提示里的「撤销」按钮（需求 0199 C3）：贴住文案，不加额外间距 */
+.cn-doc-rename-toast {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cn-space-xs);
+}
+
 .cn-list-meta {
   display: flex;
   align-items: flex-start;
