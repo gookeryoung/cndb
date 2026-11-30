@@ -8,7 +8,7 @@
 - 日期：2026-12-06
 - 关联 ADR：`docs/adr/0209-table-graph-field-level.md`（承接 [0187](../adr/0187-table-link-graph.md) P0/P1，不改其 D1–D8 结论）
 - 关联前序：[0187](../adr/0187-table-link-graph.md)（关联图本体）、[0182](../requirements/0182-document-graph-explorer.md)/[0189](../requirements/0189-knowledge-graph-ui.md)（图谱交互范式）、[0188](../adr/0188-table-field-dictionary.md)（字段元数据与类型标签）、[0131](../adr/0131-lookup-redundant-columns.md)（lookup 投影口径）
-- 状态：**P0–P2 已落地**（2026-12-06 用户「按建议」确认后实施；ADR 0209 Accepted，提交 `fa5b2f6f`）
+- 状态：**P0–P2 已落地**（2026-12-06 用户「按建议」确认后实施；ADR 0209 Implemented，提交 `c24bd001`）
 
 ## 需求原句（逐字）
 
