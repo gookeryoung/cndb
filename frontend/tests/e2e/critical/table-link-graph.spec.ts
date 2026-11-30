@@ -74,13 +74,18 @@ type LinkGraphPayload = {
  *
  * 直接 goto，而不是点页签：本用例的第一条断言就是「点页签能到这里」，
  * 其余用例若也从点页签开始，会把入口回归的失败原因混进渲染断言里。
+ *
+ * **必须显式带 `view=overview`**（ADR 0209 C2）：需求 0209 起默认视图改为「结构」，
+ * 概览画布被 `display:none` 收起，不带参数时 `table-graph-canvas` 恒不可见 ——
+ * 这不是画布坏了，而是本 helper 的语义就是「打开**概览**画布」。结构视图另用
+ * `openSchema()`。
  */
 async function openGraph(page: Page, query = ""): Promise<LinkGraphPayload> {
     const graphResponse = page.waitForResponse(
         (r) => r.url().includes(`/workspaces/${wid}/tables/link-graph`) && r.status() === 200,
         { timeout: 30_000 },
     );
-    await page.goto(`/w/${wid}/tables/graph${query}`);
+    await page.goto(`/w/${wid}/tables/graph?view=overview${query ? `&${query}` : ""}`);
     const payload = (await (await graphResponse).json()) as LinkGraphPayload;
     await expect(page.getByTestId("table-graph-canvas")).toBeVisible({ timeout: 20_000 });
     return payload;
@@ -222,10 +227,13 @@ test("默认进入结构视图：表卡片列出字段（带类型标签）与�
     await expect(sourceCard).toContainText("所属目标");
     await expect(sourceCard).toContainText("关联");
 
-    // 关系线画出来了（SVG path），标签带字段名
+    // 关系线画出来了（SVG path），标签带字段名 + 基数。
+    // 注意不能取 `lines.first()`：seed 数据里本工作区已有别的关联线（如「所属项目 · 1:1」），
+    // 顺序取决于表顺序而非本轮新建的边，必须按字段名定位本轮那条。
     const lines = page.locator('[data-testid="table-graph-schema-lines"] g');
     await expect(lines.first()).toBeVisible({ timeout: 20_000 });
-    await expect(lines.first()).toContainText("所属目标");
+    await expect(lines.filter({ hasText: "所属目标" })).toHaveCount(1);
+    await expect(lines.filter({ hasText: "所属目标" }).first()).toContainText("所属目标");
 });
 
 test("结构视图与概览视图可互相切换（URL 即状态）", async ({ page }) => {
