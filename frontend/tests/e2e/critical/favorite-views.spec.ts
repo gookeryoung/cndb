@@ -3,6 +3,10 @@
  * 端到端链路：数据表视图栏星标收藏 → 主页右侧面板出现该视图（收起态行尾即有打开入口）→
  * 展开详情 →「打开视图」落回同一视图深链 → 取消收藏后面板回到空态。
  *
+ * 注意面板只挂在概览首页 `/home` 的右栏：需求 0206 把「我的视图」从 `/w`（全部工作区列表）
+ * 迁到了 `/home`，`/w` 已退化为纯工作区列表、不再渲染 `my-views-panel`。
+ * 本文件曾在两处跳 `/w`，于是面板永远找不到、每次必超时（CI run 46409722361 / 46438488421）。
+ *
  * 用例开始 / 结束都清空收藏，避免 admin 偏好跨用例残留。
  */
 import { test, expect } from "../fixtures/auth";
@@ -59,8 +63,8 @@ test.describe("主页「我的视图」收藏面板", () => {
       // 注意这里是视图栏星标的成功提示「已收藏「视图名」」，不是主页的「收藏工作区」分组标题。
       await expect(page.getByText(/已收藏「/).first()).toBeVisible({ timeout: 10000 });
 
-      // 2. 主页右侧面板出现该收藏
-      await page.goto("/w");
+      // 2. 概览首页（/home，不是 /w）右侧面板出现该收藏
+      await page.goto("/home");
       const panel = page.getByTestId("my-views-panel");
       await expect(panel).toBeVisible({ timeout: 10000 });
 
@@ -81,8 +85,8 @@ test.describe("主页「我的视图」收藏面板", () => {
       await page.waitForURL(new RegExp(`/w/${wid}/tables/${tid}\\?view=\\d+`));
       await settle(page);
 
-      // 4. 回主页取消收藏 → 面板空态
-      await page.goto("/w");
+      // 4. 回概览首页取消收藏 → 面板空态
+      await page.goto("/home");
       const panelAgain = page.getByTestId("my-views-panel");
       await panelAgain
         .locator('[data-testid^="my-view-expand-"]')

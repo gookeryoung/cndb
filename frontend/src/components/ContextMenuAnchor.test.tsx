@@ -1,10 +1,11 @@
 /** ContextMenuAnchor —— 右键菜单定位锚点（需求 0197 C4）.
  *
- * 钉住两件事：
- *  1) 非零尺寸：0×0 会让 `@rc-component/trigger` 的 `useAlign` 量出 0 缩放比后
- *     直接 return，弹层停在视口外（`inset: -1000vh auto auto -1000vw`）；
- *  2) 不吃点击：`pointerEvents: none`，锚点压在列表行上时不拦截行点击。
+ * 钉住三件事（任何一条破了菜单都会停在视口外 `inset: -1000vh auto auto -1000vw`）：
+ *  1) 非零尺寸：0×0 会让 `@rc-component/trigger` 的 `useAlign` 量出 0 缩放比后直接 return；
+ *  2) 转发 `ref`：trigger 靠 `cloneElement` 塞进来的 ref 取 `targetEle`，拿不到就整段对齐跳过；
+ *  3) 不吃点击：`pointerEvents: none`，锚点压在列表行上时不拦截行点击。
  */
+import { createRef } from 'react'
 import { describe, expect, it } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import ContextMenuAnchor from './ContextMenuAnchor'
@@ -21,5 +22,13 @@ describe('ContextMenuAnchor 右键菜单锚点', () => {
     expect(anchor.style.left).toBe('320px')
     expect(anchor.style.top).toBe('180px')
     expect(anchor.style.pointerEvents).toBe('none')
+  })
+
+  it('把 ref 转发到锚点 div（trigger 靠它拿 targetEle）', () => {
+    const ref = createRef<HTMLDivElement>()
+    render(<ContextMenuAnchor x={0} y={0} ref={ref} />)
+
+    // 不转发 ref 时 trigger 的 targetEle 为 null → useAlign 整段跳过 → 菜单落在视口外
+    expect(ref.current).toBe(screen.getByTestId('ctx-menu-anchor'))
   })
 })
