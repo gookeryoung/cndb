@@ -418,6 +418,17 @@ describe('MainLayout 顶部导航', () => {
         expect(screen.getByTestId('home-logo').querySelector('.cn-brand-word')).not.toBeNull()
     })
 
+    // 需求 0208 C1：主图标是用户第一反射入口，必须回**首页**而不是第二层的「全部工作区」
+    it('品牌块是真链接且指向首页 /home（需求 0208 C1 / C2）', async () => {
+        renderLayout(mockUser)
+
+        const brand = await screen.findByTestId('home-logo')
+        // 真 `<a href>`：可 Tab 聚焦、可中键新标签打开、AT 认作链接（与 0202 面包屑同口径）
+        expect(brand.tagName).toBe('A')
+        expect(brand).toHaveAttribute('href', '/home')
+        expect(brand).toHaveAttribute('aria-label', '返回首页')
+    })
+
     it('版本接口失败时不影响顶栏其余功能', async () => {
         server.use(
             http.get('/api/v1/system/about', () => new HttpResponse(null, { status: 500 })),
