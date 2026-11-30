@@ -55,5 +55,6 @@
 | `docs/adr/INDEX.md` | 26 KB | 一行一 ADR，可整读；找条目也可 `adr_index.py --grep` |
 | `AGENTS.md` | 11 KB | 必读，合理 |
 | `make flow` 输出 | 10941 B → **404 B** | 成功只打一行汇总（`PYTEST_VERBOSE=1` 看明细） |
+| `make frontend-coverage` 输出 | 42950 B → **152 B** | 同上，前端版（`VITEST_VERBOSE=1` 看明细） |
 
 真正拉高成本的是 **1.1 MB 的 CHANGELOG**，不是模型参数——先把它从读路径里拿掉，再谈 thinking 档位和窗口。

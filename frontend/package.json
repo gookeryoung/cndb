@@ -32,7 +32,7 @@
     "test:pure": "vitest run --project=pure",
     "test:pure:sync": "node scripts/pure-tests.mjs",
     "test:pure:check": "node scripts/pure-tests.mjs --check",
-    "test:coverage": "vitest run --coverage && node scripts/check-coverage.mjs",
+    "test:coverage": "node scripts/vitest_quiet.mjs run --coverage && node scripts/check-coverage.mjs",
     "test:coverage:html": "vitest run --coverage --coverage.reporter=text --coverage.reporter=json-summary --coverage.reporter=html && node scripts/check-coverage.mjs",
     "check:patches": "node scripts/check-patches.mjs",
     "scene:build": "cd scene-app && vite build",

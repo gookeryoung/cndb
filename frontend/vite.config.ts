@@ -311,8 +311,10 @@ export default defineConfig(({ mode }) => ({
         'src/**/*.d.ts',
         'src/vite-env.d.ts',
       ],
-      // 恒定只出 text + json-summary（后者供 check-coverage.mjs）；html 会写数百文件，
-      // 默认关闭，需要浏览时用 pnpm test:coverage:html。
+      // 恒定只出 json-summary（供 check-coverage.mjs 判门槛）+ text。
+      // text 表是给人看的：跑单个目录也会打印全仓每个文件的覆盖率，实测 43 KB——
+      // 而门禁从不读它。因此 test:coverage 走 scripts/vitest_quiet.mjs，成功时只留一行汇总；
+      // 需要看明细时用 pnpm test:coverage:html（会额外出 html 报告）。
       reporter: ['text', 'json-summary'],
       reportsDirectory: 'coverage',
     },
