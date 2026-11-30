@@ -208,45 +208,56 @@ export default function TeamListPage() {
 
   return (
     <div className="cn-page cn-page-width" data-testid="team-list-page">
-      <div className="cn-team-list-head">
-        <div>
-          <Title level={3} style={{ margin: 0 }} data-testid="team-list-title">
-            <TeamOutlined style={{ marginRight: 8 }} />全部团队
-          </Title>
-          <Text type="secondary">
-            团队是工作区的组织层：统一管理成员、策略与团队内工作区；数据权限仍在各工作区
-          </Text>
-        </div>
-        <Button
-          type="primary"
-          icon={<PlusOutlined />}
-          data-testid="team-list-create"
-          onClick={() => setCreateOpen(true)}
-          style={isMobile ? { flex: 1 } : undefined}
+      {/* 单板块：本页只做「团队列表」一件事（需求 0206 C3）。
+          0208 C4 续修：外壳与「全部工作区」共用同一把尺 `.cn-list-panel`
+          （标题 + 搜索 + 主操作 + 角色筛选 + 列表收进同一张卡片），
+          两页同一层级，切页时左右边界与留白不再跳。 */}
+      <div className="cn-list-panel" data-testid="team-list-panel">
+        {/* 工具栏 —— 与「全部工作区」同口径：移动端纵向堆叠（标题整行、搜索框占满、
+            按钮均分），桌面端标题在左、搜索与主操作在右，避免固定宽度导致横向溢出 */}
+        <div
+          className="cn-team-list-toolbar"
+          data-testid="team-list-toolbar"
+          style={{
+            flexDirection: isMobile ? 'column' : 'row',
+            justifyContent: 'space-between',
+            alignItems: isMobile ? 'stretch' : 'center',
+          }}
         >
-          新建团队
-        </Button>
-      </div>
-
-      {/* 工具栏：搜索 + 角色筛选（与全部工作区同范式，需求 0208 C4） */}
-      {!isLoading && teams.length > 0 && (
-        <>
-          <div className="cn-team-list-toolbar">
-            <SearchInput
-              size="middle"
-              placeholder="搜索团队名称 / 描述…"
-              style={{ width: isMobile ? '100%' : 260 }}
-              value={search}
-              onChange={event => setSearch((event.target as HTMLInputElement).value)}
-              data-testid="team-list-search"
-            />
-            <span className="cn-team-list-toolbar-hint" data-testid="team-list-filtered-count">
-              {filtered.length === teams.length
-                ? `共 ${teams.length} 个团队`
-                : `筛选出 ${filtered.length} / ${teams.length} 个团队`}
-            </span>
+          <div className="cn-team-list-head">
+            <Title level={3} style={{ margin: 0 }} data-testid="team-list-title">
+              <TeamOutlined style={{ marginRight: 8 }} />全部团队
+            </Title>
+            <Text type="secondary" className="cn-team-list-sub">
+              团队是工作区的组织层：统一管理成员、策略与团队内工作区；数据权限仍在各工作区
+            </Text>
           </div>
+          <div className="cn-team-list-actions">
+            {!isLoading && teams.length > 0 && (
+              <SearchInput
+                size="middle"
+                placeholder="搜索团队名称 / 描述…"
+                style={{ width: isMobile ? '100%' : 260 }}
+                value={search}
+                onChange={event => setSearch((event.target as HTMLInputElement).value)}
+                data-testid="team-list-search"
+              />
+            )}
+            <Button
+              type="primary"
+              icon={<PlusOutlined />}
+              data-testid="team-list-create"
+              onClick={() => setCreateOpen(true)}
+              style={isMobile ? { flex: 1 } : undefined}
+            >
+              新建团队
+            </Button>
+          </div>
+        </div>
 
+        {/* 角色筛选 chips + 筛选结果计数（与全部工作区的团队 chips 同一套样式与位置：
+            紧贴工具栏下方、列表之上） */}
+        {!isLoading && teams.length > 0 && (
           <div className="cn-ws-team-chips" role="group" aria-label="按我的团队角色筛选">
             {roleChips.map(chip => {
               const active = String(effectiveRole) === String(chip.value)
@@ -264,11 +275,15 @@ export default function TeamListPage() {
                 </button>
               )
             })}
+            <span className="cn-team-list-toolbar-hint" data-testid="team-list-filtered-count">
+              {filtered.length === teams.length
+                ? `共 ${teams.length} 个团队`
+                : `筛选出 ${filtered.length} / ${teams.length} 个团队`}
+            </span>
           </div>
-        </>
-      )}
+        )}
 
-      {isLoading ? (
+        {isLoading ? (
         /* 骨架屏改为行式，与工作区列表同口径（此前是 3 行段落骨架，切换页面会跳动） */
         <div data-testid="team-list-skeleton" role="status">
           <span style={{
@@ -346,7 +361,8 @@ export default function TeamListPage() {
             )
           })}
         </div>
-      )}
+        )}
+      </div>
 
       <CreateTeamModal
         open={createOpen}

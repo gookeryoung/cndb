@@ -6,14 +6,9 @@
  * （docs/DESIGN_SYSTEM.md §1.1 与 ADR 0116 的同一处置）。
  */
 
-.cn-team-list-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: var(--cn-space-md);
-  flex-wrap: wrap;
-  /* 纵向节奏由 `.cn-page` 的 gap 承担，这里不再叠 margin */
-}
+/* 工具栏：与「全部工作区」同口径（`WorkspaceList` 的 toolbar）——
+ * 桌面端一行（标题在左，搜索 + 主操作在右），移动端纵向堆叠（标题整行、搜索占满、按钮均分）。
+ * 方向 / 对齐由组件按 `isMobile` 写内联样式，这里只负责间距与换行。 */
 
 /* 需求 0208 C4：由「卡片网格」改为「分组行列表」，与全部工作区同范式。
  * 原先 auto-fill 多列卡片在团队一多时就无法按角色收窄、也放不下展开详情；
@@ -29,9 +24,32 @@
   align-items: center;
   gap: var(--cn-space-md);
   flex-wrap: wrap;
+  margin-bottom: var(--cn-space-lg);
 }
 
+/* 标题块：标题 + 一句说明（竖排），不参与右侧动作区伸缩 */
+.cn-team-list-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cn-space-2xs);
+  min-width: 0;
+}
+
+.cn-team-list-sub {
+  font-size: var(--cn-text-xs);
+}
+
+/* 右侧动作区：搜索框 + 新建按钮，窄屏允许换行 */
+.cn-team-list-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--cn-space-sm);
+  flex-wrap: wrap;
+}
+
+/* 筛选结果计数：与角色 chips 同行，靠右对齐（chips 容器自带 margin-bottom） */
 .cn-team-list-toolbar-hint {
+  margin-inline-start: auto;
   font-size: var(--cn-text-xs);
   color: var(--cn-text-muted);
 }

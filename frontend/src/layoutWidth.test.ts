@@ -46,13 +46,38 @@ describe('无工作区上下文三页的宽度口径', () => {
     expect(body).not.toContain('max-width')
   })
 
-  it('概览双列右栏可伸缩（280–360），不再写死 360 把主卡挤窄', () => {
-    const body = ruleBody(css, '.cn-home-landing-grid')
-    expect(body).toContain('minmax(0, 1fr) minmax(280px, 360px)')
+  it('全部工作区 / 全部团队共用同一面板外壳（`.cn-list-panel`，不得各写一份）', () => {
+    const body = ruleBody(css, '.cn-list-panel')
+    expect(body).toContain('border: 1px solid var(--cn-border)')
+    expect(body).toContain('border-radius: var(--cn-radius-lg)')
+    expect(body).toContain('padding: var(--cn-space-lg)')
+    // 旧名 `.cn-home-main` 已被复用成两页共用的外壳，不得再出现（否则会出现第二份声明）
+    expect(css).not.toContain('.cn-home-main')
   })
 
-  it('摘要行窄屏折行：auto-fit 兜底 + 移动端两列（第三项跨整行）', () => {
+  it('概览双列与摘要行共用同一把列尺（4 等分 + 同一 gap，内部边界不错位）', () => {
+    // 曾经：摘要行 auto-fit 4 等分（gap 8）、下方 `1fr + minmax(280,360)`（gap 16），
+    // 1360 容器上两套列宽把边界错开 34–42px，顶部小面板与「最近访问」始终对不齐。
+    const grid = ruleBody(css, '.cn-home-landing-grid')
+    expect(grid).toContain('grid-template-columns: repeat(4, minmax(0, 1fr))')
+    expect(grid).toContain('gap: var(--cn-space-xl)')
+    expect(ruleBody(css, '.cn-home-landing-main')).toContain('grid-column: 1 / span 3')
+    expect(ruleBody(css, '.cn-home-landing-aside')).toContain('grid-column: 4')
+
+    // 摘要行在同一个断点（BREAKPOINT.wide = 1600）换成同一组列定义与 gap
+    const wide = css.match(/@media \(min-width: 1600px\) \{ \.cn-home-summary \{([^}]*)\}/)
+    expect(wide?.[1] ?? '').toContain('repeat(4, minmax(0, 1fr))')
+    expect(wide?.[1] ?? '').toContain('gap: var(--cn-space-xl)')
+  })
+
+  it('窄于 1600 时双列堆叠且复位跨列，摘要行自动折行', () => {
+    const narrow = css.match(/@media \(max-width: 1599\.98px\) \{([^@]*)\}/)
+    expect(narrow?.[1] ?? '').toContain('grid-template-columns: minmax(0, 1fr)')
+    expect(narrow?.[1] ?? '').toContain('grid-column: auto')
     expect(ruleBody(css, '.cn-home-summary')).toContain('repeat(auto-fit, minmax(170px, 1fr))')
+  })
+
+  it('摘要行移动端两列（末项跨整行）', () => {
     const mobile = css.match(/@media \(max-width: 767\.98px\) \{ [^@]*\.cn-home-summary \{([^}]*)\}/)
     expect(mobile?.[1] ?? '').toContain('repeat(2, minmax(0, 1fr))')
     expect(css).toContain('.cn-home-summary-item:last-child { grid-column: 1 / -1; }')

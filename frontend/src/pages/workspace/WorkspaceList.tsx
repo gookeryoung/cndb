@@ -286,7 +286,7 @@ export default function WorkspaceList() {
           「我的视图」右栏与「我的团队」板块已迁到概览首页 `/home`，
           避免同一页并列三种职责（列表 / 我的视图 / 我的团队）。 */}
       <div className="cn-ws-list-page" data-testid="workspace-list-panel">
-        <div className="cn-home-main">
+        <div className="cn-list-panel">
           {/* 工具栏 —— 移动端纵向堆叠：标题整行、搜索框占满、按钮均分，避免固定宽度导致横向溢出 */}
           <div
             data-testid="workspace-list-toolbar"

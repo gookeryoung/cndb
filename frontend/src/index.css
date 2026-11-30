@@ -1869,12 +1869,27 @@ button.ant-btn-primary:not([disabled]):not(.ant-btn-dangerous):active {
   gap: var(--cn-space-xs);
 }
 
-/* 摘要行：一行 ≤3 项，窄屏自动折行而不是把三块挤成三条窄缝
- * （固定 repeat(3, 1fr) 在 375px 上每块仅 ~110px，数字与标签互相挤压）。 */
+/* 摘要行：窄屏按 minmax(170px) 自动折行，不把四块挤成窄缝
+ * （固定 4 列在 375px 上每块仅 ~80px，数字与标签互相挤压）。
+ *
+ * 超宽屏（≥ BREAKPOINT.wide）改用与下方 `.cn-home-landing-grid` **同一把列尺**：
+ * 同为 `repeat(4, minmax(0, 1fr))` + 同一个 gap。此前摘要行是 auto-fit 4 等分
+ * （每块 326px / gap 8），下方是 `1fr + minmax(280px,360px)`（952 + 360 / gap 16），
+ * 两套列宽在 1360 容器上把内部边界错开 34–42px —— 顶部第 3 块右边界压在
+ * 「最近访问」卡右侧之外，第 4 块又往右压进右栏，视觉上整行都在“错位”。
+ * 统一后：摘要第 1–3 块右边界 = 主栏右边界，第 4 块 = 右栏，右栏宽随列尺变化。 */
 .cn-home-summary {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
   gap: var(--cn-space-md);
+}
+
+/* 与 `.cn-home-landing-grid` 的 ≥1600 列定义必须保持一致（同一把尺，改一处要改两处） */
+@media (min-width: 1600px) {
+  .cn-home-summary {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--cn-space-xl);
+  }
 }
 
 /* 移动端固定两列：三项落到 2 + 1 时，让「待我处理」占满整行（行动型指标比左侧两项更长，
@@ -1923,23 +1938,45 @@ button.ant-btn-primary:not([disabled]):not(.ant-btn-dangerous):active {
 
 .cn-home-landing-grid {
   display: grid;
-  /* 右栏 280–360 可伸缩：原来定死 360px，内容区一变窄就把主卡挤到 500px 出头，
-     行内「名称 + 徽标 + 计数 + 时间」全被压成省略号。 */
-  grid-template-columns: minmax(0, 1fr) minmax(280px, 360px);
+  /* 4 等分列尺，与顶部摘要行（≥1600 的 `.cn-home-summary`）共用：
+     主栏占第 1–3 份、右栏占第 4 份，于是两行共用同一组纵向 gutter，
+     顶部 KPI 的边界与下方卡片的边界严丝合缝（见 `.cn-home-summary` 注释）。
+     右栏因此随内容区伸缩（约 300–326px），不再是有上下限的 `minmax(280px, 360px)`。 */
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--cn-space-xl);
   align-items: start;
 }
 
-.cn-home-landing-grid.is-mobile {
-  grid-template-columns: minmax(0, 1fr);
+.cn-home-landing-main {
+  grid-column: 1 / span 3;
 }
 
-/* 窄于 1600：内容区已不足「rail(260) + 主卡(≈900) + 右栏(360)」，右栏堆叠到主卡下方。
+.cn-home-landing-aside {
+  grid-column: 4;
+}
+
+/* 窄于 1600：内容区已不足「rail(260) + 主卡(≈900) + 右栏(≈320)」，右栏堆叠到主卡下方。
  * 阈值来自 `BREAKPOINT.wide`（tokens.ts），改标尺时同步。 */
 @media (max-width: 1599.98px) {
   .cn-home-landing-grid {
     grid-template-columns: minmax(0, 1fr);
   }
+
+  .cn-home-landing-main,
+  .cn-home-landing-aside {
+    grid-column: auto;
+  }
+}
+
+/* `is-mobile` 由 `useResponsive` 直接给单列：列尺只有 1 列，跨列声明必须显式复位，
+ * 否则主栏/右栏仍带着 4 列尺下的 `grid-column`。 */
+.cn-home-landing-grid.is-mobile {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.cn-home-landing-grid.is-mobile > .cn-home-landing-main,
+.cn-home-landing-grid.is-mobile > .cn-home-landing-aside {
+  grid-column: auto;
 }
 
 .cn-home-landing-main,
@@ -2030,38 +2067,17 @@ button.ant-btn-primary:not([disabled]):not(.ant-btn-dangerous):active {
   color: var(--cn-text-muted);
 }
 
-.cn-home-split {
-  display: grid;
-  /* 右栏定宽 360：原来 `calc(340px + 5vw)` 会随视口膨胀，宽屏把主卡挤得比右栏还空 */
-  grid-template-columns: minmax(0, 1fr) 360px;
-  gap: var(--cn-space-xl);
-  /* stretch：左右两板块（我的工作区 / 我的视图）高度一致，取二者较高者 */
-  align-items: stretch;
-}
-
-/* 左侧板块卡片：标题、搜索、新建/导入与工作区列表整合在同一卡片内（与右侧「我的视图」面板同款外观） */
-.cn-home-main {
+/* 列表页面板外壳（一把尺）：无工作区上下文的列表页把「标题 + 搜索 + 主操作 + 筛选 + 列表」
+ * 收进同一张卡片，与右栏「我的视图」面板同款外观。
+ * 使用方：全部工作区 `/w`（`WorkspaceList`）、全部团队 `/teams`（`TeamListPage`）——
+ * 两页同一层级、读起来必须是同一套语言，所以只留这一处声明（原名 `.cn-home-main`，
+ * 团队列表复用后已不是「home」专属，改名避免被当成首页私有样式再抄一份）。 */
+.cn-list-panel {
   min-width: 0;
   padding: var(--cn-space-lg);
   border: 1px solid var(--cn-border);
   border-radius: var(--cn-radius-lg);
   background: var(--cn-bg-container);
-}
-
-/* 右侧「我的视图」面板撑满栅格行高，与左侧卡片同高 */
-.cn-home-aside {
-  min-width: 0;
-}
-
-.cn-home-aside .cn-myviews-panel {
-  height: 100%;
-}
-
-/* 窄于 1600：内容区已不足「主页 rail(240) + 主卡(≈940) + 右栏(360)」，右栏堆叠到主卡下方 */
-@media (max-width: 1599.98px) {
-  .cn-home-split {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 
 /* 工作区行首拖拽把手 —— 只此一处绑定拖拽监听，行点击不受影响 */

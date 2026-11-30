@@ -9,7 +9,7 @@
  * 关键回归点：**本页不再 `<Navigate>` 到第一个团队**（0206 C3 之前 `/teams` 的行为）。
  */
 
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { http, HttpResponse } from 'msw'
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -163,6 +163,36 @@ describe('TeamListPage 团队列表', () => {
     expect(screen.getByTestId('location')).toHaveTextContent('/teams')
   })
 
+  it('与「全部工作区」同一面板范式：列表收进 cn-list-panel 卡片内（0208 C4 续修）', async () => {
+    server.use(http.get('/api/v1/teams', () => HttpResponse.json([teamA, teamB])))
+    renderList()
+
+    const panel = await screen.findByTestId('team-list-panel')
+    expect(panel).toHaveClass('cn-list-panel')
+    // 搜索框只在有团队时渲染（空态由 Empty 自己给引导），先等数据落地
+    await screen.findByTestId('team-list-search')
+    // 标题 / 搜索 / 新建 / 角色筛选 / 列表全部在同一张卡片内（不再散落在页面根节点下）
+    expect(within(panel).getByTestId('team-list-title')).toBeInTheDocument()
+    expect(within(panel).getByTestId('team-list-search')).toBeInTheDocument()
+    expect(within(panel).getByTestId('team-list-create')).toBeInTheDocument()
+    expect(within(panel).getByTestId('team-list-role-chip-all')).toBeInTheDocument()
+    expect(within(panel).getByTestId('team-list')).toBeInTheDocument()
+  })
+
+  it('搜索区与主操作同在工具栏动作区，筛选计数与角色 chips 同行（0208 C4 续修）', async () => {
+    server.use(http.get('/api/v1/teams', () => HttpResponse.json([teamA, teamB])))
+    renderList()
+
+    const toolbar = await screen.findByTestId('team-list-toolbar')
+    await screen.findByTestId('team-list-search')
+    const actions = toolbar.querySelector('.cn-team-list-actions') as HTMLElement
+    expect(actions).not.toBeNull()
+    expect(within(actions).getByTestId('team-list-search')).toBeInTheDocument()
+    expect(within(actions).getByTestId('team-list-create')).toBeInTheDocument()
+    // 筛选计数与 chips 同一容器（与全部工作区的 chips 位置一致，而非悬在工具栏里）
+    expect(screen.getByTestId('team-list-filtered-count').closest('.cn-ws-team-chips')).not.toBeNull()
+  })
+
   it('点击团队行进入团队详情页（详情页行为不变）', async () => {
     server.use(http.get('/api/v1/teams', () => HttpResponse.json([teamA, teamB])))
     const user = userEvent.setup()
@@ -203,5 +233,54 @@ describe('TeamListPage 团队列表', () => {
     await user.click(screen.getByRole('button', { name: /^创\s*建$/ }))
 
     expect(await screen.findByText(/已创建团队/)).toBeInTheDocument()
+  })
+})
+
+// ─────────────── 移动端适配：工具栏堆叠 + 搜索框占满 ───────────────
+// 与全部工作区同口径（回归背景：工具栏搜索框固定 260px 且不换行，375px 下横向溢出）。
+
+function setViewportWidth(width: number) {
+  Object.defineProperty(window, 'innerWidth', { value: width, configurable: true, writable: true })
+}
+
+function restoreViewport() {
+  delete (window as unknown as { innerWidth?: number }).innerWidth
+}
+
+/** 获取搜索框外层容器（SearchInput 为带 prefix 的 Input，style 落在 affix wrapper 上） */
+function getSearchWrapper(): HTMLElement {
+  const input = screen.getByPlaceholderText('搜索团队名称 / 描述…')
+  return input.closest('.ant-input-affix-wrapper') as HTMLElement
+}
+
+describe('TeamListPage 移动端适配', () => {
+  afterEach(restoreViewport)
+
+  it('移动端（375px）工具栏纵向堆叠，搜索框占满整行且新建按钮拉伸', async () => {
+    server.use(http.get('/api/v1/teams', () => HttpResponse.json([teamA, teamB])))
+    setViewportWidth(375)
+    renderList()
+
+    const toolbar = await screen.findByTestId('team-list-toolbar')
+    await screen.findByTestId('team-list-search')
+    expect(toolbar).toHaveStyle({ flexDirection: 'column' })
+    expect(toolbar).toHaveStyle({ alignItems: 'stretch' })
+
+    // 搜索框不再固定 260px，占满整行
+    expect(getSearchWrapper()).toHaveStyle({ width: '100%' })
+    // 新建按钮拉伸均分
+    expect(screen.getByTestId('team-list-create')).toHaveStyle({ flex: '1' })
+  })
+
+  it('桌面端工具栏横向一行（标题在左、搜索与新建在右）', async () => {
+    server.use(http.get('/api/v1/teams', () => HttpResponse.json([teamA, teamB])))
+    setViewportWidth(1440)
+    renderList()
+
+    const toolbar = await screen.findByTestId('team-list-toolbar')
+    await screen.findByTestId('team-list-search')
+    expect(toolbar).toHaveStyle({ flexDirection: 'row' })
+    expect(toolbar).toHaveStyle({ alignItems: 'center' })
+    expect(getSearchWrapper()).toHaveStyle({ width: '260px' })
   })
 })
