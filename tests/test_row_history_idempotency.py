@@ -2,6 +2,7 @@
 
 覆盖：
 - 历史：建行 v1、更新 diff 只含变化字段、软删 / 恢复各记一版、版本严格递增
+- 历史值可落库：日期 / 日期时间 / Decimal 先归一成 JSON 原生类型（否则整版历史被静默丢掉）
 - 撤销：按版本 old 生成新版本（不改历史）、可反复撤销、版本不存在 404
 - 权限：写范围外的行读历史 404
 - 幂等：同 key 重复请求只执行一次（回放首个响应）、同 key 不同请求体 409、
@@ -10,7 +11,9 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+import json
+from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
 
 import pytest
 
@@ -86,6 +89,51 @@ class TestBuildDiff:
         assert row_history.build_diff({"a": 1}, {"a": 1}) == {}
 
 
+class TestDiffJsonSafe:
+    """diff 落在 JSON 列：非原生类型必须归一，否则整条历史落库失败后被静默丢掉.
+
+    现场（2026-11-30 CI 日志）：`写入行历史失败（忽略）: TypeError: Object of type date
+    is not JSON serializable`——日期字段的值进 diff 后 `commit()` 就挂，行历史少一版。
+    """
+
+    def test_date_and_datetime_become_iso_text(self):
+        diff = row_history.build_diff(
+            {"日期": date(2024, 1, 15), "时间": datetime(2024, 1, 15, 10, 30)},
+            {"日期": date(2024, 1, 16), "时间": datetime(2024, 1, 15, 10, 31)},
+        )
+        assert diff == {
+            "日期": {"old": "2024-01-15", "new": "2024-01-16"},
+            "时间": {"old": "2024-01-15T10:30:00", "new": "2024-01-15T10:31:00"},
+        }
+        json.dumps(diff, ensure_ascii=False)  # 不抛 = 可落库
+
+    def test_same_instant_in_two_representations_is_not_a_change(self):
+        # 一个是 date 对象、一个是接口传来的同一天文本：归一后相等，不该记成一版变更
+        assert row_history.build_diff({"日期": date(2024, 1, 15)}, {"日期": "2024-01-15"}) == {}
+
+    def test_decimal_becomes_float_like_stored_number(self):
+        diff = row_history.build_diff({"金额": Decimal("1.50")}, {"金额": Decimal("2.25")})
+        assert diff == {"金额": {"old": 1.5, "new": 2.25}}
+        json.dumps(diff)
+
+    def test_nested_structures_are_normalized_recursively(self):
+        # 多选 / JSON 字段：diff 里是容器，容器里也可能是日期或 Decimal
+        diff = row_history.build_diff(
+            {"多选": [date(2024, 1, 15), Decimal("1.5")], "JSON": {"d": date(2024, 1, 15)}},
+            {"多选": [date(2024, 1, 16)], "JSON": {"d": {"n": date(2024, 1, 16)}}},
+        )
+        assert diff == {
+            "多选": {"old": ["2024-01-15", 1.5], "new": ["2024-01-16"]},
+            "JSON": {"old": {"d": "2024-01-15"}, "new": {"d": {"n": "2024-01-16"}}},
+        }
+        json.dumps(diff, ensure_ascii=False)
+
+    def test_bytes_are_decoded_not_dropped(self):
+        assert row_history.build_diff({"附件": b"ok"}, {"附件": b"bad\xff"}) == {
+            "附件": {"old": "ok", "new": "bad\\xff"}
+        }
+
+
 # ── 历史写入 ─────────────────────────────────────────
 
 
@@ -137,6 +185,22 @@ class TestRevisionRecording:
             rec.update_row(db.get_bind(), table, row["id"], {"数量": i}, db=db)
         versions = [r.version for r in row_history.list_revisions(db, table, row["id"], limit=100)]
         assert versions == list(range(6, 0, -1))
+
+    def test_date_values_are_persisted_not_dropped(self, db, table):
+        """日期字段的 diff 能落库（修前是 `TypeError` → 整版历史被 rollback 静默丢掉）."""
+        entry = row_history.record_revision(
+            db,
+            table,
+            1,
+            row_history.OP_UPDATE,
+            before={"日期": date(2024, 1, 15)},
+            after={"日期": date(2024, 1, 16)},
+        )
+        assert entry is not None
+        stored = row_history.list_revisions(db, table, 1)
+        assert [r.diff for r in stored] == [{"日期": {"old": "2024-01-15", "new": "2024-01-16"}}]
+        # 撤销拿 old 回写：ISO 文本是日期字段 `validate_value` 接受的格式，能原样写回
+        assert row_history.revert_values(stored[0]) == {"日期": "2024-01-15"}
 
 
 # ── 撤销 ─────────────────────────────────────────────

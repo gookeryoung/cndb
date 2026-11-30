@@ -273,6 +273,45 @@ test("结构视图：点表头打开该表", async ({ page }) => {
     await expect(page).toHaveURL(new RegExp(`/w/${wid}/tables/${sourceId}`), { timeout: 20_000 });
 });
 
+test("结构视图：卡片可收起，关系线走正交折线且不消失", async ({ page }) => {
+    test.skip(test.info().project.name === "chromium-anon", "anon 项目跳过");
+
+    await openSchema(page);
+
+    const card = page.getByTestId(`table-graph-schema-card-${sourceId}`);
+    await expect(card).toHaveAttribute("data-collapsed", "false", { timeout: 20_000 });
+
+    // 关系线只走直线 / 折线：path 里不能出现贝塞尔段（用户要求「不要曲线」）
+    const graphLine = page
+        .getByTestId("table-graph-schema-lines")
+        .locator("g")
+        .filter({ hasText: "所属目标" })
+        .first();
+    const d = await graphLine.locator("path").first().getAttribute("d");
+    expect(d).toBeTruthy();
+    expect(d).not.toMatch(/[CcQqSsTtAa]/);
+    // 折线路径形如 `M x y L x y L x y`（至少 3 个点：出线 → 转折 → 落点）
+    expect((d ?? "").match(/L/g)?.length ?? 0).toBeGreaterThanOrEqual(2);
+
+    // 收起：只留表头，字段行消失，线仍在（端点退化为表头）
+    await page.getByTestId(`table-graph-schema-toggle-${sourceId}`).click();
+    await expect(card).toHaveAttribute("data-collapsed", "true");
+    await expect(card.locator('[data-field-name="所属目标"]')).toHaveCount(0);
+    await expect(graphLine).toHaveCount(1);
+
+    // 展开全部 / 收起全部：一键开关
+    await page.getByTestId("table-graph-schema-collapse-all").click();
+    await expect(page.getByTestId(`table-graph-schema-card-${targetId}`)).toHaveAttribute(
+        "data-collapsed",
+        "true",
+    );
+    await page.getByTestId("table-graph-schema-collapse-all").click();
+    await expect(page.getByTestId(`table-graph-schema-card-${targetId}`)).toHaveAttribute(
+        "data-collapsed",
+        "false",
+    );
+});
+
 test("页签顺序：关联图排在数据分析之前（需求 0209 C1）", async ({ page }) => {
     test.skip(test.info().project.name === "chromium-anon", "anon 项目跳过");
 

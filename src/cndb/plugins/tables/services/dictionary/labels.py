@@ -131,7 +131,7 @@ def format_validation(field: DataField) -> list[str]:
         else:
             shown = "、".join(str(v) for v in expected) if isinstance(expected, list) else str(expected)
             condition = f"「{required_when['field']}」{op_label}「{shown}」"
-        lines.append(f"条件必填：{condition} 时本字段必填")
+        lines.append(f"条件必填：{condition}时本字段必填")
     return lines
 
 

@@ -78,10 +78,19 @@ function resolveLcpLimit(): { limit: number; source: string } {
   return { limit: LCP_FALLBACK_MS, source: `无 ${process.env.CI ? "ci" : "local"} 基线，回退 ${LCP_FALLBACK_MS}ms` };
 }
 
+/** 冷启动进表：**整个旅程只允许一次 document 加载**。
+ *
+ * 与 `journeys.spec.ts::gotoGrid` 同一口径（详见那里的长注释）：LCP 是 document 级
+ * 指标，`page.goto` 会重置 performance 时间线。旧测法是「`goto("/")` → 等 `/w`」
+ * 单文档；提交 29ba9ac6 为适配落地页改 `/home` 插入了第二次 `page.goto("/w")`，
+ * 于是读数变成「第二个文档的冷启动」，实测 fcp 468→868ms（×1.7）。
+ * `/w` 改经 rail 的「全部工作区」入口点击进入（`navigate` 是 SPA 跳转）。
+ */
 async function gotoGrid(page: Page) {
   await page.goto("/");
   await page.waitForURL(/\/home$/);
-  await page.goto("/w");
+  // SPA 跳转到 /w：不得用 page.goto（会重置 performance 时间线，见上方说明）
+  await page.getByTestId("home-nav-all").click();
   await page.waitForURL(/\/w$/);
 
   const firstRow = page.locator('[data-testid^="workspace-row-"]').first();

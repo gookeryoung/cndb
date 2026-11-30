@@ -144,6 +144,9 @@ Related: `src/cndb/plugins/tables/services/core/link_graph.py`、`src/cndb/plugi
 | D9 | 类型图标放哪 | 上移到 `utils/fieldTypeMeta.ts`，`FieldList` 再导出 | 全站类型元数据单一来源（H28），图里与字段面板必须同图标 | 「图里自建一份图标表」（第三份映射，迟早漂移） | `fieldTypeMeta.ts`、`FieldList.tsx` |
 | D10 | 隐藏字段是否显示 | **不显示**（按角色隐藏的字段在 schema 视图里也不出现） | H17 / H64：可见性即视图，不能因为「想看全部字段」就开旁路；表级 `hidden=true` 的字段仍显示但带「隐藏」徽标 | 「图上无视字段级权限」（等于把按角色隐藏的字段名泄露出去） | `build_table_schemas` |
 | D11 | 布局是否持久化 | 不持久化（会话内可拖动，重开回落确定性布局） | 持久化需新表 + 迁移 + `backup_io`（0187 P2 遗留项），与本次需求无必然关系 | 「本期一并做持久化」（把 S2 规模翻倍，且要评审备份往返口径） | — |
+| D12 | 连线形态用曲线还是折线 | **只用正交折线**（水平 / 垂直），`schemaLinkPath` 只输出 `M` / `L` | 需求 0209 第二轮原句「正规化的直线或者折线，不要曲线」；引脚明确：多层多边时贝塞尔曲线的控制点互相穿插，读者无法判断哪条线连到哪里；正交线的每一段都可以单独读，且能贴着列间隙 / 层间隙走，不压卡片（MySQL Workbench EER、dbdiagram 同口径） | 「保留贝塞尔曲线」（验收未通过）；「折线 + 圆角拐点」（Chrome 81 下 `stroke-linejoin` 表现一致但视觉差异可忽略，收益仅美观，先不加复杂度） | `schemaLayout.ts`（`linkPoints` / `linkChannelY` / `schemaLinkPath`） |
+| D13 | 「自适应布局」指什么 | 三件事一起做：① 列数由**结构视图容器可视宽度**决定（`schemaColumnCount`，1–6 列，未知宽度回退 4）；② 同一层按行分组、**行高取该行最高卡片**；③ 「适应宽度」等比缩小内容（永不自动放大） | 需求原句「需要自适应布局」；固定 4 列在窄屏上溢出、在宽屏上浪费，而列数只能由真实容器宽度决定（`window.innerWidth` 会被侧栏 / Inspector 吃掉）；行高写死 `SCHEMA_MAX_VISIBLE_ROWS` 的卡片高度会在收起后留下大片空洞 | 「按 window.innerWidth 断点切列数」（侧栏拖宽 / Inspector 出现时列数不跟随）；「自动放大到铺满」（小库会被放大成模糊大字） | `schemaLayout.ts`（`schemaColumnCount` / `fitZoomFor`）、`TableLinkGraphPage.tsx`（ResizeObserver 量宽 + `adaptWidth` 开关） |
+| D14 | 卡片展开 / 收起的状态归属与线的端点 | 卡片 `collapsed` 进布局对象（高度 = 表头），线的源端从字段行中线**退化为表头中线**、终点恒为表头边缘中线；状态会话内生效，不写 URL、不持久化 | 需求原句「支持展开和收起，收起时箭头由字段改为指向表头」；字段行不渲染后本来就没有可锚定的 y，退化为表头中线是唯一自洽的落点；若把收起态写进 URL，则每次点开关都会污染路由历史（与 D11 同类取舍） | 「收起态持久化到 URL / 数据库」（污染历史 + 需新表，收益只是刷新后保持）；「收起后隐藏该表的线」（用户要看的是拓扑，藏线等于丢信息） | `schemaLayout.ts`（`collapsed`）、`TableSchemaCards.tsx`（开关按钮）、`TableLinkGraphPage.tsx`（会话状态 + 全部收起） |
 
 ## Consequences
 
@@ -168,13 +171,17 @@ Related: `src/cndb/plugins/tables/services/core/link_graph.py`、`src/cndb/plugi
 | P0 | 已落地 | `src/cndb/plugins/tables/services/core/link_graph.py`、`src/cndb/plugins/tables/routers/tables.py`、`frontend/src/api/tables.ts`、`frontend/src/api/types/tables.ts`、`frontend/src/api/index.ts`、`frontend/src/layouts/MainLayout.tsx` | `tests/test_tables_link_graph.py`、`frontend/src/layouts/MainLayout.test.tsx`、`frontend/tests/e2e/critical/navigation.spec.ts` | `c24bd001` |
 | P1 | 已落地 | `frontend/src/pages/tables/schemaLayout.ts`、`frontend/src/pages/tables/TableSchemaCards.tsx`、`frontend/src/pages/tables/TableLinkGraphPage.tsx`、`frontend/src/pages/tables/TableLinkGraphPage.css`、`frontend/src/utils/fieldTypeIcons.tsx`、`frontend/src/pages/fields/FieldManager/FieldList.tsx` | `frontend/src/pages/tables/schemaLayout.test.ts`、`frontend/src/pages/tables/TableSchemaCards.test.tsx`、`frontend/src/pages/tables/TableLinkGraphPage.test.tsx`、`frontend/src/utils/fieldTypeIcons.test.tsx`、`frontend/tests/e2e/critical/table-link-graph.spec.ts` | `c24bd001` / `f36e8206` |
 | P2 | 已落地 | `frontend/src/pages/tables/TableLinkGraphPage.tsx`（类型图例 / LOD / 分批提示）、`frontend/src/pages/help/content/tutorials.tsx`、`docs/USER_DOC_MAP.md` | `frontend/src/pages/tables/TableLinkGraphPage.test.tsx`、`frontend/src/pages/help/HelpDocsPage.test.tsx` | `c24bd001` |
+| P3 | 已落地 | `frontend/src/pages/tables/schemaLayout.ts`、`frontend/src/pages/tables/TableSchemaCards.tsx`、`frontend/src/pages/tables/TableLinkGraphPage.tsx`、`frontend/src/pages/tables/TableLinkGraphPage.css` | `frontend/src/pages/tables/schemaLayout.test.ts`、`frontend/src/pages/tables/TableSchemaCards.test.tsx`、`frontend/src/pages/tables/TableLinkGraphPage.test.tsx`、`frontend/tests/e2e/critical/table-link-graph.spec.ts` | [未提交](../../CHANGELOG.md) |
 
 ## 交接（会话结束更新）
 
-- 当前阶段：P0–P2 全部落地（2026-12-06，用户「按建议」确认后一次做完）。
+- **e2e 待补跑**：P3 的 e2e 用例已写进 `tests/e2e/critical/table-link-graph.spec.ts`，但本轮未真机执行——工作区同时有另一个会话占用 8000 端口与 `.e2e-data`（见已知坑），不与其争用；串行后按 `E2E_PORT=... npx playwright test tests/e2e/critical/table-link-graph.spec.ts --project=chromium-authed` 补跑。
+
+- 当前阶段：P0–P3 全部落地（P0–P2 2026-12-06；P3 2026-11-30 第二轮验收反馈：自适应布局 / 正交折线 / 卡片收起）。
+- P3 已完成：① **自适应布局**（列数随容器宽 1–6 列、行高按行内最高卡片、`适应宽度` 等比缩小且不自动放大）；② **正交折线**（出线短段 + 列间隙纵向主干 + 层间隙横向通道 + 表头进线；同一卡片的多条边按目标位置错开主干；自关联右侧上行折回表头上边）；③ **展开 / 收起**（表头真按钮 + `aria-expanded`，收起后卡片只剩表头、线端点退化为表头中线，工具栏「收起全部 / 展开全部」）。
 - 已完成：① P0 后端契约（节点 `field_type_counts`、`GET /tables/link-graph/schema`、`link_cardinality` 纯函数、与主图共用的失效入口）；② P1 前端结构视图（`schemaLayout.ts` 确定性分层 + `TableSchemaCards.tsx` 卡片/字段行/关系线 + 页内双视图切换 + `fieldTypeIcons.tsx` 单一来源）；③ P2 类型图例、LOD 分级、帮助文档与 `USER_DOC_MAP`；④ 顺带修掉 `cov-changed` 的既有缺陷（子集运行被全局 `fail_under` 拦住，导致内环覆盖率门禁永远报「pytest run failed」）。
 - **e2e 真机验证（2026-12-06，`f36e8206`）**：`table-link-graph.spec.ts` 11/11、`navigation.spec.ts` 14/14 全绿。真机跑出两处 jsdom 盲区，已修：① 结构视图整块被判 hidden —— `.cn-tgraph-canvas-wrap` 是 `position:relative` 但不是 flex 容器，子节点 `flex:1` 无处可依、高度塌成 0（概览画布靠 `height:100%` 侥幸显示）；② `openGraph()` helper 语义是「打开概览画布」，默认视图改为结构后必然超时，改为显式带 `?view=overview`。
-- 下一步：① 需求方在真实工作区验收结构视图（尤其 50 表以上工作区的分批与 LOD 体验）；② 0187 P2 遗留的「卡片坐标持久化」仍未做（本 ADR D11 明确不做，需要时另立 S2）。
+- 下一步：① 需求方在真实工作区验收结构视图（尤其 50 表以上工作区的分批与 LOD 体验、P3 的自适应列数与收起体验）；② 0187 P2 遗留的「卡片坐标持久化」仍未做（本 ADR D11 明确不做，需要时另立 S2）。
 - 已知坑：
   - `make preflight` 当前 FAIL（`src/cndb/app.py` ruff `I001`，属工作区里 0208 的在途改动），开工前先修基线；纯文档轮走 `make check-docs`。
   - 结构视图的线必须与卡片在同一变换矩阵内计算（同 pan / zoom 状态），否则缩放后线与字段行错位（0187「复位 / 缩放锚点」同类坑）。
@@ -186,3 +193,6 @@ Related: `src/cndb/plugins/tables/services/core/link_graph.py`、`src/cndb/plugi
   - 字段类型图标的颜色**不能写成 `var(--cn-*)`**：`FIELD_TYPE_CATEGORY_COLORS` 给的是实际色值，理由同 0187 缺陷轮 ③（未声明的变量读成空串 → 全部回落成主色）。
   - **Windows 上 Playwright webServer 退出后子进程可能残留**（`uv` / `cndb serve` / `node`），占着 `.e2e-data/data/cndb.db` 让下一轮 `rm -rf` 失败、seed 报 `UNIQUE constraint failed: accounts.email`（实为旧库没删掉，不是种子数据重复）。重跑前先按命令行匹配清理残留进程，并等待数秒让文件句柄释放。
   - `cov-changed` 子集运行必须带 `--cov-fail-under=0`：全局 `fail_under = 95` 是给全量跑的，子集只覆盖 70% 会让 pytest 先退出 1，脚本误报「pytest run failed」（本轮实测修复，`tests/test_inner_loop_tools.py` 已钉住命令行参数）。
+  - **正交走线的纵向主干必须落在「列间隙」**（`x = 列边界 + stub`）：这条前提只因为「所有卡片同宽 + 同一列网格」才成立。将来若引入变宽卡片 / 自由列，主干就会压到卡片上，必须改成按列边界预先算通道（别在组件里临时调坐标）。
+  - **`schemaLinkPath` 不允许出现曲线段**：单测与 e2e 都钉着「逐段水平 / 垂直」「`d` 不含 `C/Q/S/T/A`」，误加贝塞尔会直接红——这是需求 0209 第二轮的硬口径，不要以「圆角更好看」为由放宽。
+  - **收起态的线端点不要单独维护**：源端 y 只能通过 `findFieldRow` 找不到时退化到表头中线来实现，不要在卡片组件里另算一套；拖动（`moveCard`）与收起都走同一个 `buildLinkLines`，两套几何必然错位。

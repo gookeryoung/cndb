@@ -158,24 +158,24 @@ class TestFormatValidation:
 
     def test_required_when_with_scalar_value(self) -> None:
         field = _field(config={"required_when": {"field": "状态", "op": "eq", "value": "已完成"}})
-        assert labels.format_validation(field) == ["条件必填：「状态」等于「已完成」 时本字段必填"]
+        assert labels.format_validation(field) == ["条件必填：「状态」等于「已完成」时本字段必填"]
 
     def test_required_when_with_list_value_joins_candidates(self) -> None:
         field = _field(config={"required_when": {"field": "类型", "op": "in", "value": ["A", "B"]}})
-        assert labels.format_validation(field) == ["条件必填：「类型」属于「A、B」 时本字段必填"]
+        assert labels.format_validation(field) == ["条件必填：「类型」属于「A、B」时本字段必填"]
 
     def test_required_when_empty_operator_has_no_value_part(self) -> None:
         # is_empty / is_not_empty 不带目标值：多写一个「「None」」就是文档噪声
         field = _field(config={"required_when": {"field": "备注", "op": "is_empty"}})
-        assert labels.format_validation(field) == ["条件必填：「备注」为空 时本字段必填"]
+        assert labels.format_validation(field) == ["条件必填：「备注」为空时本字段必填"]
 
     def test_required_when_unknown_operator_falls_back_to_raw_op(self) -> None:
         field = _field(config={"required_when": {"field": "备注", "op": "matches"}})
-        assert labels.format_validation(field) == ["条件必填：「备注」matches「None」 时本字段必填"]
+        assert labels.format_validation(field) == ["条件必填：「备注」matches「None」时本字段必填"]
 
     def test_required_when_defaults_to_eq(self) -> None:
         field = _field(config={"required_when": {"field": "状态", "value": "已完成"}})
-        assert labels.format_validation(field) == ["条件必填：「状态」等于「已完成」 时本字段必填"]
+        assert labels.format_validation(field) == ["条件必填：「状态」等于「已完成」时本字段必填"]
 
     @pytest.mark.parametrize("required_when", [{}, {"field": ""}, "状态", None])
     def test_required_when_without_field_is_ignored(self, required_when: Any) -> None:

@@ -92,6 +92,7 @@ function renderCanvas(over: Partial<Parameters<typeof TableSchemaCanvas>[0]> = {
     onOpenTable: vi.fn(),
     onSelectTable: vi.fn(),
     onMoveCard: vi.fn(),
+    onToggleCollapse: vi.fn(),
   }
   render(
     <TableSchemaCanvas
@@ -162,6 +163,7 @@ describe('结构视图卡片', () => {
         onOpenTable={onOpenTable}
         onSelectTable={vi.fn()}
         onMoveCard={vi.fn()}
+        onToggleCollapse={vi.fn()}
       />,
     )
     const line = screen.getByTestId('table-graph-schema-line-200')
@@ -196,6 +198,39 @@ describe('结构视图卡片', () => {
     renderCanvas({ activeFieldName: '所属项目' })
     expect(screen.getByTestId('table-graph-schema-field-22').className).toContain('cn-tgraph-schema-row-active')
     expect(screen.getByTestId('table-graph-schema-field-21').className).not.toContain('cn-tgraph-schema-row-active')
+  })
+
+  it('收起按钮：真按钮、aria-expanded 反映状态、不回触打开表', () => {
+    const handlers = renderCanvas()
+    const toggle = screen.getByTestId('table-graph-schema-toggle-2')
+    expect(toggle.tagName).toBe('BUTTON')
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    fireEvent.click(toggle)
+    expect(handlers.onToggleCollapse).toHaveBeenCalledWith(task)
+    expect(handlers.onOpenTable).not.toHaveBeenCalled()
+  })
+
+  it('收起态：只渲染表头，不渲染字段行，卡片高度等于表头', () => {
+    const layout = computeSchemaLayout([project, task], edges, 'all', { collapsed: new Set([2]) })
+    render(
+      <TableSchemaCanvas
+        layout={layout}
+        tableNameById={new Map([[1, '项目'], [2, '任务']])}
+        selectedTableId={null}
+        activeFieldName={null}
+        onPickField={vi.fn()}
+        onOpenTable={vi.fn()}
+        onSelectTable={vi.fn()}
+        onMoveCard={vi.fn()}
+        onToggleCollapse={vi.fn()}
+      />,
+    )
+    const card = screen.getByTestId('table-graph-schema-card-2')
+    expect(card).toHaveAttribute('data-collapsed', 'true')
+    expect(card).toHaveAttribute('data-field-rows', '0')
+    expect(within(card).queryAllByRole('button').filter(el => el.dataset.fieldName)).toHaveLength(0)
+    expect(screen.getByTestId('table-graph-schema-toggle-2')).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByTestId('table-graph-schema-field-22')).toBeNull()
   })
 
   it('选中表带选中态类', () => {

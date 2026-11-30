@@ -8,17 +8,23 @@ import { describe, expect, it } from 'vitest'
 
 import type { LinkGraphEdge, LinkSchemaField, LinkSchemaTable } from '@/api'
 import {
+  SCHEMA_CANVAS_PADDING,
   SCHEMA_CARD_HEADER_HEIGHT,
   SCHEMA_CARD_WIDTH,
+  SCHEMA_DEFAULT_COLUMNS,
   SCHEMA_FIELD_ROW_HEIGHT,
   SCHEMA_LOD_ZOOM,
+  SCHEMA_MAX_COLUMNS,
   SCHEMA_MAX_VISIBLE_ROWS,
   assignLayers,
   cardHeight,
   computeSchemaLayout,
   findFieldRow,
+  fitZoomFor,
   isKeyField,
+  linkChannelY,
   moveCard,
+  schemaColumnCount,
   schemaLinkLabelPosition,
   schemaLinkPath,
   shouldUseKeyFields,
@@ -179,7 +185,7 @@ describe('computeSchemaLayout', () => {
     expect(byId.get(1)!.y).toBeLessThan(byId.get(2)!.y)
   })
 
-  it('线从源字段行发出、落在目标卡片左边缘', () => {
+  it('线从源字段行发出、落在目标卡片表头', () => {
     const layout = computeSchemaLayout([projects, tasks], EDGES, 'all')
     const line = layout.lines[0]!
     const taskCard = layout.cards.find(card => card.table.id === 2)!
@@ -189,7 +195,9 @@ describe('computeSchemaLayout', () => {
       taskCard.y + SCHEMA_CARD_HEADER_HEIGHT + row.index * SCHEMA_FIELD_ROW_HEIGHT + SCHEMA_FIELD_ROW_HEIGHT / 2,
     )
     const projectCard = layout.cards.find(card => card.table.id === 1)!
-    expect(line.to.x).toBe(projectCard.x)
+    // 箭头落在目标表头中线（列相同时从右侧进线，横向段最短）
+    expect(line.to.y).toBe(projectCard.y + SCHEMA_CARD_HEADER_HEIGHT / 2)
+    expect([projectCard.x, projectCard.x + SCHEMA_CARD_WIDTH]).toContain(line.to.x)
     expect(line.cardinality).toBe('1:N')
   })
 
@@ -206,22 +214,25 @@ describe('computeSchemaLayout', () => {
     )
   })
 
-  it('虚拟目标（负 id）用虚线，且不带目标表名', () => {
+  it('虚拟目标（负 id）用虚线，且连线落在虚拟卡片上', () => {
     const virtual = { ...table(-2, '已删除 / 不可访问的表', []), virtual: true }
     const edges = [edge({ id: 200, source: 2, target: -2, target_state: 'trashed', cardinality: '1:1' })]
     const layout = computeSchemaLayout([tasks, virtual], edges, 'all')
     const line = layout.lines[0]!
+    const virtualCard = layout.cards.find(card => card.table.id === -2)!
     expect(line.targetState).toBe('trashed')
-    expect(line.to.x).toBe(layout.cards.find(card => card.table.id === -2)!.x)
+    expect([virtualCard.x, virtualCard.x + SCHEMA_CARD_WIDTH]).toContain(line.to.x)
+    expect(line.to.y).toBe(virtualCard.y + SCHEMA_CARD_HEADER_HEIGHT / 2)
   })
 
-  it('自关联画右侧回环（起点与终点同卡）', () => {
+  it('自关联画右侧上行的正交回环，箭头落在表头上边缘', () => {
     const edges = [edge({ id: 300, source: 2, target: 2, field_name: '标题', cardinality: 'N:M' })]
     const layout = computeSchemaLayout([tasks], edges, 'all')
     const line = layout.lines[0]!
+    const card = layout.cards[0]!
     expect(line.selfLoop).toBe(true)
-    expect(line.to.x).toBe(line.from.x)
-    expect(schemaLinkPath(line)).toContain('C')
+    expect(line.to).toEqual({ x: card.x + SCHEMA_CARD_WIDTH / 2, y: card.y })
+    expect(schemaLinkPath(line)).not.toContain('C')
   })
 
   it('边端点不在布局里时跳过（筛选后仍能安全渲染）', () => {
@@ -235,11 +246,42 @@ describe('computeSchemaLayout', () => {
 
   it('同层多表横向排布，超出列数换行', () => {
     const many = Array.from({ length: 6 }, (_, i) => table(10 + i, `表${i}`, [field({ id: 200 + i, name: 'f' })]))
-    const layout = computeSchemaLayout(many, [], 'all')
+    const layout = computeSchemaLayout(many, [], 'all', { columns: 2 })
     const xs = layout.cards.map(card => card.x)
-    expect(new Set(xs).size).toBeGreaterThan(1)
-    // 同层卡片都在同一 layer
-    expect(new Set(layout.cards.map(card => card.layer))).toEqual(new Set([0]))
+    expect(new Set(xs).size).toBe(2)
+    expect(new Set(layout.cards.map(card => card.y)).size).toBe(3)
+  })
+
+  it('列数自适应：可视宽度变化时列数与内容宽度跟着变', () => {
+    // 一张卡片 + 间距 ≈ 332；宽 800 只放得下 2 列，宽 2000 能放 6 列（上限）
+    expect(schemaColumnCount(800)).toBe(2)
+    expect(schemaColumnCount(2000)).toBe(SCHEMA_MAX_COLUMNS)
+    // 未知宽度（首帧 / 单测）回退默认列数
+    expect(schemaColumnCount(0)).toBe(SCHEMA_DEFAULT_COLUMNS)
+    expect(schemaColumnCount(undefined)).toBe(SCHEMA_DEFAULT_COLUMNS)
+
+    const many = Array.from({ length: 6 }, (_, i) => table(10 + i, `表${i}`, [field({ id: 200 + i, name: 'f' })]))
+    const narrow = computeSchemaLayout(many, [], 'all', { availableWidth: 400 })
+    const wide = computeSchemaLayout(many, [], 'all', { availableWidth: 2000 })
+    expect(new Set(narrow.cards.map(card => card.y)).size).toBe(6)
+    expect(new Set(wide.cards.map(card => card.y)).size).toBe(1)
+    expect(narrow.height).toBeGreaterThan(wide.height)
+  })
+
+  it('收起：卡片只剩表头，字段行不渲染，出线退化为表头中线', () => {
+    const expanded = computeSchemaLayout([projects, tasks], EDGES, 'all')
+    const collapsed = computeSchemaLayout([projects, tasks], EDGES, 'all', { collapsed: new Set([2]) })
+    const taskCard = collapsed.cards.find(card => card.table.id === 2)!
+    expect(taskCard.collapsed).toBe(true)
+    expect(taskCard.rows).toHaveLength(0)
+    expect(taskCard.height).toBe(SCHEMA_CARD_HEADER_HEIGHT)
+    const line = collapsed.lines[0]!
+    expect(line.from.y).toBe(taskCard.y + SCHEMA_CARD_HEADER_HEIGHT / 2)
+    expect(line.to.y).toBe(
+      collapsed.cards.find(card => card.table.id === 1)!.y + SCHEMA_CARD_HEADER_HEIGHT / 2,
+    )
+    // 收起后同层整体更矮（行高按该行最高卡片计算，不留空洞）
+    expect(collapsed.height).toBeLessThan(expanded.height)
   })
 })
 
@@ -257,18 +299,68 @@ describe('moveCard 与线几何', () => {
     expect(moved.lines[0]!.from.y).toBe(layout.lines[0]!.from.y + 30)
   })
 
-  it('schemaLinkPath：普通边走三次贝塞尔，自关联画回环', () => {
+  it('schemaLinkPath：全程正交折线（无曲线段），起点在源卡片右边缘', () => {
     const layout = computeSchemaLayout([projects, tasks], EDGES, 'all')
-    const normal = schemaLinkPath(layout.lines[0]!)
-    expect(normal.startsWith('M ')).toBe(true)
-    expect(normal.split('C')).toHaveLength(2)
+    const line = layout.lines[0]!
+    const path = schemaLinkPath(line)
+    expect(path.startsWith('M ')).toBe(true)
+    expect(path).not.toContain('C')
+    expect(path.split('L')).toHaveLength(line.points.length)
+    // 逐段必须水平或垂直
+    for (let i = 1; i < line.points.length; i += 1) {
+      const a = line.points[i - 1]!
+      const b = line.points[i]!
+      expect(a.x === b.x || a.y === b.y).toBe(true)
+    }
   })
 
-  it('schemaLinkLabelPosition：普通线取中点，自关联取右侧', () => {
+  it('schemaLinkLabelPosition：落在最长一段的中点上', () => {
     const layout = computeSchemaLayout([projects, tasks], EDGES, 'all')
     const line = layout.lines[0]!
     const pos = schemaLinkLabelPosition(line)
-    expect(pos.x).toBe((line.from.x + line.to.x) / 2)
-    expect(pos.y).toBe((line.from.y + line.to.y) / 2)
+    let best = 0
+    let mid = { x: 0, y: 0 }
+    for (let i = 1; i < line.points.length; i += 1) {
+      const a = line.points[i - 1]!
+      const b = line.points[i]!
+      const length = Math.abs(b.x - a.x) + Math.abs(b.y - a.y)
+      if (length > best) {
+        best = length
+        mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
+      }
+    }
+    // 标签相对段中点最多偏移 6px（避让线本身）
+    expect(Math.abs(pos.x - mid.x)).toBeLessThanOrEqual(6)
+    expect(Math.abs(pos.y - mid.y)).toBeLessThanOrEqual(6)
+  })
+})
+
+describe('fitZoomFor 与通道选择', () => {
+  it('内容窄于视口保持 100%，宽了才按比例缩小', () => {
+    expect(fitZoomFor(1000, 800)).toBe(1)
+    expect(fitZoomFor(1000, 2000)).toBe(0.5)
+    expect(fitZoomFor(0, 2000)).toBe(1)
+    expect(fitZoomFor(undefined, 2000)).toBe(1)
+  })
+
+  it('linkChannelY 落在两张卡片之间的层间隙', () => {
+    const layout = computeSchemaLayout([projects, tasks], EDGES, 'all')
+    const source = layout.cards.find(card => card.table.id === 2)!
+    const target = layout.cards.find(card => card.table.id === 1)!
+    const channelY = linkChannelY(source, target)
+    expect(channelY).toBeGreaterThan(target.y + target.height)
+    expect(channelY).toBeLessThan(source.y)
+  })
+
+  it('画布留白保证自关联回环与左侧进线仍在正坐标内', () => {
+    const layout = computeSchemaLayout([tasks], [edge({ id: 1, source: 2, target: 2, field_name: '标题' })], 'all')
+    expect(layout.cards[0]!.x).toBe(SCHEMA_CANVAS_PADDING)
+    expect(layout.cards[0]!.y).toBe(SCHEMA_CANVAS_PADDING)
+    for (const line of layout.lines) {
+      for (const point of line.points) {
+        expect(point.x).toBeGreaterThanOrEqual(0)
+        expect(point.y).toBeGreaterThanOrEqual(0)
+      }
+    }
   })
 })

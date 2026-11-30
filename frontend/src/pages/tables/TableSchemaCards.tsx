@@ -9,7 +9,14 @@
  */
 import { useMemo, useRef } from 'react'
 import { Tooltip, Typography } from 'antd'
-import { ApartmentOutlined, LockOutlined, NumberOutlined, StarOutlined } from '@ant-design/icons'
+import {
+  ApartmentOutlined,
+  DownOutlined,
+  LockOutlined,
+  NumberOutlined,
+  RightOutlined,
+  StarOutlined,
+} from '@ant-design/icons'
 
 import type { LinkGraphEdge, LinkSchemaField, LinkSchemaTable } from '@/api'
 import { getFieldTypeLabel } from '@/utils/fieldTypeMeta'
@@ -160,6 +167,8 @@ interface SchemaCanvasProps {
   onSelectTable: (table: LinkSchemaTable) => void
   /** 拖动卡片结束后的位移（会话内生效，不持久化，ADR 0209 D11） */
   onMoveCard: (tableId: number, dx: number, dy: number) => void
+  /** 展开 / 收起单张卡片（收起后线端点退化为表头，见 schemaLayout 文件头） */
+  onToggleCollapse: (table: LinkSchemaTable) => void
 }
 
 /** 结构画布：卡片层 + 线层（同一变换） */
@@ -172,6 +181,7 @@ export function TableSchemaCanvas({
   onOpenTable,
   onSelectTable,
   onMoveCard,
+  onToggleCollapse,
 }: SchemaCanvasProps) {
   const stageStyle = useMemo(
     () => ({ width: Math.max(layout.width, SCHEMA_CARD_WIDTH), height: Math.max(layout.height, 120) }),
@@ -228,6 +238,7 @@ export function TableSchemaCanvas({
           onOpenTable={onOpenTable}
           onSelectTable={onSelectTable}
           onMoveCard={onMoveCard}
+          onToggleCollapse={onToggleCollapse}
         />
       ))}
     </div>
@@ -243,6 +254,7 @@ interface SchemaCardProps {
   onOpenTable: (table: LinkSchemaTable) => void
   onSelectTable: (table: LinkSchemaTable) => void
   onMoveCard: (tableId: number, dx: number, dy: number) => void
+  onToggleCollapse: (table: LinkSchemaTable) => void
 }
 
 function SchemaCard({
@@ -254,6 +266,7 @@ function SchemaCard({
   onOpenTable,
   onSelectTable,
   onMoveCard,
+  onToggleCollapse,
 }: SchemaCardProps) {
   const { table } = card
   /** 拖动起点：只记在 ref 里，不触发重渲染（拖动中保持卡片跟手是浏览器的天然行为） */
@@ -277,6 +290,8 @@ function SchemaCard({
       style={{ left: card.x, top: card.y, width: card.width, height: card.height }}
       data-testid={`table-graph-schema-card-${table.id}`}
       data-layer={card.layer}
+      data-collapsed={card.collapsed ? 'true' : 'false'}
+      data-field-rows={card.rows.length}
       aria-label={table.name}
       onMouseDown={() => onSelectTable(table)}
     >
@@ -309,30 +324,49 @@ function SchemaCard({
             {table.field_total}
           </Text>
         </Tooltip>
+        {table.virtual ? null : (
+          <button
+            type="button"
+            className="cn-tgraph-schema-card-toggle"
+            data-testid={`table-graph-schema-toggle-${table.id}`}
+            aria-expanded={!card.collapsed}
+            aria-label={card.collapsed ? `展开「${table.name}」的字段` : `收起「${table.name}」的字段`}
+            title={card.collapsed ? '展开字段' : '收起字段'}
+            onClick={event => {
+              // 收起按钮不触发「打开表」与卡片拖动
+              event.stopPropagation()
+              onToggleCollapse(table)
+            }}
+          >
+            {card.collapsed ? <RightOutlined /> : <DownOutlined />}
+          </button>
+        )}
       </header>
-      <div className="cn-tgraph-schema-card-body">
-        {card.rows.length === 0 ? (
-          <Text type="secondary" className="cn-tgraph-schema-card-empty">
-            {table.virtual ? table.description : '暂无可见字段'}
-          </Text>
-        ) : (
-          card.rows.map(row => (
-            <FieldRow
-              key={row.field.id}
-              field={row.field}
-              index={row.index}
-              hint={fieldHint(row.field, tableNameById)}
-              active={activeFieldName != null && row.field.name === activeFieldName}
-              onPick={field => onPickField(table, field)}
-            />
-          ))
-        )}
-        {card.hiddenRowCount > 0 && (
-          <Text type="secondary" className="cn-tgraph-schema-card-more">
-            还有 {card.hiddenRowCount} 个字段
-          </Text>
-        )}
-      </div>
+      {card.collapsed ? null : (
+        <div className="cn-tgraph-schema-card-body">
+          {card.rows.length === 0 ? (
+            <Text type="secondary" className="cn-tgraph-schema-card-empty">
+              {table.virtual ? table.description : '暂无可见字段'}
+            </Text>
+          ) : (
+            card.rows.map(row => (
+              <FieldRow
+                key={row.field.id}
+                field={row.field}
+                index={row.index}
+                hint={fieldHint(row.field, tableNameById)}
+                active={activeFieldName != null && row.field.name === activeFieldName}
+                onPick={field => onPickField(table, field)}
+              />
+            ))
+          )}
+          {card.hiddenRowCount > 0 && (
+            <Text type="secondary" className="cn-tgraph-schema-card-more">
+              还有 {card.hiddenRowCount} 个字段
+            </Text>
+          )}
+        </div>
+      )}
     </section>
   )
 }

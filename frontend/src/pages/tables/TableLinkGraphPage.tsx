@@ -58,6 +58,7 @@ import { getFieldTypeIcon, getFieldTypeIconColor } from '@/utils/fieldTypeIcons'
 import { getFieldTypeLabel } from '@/utils/fieldTypeMeta'
 import {
   computeSchemaLayout,
+  fitZoomFor,
   moveCard,
   shouldUseKeyFields,
   type SchemaLayout,
@@ -580,7 +581,13 @@ export default function TableLinkGraphPage() {
   const [schemaLayout, setSchemaLayout] = useState<SchemaLayout | null>(null)
   /** 字段类型图例的单选高亮（null = 全部） */
   const [schemaTypeFilter, setSchemaTypeFilter] = useState<string | null>(null)
-
+  /** 收起的表（会话内）：收起后卡片只剩表头，线端点退化为表头（ADR 0209 D12） */
+  const [collapsedTables, setCollapsedTables] = useState<Set<number>>(() => new Set())
+  /** 「适应宽度」：默认开启，手动缩放后关闭（复位重新打开） */
+  const [schemaAutoFit, setSchemaAutoFit] = useState(true)
+  /** 结构视图滚动容器的可视宽度：决定自适应列数（未知时为 0，回退 4 列） */
+  const [schemaViewportWidth, setSchemaViewportWidth] = useState(0)
+  const schemaScrollRef = useRef<HTMLDivElement | null>(null)
   const degrees = useMemo(() => buildDegrees(nodes, edges), [nodes, edges])
   const scope = useMemo(
     () => (focusId != null ? collectNeighborhood(edges, focusId, focusDepth) : null),
@@ -654,9 +661,44 @@ export default function TableLinkGraphPage() {
   }, [schemaTables, schemaTypeFilter])
 
   const computedSchemaLayout = useMemo(
-    () => computeSchemaLayout(layoutTables, visible.edges, schemaLod),
-    [layoutTables, visible.edges, schemaLod],
+    () =>
+      computeSchemaLayout(layoutTables, visible.edges, schemaLod, {
+        collapsed: collapsedTables,
+        availableWidth: schemaViewportWidth,
+      }),
+    [layoutTables, visible.edges, schemaLod, collapsedTables, schemaViewportWidth],
   )
+
+  /** 适应宽度倍率：内容比视口窄就保持 100%，宽了才整体缩小（永不自动放大） */
+  const schemaFitZoom = useMemo(
+    () => fitZoomFor(schemaViewportWidth, computedSchemaLayout.width),
+    [schemaViewportWidth, computedSchemaLayout.width],
+  )
+
+  useEffect(() => {
+    if (schemaAutoFit) setSchemaZoom(schemaFitZoom)
+  }, [schemaAutoFit, schemaFitZoom])
+
+  /** 测量结构视图容器宽度：列数随窗口 / 侧栏 / Inspector 变化自适应（不用 window.innerWidth，
+   * 因为真正决定能放几列的是画布容器，不是视口）。
+   * 依赖「容器已挂载」而不是 `view`：容器要等 `schemaLayout` 算完才渲染，只依赖 view
+   * 时首帧 ref 还是 null，effect 直接返回且永不重跑 —— 表现是列数永远回退成默认 4 列。 */
+  const schemaViewMounted = view === 'schema' && schemaLayout != null
+  useEffect(() => {
+    if (!schemaViewMounted) return
+    const el = schemaScrollRef.current
+    if (!el) return
+    const measure = () => {
+      const style = window.getComputedStyle(el)
+      const padX = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0)
+      setSchemaViewportWidth(Math.max(0, el.clientWidth - padX))
+    }
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(measure)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [schemaViewMounted])
 
   /** 布局缓存：拖动修正只在本会话生效；数据 / LOD 变化时重建 */
   useEffect(() => {
@@ -686,6 +728,27 @@ export default function TableLinkGraphPage() {
   const moveSchemaCard = useCallback((tableId: number, dx: number, dy: number) => {
     setSchemaLayout(prev => (prev ? moveCard(prev, tableId, dx, dy) : prev))
   }, [])
+
+  /** 展开 / 收起：只动这一张卡片，布局其余部分照旧重算（会话内，不持久化） */
+  const toggleSchemaCollapse = useCallback((table: LinkSchemaTable) => {
+    if (table.virtual) return
+    setCollapsedTables(prev => {
+      const next = new Set(prev)
+      if (next.has(table.id)) next.delete(table.id)
+      else next.add(table.id)
+      return next
+    })
+  }, [])
+
+  /** 全部收起 / 全部展开：大工作区里先收起看清拓扑，再逐张展开看字段 */
+  const schemaAllCollapsed =
+    schemaTables.length > 0 && schemaTables.every(table => collapsedTables.has(table.id))
+  const toggleSchemaCollapseAll = useCallback(() => {
+    setCollapsedTables(prev => {
+      const allCollapsed = schemaTables.length > 0 && schemaTables.every(table => prev.has(table.id))
+      return allCollapsed ? new Set<number>() : new Set(schemaTables.map(table => table.id))
+    })
+  }, [schemaTables])
 
   /** 结构视图选中态：与概览视图共用 `selectedId`，切换视图不丢选择 */
   const selectSchemaTable = useCallback((table: LinkSchemaTable) => {
@@ -1111,6 +1174,22 @@ export default function TableLinkGraphPage() {
               </>
             ) : (
               <>
+                <Button
+                  size="small"
+                  aria-pressed={schemaAutoFit}
+                  data-testid="table-graph-schema-fit"
+                  onClick={() => setSchemaAutoFit(v => !v)}
+                >
+                  适应宽度
+                </Button>
+                <Button
+                  size="small"
+                  data-testid="table-graph-schema-collapse-all"
+                  aria-pressed={schemaAllCollapsed}
+                  onClick={toggleSchemaCollapseAll}
+                >
+                  {schemaAllCollapsed ? '展开全部' : '收起全部'}
+                </Button>
                 <Text type="secondary" data-testid="table-graph-schema-zoom-pct" style={{ fontSize: 'var(--cn-text-xs)' }}>
                   {Math.round(schemaZoom * 100)}%
                 </Text>
@@ -1119,20 +1198,26 @@ export default function TableLinkGraphPage() {
                   icon={<MinusOutlined />}
                   aria-label="缩小"
                   data-testid="table-graph-schema-zoom-out"
-                  onClick={() => setSchemaZoom(prev => Math.max(ZOOM_MIN, Number((prev * ZOOM_STEP_OUT).toFixed(2))))}
+                  onClick={() => {
+                    setSchemaAutoFit(false)
+                    setSchemaZoom(prev => Math.max(ZOOM_MIN, Number((prev * ZOOM_STEP_OUT).toFixed(2))))
+                  }}
                 />
                 <Button
                   size="small"
                   icon={<PlusOutlined />}
                   aria-label="放大"
                   data-testid="table-graph-schema-zoom-in"
-                  onClick={() => setSchemaZoom(prev => Math.min(ZOOM_MAX, Number((prev * ZOOM_STEP_IN).toFixed(2))))}
+                  onClick={() => {
+                    setSchemaAutoFit(false)
+                    setSchemaZoom(prev => Math.min(ZOOM_MAX, Number((prev * ZOOM_STEP_IN).toFixed(2))))
+                  }}
                 />
                 <Button
                   size="small"
                   data-testid="table-graph-schema-reset"
                   onClick={() => {
-                    setSchemaZoom(1)
+                    setSchemaAutoFit(true)
                     setSchemaLayout(computedSchemaLayout)
                   }}
                 >
@@ -1247,7 +1332,7 @@ export default function TableLinkGraphPage() {
                 <Alert type="error" showIcon title="字段结构加载失败" data-testid="table-graph-schema-error" />
               )}
               {schemaLayout && (
-                <div className="cn-tgraph-schema-scroll" data-testid="table-graph-schema-scroll">
+                <div className="cn-tgraph-schema-scroll" data-testid="table-graph-schema-scroll" ref={schemaScrollRef}>
                   <div
                     className="cn-tgraph-schema-zoom"
                     style={{ transform: `scale(${schemaZoom})`, transformOrigin: '0 0' }}
@@ -1261,6 +1346,7 @@ export default function TableLinkGraphPage() {
                       onOpenTable={openSchemaTable}
                       onSelectTable={selectSchemaTable}
                       onMoveCard={moveSchemaCard}
+                      onToggleCollapse={toggleSchemaCollapse}
                     />
                   </div>
                 </div>
@@ -1287,7 +1373,7 @@ export default function TableLinkGraphPage() {
                     )
                   })}
                   <span className="cn-tgraph-legend-note" data-testid="table-graph-schema-legend-note">
-                    线由关联字段行发出 · 箭头 = 引用方向
+                    线由关联字段行发出（收起时为表头）· 箭头 = 引用方向
                   </span>
                 </div>
               )}

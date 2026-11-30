@@ -766,6 +766,45 @@ describe('关联图结构视图（需求 0209 / ADR 0209 P1）', () => {
     })
   })
 
+  it('卡片可收起 / 展开：收起后只留表头，箭头退化为指向表头', async () => {
+    renderPage('/w/10/tables/graph')
+    const card = await screen.findByTestId('table-graph-schema-card-2')
+    expect(card).toHaveAttribute('data-collapsed', 'false')
+
+    fireEvent.click(screen.getByTestId('table-graph-schema-toggle-2'))
+    await waitFor(() => expect(screen.getByTestId('table-graph-schema-card-2')).toHaveAttribute('data-collapsed', 'true'))
+    expect(screen.queryByTestId('table-graph-schema-field-22')).toBeNull()
+    // 线仍在，且终点落在目标卡片表头中线
+    expect(screen.getByTestId('table-graph-schema-line-11')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByTestId('table-graph-schema-toggle-2'))
+    await waitFor(() => expect(screen.getByTestId('table-graph-schema-card-2')).toHaveAttribute('data-collapsed', 'false'))
+    expect(await screen.findByTestId('table-graph-schema-field-22')).toBeInTheDocument()
+  })
+
+  it('收起全部 / 展开全部一键切换', async () => {
+    renderPage('/w/10/tables/graph')
+    // 先等卡片真的渲染出来：布局要等 schema 端点返回，过早点击时 schemaTables 还是空的
+    await screen.findByTestId('table-graph-schema-card-2')
+    fireEvent.click(screen.getByTestId('table-graph-schema-collapse-all'))
+    await waitFor(() => expect(screen.getByTestId('table-graph-schema-card-2')).toHaveAttribute('data-collapsed', 'true'))
+    expect(screen.getByTestId('table-graph-schema-card-1')).toHaveAttribute('data-collapsed', 'true')
+    expect(screen.getByTestId('table-graph-schema-collapse-all').textContent).toContain('展开全部')
+
+    fireEvent.click(screen.getByTestId('table-graph-schema-collapse-all'))
+    await waitFor(() => expect(screen.getByTestId('table-graph-schema-card-2')).toHaveAttribute('data-collapsed', 'false'))
+  })
+
+  it('手动缩放会关闭「适应宽度」，复位重新打开', async () => {
+    renderPage('/w/10/tables/graph')
+    await screen.findByTestId('table-graph-schema-view')
+    expect(screen.getByTestId('table-graph-schema-fit')).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(screen.getByTestId('table-graph-schema-zoom-out'))
+    expect(screen.getByTestId('table-graph-schema-fit')).toHaveAttribute('aria-pressed', 'false')
+    fireEvent.click(screen.getByTestId('table-graph-schema-reset'))
+    expect(screen.getByTestId('table-graph-schema-fit')).toHaveAttribute('aria-pressed', 'true')
+  })
+
   it('结构视图加载失败时给错误提示，不留白', async () => {
     server.use(
       http.get('/api/v1/workspaces/:wid/tables/link-graph/schema', () =>

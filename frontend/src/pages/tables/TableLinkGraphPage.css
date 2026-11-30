@@ -326,6 +326,29 @@
   font-size: var(--cn-text-2xs);
 }
 
+/* 展开 / 收起：表头里的小按钮，键盘可达（不是 div） */
+.cn-tgraph-schema-card-toggle {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: none;
+  border-radius: var(--cn-radius-sm);
+  background: transparent;
+  color: var(--cn-text-secondary);
+  font-size: var(--cn-text-2xs);
+  cursor: pointer;
+}
+
+.cn-tgraph-schema-card-toggle:hover,
+.cn-tgraph-schema-card-toggle:focus {
+  background: var(--cn-bg-selected);
+  color: var(--cn-text-primary);
+}
+
 .cn-tgraph-schema-card-body {
   flex: 1;
   min-height: 0;

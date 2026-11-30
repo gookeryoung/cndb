@@ -13,7 +13,9 @@
 from __future__ import annotations
 
 import contextlib
+import datetime as dt
 import logging
+from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import func, select
@@ -34,11 +36,41 @@ OP_REVERT = "revert"
 MAX_DIFF_FIELDS = 200
 
 
+def _json_safe(value: Any) -> Any:
+    """把非 JSON 原生类型归一成可存入 JSON 列的值（递归）.
+
+    为什么要做：``diff`` 落在 ``RecordRevision.diff``（JSON 列），而字段类型层会把
+    日期 / 日期时间转成 ``datetime.date`` / ``datetime.datetime`` 对象（见
+    ``field_types/date.py::validate_value``）。直接塞进 JSON 列会在 ``commit()`` 时抛
+    ``TypeError: Object of type date is not JSON serializable``——而 ``record_revision``
+    是「尽力而为」的，异常只记一条 warning 然后 ``rollback``，于是**该行的这版历史
+    被静默丢掉**（2026-11-30 在 CI 日志里成片看到的就是这条）。
+
+    归一取 ISO 8601 文本（``2024-01-15`` / ``2024-01-15T10:30:00``）：写回侧
+    ``validate_value`` 本就接受这两种格式，所以撤销 / 回滚拿 ``old`` 值能原样回写。
+    ``Decimal`` 与小数字段的存量形态对齐（``float``）。先归一后比较，避免
+    「同一个日期一种是 date 对象、一种是文本」被误记成一版变更。
+    """
+    if isinstance(value, dt.datetime | dt.date | dt.time):
+        return value.isoformat()
+    if isinstance(value, Decimal):
+        return float(value)
+    if isinstance(value, bytes | bytearray):
+        return value.decode("utf-8", "backslashreplace")
+    if isinstance(value, dict):
+        return {str(k): _json_safe(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_json_safe(v) for v in value]
+    return value
+
+
 def build_diff(before: dict[str, Any] | None, after: dict[str, Any] | None) -> dict[str, Any]:
     """构造 ``{字段名: {old, new}}`` 的变化集（只保留真正变化的业务字段）.
 
     ``_`` 开头的是系统 / 派生键（`_etag` / `_trashed_at` / `_rev` 等）：它们的"变化"
     是并发控制与可见性的副产物，不属于用户改动，必须排除（否则每次编辑都会多出噪声字段）。
+
+    值先经 ``_json_safe`` 归一（日期 → ISO 文本等），否则整条历史会在落库时丢掉。
     """
     before = before or {}
     after = after or {}
@@ -46,7 +78,7 @@ def build_diff(before: dict[str, Any] | None, after: dict[str, Any] | None) -> d
     for key in list(after.keys()) + [k for k in before if k not in after]:
         if key.startswith("_"):
             continue
-        old, new = before.get(key), after.get(key)
+        old, new = _json_safe(before.get(key)), _json_safe(after.get(key))
         if old == new:
             continue
         diff[key] = {"old": old, "new": new}

@@ -216,10 +216,22 @@ function assertWithinBaseline(
   }
 }
 
+/** 冷启动进表：**整个旅程只允许一次 document 加载**。
+ *
+ * 为什么不能用 `page.goto("/w")` 代替点击：`page.goto` 是整页重载，`performance`
+ * 时间线随之重置，指标只反映**第二个**文档。基线（`baselines.json`）采的是
+ * 「`goto("/")` → 一次 SPA 跳转 → 进表」的单文档读数，改成两次 goto 等于把
+ * 「多一次冷启动（含 /auth/me + workspaces 请求 + 整个 shell 重挂）」算进同一条旅程，
+ * 实测 fcp 468→868ms（×1.7），四条走本函数的旅程全部假阳性超基线，唯一不走本函数的
+ * 「打开文档查看态」稳在 ×1.04 —— 是测法漂移，不是页面回归（2026-11-30 定位）。
+ *
+ * 因此 `/w` 一律经 rail 的「全部工作区」入口点击进入（`navigate` 是 SPA 跳转）。
+ */
 async function gotoGrid(page: Page): Promise<void> {
   await page.goto("/")
   await page.waitForURL(/\/home$/)
-  await page.goto("/w")
+  // SPA 跳转到 /w：不得用 page.goto（会重置 performance 时间线，见上方说明）
+  await page.getByTestId("home-nav-all").click()
   await page.waitForURL(/\/w$/)
   const firstRow = page.locator('[data-testid^="workspace-row-"]').first()
   await expect(firstRow).toBeVisible({ timeout: 10000 })
