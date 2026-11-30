@@ -11,7 +11,7 @@ import { test, expect } from "../fixtures/auth"
 import type { Page } from "@playwright/test"
 import { existsSync, readFileSync } from "node:fs"
 import path from "node:path"
-import { publishedDocRow, publishedDocUrl } from "./docFixtures"
+import { publishedDocUrl } from "./docFixtures"
 
 const ANON = ["setup", "chromium-anon"]
 const WID = 1
@@ -33,16 +33,10 @@ function codeMirrorAssets(): string[] {
 }
 
 async function openDoc(page: Page): Promise<void> {
-  await page.goto(`/w/${WID}/documents`)
-  const url = await publishedDocUrl(page, WID)
-  await page.goto(url)
-
-  // 已发布文档（草稿默认进编辑态，会在打开时就加载编辑器 chunk）
-  const published = publishedDocRow(page)
-  await expect(published, "未找到已发布文档，无法验证查看态").toBeVisible({ timeout: 15000 })
-  await published.click()
-  await page.waitForURL(/\/documents\/\d+/)
-  await expect(page.getByTestId("doc-mode-switch")).toBeVisible({ timeout: 15000 })
+  // 直接打开文档深链：列表页→深链→点行的旧写法会在点击时关闭 LCP 观测窗口，
+  // 且把列表页的首次绘制算进读数（详见 docFixtures.ts 文件头）。
+  await page.goto(await publishedDocUrl(page, WID))
+  await expect(page.getByTestId("doc-mode-switch"), "未进入查看态").toBeVisible({ timeout: 15000 })
 }
 
 test.describe("性能：文档查看态不加载编辑器（ADR 0116 C6）", () => {

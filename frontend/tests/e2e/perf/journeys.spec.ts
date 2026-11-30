@@ -14,7 +14,8 @@ import { test, expect } from "../fixtures/auth"
 import type { Page } from "@playwright/test"
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import path from "node:path"
-import { publishedDocRow, publishedDocUrl } from "./docFixtures"
+import { getTableId, getWorkspaceId } from "../helpers/api"
+import { publishedDocUrl } from "./docFixtures"
 
 const ANON = ["setup", "chromium-anon"]
 /**
@@ -218,28 +219,32 @@ function assertWithinBaseline(
 
 /** 冷启动进表：**整个旅程只允许一次 document 加载**。
  *
- * 为什么不能用 `page.goto("/w")` 代替点击：`page.goto` 是整页重载，`performance`
- * 时间线随之重置，指标只反映**第二个**文档。基线（`baselines.json`）采的是
- * 「`goto("/")` → 一次 SPA 跳转 → 进表」的单文档读数，改成两次 goto 等于把
- * 「多一次冷启动（含 /auth/me + workspaces 请求 + 整个 shell 重挂）」算进同一条旅程，
- * 实测 fcp 468→868ms（×1.7），四条走本函数的旅程全部假阳性超基线，唯一不走本函数的
- * 「打开文档查看态」稳在 ×1.04 —— 是测法漂移，不是页面回归（2026-11-30 定位）。
+ * 为什么必须 `page.goto` 直达表页，而不是「先开首页再点进表」：LCP / FCP 是
+ * **document 级**指标，而 LCP 的观测窗口在「首次用户输入」（pointerdown / keydown /
+ * scroll）时就关闭——这是 W3C LCP 规范的行为。旧写法 `goto("/")` → 点 rail
+ * 「全部工作区」→ 点工作区 → 点「员工表」里，第一次点击就把窗口关掉了，于是
+ * 量到的全是**首页**的元素，表页在窗口关闭之后才绘制、一条 LCP 都不会产生。
  *
- * 因此 `/w` 一律经 rail 的「全部工作区」入口点击进入（`navigate` 是 SPA 跳转）。
+ * 实测埋点（2026-12-01，PerformanceObserver + history.pushState 插桩，3 轮一致）：
+ *   lcp 420ms DIV.cn-state（/home）→ lcp 580ms（/home）→ input 643ms pointerdown
+ *   → route 645ms /w → route 1024ms /w/1/tables → route 1214ms /w/1/tables/22（无 LCP）
+ * 这解释了历史 CI 读数为何在同一 run 内各旅程 lcp 在 ~480 与 ~820 间**随机**跳动：
+ * 能不能被首页那个更大的 `P.cn-home-card-empty-text`（12960px，远大于表格的 3129px）
+ * 抢到最大候选，取决于它恰好在点击前还是点击后绘制——是测法漂移，不是页面回归
+ * （同期 `jsBytes` 始终稳定在 ±1.5%）。
+ *
+ * 所以这里直接 `goto` 目标表页：只有一次 document 加载，窗口覆盖整个首屏，
+ * 量到的就是表页本身。这与 ADR 0116 既有口径「整个旅程只允许一次 document 加载」
+ * 完全一致，只是把那次加载从「首页 + SPA 跳转」换成「直接落在表页」。
+ *
+ * 目标 URL 走 API 解析（`getWorkspaceId` / `getTableId`），不产生额外 document 加载。
  */
 async function gotoGrid(page: Page): Promise<void> {
-  await page.goto("/")
-  await page.waitForURL(/\/home$/)
-  // SPA 跳转到 /w：不得用 page.goto（会重置 performance 时间线，见上方说明）
-  await page.getByTestId("home-nav-all").click()
-  await page.waitForURL(/\/w$/)
-  const firstRow = page.locator('[data-testid^="workspace-row-"]').first()
-  await expect(firstRow).toBeVisible({ timeout: 10000 })
-  await firstRow.locator(".cn-ws-row-main").first().click()
-  await page.waitForURL(/\/w\/\d+/)
-  await page.getByRole("menuitem", { name: /员工表/ }).click()
-  await page.waitForURL(/\/tables\/\d+/)
-  await expect(page.getByRole("button", { name: /新增行/ })).toBeVisible()
+  const wid = await getWorkspaceId(page.request, "某企业销售管理")
+  const tid = await getTableId(page.request, wid, "员工表")
+  await page.goto(`/w/${wid}/tables/${tid}`)
+  // 表页主体渲染完成信号（异步行数据到位后才出现）
+  await expect(page.getByRole("button", { name: /新增行/ })).toBeVisible({ timeout: 20000 })
 }
 
 test.describe("性能旅程基线（ADR 0116 C1）", () => {
@@ -256,16 +261,12 @@ test.describe("性能旅程基线（ADR 0116 C1）", () => {
   test("打开文档查看态", { tag: "@perf" }, async ({ page }, testInfo) => {
     test.skip(ANON.includes(testInfo.project.name), "anon 项目跳过")
     await installObservers(page)
-    await page.goto("/w/1/documents")
+    // 直接打开已发布文档的查看态深链：旧写法「goto 列表页 → goto 深链 → 点行」
+    // 里的那次点击会关闭 LCP 观测窗口，量到的是列表页而不是文档页
+    // （与 gotoGrid 同一根因，详见其长注释）。
     await page.goto(await publishedDocUrl(page, 1))
-
-    // 已发布文档（草稿默认进编辑态，不是查看态）
-    const published = publishedDocRow(page)
-    await expect(published, "未找到已发布文档，无法验证查看态").toBeVisible({ timeout: 15000 })
-    await published.click()
-    await page.waitForURL(/\/documents\/\d+/)
     // 查看态渲染完成信号
-    await expect(page.getByTestId("doc-mode-switch")).toBeVisible({ timeout: 15000 })
+    await expect(page.getByTestId("doc-mode-switch"), "未进入查看态").toBeVisible({ timeout: 15000 })
 
     const metrics = await collectMetrics(page)
     const baseline = recordJourney(testInfo, "documentView", metrics)

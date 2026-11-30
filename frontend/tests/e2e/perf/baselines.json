@@ -1,93 +1,52 @@
 {
-  "$comment": "性能旅程基线（ADR 0116 C1）。按环境分 local / ci，键为旅程名，值为各指标基线；缺失的旅程或指标只记录不判 FAIL。回填方式：连续 3 次同环境读数取中位数后写入。",
+  "$comment": "性能旅程基线（ADR 0116 C1）。按环境分 local / ci，键为旅程名，值为各指标基线；缺失的旅程或指标只记录不判 FAIL。回填方式：连续 3 次同环境读数取中位数后由 scripts/perf-baseline.mjs 写入，禁止手改数字。2026-12-01 LCP 测法修正（改为 page.goto 直达目标页，避免点击关闭 LCP 观测窗口）后 ci 段已清空，待 workflow_dispatch 跑 perf-baseline job 用真 runner 读数重采。",
   "local": {
     "coldGrid": {
-      "lcp": 828,
-      "fcp": 432,
-      "jsBytes": 1159320,
-      "cssBytes": 30676,
+      "lcp": 872,
+      "fcp": 700,
+      "jsBytes": 1104349,
+      "cssBytes": 31081,
       "fontBytes": 112109,
-      "totalBytes": 1316072
+      "totalBytes": 1257992
     },
     "documentView": {
-      "lcp": 604,
-      "fcp": 604,
-      "jsBytes": 824703,
-      "cssBytes": 30676,
+      "lcp": 740,
+      "fcp": 640,
+      "jsBytes": 839973,
+      "cssBytes": 31081,
       "fontBytes": 112109,
-      "totalBytes": 994577
+      "totalBytes": 1007005
     },
     "gridInteraction": {
-      "lcp": 812,
-      "fcp": 416,
-      "jsBytes": 1159320,
-      "cssBytes": 30676,
+      "lcp": 688,
+      "fcp": 688,
+      "jsBytes": 1104349,
+      "cssBytes": 31081,
       "fontBytes": 112109,
-      "totalBytes": 1317214
+      "totalBytes": 1259134
     },
     "gridPaging": {
-      "lcp": 820,
-      "fcp": 420,
-      "jsBytes": 1159320,
-      "cssBytes": 30676,
+      "lcp": 696,
+      "fcp": 696,
+      "jsBytes": 1104349,
+      "cssBytes": 31081,
       "fontBytes": 112109,
-      "totalBytes": 1316072
+      "totalBytes": 1257992
     },
     "gridInlineEdit": {
-      "lcp": 824,
-      "fcp": 424,
-      "jsBytes": 1159320,
-      "cssBytes": 30676,
+      "lcp": 692,
+      "fcp": 692,
+      "jsBytes": 1104349,
+      "cssBytes": 31081,
       "fontBytes": 112109,
-      "totalBytes": 1317968
+      "totalBytes": 1260148
     }
   },
-  "ci": {
-    "coldGrid": {
-      "lcp": 532,
-      "fcp": 440,
-      "jsBytes": 1160183,
-      "cssBytes": 30702,
-      "fontBytes": 112109,
-      "totalBytes": 1316186
-    },
-    "documentView": {
-      "lcp": 672,
-      "fcp": 672,
-      "jsBytes": 827642,
-      "cssBytes": 30702,
-      "fontBytes": 112109,
-      "totalBytes": 996836
-    },
-    "gridInteraction": {
-      "lcp": 524,
-      "fcp": 444,
-      "jsBytes": 1160183,
-      "cssBytes": 30702,
-      "fontBytes": 112109,
-      "totalBytes": 1317328
-    },
-    "gridPaging": {
-      "lcp": 528,
-      "fcp": 440,
-      "jsBytes": 1160183,
-      "cssBytes": 30702,
-      "fontBytes": 112109,
-      "totalBytes": 1316186
-    },
-    "gridInlineEdit": {
-      "lcp": 524,
-      "fcp": 448,
-      "jsBytes": 1160183,
-      "cssBytes": 30702,
-      "fontBytes": 112109,
-      "totalBytes": 1318342
-    }
-  },
+  "ci": {},
   "_meta": {
-    "environment": "ci",
+    "environment": "local",
     "runs": 3,
-    "reason": "GitHub runner 连续 3 轮中位数（真 runner 采集）",
-    "updatedAt": "2026-11-28T05:06:24.731Z"
+    "reason": "LCP 测法修正后本地 3 轮中位数（直达目标页，单次 document 加载）",
+    "updatedAt": "2026-11-30T23:39:01.215Z"
   }
 }

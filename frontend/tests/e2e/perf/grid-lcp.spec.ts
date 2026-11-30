@@ -18,6 +18,7 @@ import { test, expect } from "../fixtures/auth";
 import type { Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { getTableId, getWorkspaceId } from "../helpers/api";
 
 const ANON = ["setup", "chromium-anon"];
 
@@ -80,28 +81,20 @@ function resolveLcpLimit(): { limit: number; source: string } {
 
 /** 冷启动进表：**整个旅程只允许一次 document 加载**。
  *
- * 与 `journeys.spec.ts::gotoGrid` 同一口径（详见那里的长注释）：LCP 是 document 级
- * 指标，`page.goto` 会重置 performance 时间线。旧测法是「`goto("/")` → 等 `/w`」
- * 单文档；提交 29ba9ac6 为适配落地页改 `/home` 插入了第二次 `page.goto("/w")`，
- * 于是读数变成「第二个文档的冷启动」，实测 fcp 468→868ms（×1.7）。
- * `/w` 改经 rail 的「全部工作区」入口点击进入（`navigate` 是 SPA 跳转）。
+ * 与 `journeys.spec.ts::gotoGrid` 同一口径（详见那里的长注释）：LCP / FCP 是
+ * document 级指标，且 LCP 的观测窗口在「首次用户输入」时就关闭（W3C 规范）。
+ * 旧写法「`goto("/")` → 点 rail → 点工作区 → 点表」里第一次点击就关掉了窗口，
+ * 量到的是**首页**的元素，表页在窗口关闭之后才绘制、不产生任何 LCP 条目。
+ *
+ * 所以这里直接 `goto` 目标表页：一次 document 加载，窗口覆盖整个首屏，
+ * 量到的就是表页本身。目标 URL 走 API 解析，不产生额外 document 加载。
  */
 async function gotoGrid(page: Page) {
-  await page.goto("/");
-  await page.waitForURL(/\/home$/);
-  // SPA 跳转到 /w：不得用 page.goto（会重置 performance 时间线，见上方说明）
-  await page.getByTestId("home-nav-all").click();
-  await page.waitForURL(/\/w$/);
-
-  const firstRow = page.locator('[data-testid^="workspace-row-"]').first();
-  await expect(firstRow).toBeVisible({ timeout: 10000 });
-  await firstRow.locator(".cn-ws-row-main").first().click();
-
-  await page.waitForURL(/\/w\/\d+/);
-  await page.getByRole("menuitem", { name: /员工表/ }).click();
-  await page.waitForURL(/\/tables\/\d+/);
+  const wid = await getWorkspaceId(page.request, "某企业销售管理")
+  const tid = await getTableId(page.request, wid, "员工表")
+  await page.goto(`/w/${wid}/tables/${tid}`)
   // 表页主体渲染完成信号
-  await expect(page.getByRole("button", { name: /新增行/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /新增行/ })).toBeVisible({ timeout: 20000 })
 }
 
 test.describe("性能冒烟：进表页 LCP", () => {
