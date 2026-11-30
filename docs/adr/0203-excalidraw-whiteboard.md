@@ -1,6 +1,6 @@
 # ADR 0203: 白板（场景）作为文档新体裁（kind 矩阵 + 内置场景模板 + 三态导出 + 沙箱子应用）
 
-Status: Accepted（2026-12-03 人工确认「按建议，开工」；P0-P4 与 P2b 全部落地。仍不置 Implemented：见「落地状态」末行的 D7 spike 结论与 C 路线保留说明）
+Status: Accepted（2026-12-03 人工确认「按建议，开工」；P0-P4 与 P2b 全部落地，2026-11-30 白板编辑链路缺陷修复轮已回填。仍不置 Implemented：见「落地状态」末行的 D7 spike 结论与 C 路线保留说明）
 Date: 2026-12-03
 Related: `src/cndb/plugins/documents/models.py`、`src/cndb/plugins/documents/services/content/write.py`、`src/cndb/plugins/documents/services/content/fts.py`、`src/cndb/plugins/documents/services/content/links.py`、`src/cndb/plugins/documents/routers/documents.py`、`src/cndb/plugins/documents/routers/public.py`、`src/cndb/plugins/documents/services/charts/inline.py`、`src/cndb/plugins/documents/services/content_builtins.py`、`src/cndb/plugins/documents/services/obsidian.py`、`src/cndb/plugins/workspaces/services/workspace_backup.py`、`frontend/src/components/Document/docFormat.ts`、`frontend/src/pages/documents/DocumentsPage.tsx`、`frontend/src/pages/documents/DocumentEditorPage.tsx`、`frontend/vite.config.ts`、`frontend/scripts/browser-baseline.mjs`、`frontend/scripts/check-browser-compat.mjs`、`frontend/scripts/bundle-budget.json`、`docs/adr/0025-document-asset-formats.md`、`docs/adr/0026-chrome81-compat.md`、`docs/adr/0052-document-chart-inline-embed.md`、`docs/adr/0177-document-template-integration.md`、`docs/adr/0185-content-template-builtin-library.md`、`docs/adr/0195-design-csg-kernel-upgrade.md`
 需求卡片: `docs/requirements/0203-excalidraw-whiteboard.md`（需求原文与约束编号的唯一副本）
@@ -355,5 +355,13 @@ def assert_writable_content_type(content_type: str) -> None:
   - **`app.py::_scene_app_cors` 必须无条件注册，不能放进 `if _SPA_READY:` 块**（2026-11-30 修）：该块的条件是 `src/cndb/static/{assets,index.html}` 是否存在，本机前端已 build 所以恒绿；CI 的 `Test (Python 3.12)` job 不构建前端，整块不执行 → `/scene/**` 一个 CORS 头都不带，`tests/test_scene_app_cors.py` 只在 CI 红（run 46361288586：`2 failed`）。中间件的语义与「前端是否构建」无关（404 也要带头，否则浏览器把 404 报成 CORS 错误），因此注册放在模块级；回归用例 `TestSceneAppCorsRegistration` 断言 `app.user_middleware` 里挂着它，不依赖静态文件存在。
   - **`eslint` 必须忽略 `public/scene`**：那是压缩后的引擎产物，不忽略会把上万条压缩代码报成 lint 错误。
   - **白板图片（`files`）当前不落库**：子应用 `normalizeScene` 显式丢弃 `files`，所以粘进画布的图片只在当次会话可见（刷新后消失）。这是本期已知取舍（白板图片需先解决「附件与 `file_key` 归属」，见不做清单），不是 bug；补做时按 H8 新增需求卡片。
+  - **宿主侧三处状态判据必须看 ref / 净变化，不能看 state / 原始值**（2026-11-30 缺陷修复轮，四个现象同源）：白板编辑链路上「引擎是否就绪」「有没有用户改动」「落库的基准是什么」这三件事都不能用朴素写法，否则分别表现为「引擎正常却 8s 后被降级」「保存按钮永远是灰的」「切查看看不到刚画的东西」。
+    - **超时兜底读 ref 不读 state**：`handleLoad` 里 `setTimeout` 的回调闭包捕获的是**挂载时**的 `engineReady`（恒 `false`），引擎握手成功后既不清定时器也不改闭包 → 必然在 8s 后自我降级。判据用 `engineReadyRef`，并在 `ready` / `error` / 卸载 / 重试四处 `clearTimeout`。任何「X 秒后检查某个 state」的兜底都要先问：这个 state 在闭包里会不会是旧值。
+    - **白板的脏标记是宿主判定的唯一来源**：用户改动只存在于 iframe 内，`content` state 要等落库才更新，所以 `hasChanges = content !== latestContent` 对白板**恒为 false** —— 保存 / 提交按钮永远是灰的。`hasChanges` / `hasUnsaved` 必须并入 `sceneHasEdits`（体裁是 scene 且引擎回报 dirty）。
+    - **引擎侧「脏」要按净变化算**：`updateScene`（程序化载入）同样触发 `onChange`，直接上报会让宿主一打开白板就显示「未保存」。用 `getSceneVersion` 记基线，且**先上基线再 `updateScene`**（顺序反了，`onChange` 里读到的仍是旧基线）。宿主落库成功后发 `synced` 上移基线。
+    - **切模式必须先取正文再卸载**：`setViewMode('view')` 会卸载 iframe，之后再 `getScene()` 没人应答、超时回落旧 state —— 用户看到的就是「编辑后不可查看 / 保存后再编辑丢内容」。顺序固定为「取正文 → `setContent` → 切模式 → 落草稿」；`draftMut.onSuccess` 的「已保存」基准用**实际提交的 body**，不是调用方手里的旧 state。
+    - **降级 UI 与重试按钮必须留在编辑器内部**：宿主页面在 `sceneEngineFailed` 时把 `SceneEditorView` 换成 `SceneReadonlyView`，编辑器连同它自己的「重试」按钮一起被卸载，用户只能刷新页面。降级视图与重试归 `SceneEditorView` 管，页面只按 `viewMode` 分派；`handleReload` 还要回调 `onEngineUnavailable('')` 清掉宿主标记。
+    - **老用例可能靠缺陷在过**：`document-scene-whiteboard.spec.ts` 的「只读态用静态 SVG 渲染元素」原先等的是「引擎被 8s 误降级后出现的 `scene-view`」，修掉误判后立刻红。这类用例要在修复时一起改口径（显式点「查看」），否则修好一处、门禁红一片，容易被误判成回归。
   - **待人工拍板（H27）**：I1 / I2 两条仍在 ADR 未登记进 `CONSTRAINTS.md`。P2b 已按这两条口径实现（`kind_of` 单一入口 + 前端未知体裁 fail-safe），但「登记为 H 条目」属台账动作，须人工确认。
-- 最近一次全绿：2026-12-03，`make lint` / `make typecheck` / `make adr-check`（99 ADR / 0 error）/ `tsc` / `eslint` / 场景与导入后端 6 文件 / 分享页与文档域前端 654 例。
+- 2026-11-30 缺陷修复轮（白板编辑链路，四个现象 / 五个根因，全部落在宿主与桥接层）：新增 `SceneEditorView.test.tsx` 10 例、`DocumentEditorPage.sceneSave.test.tsx` 3 例，e2e `document-scene-whiteboard.spec.ts` 5 → 8 例。详见 CHANGELOG「【文档 / 白板】白板编辑后不可查看…」条目。
+- 最近一次全绿：2026-11-30，`make check-fast`（gitkeep / adr / constraint / ruff / pyrefly / 前端 tsc + eslint + pure-tests 清单）/ 前端全量 `vitest run` 326 文件 4162 例 / `tsc -b` 0 error / `scene-gate`（CSS 无基线违规，入口 468.3 KiB ≤ 515.0 KiB）/ Chromium 81 兼容 0 warning / e2e `document-scene-whiteboard.spec.ts` 真机 8 例。

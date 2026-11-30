@@ -61,7 +61,36 @@ async function openBoard(page: Page, docId: number): Promise<void> {
   await expect(page.getByTestId("doc-page")).toBeVisible({ timeout: 30_000 });
 }
 
-test("只读态用静态 SVG 渲染元素（引擎不可用时的兜底）", async ({ page, request }) => {
+
+/** 在引擎里画一个矩形（真实鼠标：点工具栏 → 在画布空白处拖拽） */
+async function drawRectangle(page: Page): Promise<void> {
+  const frame = page.frameLocator('[data-testid="scene-edit-frame"]');
+  await expect(frame.locator(".excalidraw").first()).toBeVisible({ timeout: 30_000 });
+  await page.waitForTimeout(600);
+  const button = await frame.locator('[data-testid="toolbar-rectangle"]').boundingBox();
+  if (!button) throw new Error("工具栏矩形按钮不可见");
+  await page.mouse.click(button.x + button.width / 2, button.y + button.height / 2);
+  await page.waitForTimeout(200);
+  const canvas = await frame.locator("canvas").first().boundingBox();
+  if (!canvas) throw new Error("画布不可见");
+  // 从右下角拖到更右下：避开左上角的工具栏与形状面板，否则 pointerdown 会落在按钮上
+  await page.mouse.move(canvas.x + canvas.width - 220, canvas.y + canvas.height - 220);
+  await page.mouse.down();
+  await page.mouse.move(canvas.x + canvas.width - 80, canvas.y + canvas.height - 100, { steps: 8 });
+  await page.mouse.up();
+  await page.waitForTimeout(500);
+}
+
+/** 读服务端草稿 / 版本里的元素数 */
+async function serverElementCount(request: APIRequestContext, docId: number): Promise<number> {
+  const res = await apiCall(request, token, "get", `/workspaces/${wid}/documents/${docId}/content`);
+  expect(res.status, JSON.stringify(res.body)).toBe(200);
+  const body = res.body as { draft?: { content: string } | null; content: string };
+  const parsed = JSON.parse(body.draft?.content ?? body.content) as { elements?: unknown[] };
+  return (parsed.elements ?? []).length;
+}
+
+test("只读态用静态 SVG 渲染元素（不加载引擎）", async ({ page, request }) => {
   test.skip(test.info().project.name === "chromium-anon", "anon 项目跳过");
 
   const content = scenePayload([
@@ -71,12 +100,18 @@ test("只读态用静态 SVG 渲染元素（引擎不可用时的兜底）", asy
   const docId = await createBoard(request, `只读白板 ${stamp}`, content);
   await openBoard(page, docId);
 
-  // 已发布前的草稿对创建者可见；只读视图按 kind 分派（不是 Markdown 编辑器）
+  // 草稿白板默认进编辑态，查看态要点「查看」才进（与 Markdown 同口径）。
+  // 2026-11-30 之前这条用例是靠「8s 超时误降级」意外通过的：引擎被误判不可用 →
+  // 宿主切成只读兜底 → scene-view 出现。修掉超时误判后必须显式切查看。
+  await page.getByTestId("doc-mode-switch").getByRole("button", { name: "查看" }).click();
+
   await expect(page.getByTestId("scene-view")).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId("scene-badge")).toHaveText("白板");
   // 静态 SVG 以 <img> 渲染：img 上下文不执行脚本（D15）
   await expect(page.getByTestId("scene-image")).toBeVisible();
   await expect(page.getByTestId("scene-meta")).toContainText("2 个元素");
+  // 查看态不该有引擎 iframe（零引擎依赖是 P2a 的核心收益）
+  await expect(page.getByTestId("scene-edit-frame")).toHaveCount(0);
 });
 
 test("编辑态加载沙箱引擎并完成握手", async ({ page, request }) => {
@@ -85,10 +120,8 @@ test("编辑态加载沙箱引擎并完成握手", async ({ page, request }) => 
   const docId = await createBoard(request, `编辑白板 ${stamp}`, scenePayload([]));
   await openBoard(page, docId);
 
-  // 切到编辑态：草稿文档默认进编辑，但显式点一次更稳
-  const editBtn = page.getByRole("button", { name: "编辑" });
-  await editBtn.click();
-
+  // 草稿文档默认就进编辑态：这里不再点「编辑」（顶栏的并排查看按钮 aria-label 也含
+  // 「编辑」，按 role+name 会命中两个元素）
   const frameEl = page.getByTestId("scene-edit-frame");
   await expect(frameEl).toBeVisible({ timeout: 20_000 });
 
@@ -111,11 +144,13 @@ test("三态导出返回正确类型与魔数", async ({ request }) => {
     ["svg", "image/svg+xml", (body: string) => body.startsWith("<svg")],
     ["scene", "application/json", (body: string) => JSON.parse(body).version === 1],
   ] as const) {
-    const res = await apiCall(request, token, "get", `/workspaces/${wid}/documents/${docId}/export?format=${format}`);
-    expect(res.status, `${format}: ${JSON.stringify(res.body)}`).toBe(200);
-    const contentType = String(res.headers["content-type"] ?? "");
-    expect(contentType).toContain(expectType);
-    expect(check(typeof res.body === "string" ? res.body : JSON.stringify(res.body))).toBe(true);
+    // 导出要读响应头，apiCall 只返回 status/body，这里直连 request
+    const res = await request.get(`/api/v1/workspaces/${wid}/documents/${docId}/export?format=${format}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    expect(res.status(), `${format}: ${res.status()}`).toBe(200);
+    expect(String(res.headers()["content-type"] ?? "")).toContain(expectType);
+    expect(check(await res.text())).toBe(true);
   }
 
   // PNG 是二进制：apiCall 会尝试 JSON 解析（二进制拿不到 body），
@@ -161,4 +196,76 @@ test("引擎文件版本（2）不污染内部 schema：保存不被拒", async 
     content: normalized,
   });
   expect(accepted.status, JSON.stringify(accepted.body)).toBe(200);
+});
+
+test("画图 → 保存 → 刷新：改动不丢且不误报引擎不可用", async ({ page, request }) => {
+  test.skip(test.info().project.name === "chromium-anon", "anon 项目跳过");
+
+  const docId = await createBoard(request, `保存往返 ${stamp}`, scenePayload([]));
+  await openBoard(page, docId);
+  await drawRectangle(page);
+
+  // 打开白板不等于有改动：引擎挂载 / 程序化 init 都会触发 onChange，
+  // 不把「净变化」作为判据的话，一进编辑器就显示「未保存」
+  const dirtyTag = page.getByTestId("scene-dirty-tag");
+  await expect(dirtyTag).toBeVisible({ timeout: 20_000 });
+
+  // 有引擎改动时保存按钮必须可用（只比 content state 的话永远是灰的）
+  const saveBtn = page.getByTestId("doc-save-btn");
+  await expect(saveBtn).toBeEnabled({ timeout: 20_000 });
+  await saveBtn.click();
+  await expect(page.getByText(/草稿已保存|内容与当前版本一致/)).toBeVisible({ timeout: 20_000 });
+  await expect(dirtyTag).toHaveText("已同步", { timeout: 20_000 });
+  expect(await serverElementCount(request, docId)).toBe(1);
+
+  // 引擎已握手却仍被 8s 超时降级，是这一轮最刺眼的误报
+  await page.waitForTimeout(9_000);
+  await expect(page.getByTestId("scene-engine-failed")).toHaveCount(0);
+  await expect(page.getByTestId("scene-edit")).toHaveCount(1);
+
+  // 刷新后仍然能看到刚画的元素
+  await page.reload();
+  await expect(page.getByTestId("doc-page")).toBeVisible({ timeout: 30_000 });
+  const meta = page.getByTestId("scene-meta").or(page.getByTestId("scene-edit-meta"));
+  await expect(meta.first()).toContainText("1 个元素", { timeout: 30_000 });
+});
+
+test("编辑后直接切查看：先落草稿再卸载编辑器", async ({ page, request }) => {
+  test.skip(test.info().project.name === "chromium-anon", "anon 项目跳过");
+
+  const docId = await createBoard(request, `切查看 ${stamp}`, scenePayload([]));
+  await openBoard(page, docId);
+  await drawRectangle(page);
+  await expect(page.getByTestId("doc-save-btn")).toBeEnabled({ timeout: 20_000 });
+
+  await page.getByTestId("doc-mode-switch").getByRole("button", { name: "查看" }).click();
+
+  // 只读视图必须展示编辑后的画布（切走会卸载 iframe，取正文必须在卸载前完成）
+  await expect(page.getByTestId("scene-view")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId("scene-meta")).toContainText("1 个元素", { timeout: 20_000 });
+  expect(await serverElementCount(request, docId)).toBe(1);
+});
+
+test("引擎降级后「重试」能回到编辑器（不是只能刷新）", async ({ page, request }) => {
+  test.skip(test.info().project.name === "chromium-anon", "anon 项目跳过");
+
+  const docId = await createBoard(request, `重试 ${stamp}`, scenePayload([]));
+  await openBoard(page, docId);
+  const frame = page.frameLocator('[data-testid="scene-edit-frame"]');
+  await expect(frame.locator(".excalidraw").first()).toBeVisible({ timeout: 30_000 });
+
+  // 模拟引擎自报错误（真实路径：子应用 post({type:'error'})）
+  await page.evaluate(() => {
+    const target = document.querySelector('[data-testid="scene-edit-frame"]') as HTMLIFrameElement;
+    window.dispatchEvent(
+      new MessageEvent("message", { data: { type: "error", message: "引擎崩溃（测试注入）" }, source: target.contentWindow }),
+    );
+  });
+  await expect(page.getByTestId("scene-engine-failed")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText(/你的数据没有丢失/)).toBeVisible();
+
+  await page.getByTestId("scene-engine-retry").click();
+  // 降级视图里必须还能点重试：宿主页面若把整个编辑器换掉，按钮就随之消失了
+  await expect(page.getByTestId("scene-edit")).toBeVisible({ timeout: 30_000 });
+  await expect(frame.locator(".excalidraw").first()).toBeVisible({ timeout: 30_000 });
 });

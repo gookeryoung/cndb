@@ -28,6 +28,8 @@ import './SceneEditorView.css'
 export interface SceneEditorViewHandle {
   /** 向引擎索取**当前**正文（保存前调用）：引擎不可用时回落到传入的 fallback */
   getScene: () => Promise<string>
+  /** 告知引擎「当前画布已落库」：清掉脏标记并把基线上移（保存 / 提交成功后调用） */
+  markSynced: () => void
 }
 
 export interface SceneEditorViewProps {
@@ -58,6 +60,19 @@ const SceneEditorView = forwardRef<SceneEditorViewHandle, SceneEditorViewProps>(
   const latestSceneRef = useRef(content)
   /** 已发过 init 的正文：避免宿主重渲染反复重置引擎（会丢用户改动） */
   const initializedRef = useRef(false)
+  /** 握手超时定时器：收到 ready / 卸载时必须清掉 */
+  const readyTimerRef = useRef<number | null>(null)
+  /** ready 的最新值：定时器回调里读 state 会拿到闭包里的旧值（超时误判的根因） */
+  const engineReadyRef = useRef(false)
+
+  const clearReadyTimer = useCallback(() => {
+    if (readyTimerRef.current !== null) {
+      window.clearTimeout(readyTimerRef.current)
+      readyTimerRef.current = null
+    }
+  }, [])
+
+  useEffect(() => clearReadyTimer, [clearReadyTimer])
 
   const summary = parseScene(content)
 
@@ -73,10 +88,14 @@ const SceneEditorView = forwardRef<SceneEditorViewHandle, SceneEditorViewProps>(
       if (!isSceneToHostMessage(data)) return
 
       if (data.type === 'ready') {
+        engineReadyRef.current = true
+        // 握手成功就撤掉超时兜底：否则 8s 后必把正常编辑器误降级为只读
+        clearReadyTimer()
         setEngineReady(true)
         return
       }
       if (data.type === 'error') {
+        clearReadyTimer()
         setEngineFailed(data.message || '白板引擎加载失败')
         onEngineUnavailable?.(data.message || '白板引擎加载失败')
         return
@@ -89,13 +108,14 @@ const SceneEditorView = forwardRef<SceneEditorViewHandle, SceneEditorViewProps>(
     }
     window.addEventListener('message', onMessage)
     return () => window.removeEventListener('message', onMessage)
-  }, [onEngineUnavailable])
+  }, [onEngineUnavailable, clearReadyTimer])
 
   // 引擎就绪后发一次 init（正文只在打开时给一次，之后由用户编辑驱动）
   useEffect(() => {
     if (!engineReady || initializedRef.current) return
     initializedRef.current = true
     latestSceneRef.current = content
+    setDirty(false)
     postToSceneFrame(frameRef.current, { type: 'init', scene: content, readOnly })
   }, [engineReady, content, readOnly])
 
@@ -124,6 +144,11 @@ const SceneEditorView = forwardRef<SceneEditorViewHandle, SceneEditorViewProps>(
           return latestSceneRef.current
         }
       },
+      markSynced: () => {
+        // 引擎不在位时也要复位本地脏标记，否则宿主会一直以为有未保存改动
+        setDirty(false)
+        postToSceneFrame(frameRef.current, { type: 'synced' })
+      },
     }),
     [engineReady, engineFailed],
   )
@@ -131,14 +156,19 @@ const SceneEditorView = forwardRef<SceneEditorViewHandle, SceneEditorViewProps>(
   const handleLoad = useCallback(() => {
     // iframe 加载完成不保证子应用脚本已执行；ready 消息才是可靠信号。
     // 这里只做「超时兜底」：8s 内没握手就判定不可用，避免无限白屏。
-    window.setTimeout(() => {
-      if (!engineReady) {
-        setEngineFailed((prev) => prev ?? '白板引擎加载超时')
-      }
+    // 判据必须读 ref：state 在闭包里永远是挂载时的 `false`，会导致「引擎早就绪、
+    // 8s 后仍被降级为只读」——用户看到的就是「编辑一会儿突然变只读」。
+    clearReadyTimer()
+    readyTimerRef.current = window.setTimeout(() => {
+      readyTimerRef.current = null
+      if (engineReadyRef.current) return
+      setEngineFailed((prev) => prev ?? '白板引擎加载超时')
     }, 8000)
-  }, [engineReady])
+  }, [clearReadyTimer])
 
   const handleReload = useCallback(() => {
+    clearReadyTimer()
+    engineReadyRef.current = false
     setEngineFailed(null)
     setEngineReady(false)
     initializedRef.current = false
@@ -152,8 +182,9 @@ const SceneEditorView = forwardRef<SceneEditorViewHandle, SceneEditorViewProps>(
         if (src) frame.setAttribute('src', src)
       }, 30)
     }
+    // 清掉宿主侧「引擎不可用」标记，否则编辑器会被永久锁在只读兜底
     onEngineUnavailable?.('')
-  }, [onEngineUnavailable])
+  }, [onEngineUnavailable, clearReadyTimer])
 
   // 引擎不可用 → 静态 SVG 只读兜底（P2a 渲染器始终可用）
   if (engineFailed) {

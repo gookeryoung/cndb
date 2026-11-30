@@ -7,9 +7,14 @@
  * 3. 收 `flush` → 此刻才 `serializeAsJSON` 取正文回给宿主。
  *
  * 刻意**不**在子应用做校验 / 权限 / 文案：服务端才是权威（D4），宿主负责提示。
+ *
+ * **`dirty` 必须是「相对最近一次载入 / 已落库正文」的净变化**：引擎挂载与程序化
+ * `updateScene` 都会触发 `onChange`，直接上报会让宿主一打开白板就显示「未保存」
+ * （2026-11-30 缺陷：保存按钮的可用性反过来又依赖这个脏标记）。因此用
+ * `getSceneVersion` 记基线，只有版本真的变了才算脏。
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Excalidraw, serializeAsJSON } from '@excalidraw/excalidraw'
+import { Excalidraw, getSceneVersion, serializeAsJSON } from '@excalidraw/excalidraw'
 import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types'
 import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types'
 import type { AppState, BinaryFiles } from '@excalidraw/excalidraw/types'
@@ -49,6 +54,10 @@ export default function SceneEditor() {
   /** 待应用的正文：`init` 可能早于引擎挂载（apiRef 为空），挂载后再补一次 */
   const pendingSceneRef = useRef<string | null>(null)
   const dirtyRef = useRef(false)
+  /** 最近一次「已同步」的场景版本：用来区分用户改动与程序化载入（见文件头注释） */
+  const syncedVersionRef = useRef(0)
+  /** onChange 里要读只读态，用 ref 避免闭包读到挂载时的旧值 */
+  const readOnlyRef = useRef(false)
   /** 收到 init 前引擎就绪时，用它暂存首帧正文 */
   const readySentRef = useRef(false)
 
@@ -64,6 +73,9 @@ export default function SceneEditor() {
       return
     }
     const parsed = parseScene(scene)
+    // 载入即视为已同步：**必须先上基线再 updateScene**。
+    // updateScene 会触发 onChange，先更新就会把「刚打开白板」误报成用户改动。
+    syncedVersionRef.current = getSceneVersion(parsed.elements)
     api.updateScene({ elements: parsed.elements, appState: { viewBackgroundColor: parsed.background } })
     pendingSceneRef.current = null
   }, [])
@@ -86,13 +98,24 @@ export default function SceneEditor() {
       if (!isHostToSceneMessage(data)) return
       if (data.type === 'init') {
         dirtyRef.current = false
+        readOnlyRef.current = data.readOnly
         setReadOnly(data.readOnly)
         applyScene(data.scene)
+        post({ type: 'dirty', dirty: false })
         return
       }
       if (data.type === 'reload') {
         dirtyRef.current = false
         applyScene(data.scene)
+        post({ type: 'dirty', dirty: false })
+        return
+      }
+      if (data.type === 'synced') {
+        // 宿主已落库：以当前画布为新基线，不再算脏（否则保存完仍显示「未保存」）
+        const api = apiRef.current
+        if (api) syncedVersionRef.current = getSceneVersion(api.getSceneElements())
+        dirtyRef.current = false
+        post({ type: 'dirty', dirty: false })
         return
       }
       // flush：宿主保存前索取最新正文
@@ -118,7 +141,13 @@ export default function SceneEditor() {
           if (pendingSceneRef.current !== null) applyScene(pendingSceneRef.current)
         }}
         onChange={() => {
-          if (dirtyRef.current || readOnly) return
+          const api = apiRef.current
+          if (!api || readOnlyRef.current) return
+          // 版本没变 = 程序化载入 / 纯视图态变化，不算用户改动
+          const version = getSceneVersion(api.getSceneElements())
+          if (version === syncedVersionRef.current) return
+          syncedVersionRef.current = version
+          if (dirtyRef.current) return
           dirtyRef.current = true
           post({ type: 'dirty', dirty: true })
         }}

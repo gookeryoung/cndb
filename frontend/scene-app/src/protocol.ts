@@ -32,11 +32,13 @@ export type HostToSceneMessage =
   | { type: 'flush'; requestId: string }
   /** 宿主撤销未保存改动：重新载入给定正文 */
   | { type: 'reload'; scene: string }
+  /** 宿主已把当前画布落库：引擎据此把「脏」基线上移，后续改动才重新算脏 */
+  | { type: 'synced' }
 
 export function isHostToSceneMessage(value: unknown): value is HostToSceneMessage {
   if (!value || typeof value !== 'object') return false
   const type = (value as { type?: unknown }).type
-  return type === 'init' || type === 'flush' || type === 'reload'
+  return type === 'init' || type === 'flush' || type === 'reload' || type === 'synced'
 }
 
 /** 消息来源是否为本窗口的父窗口（沙箱内唯一的可信对端判据） */

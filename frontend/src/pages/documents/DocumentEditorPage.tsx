@@ -447,20 +447,23 @@ export default function DocumentEditorPage() {
 
   // 保存草稿：只写个人草稿，不创建版本、不触发审核
   const draftMut = useMutation({
-    mutationFn: async (text: string) => {
-      // 白板必须向引擎索取当前画布（见下方 sceneContentForSave）
-      const body = isSceneContentType(docQuery.data?.content_type) ? await sceneContentForSave() : text
-      if (isSceneDoc) setContent(body)
-      return documentsApi.saveDraft(workspaceId, id, {
+    mutationFn: async (body: string) => {
+      const result = await documentsApi.saveDraft(workspaceId, id, {
         content: body,
         base_version_number: baseVersionRef.current,
       })
+      // 落库后的正文才是「已保存」基准：用实际提交的 body，
+      // 而不是调用方手里的旧 state（白板会让「未保存」提示永远不消失）
+      return { result, body }
     },
-    onSuccess: (result, text) => {
+    onSuccess: ({ result, body }) => {
       setServerDraft(result.draft)
-      setSavedContent(text)
+      setSavedContent(body)
+      if (isSceneContentType(docQuery.data?.content_type)) setContent(body)
       setSaveError(null)
       setPendingNotice(null)
+      // 引擎侧把脏基线上移：保存后不该再显示「未保存」
+      sceneRef.current?.markSynced()
       message.success(result.draft ? '草稿已保存（尚未提交）' : '内容与当前版本一致，草稿已清空')
       void qc.invalidateQueries({ queryKey: ['documents', workspaceId, id, 'content'] })
     },
@@ -504,6 +507,8 @@ export default function DocumentEditorPage() {
         message.success(result.message)
       }
       setSceneDirty(false)
+      // 提交成功（直编或转修改申请）都已把画布交出去：引擎侧同步复位
+      if (isSceneDoc) sceneRef.current?.markSynced()
       setViewMode('view')
       void qc.invalidateQueries({ queryKey: ['documents', workspaceId, id, 'content'] })
       void qc.invalidateQueries({ queryKey: ['documents', workspaceId, id, 'versions'] })
@@ -796,15 +801,37 @@ export default function DocumentEditorPage() {
     }
   }, [focusMode, viewMode, doc])
 
+  /**
+   * 白板是否有未落库的引擎改动。
+   *
+   * 白板的用户改动只存在于引擎 iframe 内，`content` state 要等保存 / 切走才更新，
+   * 所以 `content !== savedContent` 对白板永远是 false——不把脏标记并进来，
+   * 「保存 / 提交」按钮会一直是禁用态（用户看到的正是「画完了却存不上」）。
+   */
+  const sceneHasEdits = isSceneContentType(docQuery.data?.content_type) && sceneDirty
   /** 是否有未提交的修改：与最新版本正文一致时禁止保存草稿 / 提交 */
-  const hasChanges = content !== latestContent
+  const hasChanges = sceneHasEdits || content !== latestContent
   /** 是否有尚未保存到草稿的修改：驱动「草稿未保存 / 已保存」标签与保存按钮禁用 */
-  const hasUnsaved = content !== savedContent
+  const hasUnsaved = sceneHasEdits || content !== savedContent
   /**
    * 是否有未提交的草稿（未保存改动或已保存待提交）。
    * 发布只切换状态、不写入正文，带草稿发布会让成员看到旧内容，因此必须先提交或丢弃。
    */
   const hasUncommittedDraft = hasChanges || !!serverDraft
+
+  /**
+   * 落库前的正文来源（ADR 0203 P2b）：Markdown 直接取 state；
+   * 白板必须向引擎索取**当前**画布（用户改动只存在于引擎内，React state 没有它）。
+   * 引擎句柄缺失（未挂载 / 已降级只读）时回落 state，不静默丢改动。
+   *
+   * 声明在 `handleSave` / `handleModeChange` 之前：两处都要用它，且都进依赖数组。
+   */
+  const sceneContentForSave = useCallback(async (): Promise<string> => {
+    // 按 docQuery 判体裁（isSceneDoc 声明在下方，且这里要能在其之前被引用）
+    const isScene = isSceneContentType(docQuery.data?.content_type)
+    if (!isScene || !sceneRef.current) return content
+    return sceneRef.current.getScene()
+  }, [content, docQuery.data?.content_type])
 
   /** 保存：只写个人草稿，不产生版本、不触发审核；提交由「提交修改」显式触发 */
   const handleSave = useCallback(() => {
@@ -814,8 +841,13 @@ export default function DocumentEditorPage() {
     }
     // 草稿已保存且无新改动时不重复落库（Ctrl+S 与按钮共用此守卫）
     if (!hasUnsaved) return
+    // 白板：用户改动只在引擎内，先向引擎索取当前画布再落库
+    if (sceneHasEdits) {
+      void sceneContentForSave().then(body => draftMut.mutate(body))
+      return
+    }
     draftMut.mutate(content)
-  }, [content, draftMut, hasChanges, hasUnsaved])
+  }, [content, draftMut, hasChanges, hasUnsaved, sceneHasEdits, sceneContentForSave])
 
   /** 打开提交确认弹窗：未修改时直接拦截，避免产生空版本 */
   const openSubmit = useCallback(() => {
@@ -828,33 +860,30 @@ export default function DocumentEditorPage() {
     setSubmitOpen(true)
   }, [hasChanges])
 
-  /**
-   * 落库前的正文来源（ADR 0203 P2b）：Markdown 直接取 state；
-   * 白板必须向引擎索取**当前**画布（用户改动只存在于引擎内，React state 没有它）。
-   * 引擎句柄缺失（未挂载 / 已降级只读）时回落 state，不静默丢改动。
-   */
-  const sceneContentForSave = useCallback(async (): Promise<string> => {
-    // 按 docQuery 判体裁（isSceneDoc 声明在下方，且这里要能在其之前被引用）
-    const isScene = isSceneContentType(docQuery.data?.content_type)
-    if (!isScene || !sceneRef.current) return content
-    return sceneRef.current.getScene()
-  }, [content, docQuery.data?.content_type])
-
   /** 切换查看 / 编辑：离开编辑且有未保存改动时先落草稿（草稿不提交、不影响版本） */
   const handleModeChange = useCallback(
     (next: 'view' | 'edit') => {
       if (next === viewMode) return
       // 白板：离开编辑态前先把引擎里的改动落成草稿，否则切回只读会丢掉它们
       // （Markdown 走下面的 hasChanges 分支，两条路径语义一致：切走即保存草稿，不提交）
-      if (next === 'view' && sceneDirty && !draftMut.isPending) {
-        void sceneContentForSave().then(body => draftMut.mutate(body))
-        setSceneDirty(false)
-      } else if (next === 'view' && hasChanges && hasUnsaved && !draftMut.isPending) {
+      // 必须先拿到引擎正文再切模式：切走会卸载编辑器（iframe 被销毁），
+      // 先 setViewMode 再异步取正文就取不到了，只能回落到旧 state（用户看到“编辑后不可查看”）。
+      if (next === 'view' && sceneHasEdits && !draftMut.isPending) {
+        // 先取正文再切模式：切走会卸载编辑器（iframe 被销毁），
+        // 先 setViewMode 再异步取正文就取不到了，只能回落到旧 state
+        void sceneContentForSave().then(body => {
+          setContent(body)
+          setViewMode('view')
+          draftMut.mutate(body)
+        })
+        return
+      }
+      if (next === 'view' && hasChanges && hasUnsaved && !draftMut.isPending) {
         draftMut.mutate(content)
       }
       setViewMode(next)
     },
-    [viewMode, hasChanges, hasUnsaved, draftMut, content, sceneDirty, sceneContentForSave],
+    [viewMode, hasChanges, hasUnsaved, draftMut, content, sceneHasEdits, sceneContentForSave],
   )
 
   useEffect(() => {
@@ -1322,8 +1351,14 @@ export default function DocumentEditorPage() {
   // 场景（白板）已支持编辑（P2b）：正文是场景 JSON，交给 Markdown 编辑器会直接毁数据（ADR 0203 I2），
   // 因此走独立的沙箱编辑器；双轨制照旧（viewer 提交转 202 修改申请）。
   const editable = !isSceneDoc || !sceneEngineFailed
-  /** 白板是否进入编辑态：编辑态由 viewMode + 引擎可用性共同决定 */
-  const sceneEditing = isSceneDoc && viewMode === 'edit' && !sceneEngineFailed
+  /**
+   * 白板是否进入编辑态。
+   *
+   * 引擎故障时**不**在这里降级成 `SceneReadonlyView`：那会把 `SceneEditorView` 整个卸载，
+   * 它内部的「重试」按钮随之消失，用户只能刷新页面才能再试。降级提示与重试都归
+   * `SceneEditorView` 自己管（它已经渲染了只读兼底视图），这里只按 viewMode 判。
+   */
+  const sceneEditing = isSceneDoc && viewMode === 'edit'
   // 原件族的格式 / 只读标识只在顶栏出现一次（预览区不再重复渲染「XX 原件预览（只读）」）
   const assetFmt = isAssetDoc ? formatMeta(doc.content_type) : null
   const isPptxAsset = isAssetDoc && doc.content_type === 'pptx' && assetSuffix(doc) === 'pptx'

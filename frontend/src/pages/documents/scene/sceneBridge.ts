@@ -26,6 +26,8 @@ export type HostToSceneMessage =
   | { type: 'init'; scene: string; readOnly: boolean }
   | { type: 'flush'; requestId: string }
   | { type: 'reload'; scene: string }
+  /** 宿主已把当前画布落库：引擎据此把「脏」基线上移（与 `scene-app/src/protocol.ts` 同口径） */
+  | { type: 'synced' }
 
 /** 子应用入口路径：随主站静态资源发布到 `dist/scene/index.html`。
  *
