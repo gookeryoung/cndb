@@ -81,3 +81,24 @@ describe('计数胶囊不继承祖先行高（侧栏数字外框异常回归）'
     })
   }
 })
+
+describe('折叠态侧栏模块标签（需求 0190 C7 续修）', () => {
+  it('.cn-sider-caption 是三条侧栏共用的一把尺，单行省略不换行', () => {
+    const body = ruleBody(css, '.cn-sider-caption')
+    // 60px 里长标签必须省略而不是折成两行（文字被压坏的直接原因）
+    expect(body).toContain('white-space: nowrap')
+    expect(body).toContain('text-overflow: ellipsis')
+    expect(body).toContain('overflow: hidden')
+    // 字号 / 字重 / 颜色只走 token（H29）
+    expect(body).toContain('font-size: var(--cn-text-xs)')
+    expect(body).toContain('font-weight: var(--cn-weight-semibold)')
+    expect(body).toContain('color: var(--cn-text-secondary)')
+  })
+
+  it('折叠态（60px）左右留白收窄且居中，不再沿用展开态的 space-lg', () => {
+    const collapsed = ruleBody(css, '.cn-app-sider.ant-layout-sider-collapsed .cn-sider-caption')
+    expect(collapsed).toContain('padding: var(--cn-space-sm) var(--cn-space-xs)')
+    expect(collapsed).toContain('text-align: center')
+    expect(collapsed).not.toContain('--cn-space-lg')
+  })
+})

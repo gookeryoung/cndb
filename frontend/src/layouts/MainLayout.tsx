@@ -947,8 +947,11 @@ export default function MainLayout() {
         }}>
           <SearchInput placeholder="搜索表…" value={tableKeyword} onChange={e => setTableKeyword(e.target.value)} style={{ width: '100%' }} />
         </div>
-        <div style={{ padding: 'var(--cn-space-sm) var(--cn-space-lg)', fontWeight: WEIGHT.semibold, color: 'var(--cn-text-secondary)', fontSize: 'var(--cn-text-xs)', display: collapsed ? 'none' : 'block' }}>
-          数据表 ({orderedTables.length})
+        {/* 模块标签（需求 0190 C7 续修）：展开态带计数，折叠态（60px）只留「数据表」
+            —— 原先折叠态整行 `display: none`，图标条上一个文字都不留；
+            且与文档 / 设计侧栏共用 `.cn-sider-caption` 同一把尺。 */}
+        <div className="cn-sider-caption" data-testid="sider-caption">
+          {collapsed ? '数据表' : `数据表 (${orderedTables.length})`}
         </div>
         {tables.length === 0 ? (
           collapsed ? (
@@ -983,20 +986,27 @@ export default function MainLayout() {
        * 原先这三段各写行内 style，左内边距分别为 space-lg / space-lg / space-xs，
        * 靠注释人工对齐；现在左基线由 .cn-doc-nav 一处控制。 */
       <div data-testid="sider-documents" className="cn-doc-nav">
-        <div className="cn-doc-nav-head">
-          <span className="cn-doc-nav-title">文档</span>
-          {/* 新建入口（0190 C7）：空态与满态都能直接建文档，不用先跑去文档页 */}
-          <Tooltip title="新建文档">
-            <Button
-              size="small"
-              type="text"
-              icon={<FileAddOutlined />}
-              aria-label="新建文档"
-              data-testid="doc-nav-create"
-              onClick={() => navigate(`/w/${wid}/documents?create=1`)}
-            />
-          </Tooltip>
-        </div>
+        {/* 折叠态（60px）只留模块标签（需求 0190 C7 续修）：
+            原先标题与「新建文档」按钮同排在 60px 内互挤，「文档」二字被压成竖排 / 截断。
+            展开态仍是「标题 + 新建入口」的标题行。 */}
+        {collapsed ? (
+          <div className="cn-sider-caption" data-testid="sider-caption">文档</div>
+        ) : (
+          <div className="cn-doc-nav-head">
+            <span className="cn-doc-nav-title">文档</span>
+            {/* 新建入口（0190 C7）：空态与满态都能直接建文档，不用先跑去文档页 */}
+            <Tooltip title="新建文档">
+              <Button
+                size="small"
+                type="text"
+                icon={<FileAddOutlined />}
+                aria-label="新建文档"
+                data-testid="doc-nav-create"
+                onClick={() => navigate(`/w/${wid}/documents?create=1`)}
+              />
+            </Tooltip>
+          </div>
+        )}
         {collapsed ? null : (
           <>
             {/* 过滤行独占一行（0190 C7）：原先与两个图标按钮同排抢宽度，窄侧栏下互相挤 */}

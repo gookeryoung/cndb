@@ -1495,6 +1495,33 @@ describe('MainLayout 侧边栏随功能段切换（需求 0065）', () => {
         await waitFor(() => expect(localStorage.getItem('cndb_sider_collapsed')).toBe('false'))
     })
 
+    // 需求 0190 C7 续修：折叠态（60px）三个模块侧栏只显示模块标签
+    describe('折叠态侧栏只显示模块标签', () => {
+        it.each([
+            ['/w/10/tables', 'sider-tables', '数据表'],
+            ['/w/10/documents', 'sider-documents', '文档'],
+            ['/w/10/design', 'sider-designs', '设计'],
+        ])('%s：60px 图标条里保留模块名，不渲染标题行其余控件', async (path, testId, label) => {
+            localStorage.setItem('cndb_sider_collapsed', 'true')
+            renderLayout(mockUser, path)
+
+            const nav = await screen.findByTestId(testId)
+            const caption = nav.querySelector('.cn-sider-caption')
+            expect(caption).not.toBeNull()
+            expect(caption).toHaveTextContent(label)
+            // 折叠态不再把「标签 + 图标按钮」挤在同一行（那正是文字被压坏的原因）
+            expect(nav.querySelector('.cn-doc-nav-head')).toBeNull()
+            expect(nav.querySelector('.cn-design-nav-caption')).toBeNull()
+            expect(screen.queryByTestId('doc-nav-create')).toBeNull()
+        })
+
+        it('展开态恢复完整标题行：数据表带计数、文档带新建入口、设计带计数', async () => {
+            renderLayout(mockUser, '/w/10/tables')
+            const tables = await screen.findByTestId('sider-tables')
+            expect(tables.querySelector('.cn-sider-caption')).toHaveTextContent(/数据表 \(\d+\)/)
+        })
+    })
+
     it('主页 rail 不参与折叠：曾折叠过侧栏时仍完整展开且无折叠触发器（需求 0160 A′）', async () => {
         // 回归背景：collapsed 是跳模式持久的，若主页继承它，rail 会被渲染成 60px 图标条
         // （group title 与文字全丢、只剩一排无语义图标）

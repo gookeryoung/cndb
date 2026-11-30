@@ -164,3 +164,24 @@
 - 不改主页导航 rail（0160）、帮助页侧栏、管理台侧栏。
 - 不引入新依赖（不加 Tailwind / CSS-in-JS 库），不新增主题变量（复用现有 token）。
 - 不做深色主题以外的额外主题适配（10 套主题靠 token 自动跟随）。
+
+## 后续修复：折叠态（60px）标题应参考数据表只显示模块标签（2026-12-07，S0）
+
+**现场**：用户「侧边栏收起时标题应参考数据表仅显示标签，否则文字显示布局不对」。三处侧栏折叠态（`collapsedWidth={60}`）各写一套，结果全不一致：
+
+| 侧栏 | 折叠态改造前 | 问题 |
+|---|---|---|
+| 数据表 | 标题行 `display: none`，只剩图标平铺 | 一个文字都不留 → 60px 图标条无导航语义（用户看到的「参考数据表」，要的是**保留标签**） |
+| 文档 | 标题「文档」+「新建文档」按钮同排（`.cn-doc-nav-head` 是 `justify-content: space-between`） | 60px 内文字与 24px 按钮互挤，「文档」被压成竖排 / 截断 |
+| 设计 | `.cn-design-nav-caption` 裸渲染，无内边距 | 与另两条侧栏左基线不齐 |
+
+**修法**：抽一把共用的尺 `.cn-sider-caption`（`index.css`），三条侧栏折叠态一律只渲染它：
+
+- 展开态：数据表「数据表 (N)」、文档「文档 + 新建入口」、设计「设计 + 计数」—— **行为零变更**。
+- 折叠态：只渲染模块名（数据表 / 文档 / 设计），左右留白收到 `--cn-space-xs`、`text-align: center`、`white-space: nowrap` + 省略号；不再渲染新建按钮 / 过滤行 / 工具行。
+
+**验证**：`MainLayout.test.tsx` 新增 `describe('折叠态侧栏只显示模块标签')` 4 例（三个模块各一条参数化用例 + 展开态恢复完整标题行）：折叠态 `.cn-sider-caption` 存在且文案为模块名、`.cn-doc-nav-head` / `.cn-design-nav-caption` 不存在、`doc-nav-create` 不渲染；展开态数据表标签带计数。
+
+**门禁**：`make check-fast` 全绿（`--no-frontend` 部分；前端链单独跑 `tsc -b` / `eslint src` 均 0 error）、`MainLayout.test.tsx` 119 例、设计 + 布局 + 主题 291 例全绿。
+
+**已知项**：`make check-fast` 的前端链在未跟踪草稿 `frontend/tests/e2e/critical/tmp-draw.spec.ts` 上报 2 处 `@ts-expect-error` 缺描述——该文件在本轮开工前的 `git status` 中已存在，与本改动无关，未处置。

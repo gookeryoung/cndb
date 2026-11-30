@@ -60,7 +60,7 @@ interface DesignStructureNavProps {
   workspaceId: string
   /** 移动端抽屉：点击条目后收起 */
   mobile?: boolean
-  /** 桌面端 Sider 折叠态：只保留标题 */
+  /** 桌面端 Sider 折叠态（60px）：只保留模块标签 `.cn-sider-caption`（与数据表 / 文档侧栏同口径） */
   collapsed?: boolean
   onNavigate?: () => void
 }
@@ -550,9 +550,10 @@ export default function DesignStructureNav({
   }
 
   if (collapsed) {
+    // 折叠态（60px）只保留模块标签，与数据表 / 文档侧栏同口径（.cn-sider-caption）
     return (
-      <div data-testid="sider-designs" className="cn-table-nav">
-        <div className="cn-design-nav-caption">设计</div>
+      <div data-testid="sider-designs" className="cn-table-nav cn-design-nav">
+        <div className="cn-sider-caption" data-testid="sider-caption">设计</div>
       </div>
     )
   }

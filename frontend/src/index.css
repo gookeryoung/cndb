@@ -1054,6 +1054,27 @@ body {
 /* 移动端搜索抽屉：容器已提供横向内边距，搜索框铺满 */
 .cn-search-in-drawer .cn-global-search { margin-left: 0; max-width: none; }
 
+/* 侧栏模块标签（需求 0190 C7 续修）：数据表 / 文档 / 设计三个模块共用同一把尺。
+ * 展开态它是标题行的一部分（左基线由各面板自己控制）；
+ * 折叠态（60px 图标条）只留这一个模块名 —— 不再渲染新建按钮 / 过滤行 / 工具行，
+ * 否则「文档」二字与图标按钮在 60px 内互挤、文字被压成两行。 */
+.cn-sider-caption {
+  display: block;
+  padding: var(--cn-space-sm) var(--cn-space-lg);
+  color: var(--cn-text-secondary);
+  font-size: var(--cn-text-xs);
+  font-weight: var(--cn-weight-semibold);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 折叠态：左右留白收窄到 hairline 级、模块名居中，长标签省略而不是换行 */
+.cn-app-sider.ant-layout-sider-collapsed .cn-sider-caption {
+  padding: var(--cn-space-sm) var(--cn-space-xs);
+  text-align: center;
+}
+
 /* 表导航（桌面 Sider 与移动端抽屉共用 cn-table-nav）：
  * 菜单项过渡 + 激活项左侧品牌色圆角指示条；
  * 紧凑化：行高由 antd 默认 40px 收到 34px，纵向间距同步收紧，
