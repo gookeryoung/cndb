@@ -137,11 +137,51 @@ def check(root: Path) -> tuple[list[str], list[str]]:
     return errors, warnings
 
 
+def grep_rows(pattern: str, root: Path = ROOT) -> int:
+    """Print only ledger rows matching ``pattern`` (case-insensitive).
+
+    The ledger is 16 KB / ~70 rows; a round touches 1–3 of them (e.g. "what does H31 say?").
+    Reading the whole file costs ~5 k tokens; this prints ~400 B. Matching covers the id, the
+    constraint text, the check column and the source, so "H31", "bundle", "ADR 0119" all work.
+    """
+    path = root / "docs" / "CONSTRAINTS.md"
+    if not path.exists():
+        print("docs/CONSTRAINTS.md does not exist", file=sys.stderr)
+        return 1
+
+    needle = pattern.casefold()
+    hits: list[tuple[str, dict[str, str]]] = []
+    # 二级标题自成一个块（标题后跟空行再接表格），所以跨块记住「最近一个 ## 标题」。
+    section = ""
+    for heading, rows in _split_tables(path.read_text(encoding="utf-8")):
+        for line in heading:
+            if line.startswith("## "):
+                section = line[3:].strip()
+        for row in rows:
+            if needle in " ".join(row.values()).casefold():
+                hits.append((section, row))
+
+    if not hits:
+        print(f"[constraint-grep] 0 row(s) match '{pattern}'")
+        return 1
+    for section, row in hits:
+        print(f"## {section}")
+        for key, value in row.items():
+            print(f"  {key}: {value}")
+        print()
+    print(f"[constraint-grep] {len(hits)} row(s) match '{pattern}'")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Verify the hard-constraint ledger docs/CONSTRAINTS.md.")
     parser.add_argument("--strict", action="store_true", help="treat warnings as failures")
     parser.add_argument("--root", type=Path, default=ROOT, help="repository root (for tests)")
+    parser.add_argument("--grep", metavar="PATTERN", help="print only rows matching PATTERN (case-insensitive)")
     args = parser.parse_args(argv)
+
+    if args.grep:
+        return grep_rows(args.grep, args.root)
 
     errors, warnings = check(args.root)
     print("[constraint-check] docs/CONSTRAINTS.md")

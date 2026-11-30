@@ -66,7 +66,7 @@ FRONTEND_DEPS := frontend/node_modules/.make-sync
 .PHONY: help env-guard sync free-dev-ports dev seed frontend-sync frontend-static frontend-coverage frontend-test frontend-build check-build \
         build clean test cov lint typecheck e2e e2e-dev bench gitkeep-check adr-check constraint-check \
         check-fast check-docs check-backend check-frontend flow verify-changed verify-changed-plan retest gate-report \
-        preflight cov-changed adr-index context-split long-files changelog-add \
+        preflight cov-changed adr-index context-split long-files changelog-add \n        context constraints adr \
         e2e-affected e2e-reuse check bump pub push pack-doctor pack pack-cache-clean \n        ops ops-check ops-maintain ops-apply \
         docker-dev docker-dev-down docker-stop docker-build docker-export dd ds ddd db de \
         patch minor major
@@ -140,8 +140,13 @@ lint: ## Backend style checks (ruff check + format, same scope as CI: src + test
 typecheck: ## Backend type checks (pyrefly)
 	uv run pyrefly check -j 0
 
-test: env-guard ## Backend tests (no coverage)
-	uv run pytest -m "not slow" -n $(PYTEST_JOBS)
+# 成功只打一行（约 30 B），失败才输出完整报告 —— 详见 scripts/pytest_quiet.py 的文件头。
+# 为什么不是加 -q：pytest.ini 已有 -q，但 xdist 仍为每个 worker 打 "bringing up nodes..."
+# 与进度点，实测 make flow 成功输出 10.9 KB / 137 行，其中 117 行是零信息的点。
+# 需要流式输出（盯长跑）：make test PYTEST_VERBOSE=1
+PYTEST_VERBOSE ?=
+test: env-guard ## Backend tests (no coverage; one line on success)
+	uv run python scripts/pytest_quiet.py $(if $(PYTEST_VERBOSE),--verbose,) -m "not slow" -n $(PYTEST_JOBS)
 
 cov: env-guard ## Backend tests + coverage gate (same scope as CI, cndb package only; threshold in pyproject [tool.coverage.report])
 	uv run pytest -m "not slow" --cov=$(PACKAGE) --cov-report=term --cov-report=html -n $(PYTEST_JOBS)
@@ -169,6 +174,20 @@ constraint-check: ## Verify hard-constraint ledger format, unique ids, source AD
 MIN ?= 500
 long-files: ## List source files above MIN lines (default 500; backend + frontend)
 	uv run python scripts/long_files.py --min $(MIN)
+
+# ── 上下文取用：按关键词取，不整读 ──────────────────────────────────────
+# 这三个目标替代「把大文件整读进上下文」的动作。实测收益：
+#   CONTEXT.md        76 KB → make context GREP=白板        ≈ 2 KB
+#   CONSTRAINTS.md    16 KB → make constraints GREP=H31     ≈ 0.3 KB
+#   docs/adr/*.md  200–400 行 → make adr 0203               ≈ 8.6 KB（--full 才是全文）
+context: ## Print only glossary rows matching GREP (replaces reading CONTEXT.md)
+	uv run python scripts/context_split.py --grep "$(GREP)"
+
+constraints: ## Print only ledger rows matching GREP, e.g. GREP=H31 (replaces reading CONSTRAINTS.md)
+	uv run python scripts/check_constraints.py --grep "$(GREP)"
+
+adr: ## Print one ADR's status / 落地状态 / 交接 / 不变量 (N=0203; FULL=1 or BRIEF=1)
+	uv run python scripts/adr_show.py $(N) $(if $(FULL),--full,) $(if $(BRIEF),--brief,)
 
 # 回填 CHANGELOG 但不读它：文件约 1.1 MB，单条条目 2–7 KB，头部 20 行就 44 KB。
 # 「更新 CHANGELOG」若让 agent 整读，每轮白烧 ~1.1 MB 上下文；本目标只报插入行号与增量。

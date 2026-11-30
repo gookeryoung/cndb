@@ -48,9 +48,12 @@
 
 | 文件 | 体积 | 处理方式 |
 |---|---|---|
-| `CHANGELOG.md` | **1103 KB** | **永不整读**：用 `make changelog-add` 写入 |
-| `CONTEXT.md` | 76 KB | 只读本域分片 `docs/context/<domain>.md` |
-| `docs/adr/INDEX.md` | 26 KB | 已是一行一 ADR 的索引，可整读 |
+| `CHANGELOG.md` | **1106 KB** | **永不整读**：写入用 `make changelog-add` |
+| `CONTEXT.md` | 76 KB | **按词投影**：`make context GREP=<词>`（≈2 KB） |
+| `docs/CONSTRAINTS.md` | 16 KB | **按编号投影**：`make constraints GREP=H31`（≈0.3 KB） |
+| `docs/adr/*.md` | 单份 59 KB / 全目录 2.6 MB | **按份投影**：`make adr N=0203`（≈8.6 KB，`BRIEF=1` 更短） |
+| `docs/adr/INDEX.md` | 26 KB | 一行一 ADR，可整读；找条目也可 `adr_index.py --grep` |
 | `AGENTS.md` | 11 KB | 必读，合理 |
+| `make flow` 输出 | 10941 B → **404 B** | 成功只打一行汇总（`PYTEST_VERBOSE=1` 看明细） |
 
 真正拉高成本的是 **1.1 MB 的 CHANGELOG**，不是模型参数——先把它从读路径里拿掉，再谈 thinking 档位和窗口。

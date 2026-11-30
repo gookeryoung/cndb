@@ -253,11 +253,42 @@ def build() -> dict[Path, str]:
     return files
 
 
+def grep_rows(pattern: str) -> int:
+    """Print only glossary rows matching ``pattern`` (case-insensitive).
+
+    CONTEXT.md is 76 KB / 128 terms; a round needs 5–10 of them. Reading the whole file to find
+    those costs ~20 k tokens, while this prints ~1 KB. Matching is done on the raw row so the
+    agent can search by term, meaning, note, or ADR number alike.
+    """
+    grouped = shards()
+    needle = pattern.casefold()
+    hits: list[tuple[str, str]] = []
+    for domain, rows in grouped.items():
+        for row in rows:
+            if needle in row.casefold():
+                hits.append((domain, row))
+    if not hits:
+        print(f"[context-grep] 0 row(s) match '{pattern}'")
+        return 1
+    print("| Domain | Row |")
+    print("|---|---|")
+    for domain, row in hits:
+        print(f"| {domain} | {row} |")
+    print(f"\n[context-grep] {len(hits)} row(s) match '{pattern}'")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Generate per-domain glossary shards from CONTEXT.md.")
     parser.add_argument("--check", action="store_true", help="verify shards are up to date (do not write)")
     parser.add_argument("--stats", action="store_true", help="print the size per domain")
+    parser.add_argument(
+        "--grep", metavar="PATTERN", help="print only glossary rows matching PATTERN (case-insensitive)"
+    )
     args = parser.parse_args(argv)
+
+    if args.grep:
+        return grep_rows(args.grep)
 
     files = build()
 
