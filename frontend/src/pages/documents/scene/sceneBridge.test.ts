@@ -134,8 +134,11 @@ describe('awaitFlushResult', () => {
 })
 
 describe('SCENE_APP_PATH', () => {
-  it('指向随主站发布的子应用入口（相对路径，支持部署前缀）', () => {
-    expect(SCENE_APP_PATH).toBe('scene/index.html')
-    expect(SCENE_APP_PATH.startsWith('/')).toBe(false)
+  it('指向随主站发布的子应用入口（站点绝对路径）', () => {
+    // 必须是绝对路径：iframe.src 相对值按宿主文档 URL 解析，而白板页在
+    // /w/:wid/documents/:docId，相对值会变成 /w/:wid/documents/scene/index.html，
+    // 命中 SPA 回退把主站 index.html 塞进沙箱（白板永远打不开）。
+    expect(SCENE_APP_PATH).toBe('/scene/index.html')
+    expect(SCENE_APP_PATH.startsWith('/')).toBe(true)
   })
 })

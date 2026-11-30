@@ -28,8 +28,14 @@ export type HostToSceneMessage =
   | { type: 'reload'; scene: string }
 
 /** 子应用入口路径：随主站静态资源发布到 `dist/scene/index.html`。
- *  相对路径而非绝对：子应用支持挂在任意 base 下（部署前缀变化时不用改代码）。 */
-export const SCENE_APP_PATH = 'scene/index.html'
+ *
+ * **必须是站点绝对路径**（以 `/` 开头）：`iframe.src` 的相对路径是按**宿主文档 URL**
+ * 解析的，而白板页 URL 形如 `/w/1/documents/42`，相对值会解析成
+ * `/w/1/documents/scene/index.html` —— 命中后端 SPA 回退，把**主站** index.html
+ * 塞进沙箱 iframe（表现为 `@vite/client` 被 origin `null` 拦 CORS，白板永远打不开）。
+ * 主站本身就以站点根为 base（`index.html` 里 `/favicon.svg`、`/assets/…` 全是绝对路径），
+ * 部署前缀变化时两者一起变，不存在只改子应用的必要。 */
+export const SCENE_APP_PATH = '/scene/index.html'
 
 export function isSceneToHostMessage(value: unknown): value is SceneToHostMessage {
   if (!value || typeof value !== 'object') return false

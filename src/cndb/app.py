@@ -283,6 +283,22 @@ from collections.abc import Awaitable, Callable  # noqa: E402
 from starlette.requests import Request  # noqa: E402
 from starlette.responses import Response  # noqa: E402
 
+# 白板沙箱子应用产物的 URL 前缀与 CORS 头（ADR 0203 D7 / P2b 缺陷修复）。
+SCENE_APP_PREFIX = "/scene/"
+SCENE_APP_ACAO = "null"
+
+
+def is_scene_app_path(path: str) -> bool:
+    """是否属于白板沙箱子应用产物（``/scene/`` 下的静态资源）.
+
+    Args:
+        path: 请求路径.
+
+    Returns:
+        ``True`` 表示该请求要由 ``/scene/`` 下的静态文件承担.
+    """
+    return path.startswith(SCENE_APP_PREFIX)
+
 
 def should_spa_fallback(path: str, accept_header: str) -> bool:
     """判断是否应该对 404 请求回退 index.html.
@@ -357,6 +373,27 @@ if _SPA_READY:  # pragma: no cover - 需要前端构建产物
                 str(_STATIC / "index.html"),
                 headers={"Cache-Control": "no-cache, must-revalidate"},
             )
+        return response
+
+    @app.middleware("http")
+    async def _scene_app_cors(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
+        """给白板沙箱子应用的静态产物补 CORS 头（ADR 0203 D7）.
+
+        宿主 iframe 用的是 ``sandbox="allow-scripts"``（**刻意不给** ``allow-same-origin``，
+        否则子应用可触达宿主同源 DOM / cookie，沙箱失效），浏览器因此把子应用放进了
+        **不透明 origin**，其 ``Origin`` 头是字符串 ``"null"``。代价是里面的
+        ``<script>`` 与 ``<link rel=stylesheet>`` 会按 CORS 规则加载：响应缺
+        ``Access-Control-Allow-Origin`` 就被直接拦掉，白板永远打不开——这正是
+        “Access to script at ... blocked by CORS policy” 这条报错的另一半原因。
+
+        只对 ``/scene/**`` 补 ``null``（不写 ``*``）：既只覆盖“不透明 origin”这一种
+        调用方，也不与 ``CORS_ORIGINS``（H36 禁 ``*``）混为一谈。该目录只有引擎代码
+        与样式，不含用户数据、不读凭据。
+        """
+        response = await call_next(request)
+        if is_scene_app_path(request.url.path):
+            response.headers["Access-Control-Allow-Origin"] = SCENE_APP_ACAO
+            response.headers["Vary"] = "Origin"
         return response
 
 
