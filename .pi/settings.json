@@ -1,4 +1,11 @@
 {
-  "_readme": "Pi 项目配置。技能放在 .agents/skills/（Agent Skills 规范的通用位置，Pi 自动发现，无需在此声明）；本文件只登记 Pi 独有的 prompt 模板目录。",
-  "prompts": ["prompts"]
+  "prompts": ["prompts"],
+  "compaction": {
+    "reserveTokens": 120000,
+    "keepRecentTokens": 20000
+  },
+  "modelThinkingLevels": {
+    "trae/deepseek-v4.1-flash": "low",
+    "deepseek/deepseek-flash": "low"
+  }
 }

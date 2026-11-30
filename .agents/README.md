@@ -31,3 +31,26 @@
 | WorkBuddy | 原生读 `AGENTS.md`；CLI 扫描 `.agents/skills/` | 否 |
 
 新增工具时优先找它支持的**原生约定**，不要为此再存一份副本。
+
+## Pi 调优口径（`.pi/settings.json`）
+
+只调「Pi 怎么用模型」，**不改模型元数据**（窗口 / 单价由 provider 提供，`modelOverrides` 只能改压缩参数）。
+
+| 项 | 值 | 为什么 |
+|---|---|---|
+| `compaction.reserveTokens` | `120000` | 窗口是 1M，默认 16384 意味着到 ~984k 才压缩，长会话一次未命中前缀 prefill 极贵；提前到 ~880k 收口 |
+| `compaction.keepRecentTokens` | `20000` | 压缩时保留最近 20k 不摘要（默认值，显式写下来避免以后误改） |
+| `modelThinkingLevels` | `low` | `deepseek-flash` 的 `thinkingLevelMap` 是 `{low:"low", medium:null, high:"high", max:"max"}`——**`medium` 是 `null`（不可用）**，写 `medium` 会被静默钳制。跨文件推理时手工 `/thinking high` |
+
+### 上下文成本：先查体积，再谈模型
+
+每轮必读项的实际体积（2026-11-30）：
+
+| 文件 | 体积 | 处理方式 |
+|---|---|---|
+| `CHANGELOG.md` | **1103 KB** | **永不整读**：用 `make changelog-add` 写入 |
+| `CONTEXT.md` | 76 KB | 只读本域分片 `docs/context/<domain>.md` |
+| `docs/adr/INDEX.md` | 26 KB | 已是一行一 ADR 的索引，可整读 |
+| `AGENTS.md` | 11 KB | 必读，合理 |
+
+真正拉高成本的是 **1.1 MB 的 CHANGELOG**，不是模型参数——先把它从读路径里拿掉，再谈 thinking 档位和窗口。

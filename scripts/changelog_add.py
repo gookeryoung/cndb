@@ -1,0 +1,160 @@
+"""Append one entry to CHANGELOG.md without reading the file's content into context.
+
+Why this exists
+---------------
+``CHANGELOG.md`` is ~1.1 MB and a single entry is 2–7 KB (they are long, evidence-dense lines).
+Any workflow that says "update CHANGELOG" and lets the agent read the file burns ~1.1 MB of
+context per round — for a 1 M-window model with cheap-but-not-free prefix misses that is the
+single largest avoidable cost in this repo's inner loop. Reading only the head is not enough
+either: the first 20 lines are already ~44 KB.
+
+So the write path becomes a command. The agent supplies the entry (usually via a heredoc or a
+temp file) and gets back a two-line report: where it was inserted, and how much the file grew.
+No file content ever enters the transcript.
+
+Placement rule
+--------------
+Insert **directly after the heading of the target section** inside ``## [未发布]``, i.e. the
+newest entry goes on top of its section. This matches how every existing entry was added
+(newest first within a section) and needs no knowledge of what the current entries say.
+
+If the target section does not exist yet under ``## [未发布]``, it is created right after that
+heading, before any other section — sections keep the conventional order of first appearance.
+
+Usage::
+
+    python scripts/changelog_add.py --file /tmp/entry.md
+    printf '%s\\n' '- **【...】** ...' | python scripts/changelog_add.py
+    python scripts/changelog_add.py --file /tmp/entry.md --dry-run
+    python scripts/changelog_add.py --file /tmp/entry.md --section 新功能
+
+The entry is normalised to exactly one line: internal newlines are joined with a space (the
+repo's CHANGELOG entries are one line each, so ``git log -S`` and ``rg`` stay useful).
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+CHANGELOG = ROOT / "CHANGELOG.md"
+
+UNRELEASED = "## [未发布]"
+DEFAULT_SECTION = "修复"
+
+# ASCII 别名 -> 中文段名。`make changelog-add` 传 `SECTION=fix` 而不是中文：
+# Windows 控制台默认 cp936，中文经 make 变量传给子进程时会被破坏（实测「修复」变成乱码后
+# 段名匹配失败、反而新建了一个段）。别名让命令行侧只用 ASCII，映射在 Python 内完成。
+SECTION_ALIASES = {
+    "fix": "修复",
+    "feature": "新功能",
+    "change": "变更",
+    "removed": "移除",
+    "docs": "文档",
+    "perf": "性能",
+}
+
+
+def _read_stdin() -> str:
+    """Read stdin as UTF-8 regardless of the console code page (Windows defaults to cp936)."""
+    return sys.stdin.buffer.read().decode("utf-8")
+
+
+def _normalise(entry: str) -> str:
+    """Collapse to one line; strip a leading ``- `` the caller may or may not have written."""
+    lines = [line.strip() for line in entry.strip().splitlines() if line.strip()]
+    if not lines:
+        raise ValueError("entry is empty")
+    joined = " ".join(lines)
+    if not joined.startswith("- "):
+        joined = f"- {joined}"
+    return joined
+
+
+def insert(text: str, entry: str, section: str = DEFAULT_SECTION) -> tuple[str, int, bool]:
+    """Return ``(new_text, insert_index, created_section)``.
+
+    ``insert_index`` is the 1-based line number the entry now occupies.
+    """
+    lines = text.splitlines()
+    try:
+        unreleased = next(i for i, line in enumerate(lines) if line.strip() == UNRELEASED)
+    except StopIteration:
+        raise ValueError(f"{UNRELEASED} not found; is this a changelog?") from None
+
+    heading = f"### {section}"
+    # Only look inside the unreleased block: stop at the next "## " heading.
+    block_end = next(
+        (i for i in range(unreleased + 1, len(lines)) if lines[i].startswith("## ")),
+        len(lines),
+    )
+    existing = next(
+        (i for i in range(unreleased + 1, block_end) if lines[i].strip() == heading),
+        None,
+    )
+
+    if existing is not None:
+        # 段标题后面通常跟一个空行；条目要插在空行之后，否则会与原有条目之间多出一个空行。
+        at = existing + 1
+        while at < block_end and not lines[at].strip():
+            at += 1
+        created = False
+    else:
+        at = unreleased + 1
+        created = True
+        lines[at:at] = [heading, ""]
+        at += 1  # 跳过刚插入的空行，条目紧跟在标题下
+
+    lines.insert(at, entry)
+    return "\n".join(lines) + "\n", at + 1, created
+
+
+def _say(message: str) -> None:
+    """Print UTF-8 regardless of console code page.
+
+    Windows consoles default to cp936 (GBK); section names like 「修复」 are outside GBK's range
+    and raise UnicodeEncodeError inside a Make recipe. Writing bytes sidesteps the codec entirely.
+    """
+    sys.stdout.buffer.write((message + "\n").encode("utf-8"))
+    sys.stdout.buffer.flush()
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Append a CHANGELOG entry without reading the file.")
+    parser.add_argument("--file", type=Path, help="read the entry from this file (default: stdin)")
+    parser.add_argument("--section", default=DEFAULT_SECTION, help=f"section heading (default {DEFAULT_SECTION})")
+    parser.add_argument("--path", type=Path, default=CHANGELOG, help="changelog path (tests override this)")
+    parser.add_argument("--dry-run", action="store_true", help="report the target line without writing")
+    args = parser.parse_args(argv)
+
+    section = SECTION_ALIASES.get(args.section, args.section)
+    raw = args.file.read_text(encoding="utf-8") if args.file else _read_stdin()
+    try:
+        entry = _normalise(raw)
+    except ValueError as exc:
+        print(f"[changelog-add] {exc}", file=sys.stderr)
+        return 1
+
+    text = args.path.read_text(encoding="utf-8")
+    try:
+        updated, line_no, created = insert(text, entry, section)
+    except ValueError as exc:
+        print(f"[changelog-add] {exc}", file=sys.stderr)
+        return 1
+
+    # 只报位置与体积，不回显任何正文 —— 这正是本脚本存在的意义。
+    delta = len(updated.encode("utf-8")) - len(text.encode("utf-8"))
+    where = f"created section ### {section}" if created else f"### {section}"
+    if args.dry_run:
+        _say(f"[changelog-add] dry-run: would insert at line {line_no} under {where} (+{delta} bytes)")
+        return 0
+
+    args.path.write_text(updated, encoding="utf-8", newline="\n")
+    _say(f"[changelog-add] inserted at line {line_no} under {where} (+{delta} bytes)")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

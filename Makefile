@@ -66,7 +66,7 @@ FRONTEND_DEPS := frontend/node_modules/.make-sync
 .PHONY: help env-guard sync free-dev-ports dev seed frontend-sync frontend-static frontend-coverage frontend-test frontend-build check-build \
         build clean test cov lint typecheck e2e e2e-dev bench gitkeep-check adr-check constraint-check \
         check-fast check-docs check-backend check-frontend flow verify-changed verify-changed-plan retest gate-report \
-        preflight cov-changed adr-index context-split long-files \
+        preflight cov-changed adr-index context-split long-files changelog-add \
         e2e-affected e2e-reuse check bump pub push pack-doctor pack pack-cache-clean \n        ops ops-check ops-maintain ops-apply \
         docker-dev docker-dev-down docker-stop docker-build docker-export dd ds ddd db de \
         patch minor major
@@ -169,6 +169,14 @@ constraint-check: ## Verify hard-constraint ledger format, unique ids, source AD
 MIN ?= 500
 long-files: ## List source files above MIN lines (default 500; backend + frontend)
 	uv run python scripts/long_files.py --min $(MIN)
+
+# 回填 CHANGELOG 但不读它：文件约 1.1 MB，单条条目 2–7 KB，头部 20 行就 44 KB。
+# 「更新 CHANGELOG」若让 agent 整读，每轮白烧 ~1.1 MB 上下文；本目标只报插入行号与增量。
+# 用法：printf '%s\n' '- **【域】标题（S0）**：说明。' | make changelog-add
+#      make changelog-add FILE=/tmp/entry.md SECTION=feature
+SECTION ?= fix
+changelog-add: ## Append one CHANGELOG entry without reading the file (FILE= or stdin; SECTION= default 修复)
+	@uv run python scripts/changelog_add.py $(if $(FILE),--file $(FILE),) --section $(SECTION)
 
 # F0 in one process (requirement 0207 / ADR 0181): the six static checks used to be six separate
 # `uv run` invocations (~0.4s startup each on Windows, 40% of the budget) printing 110+ lines.

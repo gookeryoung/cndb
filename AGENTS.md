@@ -91,7 +91,7 @@
 ## 5. 收工与提交
 
 1. 按第 3.2 节跑到对应级别全绿；机器类 H 条目的命令必须绿。
-2. 更新 `CHANGELOG.md`（带 `(ADR NNNN Pn)`，S0 / S1 正常写条目）与相关文档。
+2. 更新 `CHANGELOG.md`（带 `(ADR NNNN Pn)`，S0 / S1 正常写条目）与相关文档。**用 `make changelog-add` 写入，不要整读文件**——它约 1.1 MB（单条条目 2–7 KB、头部 20 行 44 KB），整读等于每轮白烧一份上下文；脚本只回报插入行号与字节增量。
 3. commit 用 conventional commits（H2）：L0 `docs:`，L1 `chore:` / `ci:` / `build:`，L2 `feat:` / `fix:` / `refactor:` / `test:`。
 4. 禁止 `--no-verify`、禁止跳过 prek（H1）；不擅自改 git config；未授权不 force push、不直推 main/master、不打 tag（H6）。
 5. 推送按 H4 / H6；打 tag 与生产部署是人工卡点，未确认不执行。
