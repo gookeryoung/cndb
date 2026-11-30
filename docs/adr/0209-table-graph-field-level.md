@@ -166,13 +166,14 @@ Related: `src/cndb/plugins/tables/services/core/link_graph.py`、`src/cndb/plugi
 | 期 | 状态 | 代码落点 | 测试 | 提交 |
 |---|---|---|---|---|
 | P0 | 已落地 | `src/cndb/plugins/tables/services/core/link_graph.py`、`src/cndb/plugins/tables/routers/tables.py`、`frontend/src/api/tables.ts`、`frontend/src/api/types/tables.ts`、`frontend/src/api/index.ts`、`frontend/src/layouts/MainLayout.tsx` | `tests/test_tables_link_graph.py`、`frontend/src/layouts/MainLayout.test.tsx`、`frontend/tests/e2e/critical/navigation.spec.ts` | `c24bd001` |
-| P1 | 已落地 | `frontend/src/pages/tables/schemaLayout.ts`、`frontend/src/pages/tables/TableSchemaCards.tsx`、`frontend/src/pages/tables/TableLinkGraphPage.tsx`、`frontend/src/pages/tables/TableLinkGraphPage.css`、`frontend/src/utils/fieldTypeIcons.tsx`、`frontend/src/pages/fields/FieldManager/FieldList.tsx` | `frontend/src/pages/tables/schemaLayout.test.ts`、`frontend/src/pages/tables/TableSchemaCards.test.tsx`、`frontend/src/pages/tables/TableLinkGraphPage.test.tsx`、`frontend/src/utils/fieldTypeIcons.test.tsx`、`frontend/tests/e2e/critical/table-link-graph.spec.ts` | `c24bd001` |
+| P1 | 已落地 | `frontend/src/pages/tables/schemaLayout.ts`、`frontend/src/pages/tables/TableSchemaCards.tsx`、`frontend/src/pages/tables/TableLinkGraphPage.tsx`、`frontend/src/pages/tables/TableLinkGraphPage.css`、`frontend/src/utils/fieldTypeIcons.tsx`、`frontend/src/pages/fields/FieldManager/FieldList.tsx` | `frontend/src/pages/tables/schemaLayout.test.ts`、`frontend/src/pages/tables/TableSchemaCards.test.tsx`、`frontend/src/pages/tables/TableLinkGraphPage.test.tsx`、`frontend/src/utils/fieldTypeIcons.test.tsx`、`frontend/tests/e2e/critical/table-link-graph.spec.ts` | `c24bd001` / `f36e8206` |
 | P2 | 已落地 | `frontend/src/pages/tables/TableLinkGraphPage.tsx`（类型图例 / LOD / 分批提示）、`frontend/src/pages/help/content/tutorials.tsx`、`docs/USER_DOC_MAP.md` | `frontend/src/pages/tables/TableLinkGraphPage.test.tsx`、`frontend/src/pages/help/HelpDocsPage.test.tsx` | `c24bd001` |
 
 ## 交接（会话结束更新）
 
 - 当前阶段：P0–P2 全部落地（2026-12-06，用户「按建议」确认后一次做完）。
 - 已完成：① P0 后端契约（节点 `field_type_counts`、`GET /tables/link-graph/schema`、`link_cardinality` 纯函数、与主图共用的失效入口）；② P1 前端结构视图（`schemaLayout.ts` 确定性分层 + `TableSchemaCards.tsx` 卡片/字段行/关系线 + 页内双视图切换 + `fieldTypeIcons.tsx` 单一来源）；③ P2 类型图例、LOD 分级、帮助文档与 `USER_DOC_MAP`；④ 顺带修掉 `cov-changed` 的既有缺陷（子集运行被全局 `fail_under` 拦住，导致内环覆盖率门禁永远报「pytest run failed」）。
+- **e2e 真机验证（2026-12-06，`f36e8206`）**：`table-link-graph.spec.ts` 11/11、`navigation.spec.ts` 14/14 全绿。真机跑出两处 jsdom 盲区，已修：① 结构视图整块被判 hidden —— `.cn-tgraph-canvas-wrap` 是 `position:relative` 但不是 flex 容器，子节点 `flex:1` 无处可依、高度塌成 0（概览画布靠 `height:100%` 侥幸显示）；② `openGraph()` helper 语义是「打开概览画布」，默认视图改为结构后必然超时，改为显式带 `?view=overview`。
 - 下一步：① 需求方在真实工作区验收结构视图（尤其 50 表以上工作区的分批与 LOD 体验）；② 0187 P2 遗留的「卡片坐标持久化」仍未做（本 ADR D11 明确不做，需要时另立 S2）。
 - 已知坑：
   - `make preflight` 当前 FAIL（`src/cndb/app.py` ruff `I001`，属工作区里 0208 的在途改动），开工前先修基线；纯文档轮走 `make check-docs`。
@@ -183,4 +184,5 @@ Related: `src/cndb/plugins/tables/services/core/link_graph.py`、`src/cndb/plugi
   - **概览视图的既有用例必须显式带 `?view=overview`**：默认视图改成结构后，21 条 0187 老用例若仍走默认路由会全部落在结构视图上（画布被 `display:none` 且 echarts 不初始化），表现为「option 断言拿不到数据」而不是清晰的失败。
   - **结构视图的线必须与卡片共用同一个 zoom 变换**：卡片是 DOM、线是 SVG overlay，两者若各自缩放，任何倍率 ≠ 1 都会错位。`moveCard` 之后线几何由纯函数重算，不允许在组件里再算一遍。
   - 字段类型图标的颜色**不能写成 `var(--cn-*)`**：`FIELD_TYPE_CATEGORY_COLORS` 给的是实际色值，理由同 0187 缺陷轮 ③（未声明的变量读成空串 → 全部回落成主色）。
+  - **Windows 上 Playwright webServer 退出后子进程可能残留**（`uv` / `cndb serve` / `node`），占着 `.e2e-data/data/cndb.db` 让下一轮 `rm -rf` 失败、seed 报 `UNIQUE constraint failed: accounts.email`（实为旧库没删掉，不是种子数据重复）。重跑前先按命令行匹配清理残留进程，并等待数秒让文件句柄释放。
   - `cov-changed` 子集运行必须带 `--cov-fail-under=0`：全局 `fail_under = 95` 是给全量跑的，子集只覆盖 70% 会让 pytest 先退出 1，脚本误报「pytest run failed」（本轮实测修复，`tests/test_inner_loop_tools.py` 已钉住命令行参数）。
