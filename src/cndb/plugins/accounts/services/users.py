@@ -1,6 +1,6 @@
 """用户管理服务层：编辑 / 批量操作 / 操作日志.
 
-业务规则（设计文档 .trae/designs/user-management-upgrade.md 第 3.2 节）：
+业务规则（行为由 tests/test_users_management.py 固化）：
 - 禁止自我降权/自我禁用（防误锁）
 - 末位超级管理员保护：系统至少保留 1 个可用超管
 - 所有写操作记录 before/after 审计快照，审计失败不阻断主操作

@@ -105,6 +105,8 @@ exclude = [
     ".benchmarks/**",
     ".trae/**",
     ".trae-cn/**",
+    ".agents/**",
+    ".pi/**",
     ".mypy_cache/**",
     ".pyrefly_cache/**",
     ".pytest_cache/**",

@@ -1,7 +1,8 @@
 # AI 开发入口（cndb）
 
 > 本文件是每轮开发的唯一入口，只写“做什么 / 何时停 / 去哪里看”。
-> 阶段细则见 [AI_DRIVEN_DEV_FLOW](docs/AI_DRIVEN_DEV_FLOW.md)，硬约束编号见 [CONSTRAINTS](docs/CONSTRAINTS.md)。Trae 侧执行卡 [.trae/rules/agent.md](.trae/rules/agent.md) 与 Pi 侧配置 `.pi/` **只是路由提示**，正文一律以本文件为准。
+> 阶段细则见 [AI_DRIVEN_DEV_FLOW](docs/AI_DRIVEN_DEV_FLOW.md)，硬约束编号见 [CONSTRAINTS](docs/CONSTRAINTS.md)。
+> 工具适配只靠**原生约定**，不存副本：`AGENTS.md`（本文件，Pi / Trae / WorkBuddy 均原生读取）+ `.agents/skills/*/SKILL.md`（Agent Skills 规范目录，三者均自动发现）。Pi 额外的 prompt 模板在 `.pi/prompts/`。
 > 同一规则只在一个文件维护；其他位置只写一句摘要 + 链接 / H#，不复制完整口径。
 
 ## 1. 唯一来源
@@ -14,11 +15,11 @@
 | 术语 | `CONTEXT.md` | 业务 / 架构名词；按域分片 `docs/context/<domain>.md` 由 `make context-split` 生成（勿手改） |
 | 决策与交接 | `docs/adr/NNNN-*.md` + `docs/adr/README.md` | 方案、不变量、落地状态、下一步、已知坑；一行一 ADR 的速查表 `docs/adr/INDEX.md` 由 `make adr-index` 生成（勿手改） |
 | 需求原文与 C1..Cn | `docs/requirements/NNNN-*.md` | ADR 只引用，不复制 |
-| 角色操作卡 | `.trae/skills/*/SKILL.md` | 4 个角色，见第 6 节；Pi 经 `.pi/settings.json` 复用同一批文件，不存副本 |
+| 角色操作卡 | `.agents/skills/*/SKILL.md` | 4 个角色，见第 6 节；Agent Skills 规范目录，Pi / Trae / WorkBuddy 均自动发现，不存副本 |
 
 ## 2. 开工顺序（换会话 / 换 Agent 必做）
 
-1. 读本文件（Trae 侧可补看 `.trae/rules/agent.md` 的 6 条路由提示）。
+1. 读本文件（`AGENTS.md` 是唯一契约，各工具均原生读取，无第二份执行卡）。
 2. 读 `CONTEXT.md` 里本需求的术语（或只读 `docs/context/<domain>.md` 分片），再读当前需求的 ADR（`落地状态`、`交接`）。找 ADR 用 `docs/adr/INDEX.md`（一行一 ADR，约 20 KB）或 `python scripts/adr_index.py --grep <关键词>`，**不要整目录遍历**。
 3. 对表 `docs/CONSTRAINTS.md`：设计触碰任一 H# 时先核对口径。
 4. 跑 `make preflight`（≤2s）：环境 / 脏工作区 / 上一轮失败项 / F0 门禁一次给出；它 FAIL 就先修基线。纯文档改动可直接用 `make check-docs`（同一脚本的治理子集）。

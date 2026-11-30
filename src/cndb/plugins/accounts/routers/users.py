@@ -1,6 +1,6 @@
 """用户管理路由：编辑 / 批量操作 / 启禁用 / 批量导入导出 / 操作日志查询.
 
-权限设计（对齐 .trae/designs/user-management-upgrade.md）：
+权限设计（口径见 docs/CONSTRAINTS.md 的权限与安全节，行为由本模块测试固化）：
 - 用户列表 / 编辑 / 批量操作 / 导入 / 导出：仅超级管理员
 - 操作日志查询：超级管理员或审计管理员（audit_admin 只读）
 - 旧端点 /auth/users、/auth/users/{id}/role 已迁移至本路由组并删除

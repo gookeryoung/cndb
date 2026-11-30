@@ -1,7 +1,7 @@
 # AI 驱动开发流（cndb）
 
 > 目标：需求意图 → 方案 → 代码 → 测试 → 门禁 → 发布，全程由 AI 编排、由机器门禁裁定。
-> 执行契约与 L/S 分级见 [AGENTS.md](../AGENTS.md)；硬约束编号见 [CONSTRAINTS.md](CONSTRAINTS.md)；角色操作卡见 [.trae/skills/](../.trae/skills/)。
+> 执行契约与 L/S 分级见 [AGENTS.md](../AGENTS.md)；硬约束编号见 [CONSTRAINTS.md](CONSTRAINTS.md)；角色操作卡见 [.agents/skills/](../.agents/skills/)。
 
 ## 1. 核心原则
 
@@ -78,7 +78,7 @@ S0 / S1 / S2 的裁剪规则以 AGENTS 第 3.1 节为准：S0 直接从 C 开始
 | `gate-runner` | E | 改动完成 | `make check` / CI 全绿；失败只修根因并重跑 |
 | `release-manager` | F + G | 全绿 + 人工授权 | 推送 / tag / 发布 / 部署；上线卡点由人确认 |
 
-Skill 定义在 `.trae/skills/`（唯一物理副本）：Trae 原生识别；Pi 经 `.pi/settings.json` 的 `"skills": ["../.trae/skills"]` 复用同一批文件，`/skill:<name>` 直接可用；其它工具按 AGENTS 第 2 节手动读取。高频流程另有 `.pi/prompts/` 的 `/preflight`、`/wrap`、`/gate` 三个模板。
+Skill 定义在 `.agents/skills/`（唯一物理副本）。这是 Agent Skills 规范的通用目录：Pi 自动发现、Trae 由默认开启的 `AI.skills.enableAgentsDir` 加载、WorkBuddy CLI 同样扫描 `.agents/skills`，三者共用同一批文件，**不存副本**。契约本身只有 `AGENTS.md` 一份（Pi / Trae / WorkBuddy 都原生读取），无第二份执行卡。Pi 侧另有 `.pi/prompts/` 的 `/preflight`、`/wrap`、`/gate` 三个高频流程模板；其它工具按 AGENTS 第 2 节手动读取。
 
 ## 5. 失败闭环
 

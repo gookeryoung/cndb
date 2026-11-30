@@ -1,6 +1,6 @@
 """用户管理 API 专项测试：编辑 / 批量操作 / 启禁用 / 操作日志.
 
-覆盖设计文档 .trae/designs/user-management-upgrade.md 的防护规则与错误语义：
+覆盖用户管理的防护规则与错误语义：
 - 编辑成功路径与部分更新、空串清空 email/phone
 - 审计：before/after 快照、动作分类（update/role_change/activate/deactivate/batch）
 - 防护：自我降权/禁用 400、末位超管禁用 400

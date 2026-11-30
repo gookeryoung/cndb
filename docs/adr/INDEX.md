@@ -72,7 +72,7 @@
 | [0116](0116-frontend-performance-program.md) | 前端性能提升专项（首屏 / 文档按需加载 / 路由预取 / 性能门禁） | Implemented | 0116-frontend-performance-program.md | frontend/src/main.tsx, frontend/src/components/ProtectedRoute.tsx |
 | [0117](0117-legacy-browser-performance.md) | 低版本浏览器性能专项（Chromium 81 交互时延与兜底成本） | Implemented | 0117-legacy-browser-performance.md | frontend/src/theme/themeMix.ts, frontend/src/index.css |
 | [0118](0118-design-reusable-module-library.md) | 结构设计 DSL 可复用模块库与跨工作区引用 | Implemented | 0118-design-reusable-module-library.md | src/cndb/plugins/design/models.py, src/cndb/plugins/design/routers.py |
-| [0119](0119-hard-constraint-registry.md) | 硬约束台账与 AGENTS 硬约束管理 | Implemented | 0119-hard-constraint-registry.md | AGENTS.md, .trae/rules/agent.md |
+| [0119](0119-hard-constraint-registry.md) | 硬约束台账与 AGENTS 硬约束管理 | Implemented | 0119-hard-constraint-registry.md | AGENTS.md, docs/AI_DRIVEN_DEV_FLOW.md |
 | [0123](0123-mobile-responsive-adaptation.md) | 全站移动端显示适配专项（响应式优先） | Implemented | 0123-mobile-responsive-adaptation.md | frontend/src/index.css, frontend/src/hooks/useResponsive.ts |
 | [0125](0125-design-save-strategy-draft-separation.md) | 设计结构保存策略改为草稿 / 版本分离（3s 草稿 + 手动里程碑 + 10 分钟检查点） | Implemented | 0125-design-save-strategy.md | src/cndb/plugins/design/models.py, src/cndb/plugins/design/routers.py |
 | [0129](0129-pptx-async-pdf-preview.md) | PPTX 后台异步转 PDF 预览（衍生件缓存 + 独立转换容器 + 失败降级） | Implemented | 0129-pptx-async-pdf-preview.md | src/cndb/plugins/documents/services/importers/importer.py, src/cndb/plugins/documents/routers/documents.py |
