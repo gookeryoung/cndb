@@ -66,7 +66,7 @@ FRONTEND_DEPS := frontend/node_modules/.make-sync
 .PHONY: help env-guard sync free-dev-ports dev seed frontend-sync frontend-static frontend-coverage frontend-test frontend-build check-build \
         build clean test cov lint typecheck e2e e2e-dev bench gitkeep-check adr-check constraint-check \
         check-fast check-docs check-backend check-frontend flow verify-changed verify-changed-plan retest gate-report \
-        preflight cov-changed adr-index context-split \
+        preflight cov-changed adr-index context-split long-files \
         e2e-affected e2e-reuse check bump pub push pack-doctor pack pack-cache-clean \n        ops ops-check ops-maintain ops-apply \
         docker-dev docker-dev-down docker-stop docker-build docker-export dd ds ddd db de \
         patch minor major
@@ -162,6 +162,13 @@ context-split: ## Regenerate docs/context/*.md glossary shards from CONTEXT.md (
 
 constraint-check: ## Verify hard-constraint ledger format, unique ids, source ADR and make targets (ADR 0119)
 	uv run python scripts/check_constraints.py
+
+# 超长文件清单：按需生成，**不落盘成文档**。曾手工维护在 .agents/backlog.md，
+# 实测 2026-11-05 的快照到 2026-11-30 已全面失真（后端 4/5 抽查行数偏差 2%~57%，
+# 前端 37 条路径全部缺 `frontend/` 前缀），所以清单删除、改为现算。
+MIN ?= 500
+long-files: ## List source files above MIN lines (default 500; backend + frontend)
+	uv run python scripts/long_files.py --min $(MIN)
 
 # F0 in one process (requirement 0207 / ADR 0181): the six static checks used to be six separate
 # `uv run` invocations (~0.4s startup each on Windows, 40% of the budget) printing 110+ lines.

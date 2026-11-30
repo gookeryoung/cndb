@@ -92,6 +92,21 @@ def test_generated_shards_cite_the_single_source(context_file: Path) -> None:
     assert "勿手改" in content
 
 
+def test_readme_total_row_links_to_repo_root_context(context_file: Path) -> None:
+    """README 在 docs/context/ 下，仓库根 CONTEXT.md 的链接必须是 ../../（曾写成 ../ 指向不存在的 docs/CONTEXT.md）。"""
+    readme = context_split.build()[context_split.OUT_DIR / "README.md"]
+    total_row = next(line for line in readme.splitlines() if line.startswith("| **合计**"))
+    assert "(../../CONTEXT.md)" in total_row
+    assert "(../CONTEXT.md)" not in total_row
+
+    # 真实可解析：README 在 docs/context/ 下，两级回退即仓库根（fixture 会把 OUT_DIR
+    # 重定向到 tmp，故只验「相对层级 + 链接字面值」，不依赖真实仓库路径）。
+    readme_path = context_split.OUT_DIR / "README.md"
+    resolved = (readme_path.parent / "../../CONTEXT.md").resolve()
+    assert resolved == (readme_path.parent.parent.parent / "CONTEXT.md").resolve()
+    assert resolved.name == "CONTEXT.md"
+
+
 def test_check_fails_when_shards_are_missing(context_file: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert context_split.main(["--check"]) == 1
     assert "stale" in capsys.readouterr().out

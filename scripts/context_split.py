@@ -238,7 +238,9 @@ def render_readme(grouped: OrderedDict[str, list[str]]) -> str:
     ]
     for domain, rows in grouped.items():
         lines.append(f"| {domain} | {len(rows)} | [{domain}.md]({domain}.md) |")
-    lines.append(f"| **合计** | **{total}** | [../CONTEXT.md](../CONTEXT.md) |")
+    # 本文件在 docs/context/ 下，仓库根的 CONTEXT.md 要上两级（../../）。
+    # 曾写成 ../CONTEXT.md，生成后指向不存在的 docs/CONTEXT.md。
+    lines.append(f"| **合计** | **{total}** | [../../CONTEXT.md](../../CONTEXT.md) |")
     return "\n".join(lines) + "\n"
 
 

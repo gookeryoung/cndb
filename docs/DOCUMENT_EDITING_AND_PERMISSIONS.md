@@ -86,7 +86,7 @@
 - `change_request`：调用 `create_request` 生成申请，返回 **202 + 申请载荷（含 DIFF）**，正文不落库，并清理个人草稿；
 - `direct`：`update_content` 落库为新版本（乐观锁：`base_updated_at` 失配返回 409），并清理个人草稿。
 
-### 4.3 版本写入（`services/content.py#update_content`）
+### 4.3 版本写入（`services/content/write.py#update_content`）
 
 - 写权限一律校验工作区角色（`require_editor`），无绕过入口。
 - 正文与最新版本哈希一致时不创建新版本。
@@ -271,7 +271,7 @@
 - 可见性：`src/cndb/plugins/documents/services/visibility.py`
 - 个人草稿：`src/cndb/plugins/documents/services/drafts.py`
 - 修改申请：`src/cndb/plugins/documents/services/change_requests.py`
-- 内容与版本：`src/cndb/plugins/documents/services/content.py`
+- 内容与版本：`src/cndb/plugins/documents/services/content/`（ADR 0180 拆为 storage / access / write / trash / links / tags / fts / serialize / graph / duplicate 十个模块）
 - 模型：`src/cndb/plugins/documents/models.py`（`Document` / `DocumentVersion` / `DocumentDraft` / `DocumentChangeRequest` / `DocumentShare`）
 - 路由：`src/cndb/plugins/documents/routers/{documents,change_requests,share,public}.py`
 - 术语表：`CONTEXT.md`（文档修改申请、文档双轨制写入、文档问题清单等词条）

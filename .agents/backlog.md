@@ -34,119 +34,47 @@
 
 ## 一、超大文件拆分：剩余候选
 
-以下为仍超过 500 行的源码文件中**优先处理的候选**（按收益排序）；全量 >500 行清单见
-本节末尾的「其余 >500 行文件」。（数据刷新：2026-11-05）
+以下为仍超过 500 行的源码文件中**优先处理的候选**（按收益排序）。
+
+> **不记录行数**：手工快照必然过期（2026-11-05 的快照到 2026-11-30 已有 5 处偏差 4%~49%，
+> `records.py` 记 1357 实际 2028）。要看当前值：`make long-files`（全量）或 `make long-files MIN=800`。
 
 ### 后端
 
-| 文件 | 行数 | 建议拆分 |
-|---|---|---|
-| `src/cndb/plugins/documents/services/obsidian.py` | 1691 | 现为全仓最大源码文件，按导入 / 导出 / 库（vault）操作三族拆 `obsidian/{import_,export,vault}.py`；导出族与 `export/` 目录职责重叠，需先收口 |
-| `src/cndb/plugins/tables/services/core/records.py` | 1357 | 拆 `core/{row_values,row_crud,row_bulk}.py`；**本项循环导入风险最高**（与 `query.py`/`ddl.py` 互依，现靠函数内延迟 import 规避，拆分须保留） |
-| `src/cndb/plugins/tables/services/importing/importer.py` | 1207 | `Importer` 类单类超大，可按方法族拆 mixin |
-| `src/cndb/plugins/documents/services/content.py` | 1529 → 已拆完 | **已落地（ADR 0180 P0-P3 全部完成）**：原单文件拆成 `content/` 包下 `storage` / `access` / `write` / `trash` / `links` / `tags` / `fts` / `serialize` / `graph` / `duplicate` 十个模块 + `__init__.py`（最大模块 315 行，`_legacy.py` 过渡文件已删除）。拆法：按 AST 实测调用图拆 `content/{storage,access,write,trash,links,tags,fts,serialize,graph,duplicate}.py` 十个内聚模块 + `__init__.py` 显式 `__all__`；原「`crud` 一段」经评估过粗（约 700 行），原 6 段口径缺 `graph` / `duplicate`。FTS / 软删子树 / 标签计数的高耦合改为「分层单向依赖 + 6 个横切点显式化」处理 |
-| `src/cndb/gui/main_window.py` | 1060 | 按 Tab 拆 `gui/tabs/{serve,backup,info}.py`；**`main` 必须留在 `main_window.py`**（`pyproject` 的 `cndbw` entry point 指向它）。coverage 已 omit `gui/**`，无覆盖率风险，也没有 gui 测试（缺少回归网，拆分后务必手工冒烟 `cndbw info`） |
+| 文件 | 建议拆分 |
+|---|---|
+| `src/cndb/plugins/documents/services/obsidian.py` | 现为全仓最大源码文件，按导入 / 导出 / 库（vault）操作三族拆 `obsidian/{import_,export,vault}.py`；导出族与 `export/` 目录职责重叠，需先收口 |
+| `src/cndb/plugins/tables/services/core/records.py` | 拆 `core/{row_values,row_crud,row_bulk}.py`；**本项循环导入风险最高**（与 `query.py`/`ddl.py` 互依，现靠函数内延迟 import 规避，拆分须保留） |
+| `src/cndb/plugins/tables/services/importing/importer.py` | `Importer` 类单类超大，可按方法族拆 mixin |
+| ~~`src/cndb/plugins/documents/services/content.py`~~ | **已落地（ADR 0180 P0-P3 全部完成）**：原单文件（已不存在）拆成 `content/` 包下 `storage` / `access` / `write` / `trash` / `links` / `tags` / `fts` / `serialize` / `graph` / `duplicate` 十个模块 + `__init__.py`（最大模块 315 行，`_legacy.py` 过渡文件已删除）。拆法：按 AST 实测调用图拆 `content/{storage,access,write,trash,links,tags,fts,serialize,graph,duplicate}.py` 十个内聚模块 + `__init__.py` 显式 `__all__`；原「`crud` 一段」经评估过粗（约 700 行），原 6 段口径缺 `graph` / `duplicate`。FTS / 软删子树 / 标签计数的高耦合改为「分层单向依赖 + 6 个横切点显式化」处理 |
+| `src/cndb/gui/main_window.py` | 按 Tab 拆 `gui/tabs/{serve,backup,info}.py`；**`main` 必须留在 `main_window.py`**（`pyproject` 的 `cndbw` entry point 指向它）。coverage 已 omit `gui/**`，无覆盖率风险，也没有 gui 测试（缺少回归网，拆分后务必手工冒烟 `cndbw info`） |
 
 ### 前端
 
-| 文件 | 行数 | 建议拆分 |
-|---|---|---|
-| `src/pages/documents/DocumentEditorPage.tsx` | 2065 | 现为前端最大文件，编辑器页面状态与工具栏逻辑可抽 hook / 子组件 |
-| `src/pages/datasource/DatasourcePage.tsx` | 1955 | 同步任务 / 运行记录 / 推送配置三区块可各自抽组件 |
-| `src/pages/grid/GridPage.tsx` | 1510 | 外置 `gridFallbacks.tsx`、`modeSwitch.ts`、`useGridPageRows.ts`、`useGridPageModals.ts`；主组件主要是状态与回调，抽 hook 有一定回归风险 |
-| `src/pages/grid/view-config/viewOptionSchema.ts` | 679 | 按视图拆 `options/{kanban,calendar,gantt,wbs,matrix,chart}.ts`；**测试要求保留 7 个具名导出** |
-| `src/pages/grid/views/WbsView.tsx` | 593 | 树构建与渲染行两分 |
+| 文件 | 建议拆分 |
+|---|---|
+| `frontend/src/pages/documents/DocumentEditorPage.tsx` | 现为前端最大文件，编辑器页面状态与工具栏逻辑可抽 hook / 子组件 |
+| `frontend/src/pages/datasource/DatasourcePage.tsx` | 同步任务 / 运行记录 / 推送配置三区块可各自抽组件 |
+| `frontend/src/pages/grid/GridPage.tsx` | 外置 `gridFallbacks.tsx`、`modeSwitch.ts`、`useGridPageRows.ts`、`useGridPageModals.ts`；主组件主要是状态与回调，抽 hook 有一定回归风险 |
+| `frontend/src/pages/grid/view-config/viewOptionSchema.ts` | 按视图拆 `options/{kanban,calendar,gantt,wbs,matrix,chart}.ts`；**测试要求保留 7 个具名导出** |
+| `frontend/src/pages/grid/views/WbsView.tsx` | 树构建与渲染行两分 |
 
-### 其余 >500 行文件（完整清单）
+### 其余 >500 行文件
 
-以上为优先候选。全仓共 91 个 >500 行的源码文件（后端 50 + 前端 41，不含 `frontend/src/test/**`
-测试基建），其余 81 个如下 ——
-多数是拆分后落在 500–770 行、或本身就是数据/注册表性质的文件，暂不作为优先候选。
+**不再手工维护清单**（2026-11-30 删除）。这份清单曾记录全量 >500 行文件与行数，但：
+实测 2026-11-05 的快照到 2026-11-30 已全面失真——后端抽查 5 个有 4 个行数过期（偏差 2%~57%，
+`design/routers.py` 记 680 实际 1069），前端 37 条**路径全部缺 `frontend/` 前缀**（文件都在，
+按清单路径一个都找不到）；还残留 2 条指向已删除目录（`workspaces/services/templates/`）的条目。
 
-**后端（45）**：
+需要时现算（110 个文件，后端 60 / 前端 50，约 1s）：
 
-- `src/cndb/plugins/documents/services/charts/registry.py` 1392
-- `src/cndb/plugins/workspaces/services/backup_io.py` 1324
-- `src/cndb/plugins/datasource/services/runner.py` 1210
-- `src/cndb/plugins/documents/routers/documents.py` 1164
-- `src/cndb/plugins/documents/services/charts/layouts.py` 1007
-- `src/cndb/plugins/tables/routers/views.py` 985
-- `src/cndb/plugins/tables/services/core/dashboard_data.py` 963
-- `src/cndb/plugins/analytics/services/recommend.py` 936
-- `src/cndb/plugins/change_requests/services.py` 918
-- `src/cndb/plugins/documents/services/charts/render.py` 875
-- `src/cndb/plugins/workspaces/services/workspace_backup.py` 812
-- `src/cndb/plugins/documents/services/importers/html.py` 789
-- `src/cndb/core/http.py` 788
-- `src/cndb/plugins/tables/services/core/dashboard_config.py` 769
-- `src/cndb/plugins/design/services/dsl/compile.py` 769
-- `src/cndb/plugins/analytics/services/formula.py` 757
-- `src/cndb/plugins/tables/routers/tables.py` 750
-- `src/cndb/plugins/tables/routers/fields.py` 742
-- `src/cndb/plugins/tables/services/importing/import_tasks.py` 696
-- `src/cndb/plugins/tables/services/transfer/table_create.py` 680
-- `src/cndb/plugins/design/routers.py` 680
-- `src/cndb/plugins/tables/services/fields/field_import.py` 670
-- `src/cndb/plugins/tables/models.py` 663
-- `src/cndb/plugins/workspaces/services/templates/engine.py` 661
-- `src/cndb/plugins/workspaces/routers/workspaces.py` 656
-- `src/cndb/plugins/tables/services/core/ddl.py` 633
-- `src/cndb/plugins/tables/services/core/view_access.py` 608
-- `src/cndb/plugins/design/services/refactor.py` 604
-- `src/cndb/cli/backup.py` 601
-- `src/cndb/plugins/tables/schemas/models.py` 588
-- `src/cndb/plugins/tables/routers/bulk_import.py` 584
-- `src/cndb/plugins/tables/services/core/links.py` 574
-- `src/cndb/plugins/tables/services/importing/field_mapping.py` 573
-- `src/cndb/plugins/design/services/dsl/parse.py` 562
-- `src/cndb/gui/checks.py` 560
-- `src/cndb/plugins/design/services/dsl/constraints.py` 556
-- `src/cndb/plugins/tables/services/core/lookups.py` 541
-- `src/cndb/plugins/datasource/services/pipeline.py` 531
-- `src/cndb/cli/users/commands.py` 525
-- `src/cndb/plugins/workspaces/services/templates/spec.py` 522
-- `src/cndb/plugins/tables/routers/records.py` 513
-- `src/cndb/plugins/accounts/services/user_bulk.py` 513
-- `src/cndb/plugins/tables/services/fields/select_options.py` 508
-- `src/cndb/plugins/documents/services/preview/office.py` 501
+```
+make long-files            # 默认 >= 500 行
+make long-files MIN=800    # 只看更长的
+```
 
-**前端（36）**：
-
-- `src/pages/documents/DocumentsPage.tsx` 1393
-- `src/pages/analytics/AnalyticsPage.tsx` 1131
-- `src/pages/documents/ChartDesignerModal.tsx` 1106
-- `src/layouts/MainLayout.tsx` 1072
-- `src/pages/workspace/WorkspaceList.tsx` 1000
-- `src/pages/admin/UsersPage.tsx` 1000
-- `src/pages/import-export/ImportExportDialog/ImportPanel.tsx` 916
-- `src/pages/workspace/TablesList.tsx` 879
-- `src/components/Document/MarkdownLiveEditor.tsx` 876
-- `src/api/documents.ts` 863
-- `src/pages/grid/permissions/PermissionEditor.tsx` 805
-- `src/pages/fields/FieldManager/index.tsx` 771
-- `src/pages/fields/FieldManager/typeConfigPanel.tsx` 765
-- `src/pages/grid/views/dashboard/DashboardConfigDrawer.tsx` 756
-- `src/pages/documents/DocumentTree.tsx` 741
-- `src/pages/grid/views/dashboard/DashboardView.tsx` 696
-- `src/pages/grid/views/ChartView.tsx` 673
-- `src/pages/grid/views/dashboard/dashboardModel.ts` 670
-- `src/pages/grid/views/GanttView.tsx` 664
-- `src/components/Document/codeHighlight.ts` 663
-- `src/pages/settings/WorkspaceSettingsContent.tsx` 614
-- `src/pages/settings/TableSettingsPage.tsx` 600
-- `src/pages/pipelines/PipelinesPage.tsx` 600
-- `src/pages/settings/SettingsModal.tsx` 590
-- `src/pages/dataFlow/DataFlowPage.tsx` 566
-- `src/pages/settings/LlmConfigPanel.tsx` 564
-- `src/pages/grid/gridViewBar.tsx` 557
-- `src/pages/admin/AdminPanel.tsx` 546
-- `src/pages/pipelines/PipelineRunDetail.tsx` 528
-- `src/components/GlobalSearch.tsx` 520
-- `src/pages/grid/views/chartBoard.ts` 519
-- `src/pages/grid/layout/RowDetailDrawer.tsx` 519
-- `src/pages/grid/views/dashboard/chart/option.ts` 513
-- `src/pages/documents/DocumentImportModal.tsx` 511
-- `src/pages/grid/governance/GovernanceDialog.tsx` 507
+脚本 `scripts/long_files.py` 的口径：后端跳过 `alembic/versions/`（迁移是历史快照，不拆）、
+前端跳过 `*.test.*` / `*.d.ts`；只统计物理行数，不做「有效代码行」推断。
 
 > 拆分通用的两条约束（多次拆分已验证，H28）：
 > 1. **monkeypatch / mock 目标必须指向 canonical 模块**。把实现移出后，若测试仍 patch 原模块的同名属性，patch 会静默失效（seed 的 `_get_datasets_dir`、reports 的 `_run_command` / `_cjk_font_candidates` 都踩过）。

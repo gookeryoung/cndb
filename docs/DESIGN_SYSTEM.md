@@ -27,7 +27,7 @@
 反过来，只要有第二个页面复用，就回到 `index.css`，否则同一套视觉会分叉成两份。
 
 页面级样式表仍受全部样式硬约束（只用 `--cn-*` token、断点 `767.98px` / `575.98px`、禁止 `:where()` / `:focus-visible` 等 Chrome 81 禁则），
-校验方式与全局表相同：`tokens.test.ts` 扫 `src` 下所有 `.css`，`scripts/check-browser-compat.mjs` 扫源码与产物 CSS。
+校验方式与全局表相同：`tokens.test.ts` 扫 `src` 下所有 `.css`，`frontend/scripts/check-browser-compat.mjs` 扫源码与产物 CSS。
 
 ## 2. 标尺
 
