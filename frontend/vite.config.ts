@@ -117,6 +117,27 @@ function chunkAttributionPlugin(): Plugin {
   }
 }
 
+// ── 白板沙箱子应用的 CORS 头（dev server）───────────────────────────
+// 宿主 iframe 是 `sandbox="allow-scripts"`（不给 `allow-same-origin`），子应用落在
+// **不透明 origin**，其 `Origin` 头为字符串 `"null"`。浏览器因此按 CORS 规则加载
+// 它里面的 <script> / <link rel=stylesheet>，响应缺 ACAO 就被拦掉
+//（表现：“Access to script at .../@vite/client blocked by CORS policy”）。
+// 生产由后端 `app.py::_scene_app_cors` 补同一份头，两处只覆盖 `/scene/` 前缀。
+function sceneAppCorsPlugin(): Plugin {
+  return {
+    name: 'scene-app-cors',
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        if ((req.url ?? '').startsWith('/scene/')) {
+          res.setHeader('Access-Control-Allow-Origin', 'null')
+          res.setHeader('Vary', 'Origin')
+        }
+        next()
+      })
+    },
+  }
+}
+
 // ── 首屏字体 preload ─────────────────────────────────────────────────
 // 字体由入口 CSS 的 @font-face 间接发现，浏览器要先解析 CSS 才知道要下载字体，
 // 关键路径多一跳。这里在构建产物 index.html 的 <head> 注入 Inter 400/500 的
@@ -209,6 +230,7 @@ export default defineConfig(({ mode }) => ({
       : []),
     chunkAttributionPlugin(),
     fontPreloadPlugin(),
+    sceneAppCorsPlugin(),
     syncStaticPlugin(),
   ],
   resolve: {
