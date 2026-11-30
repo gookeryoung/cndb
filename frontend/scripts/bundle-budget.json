@@ -2,7 +2,6 @@
   "_readme": "关键 chunk 体积基线与上限（gzip 字节）。由 frontend/scripts/bundle-budget.mjs 读写，请勿手改 —— 基线统一用 `node scripts/bundle-budget.mjs --update --reason \"...\"`（只动 baseline），上限用 `--set-budget --only <chunk> --reason \"...\"`（只动 budget），理由会落盘到 reason/updatedAt/commit，让体积增长在 review 时可追溯。语义（需求卡片 0090）：baseline 是 warn 参照（超基线未超上限 = 慢涨 warn），budget 是 FAIL 硬上限 —— 小步增量只 warn，超上限才拦 CI。resolve: 'entry'=从 dist/index.html 取主入口 script；'entryCss'=主入口样式表；'fonts'=全部 woff2 传输量；{assetPattern}=在 dist/assets 内按正则匹配 chunk 文件；{moduleMarker}=按 dist/.vite/chunk-modules.json 的模块归属定位 chunk（hash 改名后仍有效，可命中多个 chunk 时求和）。tolerance=该项单独容差(%)，仅在未声明 budget 时用于「基线+容差」回退口径。",
   "tolerancePct": 5,
   "history": [
-    "2026-11-25 [set-budget] feat(home): 需求 0157 顶栏归属 + 需求 0160 主页导航入口与最近访问记录（HomeNav 已 lazy，本 chunk 净增约 1.6 KiB gzip）",
     "2026-11-25 feat(home): 需求 0160 主页布局收口，按本轮实测收口基线（上限已单列 --set-budget 调整）",
     "2026-11-25 feat(home): 需求 0160 主页导航入口 + 最近访问记录，按本轮实测收口基线（HomeNav 已 lazy 拆出）",
     "2026-11-25 [set-budget] fix(bundle): 设计结构导航改 lazy 后应用外壳实测 16.34 KiB，上限恢复到初始 20 KiB（不再需要 0160 期间临时上调的 23 KiB）",
@@ -21,7 +20,8 @@
     "2026-11-28 [set-budget] feat(0190): 顶栏与文档侧栏版式重构（品牌块/位置控件合并、一级导航胶囊激活态替代 2px 墨条、按钮主次分级、侧栏统一面板与树选中态）；均为应用外壳常驻样式，无可 lazy 的按需 UI、无重型依赖可拆，按 3% 余量从 28672 调至 29696",
     "2026-11-29 需求 0195：manifold-3d WASM 首次纳入预算（懒加载，不进主入口）",
     "2026-11-29 [set-budget] 需求 0195：manifold-3d WASM（542 KB 原始 / ~202 KB gzip）首次纳入预算，仅在设计编辑器 lazy chunk 加载；上限按 +10% 余量",
-    "2026-11-29 feat(0203): P2b 白板编辑态接入文档页——文档页新增场景保存链路（向引擎索取正文）、白板三态导出菜单与未保存提示；引擎本身在 dist/scene 独立构建，未进主站 chunk（净增 6.4 KiB 全为宿主逻辑）"
+    "2026-11-29 feat(0203): P2b 白板编辑态接入文档页——文档页新增场景保存链路（向引擎索取正文）、白板三态导出菜单与未保存提示；引擎本身在 dist/scene 独立构建，未进主站 chunk（净增 6.4 KiB 全为宿主逻辑）",
+    "2026-11-29 perf(help): 需求 0109 教程正文按 L2 主题细拆（单段 33.70 KiB 触达上限 → 14 个主题 chunk，最大 9.51 KiB）；预算条目由 1 条改为 14 条，各按实测收口"
   ],
   "chunks": [
     {
@@ -89,15 +89,158 @@
       "commit": "f8e61e72"
     },
     {
-      "name": "HelpTutorials（帮助·教程正文）",
+      "name": "HelpTutorialDocuments（教程·文档）",
       "resolve": {
-        "assetPattern": "^tutorials-.*\\.js$"
+        "moduleMarker": "help/content/tutorials/documents"
       },
-      "baseline": 33371,
-      "budget": 34500,
-      "reason": "docs(help): ADR 0186 帮助小节使 tutorials chunk 由 31.32 涨到 32.59KiB，上限同步留 5% 余量",
-      "updatedAt": "2026-11-27",
-      "commit": "96a6528a"
+      "baseline": 9735,
+      "budget": 11195,
+      "reason": "perf(help): 需求 0109 按 L2 主题细拆 tutorials chunk —— 原单段 chunk 33.70 KiB 触达上限，打开任意一篇教程都要下载全部 14 篇；拆后一主题一 chunk，各条目按实测 gzip 收口并留约 15% 余量。resolve 用 moduleMarker 而非 assetPattern：`analytics-*` / `documents-*` 等名字与其它页面 chunk 撞名",
+      "updatedAt": "2026-11-29",
+      "commit": ""
+    },
+    {
+      "name": "HelpTutorialDesignDsl（教程·结构设计 DSL）",
+      "resolve": {
+        "moduleMarker": "help/content/tutorials/design-dsl"
+      },
+      "baseline": 9219,
+      "budget": 10602,
+      "reason": "perf(help): 需求 0109 按 L2 主题细拆 tutorials chunk —— 原单段 chunk 33.70 KiB 触达上限，打开任意一篇教程都要下载全部 14 篇；拆后一主题一 chunk，各条目按实测 gzip 收口并留约 15% 余量。resolve 用 moduleMarker 而非 assetPattern：`analytics-*` / `documents-*` 等名字与其它页面 chunk 撞名",
+      "updatedAt": "2026-11-29",
+      "commit": ""
+    },
+    {
+      "name": "HelpTutorialQualityChecks（教程·质量检查）",
+      "resolve": {
+        "moduleMarker": "help/content/tutorials/quality-checks"
+      },
+      "baseline": 5539,
+      "budget": 6370,
+      "reason": "perf(help): 需求 0109 按 L2 主题细拆 tutorials chunk —— 原单段 chunk 33.70 KiB 触达上限，打开任意一篇教程都要下载全部 14 篇；拆后一主题一 chunk，各条目按实测 gzip 收口并留约 15% 余量。resolve 用 moduleMarker 而非 assetPattern：`analytics-*` / `documents-*` 等名字与其它页面 chunk 撞名",
+      "updatedAt": "2026-11-29",
+      "commit": ""
+    },
+    {
+      "name": "HelpTutorialViewTypes（教程·视图类型）",
+      "resolve": {
+        "moduleMarker": "help/content/tutorials/view-types"
+      },
+      "baseline": 3040,
+      "budget": 3496,
+      "reason": "perf(help): 需求 0109 按 L2 主题细拆 tutorials chunk —— 原单段 chunk 33.70 KiB 触达上限，打开任意一篇教程都要下载全部 14 篇；拆后一主题一 chunk，各条目按实测 gzip 收口并留约 15% 余量。resolve 用 moduleMarker 而非 assetPattern：`analytics-*` / `documents-*` 等名字与其它页面 chunk 撞名",
+      "updatedAt": "2026-11-29",
+      "commit": ""
+    },
+    {
+      "name": "HelpTutorialFieldTypes（教程·字段类型）",
+      "resolve": {
+        "moduleMarker": "help/content/tutorials/field-types"
+      },
+      "baseline": 2656,
+      "budget": 3054,
+      "reason": "perf(help): 需求 0109 按 L2 主题细拆 tutorials chunk —— 原单段 chunk 33.70 KiB 触达上限，打开任意一篇教程都要下载全部 14 篇；拆后一主题一 chunk，各条目按实测 gzip 收口并留约 15% 余量。resolve 用 moduleMarker 而非 assetPattern：`analytics-*` / `documents-*` 等名字与其它页面 chunk 撞名",
+      "updatedAt": "2026-11-29",
+      "commit": ""
+    },
+    {
+      "name": "HelpTutorialRoles（教程·权限与角色）",
+      "resolve": {
+        "moduleMarker": "help/content/tutorials/roles"
+      },
+      "baseline": 2520,
+      "budget": 2898,
+      "reason": "perf(help): 需求 0109 按 L2 主题细拆 tutorials chunk —— 原单段 chunk 33.70 KiB 触达上限，打开任意一篇教程都要下载全部 14 篇；拆后一主题一 chunk，各条目按实测 gzip 收口并留约 15% 余量。resolve 用 moduleMarker 而非 assetPattern：`analytics-*` / `documents-*` 等名字与其它页面 chunk 撞名",
+      "updatedAt": "2026-11-29",
+      "commit": ""
+    },
+    {
+      "name": "HelpTutorialImportExport（教程·导入导出）",
+      "resolve": {
+        "moduleMarker": "help/content/tutorials/import-export"
+      },
+      "baseline": 2166,
+      "budget": 2491,
+      "reason": "perf(help): 需求 0109 按 L2 主题细拆 tutorials chunk —— 原单段 chunk 33.70 KiB 触达上限，打开任意一篇教程都要下载全部 14 篇；拆后一主题一 chunk，各条目按实测 gzip 收口并留约 15% 余量。resolve 用 moduleMarker 而非 assetPattern：`analytics-*` / `documents-*` 等名字与其它页面 chunk 撞名",
+      "updatedAt": "2026-11-29",
+      "commit": ""
+    },
+    {
+      "name": "HelpTutorialTeamsAndAccess（教程·团队与访问）",
+      "resolve": {
+        "moduleMarker": "help/content/tutorials/teams-and-access"
+      },
+      "baseline": 1923,
+      "budget": 2211,
+      "reason": "perf(help): 需求 0109 按 L2 主题细拆 tutorials chunk —— 原单段 chunk 33.70 KiB 触达上限，打开任意一篇教程都要下载全部 14 篇；拆后一主题一 chunk，各条目按实测 gzip 收口并留约 15% 余量。resolve 用 moduleMarker 而非 assetPattern：`analytics-*` / `documents-*` 等名字与其它页面 chunk 撞名",
+      "updatedAt": "2026-11-29",
+      "commit": ""
+    },
+    {
+      "name": "HelpTutorialWorkspaceLinks（教程·工作区链接）",
+      "resolve": {
+        "moduleMarker": "help/content/tutorials/workspace-links"
+      },
+      "baseline": 1772,
+      "budget": 2038,
+      "reason": "perf(help): 需求 0109 按 L2 主题细拆 tutorials chunk —— 原单段 chunk 33.70 KiB 触达上限，打开任意一篇教程都要下载全部 14 篇；拆后一主题一 chunk，各条目按实测 gzip 收口并留约 15% 余量。resolve 用 moduleMarker 而非 assetPattern：`analytics-*` / `documents-*` 等名字与其它页面 chunk 撞名",
+      "updatedAt": "2026-11-29",
+      "commit": ""
+    },
+    {
+      "name": "HelpTutorialAnalytics（教程·数据分析）",
+      "resolve": {
+        "moduleMarker": "help/content/tutorials/analytics"
+      },
+      "baseline": 1696,
+      "budget": 1950,
+      "reason": "perf(help): 需求 0109 按 L2 主题细拆 tutorials chunk —— 原单段 chunk 33.70 KiB 触达上限，打开任意一篇教程都要下载全部 14 篇；拆后一主题一 chunk，各条目按实测 gzip 收口并留约 15% 余量。resolve 用 moduleMarker 而非 assetPattern：`analytics-*` / `documents-*` 等名字与其它页面 chunk 撞名",
+      "updatedAt": "2026-11-29",
+      "commit": ""
+    },
+    {
+      "name": "HelpTutorialViewConfig（教程·视图配置）",
+      "resolve": {
+        "moduleMarker": "help/content/tutorials/view-config"
+      },
+      "baseline": 1596,
+      "budget": 1835,
+      "reason": "perf(help): 需求 0109 按 L2 主题细拆 tutorials chunk —— 原单段 chunk 33.70 KiB 触达上限，打开任意一篇教程都要下载全部 14 篇；拆后一主题一 chunk，各条目按实测 gzip 收口并留约 15% 余量。resolve 用 moduleMarker 而非 assetPattern：`analytics-*` / `documents-*` 等名字与其它页面 chunk 撞名",
+      "updatedAt": "2026-11-29",
+      "commit": ""
+    },
+    {
+      "name": "HelpTutorialRecordLifecycle（教程·记录生命周期）",
+      "resolve": {
+        "moduleMarker": "help/content/tutorials/record-lifecycle"
+      },
+      "baseline": 1404,
+      "budget": 1615,
+      "reason": "perf(help): 需求 0109 按 L2 主题细拆 tutorials chunk —— 原单段 chunk 33.70 KiB 触达上限，打开任意一篇教程都要下载全部 14 篇；拆后一主题一 chunk，各条目按实测 gzip 收口并留约 15% 余量。resolve 用 moduleMarker 而非 assetPattern：`analytics-*` / `documents-*` 等名字与其它页面 chunk 撞名",
+      "updatedAt": "2026-11-29",
+      "commit": ""
+    },
+    {
+      "name": "HelpTutorialTableOrganization（教程·表组织）",
+      "resolve": {
+        "moduleMarker": "help/content/tutorials/table-organization"
+      },
+      "baseline": 1359,
+      "budget": 1563,
+      "reason": "perf(help): 需求 0109 按 L2 主题细拆 tutorials chunk —— 原单段 chunk 33.70 KiB 触达上限，打开任意一篇教程都要下载全部 14 篇；拆后一主题一 chunk，各条目按实测 gzip 收口并留约 15% 余量。resolve 用 moduleMarker 而非 assetPattern：`analytics-*` / `documents-*` 等名字与其它页面 chunk 撞名",
+      "updatedAt": "2026-11-29",
+      "commit": ""
+    },
+    {
+      "name": "HelpTutorialSearch（教程·搜索与收藏）",
+      "resolve": {
+        "moduleMarker": "help/content/tutorials/search"
+      },
+      "baseline": 1325,
+      "budget": 1524,
+      "reason": "perf(help): 需求 0109 按 L2 主题细拆 tutorials chunk —— 原单段 chunk 33.70 KiB 触达上限，打开任意一篇教程都要下载全部 14 篇；拆后一主题一 chunk，各条目按实测 gzip 收口并留约 15% 余量。resolve 用 moduleMarker 而非 assetPattern：`analytics-*` / `documents-*` 等名字与其它页面 chunk 撞名",
+      "updatedAt": "2026-11-29",
+      "commit": ""
     },
     {
       "name": "HelpExamples（帮助·示例正文）",

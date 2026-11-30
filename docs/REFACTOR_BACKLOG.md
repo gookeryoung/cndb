@@ -113,7 +113,6 @@
 **前端（36）**：
 
 - `src/pages/documents/DocumentsPage.tsx` 1393
-- `src/pages/help/content/tutorials.tsx` 1135
 - `src/pages/analytics/AnalyticsPage.tsx` 1131
 - `src/pages/documents/ChartDesignerModal.tsx` 1106
 - `src/layouts/MainLayout.tsx` 1072

@@ -18,6 +18,7 @@ import {
     HELP_DOCS_TITLE,
     HELP_SECTION_LOADERS,
     HELP_SECTIONS,
+    HELP_TOPIC_LOADERS,
     findTopicMeta,
     itemAnchor,
     subsectionAnchor,
@@ -46,18 +47,24 @@ export default function HelpDocsPage() {
     const [openKeys, setOpenKeys] = useState<string[]>(() => HELP_SECTIONS.map((item) => item.key))
     const [activeAnchor, setActiveAnchor] = useState<string>('')
     // 正文按 L1 部分懒加载（0090 C1）：元数据驱动导航与 URL 纠正，正文异步到达后再渲染。
+    // 需求 0109：`tutorials` 已按 L2 主题细拆，命中时只取当前这一篇（否则打开任意
+    // 教程都要下载全部 14 篇，正是 chunk 触达上限的原因）；其它部分仍整段加载。
     const [topics, setTopics] = useState<HelpTopic[] | null>(null)
 
     const { section, topic: topicMeta } = findTopicMeta(sectionKey, topicKey)
     const canonical = topicPath(section.key, topicMeta.key)
 
-    // 当前部分的正文：切部分即重新加载；卸载后丢弃结果防 setState 泄漏。
+    // 当前部分的正文：切部分 / 切主题即重新加载；卸载后丢弃结果防 setState 泄漏。
     useEffect(() => {
         let alive = true
         setTopics(null)
-        HELP_SECTION_LOADERS[section.key]()
-            .then((mod) => {
-                if (alive) setTopics(mod.default)
+        const perTopic = HELP_TOPIC_LOADERS[section.key]?.(topicMeta.key)
+        const loading = perTopic
+            ? perTopic.then((mod) => [mod.default])
+            : HELP_SECTION_LOADERS[section.key]().then((mod) => mod.default)
+        loading
+            .then((list) => {
+                if (alive) setTopics(list)
             })
             .catch(() => {
                 if (alive) setTopics([])
@@ -65,7 +72,7 @@ export default function HelpDocsPage() {
         return () => {
             alive = false
         }
-    }, [section.key])
+    }, [section.key, topicMeta.key])
 
     // 正文就绪后按 key 命中；未知 key 回落到首个主题（与元数据回落口径一致）。
     const topic = topics?.find((item) => item.key === topicKey) ?? topics?.[0]

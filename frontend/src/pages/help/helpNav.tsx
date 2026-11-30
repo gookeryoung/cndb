@@ -25,6 +25,7 @@ import {
     ThunderboltOutlined,
 } from '@ant-design/icons'
 import type { ReactNode } from 'react'
+import { loadAllTutorialTopics, loadTutorialTopic } from './content/tutorials'
 
 /** L4 条目：小节内的单一实例，渲染为 `<h3>` + 锚点。 */
 export interface HelpItem {
@@ -137,13 +138,25 @@ export const HELP_SECTIONS: HelpSectionMeta[] = [
     },
 ]
 
-/** 按 L1 部分懒加载正文：每个 content 模块 default-export 该部分的主题数组（0090 C1）。 */
+/** 按 L1 部分懒加载正文：每个 content 模块 default-export 该部分的主题数组（0090 C1）。
+ *
+ * `tutorials` 是**例外**：它已按 L2 主题细拆（需求 0109），阅读路径应走
+ * `HELP_TOPIC_LOADERS.tutorials` 只取当前那一篇；这里保留整段加载是为了维持
+ * 「一个部分一次拿全」的旧契约（层级校验 / 交叉引用自检），不要在新代码里用它。 */
 export const HELP_SECTION_LOADERS: Record<HelpSectionKey, () => Promise<{ default: HelpTopic[] }>> = {
     'quick-start': () => import('./content/quickStart'),
-    tutorials: () => import('./content/tutorials'),
+    tutorials: async () => ({ default: await loadAllTutorialTopics() }),
     examples: () => import('./content/examples'),
     configuration: () => import('./content/configuration'),
     troubleshooting: () => import('./content/troubleshooting'),
+}
+
+/** 按 L2 主题细拆的部分：命中时只加载当前主题那一份，不下载同部分其它主题。
+ *  未列出的部分仍走 `HELP_SECTION_LOADERS`（整段加载后按 key 命中）。 */
+export const HELP_TOPIC_LOADERS: Partial<
+    Record<HelpSectionKey, (topicKey: string) => Promise<{ default: HelpTopic }> | null>
+> = {
+    tutorials: loadTutorialTopic,
 }
 
 /** `/help/<section>/<topic>`；section/topic key 只含小写字母、数字与连字符，无需编码。 */

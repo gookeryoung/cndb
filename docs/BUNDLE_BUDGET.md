@@ -75,9 +75,18 @@
 余量约定：主入口（常驻首屏）留约 3%；按需 chunk（GridPage / DashboardView /
 Help 各部分等）留 15–25%。效果：日常小步增量只产生 warn、不再打红 CI，
 **误把重型依赖静态链入受控 chunk 之类的大增量依然会被 budget 硬拦**。
-帮助文档正文自 0090 起按 L1 部分拆为独立 chunk（`quickStart-*` / `tutorials-*`
-等，各有预算条目），新增帮助文案不再推动 `HelpDocsPage` 壳 chunk 膨胀；
+帮助文档正文自 0090 起按 L1 部分拆为独立 chunk（`quickStart-*` / `examples-*` 等，
+各有预算条目），新增帮助文案不再推动 `HelpDocsPage` 壳 chunk 膨胀；
 某 section 触达 budget 时应升级为按 topic 细拆，而不是抬上限。
+
+**这条已在 2026-11-29 兑现**（需求 0109）：`tutorials` 单段 chunk 涨到 33.70 KiB、
+与上限持平（打开任意一篇教程都要下载全部 14 篇），按此口径拆为
+`src/pages/help/content/tutorials/<topic>.tsx` 一主题一文件，最大 chunk 9.51 KiB
+（文档）/ 9.00 KiB（结构设计 DSL），合计下载量减少约 70%。聚合文件
+`content/tutorials.tsx` 只保留 loader 表，**禁止静态 import 正文**（有单测拦）；
+预算条目因此从 1 条变 14 条，`resolve` 用 `moduleMarker` 而非 `assetPattern`
+——`analytics-*` / `documents-*` 这些名字与其它页面 chunk 撞名，`assetPattern`
+只会匹配到第一个命中的文件。
 
 ## 第三方依赖的隐性膨胀（2026-10-20 案例）
 
