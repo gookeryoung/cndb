@@ -44,6 +44,23 @@ class TestIsSceneAppPath:
 # ── 中间件行为（真实 app）─────────────────────────────────
 
 
+class TestSceneAppCorsRegistration:
+    """注册本身不得被「前端是否已构建」门禁（2026-11-30 CI 专属红的根因）."""
+
+    def test_middleware_registered_without_frontend_build(self) -> None:
+        """`_scene_app_cors` 必须无条件注册，不能藏在 `if _SPA_READY:` 里.
+
+        踩坑现场：这段原先写在 `app.py` 的 `if _SPA_READY:` 块内（跟着 SPA fallback 一起）。
+        本机 `src/cndb/static/` 已 build 所以永远绿；CI 的纯后端测试环境没有前端产物，
+        整块不执行 → `/scene/**` 一个 CORS 头都不带，只有 `make test` 在 CI 上红。
+        这里断言的是**注册动作**，不依赖静态文件是否存在，所以两种环境都能拦住回退。
+        """
+        import cndb.app as app_module
+
+        dispatches = [m.kwargs.get("dispatch") for m in app.user_middleware]
+        assert app_module._scene_app_cors in dispatches
+
+
 class TestSceneAppCorsHeader:
     """真实 app 上验证头只落在 `/scene/` 前缀."""
 
