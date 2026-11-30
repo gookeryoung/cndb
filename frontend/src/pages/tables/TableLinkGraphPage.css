@@ -201,3 +201,202 @@
     max-width: calc(100% - var(--cn-space-lg));
   }
 }
+
+/* ── 结构视图（ADR 0209 P1）：表卡片 + 字段行 + 关系线 ─────────────
+ * 卡片与线层共用同一个 zoom 变换（.cn-tgraph-schema-zoom），否则缩放后线与字段行错位。
+ * 尺寸常数在 schemaLayout.ts（布局算的是几何，不随主题变化），这里只管视觉。 */
+.cn-tgraph-schema-wrap {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.cn-tgraph-schema-scroll {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  padding: var(--cn-space-lg);
+  background-color: var(--cn-bg-canvas);
+  background-image: radial-gradient(var(--cn-mix-border-soft-40-transparent) 1px, transparent 1px);
+  background-size: 16px 16px;
+  border: 1px solid var(--cn-border);
+  border-radius: var(--cn-radius-base);
+}
+
+.cn-tgraph-schema-zoom {
+  position: relative;
+}
+
+.cn-tgraph-schema-stage {
+  position: relative;
+}
+
+.cn-tgraph-schema-lines {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.cn-tgraph-schema-line {
+  fill: none;
+  stroke: var(--cn-border);
+  stroke-width: 1.2;
+}
+
+.cn-tgraph-schema-line-virtual {
+  stroke-dasharray: 5 4;
+  opacity: 0.7;
+}
+
+.cn-tgraph-schema-arrowhead {
+  fill: var(--cn-border);
+}
+
+.cn-tgraph-schema-line-label {
+  fill: var(--cn-text-secondary);
+  font-size: var(--cn-text-2xs);
+  font-family: var(--cn-font-mono);
+}
+
+.cn-tgraph-schema-card {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--cn-border);
+  border-radius: var(--cn-radius-base);
+  background: var(--cn-bg-container);
+  box-shadow: var(--cn-shadow-sm);
+  overflow: hidden;
+}
+
+.cn-tgraph-schema-card-selected {
+  border-color: var(--cn-brand-color);
+}
+
+.cn-tgraph-schema-card-virtual {
+  border-style: dashed;
+  opacity: 0.85;
+}
+
+.cn-tgraph-schema-card-head {
+  display: flex;
+  align-items: center;
+  gap: var(--cn-space-xs);
+  padding: 0 var(--cn-space-sm);
+  border-bottom: 1px solid var(--cn-border);
+  cursor: grab;
+}
+
+.cn-tgraph-schema-card-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--cn-text-primary);
+  font-size: var(--cn-text-sm);
+  font-weight: var(--cn-weight-medium);
+  text-align: left;
+  cursor: pointer;
+}
+
+.cn-tgraph-schema-card-title:hover {
+  color: var(--cn-brand-color);
+}
+
+.cn-tgraph-schema-card-title:disabled {
+  cursor: default;
+  color: var(--cn-text-secondary);
+}
+
+.cn-tgraph-schema-card-count {
+  flex: none;
+  font-size: var(--cn-text-2xs);
+}
+
+.cn-tgraph-schema-card-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--cn-space-xs) 0;
+}
+
+.cn-tgraph-schema-card-empty,
+.cn-tgraph-schema-card-more {
+  display: block;
+  padding: 0 var(--cn-space-sm);
+  font-size: var(--cn-text-2xs);
+}
+
+.cn-tgraph-schema-row {
+  display: flex;
+  align-items: center;
+  gap: var(--cn-space-xs);
+  width: 100%;
+  padding: 0 var(--cn-space-sm);
+  border: none;
+  background: transparent;
+  color: var(--cn-text-primary);
+  font-size: var(--cn-text-2xs);
+  text-align: left;
+  cursor: pointer;
+}
+
+/* 只用 :focus（Chrome 81 无 :focus-visible，ADR 0026 D6） */
+.cn-tgraph-schema-row:hover,
+.cn-tgraph-schema-row:focus {
+  background: var(--cn-bg-selected);
+}
+
+.cn-tgraph-schema-row-active {
+  background: var(--cn-bg-selected-strong);
+}
+
+.cn-tgraph-schema-row-icon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+}
+
+.cn-tgraph-schema-row-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cn-tgraph-schema-row-type,
+.cn-tgraph-schema-row-badge {
+  flex: none;
+  color: var(--cn-text-secondary);
+  font-size: var(--cn-text-2xs);
+}
+
+.cn-tgraph-schema-row-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cn-space-hairline);
+}
+
+.cn-tgraph-schema-row-hint {
+  flex: none;
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--cn-text-muted);
+  font-size: var(--cn-text-2xs);
+}
+
+@media (max-width: 767.98px) {
+  .cn-tgraph-schema-scroll {
+    padding: var(--cn-space-sm);
+  }
+}

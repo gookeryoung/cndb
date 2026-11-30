@@ -12,6 +12,7 @@ import type {
     RowPermissionRule, RowRuleSubject, RowRulePreviewResponse,
     RowRuleCreatePayload, RowRuleUpdatePayload,
     LinkGraph,
+    LinkGraphSchema,
 } from './types'
 
 // ─────────────────── AI 动作（ADR 0020 P2）：只生成建议，不写库 ───────────────────
@@ -79,6 +80,13 @@ export const tableApi = {
     linkGraph: (wid: number | string, maxNodes?: number) =>
         api
             .get<LinkGraph>(`/v1/workspaces/${wid}/tables/link-graph`, { params: maxNodes != null ? { max_nodes: maxNodes } : undefined })
+            .then(r => r.data),
+    /** 关联图结构视图的字段明细（ADR 0209 C7）：不可读 / 非法 id 由后端静默跳过 */
+    linkGraphSchema: (wid: number | string, tableIds?: Array<number | string>) =>
+        api
+            .get<LinkGraphSchema>(`/v1/workspaces/${wid}/tables/link-graph/schema`, {
+                params: tableIds && tableIds.length > 0 ? { table_ids: tableIds.join(',') } : undefined,
+            })
             .then(r => r.data),
     references: (wid: number | string, tid: number | string, recordId: number | string) =>
         api.get<Reference[]>(`/v1/workspaces/${wid}/tables/${tid}/records/${recordId}/references`).then(r => r.data),

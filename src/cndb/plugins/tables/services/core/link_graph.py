@@ -20,6 +20,7 @@
 from __future__ import annotations
 
 import time
+from collections.abc import Sequence
 from typing import Any
 
 from sqlalchemy import select
@@ -27,10 +28,20 @@ from sqlalchemy.orm import Session
 
 from cndb.plugins.accounts.models import User
 from cndb.plugins.tables.models import DataField, DataTable, TableGroup
-from cndb.plugins.tables.services.core.access import TableAccessPreload, TableAction, preload_table_access
+from cndb.plugins.tables.services.core.access import (
+    TableAccessPreload,
+    TableAction,
+    get_hidden_field_names,
+    preload_table_access,
+)
 
 #: 节点上限：与文档图谱（0168 C6）同量级，超过 500 张表的力导向图已读不出结论
 LINK_GRAPH_MAX_NODES = 500
+
+#: 结构视图（ADR 0209 D7）单次最多取多少张表的字段明细
+LINK_SCHEMA_MAX_TABLES = 50
+#: 单表最多返回多少字段（超出置 ``truncated``）
+LINK_SCHEMA_MAX_FIELDS = 200
 
 #: 聚合结果 TTL（秒）
 _LINK_GRAPH_CACHE_TTL_SECONDS = 30.0
@@ -46,6 +57,10 @@ LINK_FIELD_TYPE = "link"
 #: 缓存：键 (workspace_id, user_id, max_nodes) → (写入时刻, payload)
 _link_graph_cache: dict[tuple[int, int, int], tuple[float, dict[str, Any]]] = {}
 
+#: 结构视图缓存：键 (workspace_id, user_id, 排序后表 id 元组) → (写入时刻, payload)
+#: 与主图共用同一 TTL / 上限 / 失效入口（ADR 0209 D8），不另立一套失效逻辑。
+_link_schema_cache: dict[tuple[int, int, tuple[int, ...]], tuple[float, dict[str, Any]]] = {}
+
 
 # ── 缓存 ───────────────────────────────────────────────
 
@@ -53,16 +68,20 @@ _link_graph_cache: dict[tuple[int, int, int], tuple[float, dict[str, Any]]] = {}
 def reset_link_graph_cache() -> None:
     """清空全部缓存（测试与运维用）."""
     _link_graph_cache.clear()
+    _link_schema_cache.clear()
 
 
 def invalidate_link_graph_cache(workspace_id: int) -> None:
     """按工作区失效缓存条目（不清整表）.
 
     一个工作区改字段不应把其他工作区的图缓存清空 —— 与文档图谱
-    ``invalidate_link_graph_cache`` 同口径。
+    ``invalidate_link_graph_cache`` 同口径。**主图与结构视图明细都从这里失效**
+    （ADR 0209 D8）：两个出口各自失效必然出现「字段改了结构视图没变」。
     """
     for key in [k for k in _link_graph_cache if k[0] == workspace_id]:
         _link_graph_cache.pop(key, None)
+    for key in [k for k in _link_schema_cache if k[0] == workspace_id]:
+        _link_schema_cache.pop(key, None)
 
 
 def _prune_link_graph_cache(now: float) -> None:
@@ -72,6 +91,12 @@ def _prune_link_graph_cache(now: float) -> None:
     while len(_link_graph_cache) > _LINK_GRAPH_CACHE_MAX_ENTRIES:
         oldest = min(_link_graph_cache, key=lambda k: _link_graph_cache[k][0])
         _link_graph_cache.pop(oldest, None)
+
+    for key in [k for k, (stamp, _) in _link_schema_cache.items() if now - stamp >= _LINK_GRAPH_CACHE_TTL_SECONDS]:
+        _link_schema_cache.pop(key, None)
+    while len(_link_schema_cache) > _LINK_GRAPH_CACHE_MAX_ENTRIES:
+        oldest = min(_link_schema_cache, key=lambda k: _link_schema_cache[k][0])
+        _link_schema_cache.pop(oldest, None)
 
 
 # ── 聚合 ───────────────────────────────────────────────
@@ -129,6 +154,7 @@ def _build_payload(
     # 字段：一次查回「窗口内表的全部未回收字段」。
     # 不查全库 link 字段 —— 关联目标只能从源表出发，窗口外的源表本来就不画。
     field_counts: dict[int, int] = {}
+    field_type_counts: dict[int, dict[str, int]] = {}
     link_fields: list[tuple[int, DataField]] = []
     lookup_ref_counts: dict[int, int] = {}
     if node_ids:
@@ -139,6 +165,9 @@ def _build_payload(
             )
         ).scalars():
             field_counts[field.table_id] = field_counts.get(field.table_id, 0) + 1
+            # 按类型计数（ADR 0209 C7）：概览视图靠它画「这张表有什么类型的字段」
+            types = field_type_counts.setdefault(field.table_id, {})
+            types[field.field_type] = types.get(field.field_type, 0) + 1
             if field.field_type == LINK_FIELD_TYPE:
                 link_fields.append((field.table_id, field))
             elif field.field_type == "lookup":
@@ -253,6 +282,15 @@ def _build_payload(
         if edge["target"] > 0:
             in_degree[edge["target"]] = in_degree.get(edge["target"], 0) + 1
 
+    # 基数（ADR 0209 D4）：由 multiple + 「目标端是否有指向本表的多值 link」推导，
+    # 零额外查询；结构视图的线标签直接用这个结论。
+    multi_pairs = {(e["source"], e["target"]) for e in edges if e["multiple"]}
+    for edge in edges:
+        edge["cardinality"] = link_cardinality(
+            bool(edge["multiple"]),
+            (edge["target"], edge["source"]) in multi_pairs,
+        )
+
     nodes: list[dict[str, Any]] = [
         {
             "id": t.id,
@@ -261,6 +299,7 @@ def _build_payload(
             "group_id": table_group.get(t.id, (None, ""))[0],
             "group_name": table_group.get(t.id, (None, ""))[1],
             "field_count": field_counts.get(t.id, 0),
+            "field_type_counts": field_type_counts.get(t.id, {}),
             "in_degree": in_degree.get(t.id, 0),
             "out_degree": out_degree.get(t.id, 0),
             "self_loop": t.id in self_loop_tables,
@@ -280,6 +319,7 @@ def _build_payload(
                 "group_id": None,
                 "group_name": "",
                 "field_count": 0,
+                "field_type_counts": {},
                 "in_degree": sum(1 for e in edges if e["target"] == _EXTERNAL_NODE_ID),
                 "out_degree": 0,
                 "self_loop": False,
@@ -296,6 +336,7 @@ def _build_payload(
                 "group_id": None,
                 "group_name": "",
                 "field_count": 0,
+                "field_type_counts": {},
                 "in_degree": sum(1 for e in edges if e["target"] == _TRASHED_NODE_ID),
                 "out_degree": 0,
                 "self_loop": False,
@@ -311,6 +352,170 @@ def _build_payload(
         "truncated": truncated,
         "edges_out_of_view": out_of_view,
     }
+
+
+# ── 结构视图（ADR 0209 P0）────────────────────────────────
+
+
+def link_cardinality(multiple: bool, target_multi_inbound: bool) -> str:
+    """关联基数（ADR 0209 D4，纯函数，唯一入口）.
+
+    Args:
+        multiple: 源字段是否允许多选。
+        target_multi_inbound: 目标表是否也有指向源表的多值 link（即反向 N:M）。
+
+    Returns:
+        ``1:1`` / ``1:N`` / ``N:M`` —— 结构视图的线标签直接用这个结论。
+    """
+    if multiple:
+        return "N:M"
+    return "1:N" if target_multi_inbound else "1:1"
+
+
+def _field_payload(
+    field: DataField,
+    *,
+    ref_counts: dict[int, int],
+    readable_targets: set[int],
+) -> dict[str, Any]:
+    """单个字段的结构视图载荷（只出展示必需的事实，不出 config 原文 / 物理列名）."""
+    config = field.config or {}
+    payload: dict[str, Any] = {
+        "id": field.id,
+        "name": field.name,
+        "field_type": field.field_type,
+        "required": bool(field.required),
+        "is_unique": bool(field.is_unique),
+        "hidden": bool(field.hidden),
+        "order": int(field.order),
+    }
+    if field.field_type == LINK_FIELD_TYPE:
+        target_id = config.get("target_table_id")
+        payload["link"] = {
+            "target_table_id": target_id if isinstance(target_id, int) else None,
+            "multiple": bool(config.get("multiple", True)),
+            # 目标是否在当前用户可见范围内：不可见的只给「目标不可见」，不给表名 / id
+            "target_visible": isinstance(target_id, int) and target_id in readable_targets,
+            "reference_field_count": ref_counts.get(field.id, 0),
+        }
+    elif field.field_type == "lookup":
+        via_id = config.get("via_link_field_id")
+        source_id = config.get("source_field_id")
+        payload["lookup"] = {
+            "via_link_field_id": via_id if isinstance(via_id, int) else None,
+            "source_field_id": source_id if isinstance(source_id, int) else None,
+            "broken": bool(config.get("broken", False)),
+        }
+    elif field.field_type == "formula":
+        decimals = config.get("decimals")
+        payload["formula"] = {"decimals": decimals if isinstance(decimals, int) else None}
+    return payload
+
+
+def _build_schema_payload(
+    db: Session,
+    workspace_id: int,
+    user: User,
+    table_ids: Sequence[int] | None,
+) -> dict[str, Any]:
+    readable, _preload = _readable_tables(db, workspace_id, user)
+    requested = list(dict.fromkeys(int(tid) for tid in (table_ids or [])))
+    if requested:
+        wanted = set(requested[:LINK_SCHEMA_MAX_TABLES])
+        selected = [t for t in readable if t.id in wanted]
+        truncated_by_request = len(requested) > LINK_SCHEMA_MAX_TABLES
+    else:
+        selected = readable[:LINK_SCHEMA_MAX_TABLES]
+        truncated_by_request = len(readable) > LINK_SCHEMA_MAX_TABLES
+
+    # 可见性口径（H17 / H64）：不可读 / 已回收 / 跨区 / 不存在的 id 一律**静默跳过**，
+    # 不报 404（那等于承认「这张表存在但你无权」）。
+    readable_ids = {t.id for t in readable}
+
+    group_ids = {t.group_id for t in selected if t.group_id is not None}
+    group_names: dict[int, str] = {}
+    if group_ids:
+        for gid, gname in db.execute(select(TableGroup.id, TableGroup.name).where(TableGroup.id.in_(group_ids))).all():
+            group_names[int(gid)] = "" if gname.startswith("__") else str(gname)
+
+    tables: list[dict[str, Any]] = []
+    if selected:
+        fields_by_table: dict[int, list[DataField]] = {t.id: [] for t in selected}
+        for field in db.execute(
+            select(DataField)
+            .where(
+                DataField.trashed.is_(False),
+                DataField.table_id.in_(list(fields_by_table)),
+            )
+            .order_by(DataField.order.asc(), DataField.id.asc())
+        ).scalars():
+            fields_by_table[field.table_id].append(field)
+
+        ref_counts: dict[int, int] = {}
+        for fields in fields_by_table.values():
+            for f in fields:
+                if f.field_type != "lookup":
+                    continue
+                via = (f.config or {}).get("via_link_field_id")
+                if isinstance(via, int):
+                    ref_counts[via] = ref_counts.get(via, 0) + 1
+
+        for table in selected:
+            # 按角色隐藏的字段**根本不出现在结构视图**（ADR 0209 D10 / I1）
+            hidden_names = get_hidden_field_names(db, table, user)
+            visible_fields = [f for f in fields_by_table[table.id] if f.name not in hidden_names]
+            shown_fields = visible_fields[:LINK_SCHEMA_MAX_FIELDS]
+            tables.append(
+                {
+                    "id": table.id,
+                    "name": table.name,
+                    "description": table.description,
+                    "group_id": table.group_id,
+                    "group_name": group_names.get(table.group_id, "") if table.group_id else "",
+                    "can_edit": bool(_preload.check(db, table, user, TableAction.EDIT_SCHEMA)),
+                    "field_total": len(visible_fields),
+                    "truncated": len(visible_fields) > len(shown_fields),
+                    "fields": [
+                        _field_payload(f, ref_counts=ref_counts, readable_targets=readable_ids) for f in shown_fields
+                    ],
+                }
+            )
+
+    return {
+        "tables": tables,
+        "requested": len(requested),
+        "returned": len(tables),
+        "truncated": truncated_by_request,
+    }
+
+
+def build_table_schemas(
+    db: Session,
+    workspace_id: int,
+    user: User,
+    *,
+    table_ids: Sequence[int] | None = None,
+) -> dict[str, Any]:
+    """结构视图的字段明细（ADR 0209 C7 / D7）.
+
+    单独端点而不是塞进 ``build_link_graph``：500 表 × 20 字段是万级条目，
+    会打穿响应体积预算（I4）。缓存键含用户身份与表集合，失效复用
+    ``invalidate_link_graph_cache`` 同一出口（D8）。
+    """
+    key: tuple[int, int, tuple[int, ...]] = (
+        workspace_id,
+        user.id,
+        tuple(sorted(dict.fromkeys(int(tid) for tid in (table_ids or [])))),
+    )
+    now = time.monotonic()
+    cached = _link_schema_cache.get(key)
+    if cached is not None and now - cached[0] < _LINK_GRAPH_CACHE_TTL_SECONDS:
+        return cached[1]
+
+    payload = _build_schema_payload(db, workspace_id, user, table_ids)
+    _prune_link_graph_cache(now)
+    _link_schema_cache[key] = (now, payload)
+    return payload
 
 
 def build_link_graph(
@@ -335,7 +540,11 @@ def build_link_graph(
 
 __all__ = [
     "LINK_GRAPH_MAX_NODES",
+    "LINK_SCHEMA_MAX_FIELDS",
+    "LINK_SCHEMA_MAX_TABLES",
     "build_link_graph",
+    "build_table_schemas",
     "invalidate_link_graph_cache",
+    "link_cardinality",
     "reset_link_graph_cache",
 ]

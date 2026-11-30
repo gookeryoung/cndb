@@ -104,3 +104,4 @@
 | [0195](0195-design-csg-kernel-upgrade.md) | 设计几何求值内核升级（three-bvh-csg → manifold-3d WASM，单内核彻底替换） | Implemented | 0195-design-csg-kernel-upgrade.md | frontend/src/pages/design/renderTree.ts, frontend/src/pages/design/designWorker.ts |
 | [0201](0201-attachment-content-hash.md) | 附件内容指纹（SHA-256）持久化与展示 | Implemented | 0201-attachment-content-hash.md | src/cndb/plugins/files/models.py, src/cndb/plugins/files/services.py |
 | [0203](0203-excalidraw-whiteboard.md) | 白板（场景）作为文档新体裁（kind 矩阵 + 内置场景模板 + 三态导出 + 沙箱子应用） | Accepted | 0203-excalidraw-whiteboard.md | src/cndb/plugins/documents/models.py, src/cndb/plugins/documents/services/content/write.py |
+| [0209](0209-table-graph-field-level.md) | 数据表关联图增强（字段级结构视图 + 基数与字段行连线 + 页签前置） | Implemented | 0209-table-graph-field-level.md | src/cndb/plugins/tables/services/core/link_graph.py, src/cndb/plugins/tables/routers/tables.py |

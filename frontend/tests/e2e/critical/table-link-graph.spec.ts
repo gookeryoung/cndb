@@ -194,3 +194,86 @@ test("筛选无匹配时给「清除筛选」出口，而不是一块空画布",
     await expect(emptyState).toBeHidden();
     await expectLabel(page, sourceName);
 });
+
+// ── ADR 0209 P1：结构视图（表卡片 + 全部可见字段 + 类型图标 + 关系线）──────
+
+/** 结构视图：等 `link-graph/schema` 落地（卡片靠它渲染） */
+async function openSchema(page: Page, query = ""): Promise<void> {
+    const schemaResponse = page.waitForResponse(
+        (r) => r.url().includes(`/workspaces/${wid}/tables/link-graph/schema`) && r.status() === 200,
+        { timeout: 30_000 },
+    )
+    await page.goto(`/w/${wid}/tables/graph${query}`)
+    await schemaResponse
+    await expect(page.getByTestId("table-graph-schema-view")).toBeVisible({ timeout: 20_000 })
+}
+
+test("默认进入结构视图：表卡片列出字段（带类型标签）与关系线", async ({ page }) => {
+    test.skip(test.info().project.name === "chromium-anon", "anon 项目跳过");
+
+    await openSchema(page);
+
+    // 本轮新建的两张表都有卡片
+    const sourceCard = page.getByTestId(`table-graph-schema-card-${sourceId}`);
+    await expect(sourceCard).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId(`table-graph-schema-card-${targetId}`)).toBeVisible();
+
+    // 卡片里逐行列出字段：关联字段「所属目标」必须出现，并带类型标签「关联」
+    await expect(sourceCard).toContainText("所属目标");
+    await expect(sourceCard).toContainText("关联");
+
+    // 关系线画出来了（SVG path），标签带字段名
+    const lines = page.locator('[data-testid="table-graph-schema-lines"] g');
+    await expect(lines.first()).toBeVisible({ timeout: 20_000 });
+    await expect(lines.first()).toContainText("所属目标");
+});
+
+test("结构视图与概览视图可互相切换（URL 即状态）", async ({ page }) => {
+    test.skip(test.info().project.name === "chromium-anon", "anon 项目跳过");
+
+    await openSchema(page);
+
+    await page.getByTestId("table-graph-view-overview").click();
+    await expect(page).toHaveURL(/view=overview/, { timeout: 20_000 });
+    await expect(page.getByTestId("table-graph-canvas")).toBeVisible();
+    await expectLabel(page, sourceName);
+
+    await page.getByTestId("table-graph-view-schema").click();
+    await expect(page).not.toHaveURL(/view=overview/, { timeout: 20_000 });
+    await expect(page.getByTestId("table-graph-schema-view")).toBeVisible();
+});
+
+test("结构视图：点字段行定位到该表并高亮该行", async ({ page }) => {
+    test.skip(test.info().project.name === "chromium-anon", "anon 项目跳过");
+
+    await openSchema(page);
+
+    const card = page.getByTestId(`table-graph-schema-card-${sourceId}`);
+    const row = card.locator('[data-field-name="所属目标"]');
+    await expect(row).toBeVisible({ timeout: 20_000 });
+    await row.click();
+
+    await expect(page).toHaveURL(new RegExp(`focus=${sourceId}`), { timeout: 20_000 });
+    await expect(row).toHaveClass(/cn-tgraph-schema-row-active/);
+});
+
+test("结构视图：点表头打开该表", async ({ page }) => {
+    test.skip(test.info().project.name === "chromium-anon", "anon 项目跳过");
+
+    await openSchema(page);
+    await page.getByTestId(`table-graph-schema-open-${sourceId}`).click();
+    await expect(page).toHaveURL(new RegExp(`/w/${wid}/tables/${sourceId}`), { timeout: 20_000 });
+});
+
+test("页签顺序：关联图排在数据分析之前（需求 0209 C1）", async ({ page }) => {
+    test.skip(test.info().project.name === "chromium-anon", "anon 项目跳过");
+
+    await page.goto(`/w/${wid}/tables`);
+    const tabs = page.getByRole("tablist").first().getByRole("tab");
+    await expect(tabs.filter({ hasText: "关联图" })).toHaveCount(1);
+
+    const labels = (await tabs.allTextContents()).map((t) => t.trim());
+    const pos = (kw: string) => labels.findIndex((n) => n.includes(kw));
+    expect(pos("关联图")).toBeGreaterThanOrEqual(0);
+    expect(pos("关联图")).toBeLessThan(pos("数据分析"));
+});

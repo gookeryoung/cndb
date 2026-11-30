@@ -5,6 +5,9 @@ import type { WorkspaceRole } from './workspaces'
 
 // ── 数据表关联图（需求 0187 P0） ──
 
+/** 关联基数（ADR 0209 D4） */
+export type LinkGraphCardinality = '1:1' | '1:N' | 'N:M'
+
 /** 关联图边的目标形态：ok = 本区可读表；虚拟目标见 target_state */
 export type LinkGraphTargetState = 'ok' | 'other_workspace' | 'trashed' | 'restricted'
 
@@ -16,6 +19,8 @@ export interface LinkGraphNode {
   group_id?: number | null
   group_name: string
   field_count: number
+  /** 字段类型 → 数量（ADR 0209 C7）：概览视图的类型徽标；虚拟节点恒空对象 */
+  field_type_counts?: Record<string, number>
   in_degree: number
   out_degree: number
   /** 自关联（树 / WBS 的父字段）：不画自环，改标徽标 */
@@ -34,6 +39,8 @@ export interface LinkGraphEdge {
   target: number
   multiple: boolean
   reference_field_count: number
+  /** 基数（ADR 0209 D4）：1:1 / 1:N / N:M，由 multiple + 目标端反向多值 link 推导 */
+  cardinality?: LinkGraphCardinality
   target_state: LinkGraphTargetState
   /** 能否编辑这条边（取**源表**的 EDIT_SCHEMA，ADR 0187 E5/D8） */
   can_edit: boolean
@@ -48,6 +55,67 @@ export interface LinkGraph {
   truncated: boolean
   /** 指向「可读但落在节点窗口外」的边的数量（0182 C2 同口径） */
   edges_out_of_view: number
+}
+
+// ── 关联图结构视图（ADR 0209 C7） ──
+
+/** 结构视图字段行的关联附加信息（仅 link 字段有） */
+export interface LinkSchemaFieldLink {
+  target_table_id: number | null
+  multiple: boolean
+  /** 目标是否在当前用户可见范围内；false 时前端只显示「目标不可见」，不显示表名 */
+  target_visible: boolean
+  reference_field_count: number
+}
+
+/** 结构视图字段行的引用（lookup）附加信息 */
+export interface LinkSchemaFieldLookup {
+  via_link_field_id: number | null
+  source_field_id: number | null
+  broken: boolean
+}
+
+/** 结构视图字段行 */
+export interface LinkSchemaField {
+  id: number
+  name: string
+  field_type: string
+  required: boolean
+  is_unique: boolean
+  /** 表级隐藏标记（字段面板语义）；按角色隐藏的字段根本不出现在载荷里 */
+  hidden: boolean
+  order: number
+  link?: LinkSchemaFieldLink
+  lookup?: LinkSchemaFieldLookup
+  formula?: { decimals: number | null }
+}
+
+/** 结构视图的表卡片 */
+export interface LinkSchemaTable {
+  id: number
+  name: string
+  description: string
+  group_id: number | null
+  group_name: string
+  can_edit: boolean
+  /** 可见字段总数（截断前） */
+  field_total: number
+  /** 字段数超上限被截断 */
+  truncated: boolean
+  fields: LinkSchemaField[]
+  /** 前端合成的虚拟聚合卡片（其他工作区 / 已删除目标）：无字段，只用于承接虚线 */
+  virtual?: boolean
+}
+
+/** GET /tables/link-graph/schema 响应 */
+export interface LinkGraphSchema {
+  tables: LinkSchemaTable[]
+  /** 请求里合法的表 id 数 */
+  requested: number
+  /** 实际返回的表数（不可读 / 不存在 / 已回收的 id 被静默跳过） */
+  returned: number
+  /** 请求表数超过单次上限 */
+  truncated: boolean
 }
 
 export interface TableGroup {

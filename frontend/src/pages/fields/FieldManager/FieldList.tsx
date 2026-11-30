@@ -3,13 +3,9 @@
  * 从 FieldManager 拆出（原 1300 行单体的列表区块）；
  * fieldNoteText / formatIncrementExample 同时供 DefaultValueInput 与测试使用.
  */
-import type { ReactNode } from 'react'
 import { Button, Empty, Popconfirm, Tag, Tooltip } from 'antd'
 import {
   DeleteOutlined, EditOutlined, HolderOutlined, ImportOutlined, PlusOutlined, TagOutlined,
-  FontSizeOutlined, AlignLeftOutlined, CheckSquareOutlined, FieldNumberOutlined, PercentageOutlined,
-  CalendarOutlined, ClockCircleOutlined, FieldTimeOutlined, TagsOutlined, MailOutlined,
-  LinkOutlined, PhoneOutlined, ApartmentOutlined, PaperClipOutlined,
 } from '@ant-design/icons'
 import {
   DndContext,
@@ -26,33 +22,17 @@ import {
   arrayMove,
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import type { Field, FieldType } from '@/api'
+import type { Field } from '@/api'
 import { getFieldTypeColor, getFieldTypeLabel } from '@/utils/fieldTypeMeta'
+import { FIELD_TYPE_ICONS } from '@/utils/fieldTypeIcons'
 import { fieldRangeBadge } from '@/utils/fieldRange'
 import { formatIncrementExample, isAutoIncrementField } from '@/utils/fieldIncrement'
 
 // 历史导出面：FieldManager 与测试从这里取用；实现已收敛到 @/utils/fieldIncrement
 export { formatIncrementExample } from '@/utils/fieldIncrement'
+// 字段类型图标已上移到 @/utils/fieldTypeIcons（ADR 0209 D9），本文件保留同名再导出（H28）
+export { FIELD_TYPE_ICONS } from '@/utils/fieldTypeIcons'
 
-/** 字段类型 → 图标（字段行卡片等场景共用；历史别名类型走 TagOutlined 兜底） */
-export const FIELD_TYPE_ICONS: Partial<Record<FieldType, ReactNode>> = {
-  text: <FontSizeOutlined />,
-  longtext: <AlignLeftOutlined />,
-  boolean: <CheckSquareOutlined />,
-  number: <FieldNumberOutlined />,
-  float: <FieldNumberOutlined />,
-  percentage: <PercentageOutlined />,
-  date: <CalendarOutlined />,
-  datetime: <ClockCircleOutlined />,
-  timestamp: <FieldTimeOutlined />,
-  select: <TagOutlined />,
-  multiselect: <TagsOutlined />,
-  email: <MailOutlined />,
-  url: <LinkOutlined />,
-  phone: <PhoneOutlined />,
-  link: <ApartmentOutlined />,
-  attachment: <PaperClipOutlined />,
-}
 
 /** 字段行的备注文字：必填/唯一状态 + 默认值/自动编号 + 自动填充规则（备注风格，无任何状态则返回空串不渲染） */
 export function fieldNoteText(f: Field): string {

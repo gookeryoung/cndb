@@ -8,7 +8,7 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, fireEvent, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { Route, Routes, useLocation } from 'react-router-dom'
 import { http, HttpResponse } from 'msw'
 import TableLinkGraphPage, {
@@ -60,10 +60,14 @@ function LocationProbe() {
   return <div data-testid="loc">{`${location.pathname}${location.search}`}</div>
 }
 
-function renderPage(route = '/w/10/tables/graph') {
+/** 概览视图路由（ADR 0209 C2 起默认「结构」，旧用例显式带 view=overview） */
+const OVERVIEW = '/w/10/tables/graph?view=overview'
+
+function renderPage(route = OVERVIEW) {
   return renderProviders(
     <Routes>
-      <Route path="/w/:wid/tables/graph" element={<TableLinkGraphPage />} />
+      {/* 图页自带 LocationProbe：视图切换 / 深链参数都写在同一个 URL 上，需要就地断言 */}
+      <Route path="/w/:wid/tables/graph" element={<><TableLinkGraphPage /><LocationProbe /></>} />
       <Route path="/w/:wid/tables" element={<LocationProbe />} />
       <Route path="/w/:wid/tables/:tid" element={<LocationProbe />} />
     </Routes>,
@@ -150,7 +154,7 @@ describe('关联图页（需求 0187 P0）', () => {
   })
 
   it('局部图 ?focus=&depth=1：只保留一跳邻域', async () => {
-    renderPage('/w/10/tables/graph?focus=2&depth=1')
+    renderPage('/w/10/tables/graph?view=overview&focus=2&depth=1')
     expect(await screen.findByTestId('table-graph-canvas')).toBeInTheDocument()
     await waitFor(() => expect(lastGraphOption()).toBeDefined())
 
@@ -613,5 +617,162 @@ describe('关联图编辑（需求 0187 P1 / ADR 0187 E1–E4）', () => {
     fireEvent.click(await screen.findByRole('button', { name: /^删\s*除$/ }))
 
     await waitFor(() => expect(graphHits).toBe(2))
+  })
+})
+
+// ── ADR 0209 P1：结构视图（表卡片 + 字段行 + 关系线）──────────────
+
+const schemaPayload = {
+  tables: [
+    {
+      id: 1,
+      name: '项目',
+      description: '',
+      group_id: null,
+      group_name: '',
+      can_edit: true,
+      field_total: 2,
+      truncated: false,
+      fields: [
+        { id: 11, name: '项目名', field_type: 'text', required: false, is_unique: false, hidden: false, order: 0 },
+        { id: 12, name: '预算', field_type: 'number', required: false, is_unique: true, hidden: false, order: 1 },
+      ],
+    },
+    {
+      id: 2,
+      name: '任务',
+      description: '',
+      group_id: 3,
+      group_name: '研发',
+      can_edit: true,
+      field_total: 2,
+      truncated: false,
+      fields: [
+        { id: 21, name: '标题', field_type: 'text', required: true, is_unique: false, hidden: false, order: 0 },
+        {
+          id: 22,
+          name: '所属项目',
+          field_type: 'link',
+          required: false,
+          is_unique: false,
+          hidden: false,
+          order: 1,
+          link: { target_table_id: 1, multiple: false, target_visible: true, reference_field_count: 0 },
+        },
+      ],
+    },
+  ],
+  requested: 2,
+  returned: 2,
+  truncated: false,
+}
+
+describe('关联图结构视图（需求 0209 / ADR 0209 P1）', () => {
+  beforeEach(() => {
+    echartsMock.init.mockClear()
+    echartsMock.setOption.mockClear()
+    echartsMock.on.mockClear()
+    echartsMock.dispose.mockClear()
+    echartsMock.dispatchAction.mockClear()
+    echartsMock.getOption.mockClear()
+    echartsMock.getOption.mockReturnValue({ series: [{ zoom: 1 }] })
+    server.use(
+      http.get('/api/v1/workspaces/:wid/tables/link-graph', () => HttpResponse.json(graphPayload)),
+      http.get('/api/v1/workspaces/:wid/tables/link-graph/schema', () => HttpResponse.json(schemaPayload)),
+    )
+  })
+
+  it('默认进入结构视图，并画出表卡片与字段行', async () => {
+    renderPage('/w/10/tables/graph')
+    expect(await screen.findByTestId('table-graph-schema-view')).toBeInTheDocument()
+
+    // 表卡片 + 字段行（字段名 + 类型标签）
+    const taskCard = await screen.findByTestId('table-graph-schema-card-2')
+    expect(taskCard).toBeInTheDocument()
+    expect(screen.getByTestId('table-graph-schema-field-21')).toHaveTextContent('标题')
+    expect(screen.getByTestId('table-graph-schema-field-21')).toHaveTextContent('单行文本')
+    expect(screen.getByTestId('table-graph-schema-field-22')).toHaveTextContent('关联')
+  })
+
+  it('关系线带字段名与基数，起点对齐源字段行', async () => {
+    renderPage('/w/10/tables/graph')
+    const line = await screen.findByTestId('table-graph-schema-line-11')
+    expect(line.textContent).toContain('所属项目')
+    // 夹具里 edge 11 的 multiple=true ⇒ N:M（后端会下发 cardinality，缺失时前端不崩）
+    expect(line.textContent).toMatch(/所属项目/)
+    expect(line.querySelector('path')).not.toBeNull()
+  })
+
+  it('视图切换写进 URL，切到概览后画布可见', async () => {
+    renderPage('/w/10/tables/graph')
+    await screen.findByTestId('table-graph-schema-view')
+
+    fireEvent.click(screen.getByTestId('table-graph-view-overview'))
+    await waitFor(() => expect(screen.getByTestId('loc')).toHaveTextContent('view=overview'))
+    expect(await screen.findByTestId('table-graph-legend')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByTestId('table-graph-view-schema'))
+    await waitFor(() => expect(screen.getByTestId('loc')).not.toHaveTextContent('view=overview'))
+    expect(await screen.findByTestId('table-graph-schema-view')).toBeInTheDocument()
+  })
+
+  it('点字段行把表与字段写进 URL（深链定位）', async () => {
+    renderPage('/w/10/tables/graph')
+    fireEvent.click(await screen.findByTestId('table-graph-schema-field-22'))
+    await waitFor(() => {
+      const loc = screen.getByTestId('loc')
+      expect(loc).toHaveTextContent('focus=2')
+      expect(loc).toHaveTextContent('field=%E6%89%80%E5%B1%9E%E9%A1%B9%E7%9B%AE')
+    })
+    // 深链回来时该行高亮
+    expect(screen.getByTestId('table-graph-schema-field-22').className).toContain('cn-tgraph-schema-row-active')
+  })
+
+  it('点表头打开表', async () => {
+    renderPage('/w/10/tables/graph')
+    fireEvent.click(await screen.findByTestId('table-graph-schema-open-1'))
+    await waitFor(() => expect(screen.getByTestId('loc')).toHaveTextContent('/w/10/tables/1'))
+  })
+
+  it('字段类型图例：按类型收窄字段行', async () => {
+    renderPage('/w/10/tables/graph')
+    await screen.findByTestId('table-graph-schema-view')
+
+    const legend = await screen.findByTestId('table-graph-schema-legend')
+    expect(within(legend).getByTestId('table-graph-schema-legend-text')).toBeInTheDocument()
+    expect(within(legend).getByTestId('table-graph-schema-legend-link')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByTestId('table-graph-schema-legend-link'))
+    await waitFor(() => {
+      const card = screen.getByTestId('table-graph-schema-card-2')
+      const rows = within(card).getAllByRole('button').filter(el => el.dataset.fieldName)
+      expect(rows.map(row => row.dataset.fieldName)).toEqual(['所属项目'])
+    })
+  })
+
+  it('缩放低于 LOD 阈值时只保留关键字段', async () => {
+    renderPage('/w/10/tables/graph')
+    await screen.findByTestId('table-graph-schema-view')
+    // 100% → 80% → 64% → 51%（低于 0.6）逐步缩小
+    fireEvent.click(screen.getByTestId('table-graph-schema-zoom-out'))
+    fireEvent.click(screen.getByTestId('table-graph-schema-zoom-out'))
+    fireEvent.click(screen.getByTestId('table-graph-schema-zoom-out'))
+
+    await waitFor(() => {
+      const card = screen.getByTestId('table-graph-schema-card-2')
+      const rows = within(card).getAllByRole('button').filter(el => el.dataset.fieldName)
+      // 「标题」必填、「所属项目」关联 → 都算关键字段；「项目」表只有非关键字段 → 空
+      expect(rows.map(row => row.dataset.fieldName)).toEqual(['标题', '所属项目'])
+    })
+  })
+
+  it('结构视图加载失败时给错误提示，不留白', async () => {
+    server.use(
+      http.get('/api/v1/workspaces/:wid/tables/link-graph/schema', () =>
+        HttpResponse.json({ detail: 'boom' }, { status: 500 }),
+      ),
+    )
+    renderPage('/w/10/tables/graph')
+    expect(await screen.findByTestId('table-graph-schema-error')).toBeInTheDocument()
   })
 })

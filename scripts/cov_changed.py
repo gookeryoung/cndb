@@ -145,6 +145,12 @@ def main(argv: list[str] | None = None) -> int:
         "pytest",
         *selection,
         "--cov=cndb",
+        # 子集运行必然拉低**全局**比例（只跑了 181 个文件而不是全仓），而 pyproject 的
+        # `fail_under = 95` 是给全量 `make cov` / CI 定的。不显式关掉它，脚本永远拿不到
+        # coverage.json：pytest 先以「Total coverage: 70% < fail_under」退出，这里再误报成
+        # 「pytest run failed」（2026-12-06 实测）。阈值判定完全交给下面按**变更文件**算的
+        # `--threshold`，H10 的全仓门槛仍在 `make cov` / CI 上，一处不放宽。
+        "--cov-fail-under=0",
         "--cov-report=json:" + str(report_path),
         # no term / html reporter: the inner loop only needs the json, and the terminal summary
         # over 500 files is exactly the noise this script exists to remove.

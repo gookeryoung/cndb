@@ -32,6 +32,7 @@
 | 功能 | 帮助路径 | 来源 |
 |---|---|---|
 | 视图类型与矩阵评分录入 | `/help/tutorials/view-types`、`/help/tutorials/view-config#help-choose` | 0136 |
+| 关联图（结构 / 概览双视图：全部可见字段 + 类型图标 + 字段行连线与基数） | `/help/tutorials/table-organization#help-table-graph` | 0187、0209 |
 | 表分组 | `/help/tutorials/table-organization#help-table-groups` | 0137 |
 | 批量编辑 | `/help/tutorials/table-organization#help-bulk-edit` | 0149 |
 | DDL 变更影响预估 | `/help/tutorials/table-organization#help-ddl-impact` | 0150 |

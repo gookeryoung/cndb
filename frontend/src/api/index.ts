@@ -33,7 +33,16 @@ export type {
 export { tableApi, tableGroupApi, fieldApi, dictionaryApi, auditApi, permissionApi, tableMembersApi, rowPermissionApi } from './tables'
 export { parseDictionaryFilename } from './tables'
 export type { DdlImpact } from './tables'
-export type { LinkGraph, LinkGraphEdge, LinkGraphNode, LinkGraphTargetState } from './types'
+export type {
+  LinkGraph,
+  LinkGraphCardinality,
+  LinkGraphEdge,
+  LinkGraphNode,
+  LinkGraphSchema,
+  LinkGraphTargetState,
+  LinkSchemaField,
+  LinkSchemaTable,
+} from './types'
 export { recordApi } from './records'
 export type {
   AggregateMetricPayload,

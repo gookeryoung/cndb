@@ -50,10 +50,19 @@ import { SVGRenderer } from 'echarts/renderers'
 import type { EChartsCoreOption, EChartsType } from 'echarts/core'
 
 import { fieldApi, tableApi } from '@/api'
-import type { LinkGraphEdge, LinkGraphNode } from '@/api'
+import type { LinkGraphEdge, LinkGraphNode, LinkSchemaField, LinkSchemaTable } from '@/api'
 import { useTheme } from '@/theme/ThemeProvider'
 import { SPACE } from '@/theme/tokens'
 import { copyText } from '@/utils/clipboard'
+import { getFieldTypeIcon, getFieldTypeIconColor } from '@/utils/fieldTypeIcons'
+import { getFieldTypeLabel } from '@/utils/fieldTypeMeta'
+import {
+  computeSchemaLayout,
+  moveCard,
+  shouldUseKeyFields,
+  type SchemaLayout,
+} from './schemaLayout'
+import { TableSchemaCanvas, withVirtualTables } from './TableSchemaCards'
 // 本页样式随 chunk 加载：.cn-tgraph-* 只被这一页使用，留在 index.css 会让首屏 CSS 白付体积。
 import './TableLinkGraphPage.css'
 
@@ -489,6 +498,9 @@ function buildOption(
   } as EChartsCoreOption
 }
 
+/** 关联图两种读法（ADR 0209 C2 / D2） */
+export type GraphView = 'schema' | 'overview'
+
 /** 虚拟边目标态 → 中文短标签（tooltip / Inspector 共用） */
 const TARGET_STATE_LABELS: Record<string, string> = {
   other_workspace: '目标在其他工作区',
@@ -534,6 +546,41 @@ export default function TableLinkGraphPage() {
     return Math.min(MAX_FOCUS_DEPTH, Math.max(1, Math.round(parsed)))
   }, [searchParams])
 
+  // ── 视图切换（ADR 0209 C2）：URL 即状态，默认「结构」 ─────────────────
+  /** `schema` = 表卡片 + 字段清单 + 关系线；`overview` = 0187 原样的力导向图 */
+  const view: GraphView = searchParams.get('view') === 'overview' ? 'overview' : 'schema'
+  /** 深链高亮的字段名（`?field=<name>`）：卡片内该行加选中态 */
+  const activeFieldName = searchParams.get('field')
+
+  const setView = useCallback(
+    (next: GraphView) => {
+      const params = new URLSearchParams(searchParams)
+      if (next === 'overview') params.set('view', 'overview')
+      else params.delete('view')
+      setSearchParams(params, { replace: true })
+    },
+    [searchParams, setSearchParams],
+  )
+
+  /** 结构视图只取当前可见的真实表（虚拟卡片由前端合成，负 id 不发给后端） */
+  const schemaTableIds = useMemo(
+    () => (graph?.nodes ?? []).filter(node => !node.virtual && node.id > 0).map(node => node.id),
+    [graph],
+  )
+  const schemaQuery = useQuery({
+    queryKey: ['table-link-graph-schema', workspaceId, schemaTableIds.join(',')],
+    queryFn: () => tableApi.linkGraphSchema(workspaceId, schemaTableIds),
+    enabled: view === 'schema' && schemaTableIds.length > 0,
+  })
+
+  /** 结构视图的缩放倍率（与概览视图分开：两者坐标体系不同，共用一个 ref 会互相干扰） */
+  const [schemaZoom, setSchemaZoom] = useState(1)
+  const schemaLod = shouldUseKeyFields(schemaZoom) ? 'key' : 'all'
+  /** 会话内的卡片位置修正（拖动后）：不持久化（ADR 0209 D11） */
+  const [schemaLayout, setSchemaLayout] = useState<SchemaLayout | null>(null)
+  /** 字段类型图例的单选高亮（null = 全部） */
+  const [schemaTypeFilter, setSchemaTypeFilter] = useState<string | null>(null)
+
   const degrees = useMemo(() => buildDegrees(nodes, edges), [nodes, edges])
   const scope = useMemo(
     () => (focusId != null ? collectNeighborhood(edges, focusId, focusDepth) : null),
@@ -576,6 +623,83 @@ export default function TableLinkGraphPage() {
 
   const isolated = useMemo(() => findIsolated(nodes, degrees), [nodes, degrees])
   const hubs = useMemo(() => findHubs(nodes, degrees), [nodes, degrees])
+
+  // ── 结构视图数据（ADR 0209 C3 / C4 / C5）─────────────────────────
+  /** 全量卡片：真实表来自 schema 端点，虚拟聚合目标由前端合成（否则虚线无处可落） */
+  const schemaTablesAll = useMemo<LinkSchemaTable[]>(() => {
+    const tables = schemaQuery.data?.tables ?? []
+    return withVirtualTables(tables, edges)
+  }, [schemaQuery.data, edges])
+
+  /** 筛选与概览视图同口径（共享上方筛选栏）：卡片集合跟着 `visible.nodes` 收窄 */
+  const schemaTables = useMemo<LinkSchemaTable[]>(() => {
+    const visibleIds = new Set(visible.nodes.map(node => node.id))
+    return schemaTablesAll.filter(table => visibleIds.has(table.id))
+  }, [schemaTablesAll, visible.nodes])
+
+  const tableNameById = useMemo(
+    () => new Map(schemaTables.map(table => [table.id, table.name])),
+    [schemaTables],
+  )
+
+  /** 确定性布局（I3）：同一数据 + 同一 LOD 下逐坐标相等。
+   * 字段类型图例的单选也在这里生效：非选中类型的字段行直接不参与布局。
+   */
+  const layoutTables = useMemo<LinkSchemaTable[]>(() => {
+    if (schemaTypeFilter === null) return schemaTables
+    return schemaTables.map(table => ({
+      ...table,
+      fields: table.fields.filter(field => field.field_type === schemaTypeFilter),
+    }))
+  }, [schemaTables, schemaTypeFilter])
+
+  const computedSchemaLayout = useMemo(
+    () => computeSchemaLayout(layoutTables, visible.edges, schemaLod),
+    [layoutTables, visible.edges, schemaLod],
+  )
+
+  /** 布局缓存：拖动修正只在本会话生效；数据 / LOD 变化时重建 */
+  useEffect(() => {
+    setSchemaLayout(computedSchemaLayout)
+  }, [computedSchemaLayout])
+
+  /** 图例：当前结构视图里出现过的字段类型（ADR 0209 C9） */
+  const schemaFieldTypes = useMemo(() => {
+    const seen = new Set<string>()
+    for (const table of schemaTables) for (const field of table.fields) seen.add(field.field_type)
+    return [...seen].sort((a, b) => getFieldTypeLabel(a).localeCompare(getFieldTypeLabel(b)))
+  }, [schemaTables])
+
+  /** 点字段行：定位到目标表（若为关联字段则跳到目标表并高亮其主字段） */
+  const pickSchemaField = useCallback(
+    (table: LinkSchemaTable, field: LinkSchemaField) => {
+      if (table.virtual) return
+      const params = new URLSearchParams(searchParams)
+      params.set('focus', String(table.id))
+      params.set('field', field.name)
+      setSearchParams(params, { replace: true })
+    },
+    [searchParams, setSearchParams],
+  )
+
+  /** 拖动卡片：只改这张卡的坐标，线随之重算（不持久化，D11） */
+  const moveSchemaCard = useCallback((tableId: number, dx: number, dy: number) => {
+    setSchemaLayout(prev => (prev ? moveCard(prev, tableId, dx, dy) : prev))
+  }, [])
+
+  /** 结构视图选中态：与概览视图共用 `selectedId`，切换视图不丢选择 */
+  const selectSchemaTable = useCallback((table: LinkSchemaTable) => {
+    if (table.virtual) return
+    setSelectedId(table.id)
+  }, [])
+
+  const openSchemaTable = useCallback(
+    (table: LinkSchemaTable) => {
+      if (table.virtual || table.id <= 0) return
+      navigate(`/w/${workspaceId}/tables/${table.id}`)
+    },
+    [navigate, workspaceId],
+  )
 
   const selected = useMemo(
     () => visible.nodes.find(node => node.id === selectedId) ?? null,
@@ -925,40 +1049,97 @@ export default function TableLinkGraphPage() {
           <div className="cn-page-head-text">
             <h1 className="cn-page-head-title">关联图</h1>
             <div className="cn-page-head-sub">
-              数据表之间通过「关联」字段的引用关系（不是文档知识图谱）；单击选中、双击打开表，虚线为目标不可见
+              {view === 'schema'
+                ? '每张表一张卡片：列出全部可见字段（图标 = 字段类型），连线从关联字段行发出并标基数（1:1 / 1:N / N:M）；点表头打开表'
+                : '数据表之间通过「关联」字段的引用关系（不是文档知识图谱）；单击选中、双击打开表，虚线为目标不可见'}
             </div>
           </div>
         </div>
         <div className="cn-page-head-actions">
           <Space size={SPACE.sm}>
-            <Button
-              size="small"
-              data-testid="table-graph-labels-toggle"
-              aria-pressed={showLabels}
-              onClick={() => setShowLabels(v => !v)}
-            >
-              {showLabels ? '隐藏标签' : '显示标签'}
-            </Button>
-            <Text type="secondary" data-testid="table-graph-zoom-pct" style={{ fontSize: 'var(--cn-text-xs)' }}>
-              {zoomPct}%
-            </Text>
-            <Button
-              size="small"
-              icon={<MinusOutlined />}
-              aria-label="缩小"
-              disabled={zoomPct <= ZOOM_MIN * 100}
-              data-testid="table-graph-zoom-out"
-              onClick={() => zoomBy(ZOOM_STEP_OUT)}
-            />
-            <Button
-              size="small"
-              icon={<PlusOutlined />}
-              aria-label="放大"
-              disabled={zoomPct >= ZOOM_MAX * 100}
-              data-testid="table-graph-zoom-in"
-              onClick={() => zoomBy(ZOOM_STEP_IN)}
-            />
-            <Button size="small" data-testid="table-graph-reset" onClick={reset}>复位</Button>
+            {/* 视图切换（ADR 0209 C2）：结构 = 表卡片 + 字段清单，概览 = 0187 力导向 */}
+            <Space.Compact size="small" data-testid="table-graph-view-switch">
+              <Button
+                size="small"
+                type={view === 'schema' ? 'primary' : 'default'}
+                aria-pressed={view === 'schema'}
+                data-testid="table-graph-view-schema"
+                onClick={() => setView('schema')}
+              >
+                结构
+              </Button>
+              <Button
+                size="small"
+                type={view === 'overview' ? 'primary' : 'default'}
+                aria-pressed={view === 'overview'}
+                data-testid="table-graph-view-overview"
+                onClick={() => setView('overview')}
+              >
+                概览
+              </Button>
+            </Space.Compact>
+            {view === 'overview' ? (
+              <>
+                <Button
+                  size="small"
+                  data-testid="table-graph-labels-toggle"
+                  aria-pressed={showLabels}
+                  onClick={() => setShowLabels(v => !v)}
+                >
+                  {showLabels ? '隐藏标签' : '显示标签'}
+                </Button>
+                <Text type="secondary" data-testid="table-graph-zoom-pct" style={{ fontSize: 'var(--cn-text-xs)' }}>
+                  {zoomPct}%
+                </Text>
+                <Button
+                  size="small"
+                  icon={<MinusOutlined />}
+                  aria-label="缩小"
+                  disabled={zoomPct <= ZOOM_MIN * 100}
+                  data-testid="table-graph-zoom-out"
+                  onClick={() => zoomBy(ZOOM_STEP_OUT)}
+                />
+                <Button
+                  size="small"
+                  icon={<PlusOutlined />}
+                  aria-label="放大"
+                  disabled={zoomPct >= ZOOM_MAX * 100}
+                  data-testid="table-graph-zoom-in"
+                  onClick={() => zoomBy(ZOOM_STEP_IN)}
+                />
+                <Button size="small" data-testid="table-graph-reset" onClick={reset}>复位</Button>
+              </>
+            ) : (
+              <>
+                <Text type="secondary" data-testid="table-graph-schema-zoom-pct" style={{ fontSize: 'var(--cn-text-xs)' }}>
+                  {Math.round(schemaZoom * 100)}%
+                </Text>
+                <Button
+                  size="small"
+                  icon={<MinusOutlined />}
+                  aria-label="缩小"
+                  data-testid="table-graph-schema-zoom-out"
+                  onClick={() => setSchemaZoom(prev => Math.max(ZOOM_MIN, Number((prev * ZOOM_STEP_OUT).toFixed(2))))}
+                />
+                <Button
+                  size="small"
+                  icon={<PlusOutlined />}
+                  aria-label="放大"
+                  data-testid="table-graph-schema-zoom-in"
+                  onClick={() => setSchemaZoom(prev => Math.min(ZOOM_MAX, Number((prev * ZOOM_STEP_IN).toFixed(2))))}
+                />
+                <Button
+                  size="small"
+                  data-testid="table-graph-schema-reset"
+                  onClick={() => {
+                    setSchemaZoom(1)
+                    setSchemaLayout(computedSchemaLayout)
+                  }}
+                >
+                  复位
+                </Button>
+              </>
+            )}
           </Space>
         </div>
       </header>
@@ -1054,33 +1235,92 @@ export default function TableLinkGraphPage() {
             ref={containerRef}
             data-testid="table-graph-canvas"
             className="cn-tgraph-canvas"
+            style={view === 'overview' ? undefined : { display: 'none' }}
           />
-          <div className="cn-tgraph-legend" data-testid="table-graph-legend">
-            {legend.map(([key, label]) => {
-              const off = hiddenGroups.has(key)
-              // testid 保持历史口径：未分组（key=0）仍叫 `-none`，虚拟节点用其负 id
-              const testKey = key === 0 ? 'none' : String(key)
-              return (
-                <button
-                  key={testKey}
-                  type="button"
-                  className={`cn-tgraph-legend-item${off ? ' cn-tgraph-legend-item-off' : ''}`}
-                  data-testid={`table-graph-legend-${testKey}`}
-                  aria-pressed={!off}
-                  onClick={() => toggleGroup(key)}
-                >
-                  <span
-                    className="cn-tgraph-legend-dot"
-                    style={{ background: groupColor({ id: key, group_id: key > 0 ? key : null, virtual: key < 0 } as LinkGraphNode, colors) }}
-                  />
-                  {label}
-                </button>
-              )
-            })}
-            <span className="cn-tgraph-legend-note" data-testid="table-graph-legend-note">
-              → 引用方向 · 虚线 = 目标不可见
-            </span>
-          </div>
+          {/* 结构视图（ADR 0209 P1）：表卡片 + 字段行 + 关系线；与概览共用筛选与选中态 */}
+          {view === 'schema' && nodes.length > 0 && visible.nodes.length > 0 && (
+            <div className="cn-tgraph-schema-wrap" data-testid="table-graph-schema-view">
+              {schemaQuery.isPending && (
+                <div className="cn-state" data-testid="table-graph-schema-loading">正在加载字段结构…</div>
+              )}
+              {schemaQuery.isError && (
+                <Alert type="error" showIcon title="字段结构加载失败" data-testid="table-graph-schema-error" />
+              )}
+              {schemaLayout && (
+                <div className="cn-tgraph-schema-scroll" data-testid="table-graph-schema-scroll">
+                  <div
+                    className="cn-tgraph-schema-zoom"
+                    style={{ transform: `scale(${schemaZoom})`, transformOrigin: '0 0' }}
+                  >
+                    <TableSchemaCanvas
+                      layout={schemaLayout}
+                      tableNameById={tableNameById}
+                      selectedTableId={selectedId}
+                      activeFieldName={activeFieldName}
+                      onPickField={pickSchemaField}
+                      onOpenTable={openSchemaTable}
+                      onSelectTable={selectSchemaTable}
+                      onMoveCard={moveSchemaCard}
+                    />
+                  </div>
+                </div>
+              )}
+              {/* 字段类型图例（C9）：点击按类型高亮，与分组图例并列不互相覆盖 */}
+              {schemaFieldTypes.length > 0 && (
+                <div className="cn-tgraph-legend" data-testid="table-graph-schema-legend">
+                  {schemaFieldTypes.map(type => {
+                    const on = schemaTypeFilter === null || schemaTypeFilter === type
+                    return (
+                      <button
+                        key={type}
+                        type="button"
+                        className={`cn-tgraph-legend-item${on ? '' : ' cn-tgraph-legend-item-off'}`}
+                        data-testid={`table-graph-schema-legend-${type}`}
+                        aria-pressed={on}
+                        onClick={() => setSchemaTypeFilter(prev => (prev === type ? null : type))}
+                      >
+                        <span className="cn-tgraph-legend-dot" style={{ color: getFieldTypeIconColor(type), display: 'inline-flex' }}>
+                          {getFieldTypeIcon(type)}
+                        </span>
+                        {getFieldTypeLabel(type)}
+                      </button>
+                    )
+                  })}
+                  <span className="cn-tgraph-legend-note" data-testid="table-graph-schema-legend-note">
+                    线由关联字段行发出 · 箭头 = 引用方向
+                  </span>
+                </div>
+              )}
+            </div>
+          )}
+          {view === 'overview' && (
+            <div className="cn-tgraph-legend" data-testid="table-graph-legend">
+              {legend.map(([key, label]) => {
+                const off = hiddenGroups.has(key)
+                // testid 保持历史口径：未分组（key=0）仍叫 `-none`，虚拟节点用其负 id
+                const testKey = key === 0 ? 'none' : String(key)
+                return (
+                  <button
+                    key={testKey}
+                    type="button"
+                    className={`cn-tgraph-legend-item${off ? ' cn-tgraph-legend-item-off' : ''}`}
+                    data-testid={`table-graph-legend-${testKey}`}
+                    aria-pressed={!off}
+                    onClick={() => toggleGroup(key)}
+                  >
+                    <span
+                      className="cn-tgraph-legend-dot"
+                      style={{ background: groupColor({ id: key, group_id: key > 0 ? key : null, virtual: key < 0 } as LinkGraphNode, colors) }}
+                    />
+                    {label}
+                  </button>
+                )
+              })}
+              <span className="cn-tgraph-legend-note" data-testid="table-graph-legend-note">
+                → 引用方向 · 虚线 = 目标不可见
+              </span>
+            </div>
+          )}
         </div>
 
         <aside className="cn-tgraph-inspector" data-testid="table-graph-inspector">

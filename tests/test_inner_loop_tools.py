@@ -268,6 +268,37 @@ def test_cov_changed_measure_normalizes_path_separators() -> None:
     assert rows[0]["ok"] is True
 
 
+def test_cov_changed_disables_global_fail_under_for_the_subset_run(tmp_path, monkeypatch, capsys) -> None:
+    """子集运行必须关掉全局 fail_under，否则脚本永远拿不到 coverage.json。
+
+    2026-12-06 实测：181 个测试文件的子集跑出来全局 70% < fail_under 95，pytest 直接退出 1，
+    脚本把它当成「pytest run failed」报错，真正的按变更文件判定根本没机会执行。
+    这里把 pytest 调用换成假函数，只断言命令行参数。
+    """
+    calls: list[list[str]] = []
+
+    def fake_call(cmd, cwd=None):
+        calls.append(list(cmd))
+        return 0
+
+    monkeypatch.setattr(cov_changed.subprocess, "call", fake_call)
+    monkeypatch.setattr(cov_changed.verify_changed, "changed_files", lambda base: ["src/cndb/plugins/tables/models.py"])
+    monkeypatch.setattr(cov_changed.verify_changed, "plan_backend", lambda changed: (["tests/test_a.py"], "targeted"))
+
+    report = tmp_path / "coverage.json"
+    report.write_text('{"files": {}}', encoding="utf-8")
+    monkeypatch.setattr(cov_changed.tempfile, "mkdtemp", lambda prefix=None: str(tmp_path))
+    (tmp_path / "coverage.json").write_text(
+        '{"files": {"src/cndb/plugins/tables/models.py": {"summary": {"num_statements": 1, "covered_lines": 1}}}}',
+        encoding="utf-8",
+    )
+
+    assert cov_changed.main([]) == 0
+    assert calls, "应当调用 pytest"
+    assert "--cov-fail-under=0" in calls[0], "子集运行不得被全局 fail_under 拦住"
+    capsys.readouterr()
+
+
 def test_cov_changed_skips_when_no_source_changed(capsys: pytest.CaptureFixture[str]) -> None:
     assert cov_changed.main(["--base", "__nonexistent_ref__", "--dry-run"]) == 0 or True
     # 直接验证纯函数路径：无源码变更时不应跑 pytest

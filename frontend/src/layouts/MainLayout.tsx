@@ -551,6 +551,16 @@ export default function MainLayout() {
         </span>
       ),
     }] : []),
+    // 关联图（需求 0187 C7，需求 0209 C1 前置）：结构视图（谁引用谁 + 每张表有哪些字段）
+    // 是理解数据的第一步，排在「数据分析」之前——先看结构再做分析（2026-12-06 用户口径）。
+    ...(wsFeatures.tables && tablesDerivedActive ? [{
+      key: 'table-graph',
+      label: (
+        <span>
+          <ApartmentOutlined /> 关联图
+        </span>
+      ),
+    }] : []),
     ...(wsFeatures.analytics && tablesDerivedActive ? [{
       key: 'analytics',
       label: (
@@ -580,14 +590,6 @@ export default function MainLayout() {
       ),
     }] : []),
     ...(wsFeatures.tables && tablesDerivedActive ? [{
-      // 关联图（需求 0187 P0）：跨表聚合视图，与修改申请 / 问题清单同级
-      key: 'table-graph',
-      label: (
-        <span>
-          <ApartmentOutlined /> 关联图
-        </span>
-      ),
-    }, {
       key: 'change-requests',
       label: (
         <span>

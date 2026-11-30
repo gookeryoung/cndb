@@ -457,6 +457,39 @@ def get_link_graph(
     return build_link_graph(db, workspace_id, current_user, max_nodes=limit)
 
 
+@router.get("/link-graph/schema")
+def get_link_graph_schema(
+    workspace_id: int,
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+    table_ids: str = "",
+) -> dict[str, object]:
+    """结构视图的字段明细（ADR 0209 C7）.
+
+    ``table_ids`` 为逗号分隔的表 id（缺省 = 当前可读表前 50 张）；不可读 / 不存在 /
+    已回收 / 跨区的 id **静默跳过**，不返回 404（不承认存在性，H17）。
+
+    静态段 ``/link-graph/schema`` 必须先于 ``/{table_id}`` 注册（同 ``/link-graph``）。
+    """
+    from cndb.plugins.tables.services.core.link_graph import (
+        build_table_schemas,
+    )
+
+    check_workspace_permission(db, workspace_id, current_user, WorkspaceRole.VIEWER)
+    parsed: list[int] = []
+    for token in table_ids.split(","):
+        token = token.strip()
+        if not token:
+            continue
+        try:
+            value = int(token)
+        except ValueError:
+            continue
+        if value > 0 and value not in parsed:
+            parsed.append(value)
+    return build_table_schemas(db, workspace_id, current_user, table_ids=parsed or None)
+
+
 @router.get("/{table_id}", response_model=TableDetailResponse)
 def get_table(
     workspace_id: int,

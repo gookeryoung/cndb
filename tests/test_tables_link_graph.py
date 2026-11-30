@@ -445,3 +445,414 @@ class TestChangeTargetTableGuard:
         )
         assert r.status_code == 200, r.text
         assert r.json()["config"]["target_table_id"] == c["id"]
+
+
+# ── ADR 0209 P0：结构视图（字段明细 + 类型计数 + 基数）────────────────
+
+
+SCHEMA = API + "/link-graph/schema"
+
+
+def _schema(client, wid: int, auth, **params) -> dict:
+    r = client.get(SCHEMA.format(wid=wid), headers=auth, params=params or None)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def _plain(client, wid: int, tid: int, auth, name: str, field_type: str = "text", **extra) -> dict:
+    payload = {"name": name, "field_type": field_type, **extra}
+    r = client.post(FIELDS.format(wid=wid, tid=tid), json=payload, headers=auth)
+    assert r.status_code == 201, r.text
+    return r.json()
+
+
+def _login(client, name: str) -> dict:
+    r = client.post("/api/v1/accounts/auth/login", json={"login": name, "password": "passw0rd"})
+    assert r.status_code == 200, r.text
+    return {"Authorization": f"Bearer {r.json()['access_token']}"}
+
+
+def _add_member(db, user_id: int, wid: int) -> None:
+    from cndb.plugins.workspaces.models import WorkspaceMember, WorkspaceRole
+
+    db.add(WorkspaceMember(workspace_id=wid, user_id=user_id, role=WorkspaceRole.VIEWER))
+    db.commit()
+
+
+def _make_user(db, username: str):
+    from cndb.plugins.accounts.models import User
+
+    user = User(username=username, nickname=username)
+    user.set_password("passw0rd")
+    db.add(user)
+    db.commit()
+    return user
+
+
+class TestFieldTypeCounts:
+    def test_counts_by_type_on_nodes(self, client, auth_headers):
+        wid = _ws(client, auth_headers, "关联图类型计数")
+        project = _table(client, wid, auth_headers, "项目")
+        task = _table(client, wid, auth_headers, "任务")
+        _plain(client, wid, task["id"], auth_headers, "标题", "text")
+        _plain(client, wid, task["id"], auth_headers, "工时", "number")
+        _link(client, wid, task["id"], auth_headers, "所属项目", project["id"])
+        _reset_cache()
+
+        payload = _graph(client, wid, auth_headers)
+        node = next(n for n in payload["nodes"] if n["id"] == task["id"])
+        assert node["field_count"] == 3
+        assert node["field_type_counts"] == {"text": 1, "number": 1, "link": 1}
+        # 虚拟节点恒空计数（不暴露任何明细）
+        for virtual in (n for n in payload["nodes"] if n["virtual"]):
+            assert virtual["field_type_counts"] == {}
+
+
+class TestLinkCardinality:
+    def test_pure_function_three_branches(self):
+        from cndb.plugins.tables.services.core.link_graph import link_cardinality
+
+        assert link_cardinality(True, False) == "N:M"
+        assert link_cardinality(True, True) == "N:M"
+        assert link_cardinality(False, False) == "1:1"
+        assert link_cardinality(False, True) == "1:N"
+
+    def test_single_link_against_multi_inbound_is_one_to_many(self, client, auth_headers):
+        wid = _ws(client, auth_headers, "关联图基数 1N")
+        project = _table(client, wid, auth_headers, "项目")
+        task = _table(client, wid, auth_headers, "任务")
+        # 任务 → 项目 单选；项目 → 任务 多选 ⇒ 任务侧视为 1:N
+        single = _link(client, wid, task["id"], auth_headers, "所属项目", project["id"], multiple=False)
+        _link(client, wid, project["id"], auth_headers, "任务清单", task["id"], multiple=True)
+        _reset_cache()
+
+        payload = _graph(client, wid, auth_headers)
+        edge = next(e for e in payload["edges"] if e["id"] == single["id"])
+        assert edge["cardinality"] == "1:N"
+
+    def test_single_link_without_inbound_multi_is_one_to_one(self, client, auth_headers):
+        wid = _ws(client, auth_headers, "关联图基数 11")
+        project = _table(client, wid, auth_headers, "项目")
+        task = _table(client, wid, auth_headers, "任务")
+        single = _link(client, wid, task["id"], auth_headers, "所属项目", project["id"], multiple=False)
+        _reset_cache()
+
+        payload = _graph(client, wid, auth_headers)
+        edge = next(e for e in payload["edges"] if e["id"] == single["id"])
+        assert edge["cardinality"] == "1:1"
+
+
+class TestSchemaEndpoint:
+    def _seed(self, client, auth_headers):
+        wid = _ws(client, auth_headers, "关联图结构视图")
+        project = _table(client, wid, auth_headers, "项目")
+        task = _table(client, wid, auth_headers, "任务")
+        _plain(client, wid, project["id"], auth_headers, "项目名", "text")
+        _plain(client, wid, task["id"], auth_headers, "标题", "text", required=True)
+        _plain(client, wid, task["id"], auth_headers, "工时", "number")
+        link = _link(client, wid, task["id"], auth_headers, "所属项目", project["id"], multiple=False)
+        return wid, project, task, link
+
+    def test_fields_listed_in_order_with_metadata(self, client, auth_headers):
+        wid, project, task, link = self._seed(client, auth_headers)
+        _reset_cache()
+
+        payload = _schema(client, wid, auth_headers, table_ids=f"{project['id']},{task['id']}")
+        assert payload["returned"] == 2
+        assert payload["truncated"] is False
+        tables = {t["id"]: t for t in payload["tables"]}
+
+        # 卡片顺序与字段顺序：按 order / id
+        assert [t["id"] for t in payload["tables"]] == [project["id"], task["id"]]
+        names = [f["name"] for f in tables[task["id"]]["fields"]]
+        assert names == ["标题", "工时", "所属项目"]
+        assert tables[task["id"]]["field_total"] == 3
+        assert tables[task["id"]]["truncated"] is False
+
+        # 字段元数据：类型 / 必填 / 唯一 / 隐藏 / 顺序
+        title = next(f for f in tables[task["id"]]["fields"] if f["name"] == "标题")
+        assert title["field_type"] == "text"
+        assert title["required"] is True
+        assert title["is_unique"] is False
+        assert title["hidden"] is False
+        assert isinstance(title["order"], int)
+
+        # link 字段带目标与引用计数
+        link_field = next(f for f in tables[task["id"]]["fields"] if f["name"] == "所属项目")
+        assert link_field["id"] == link["id"]
+        assert link_field["link"]["target_table_id"] == project["id"]
+        assert link_field["link"]["multiple"] is False
+        assert link_field["link"]["target_visible"] is True
+        assert link_field["link"]["reference_field_count"] == 0
+
+        # 不输出物理实现（ADR 0209 I1）
+        assert "db_column_name" not in link_field
+        assert "config" not in link_field
+
+    def test_lookup_and_formula_details(self, client, auth_headers):
+        wid, project, task, link = self._seed(client, auth_headers)
+        source_field = next(
+            f
+            for f in client.get(FIELDS.format(wid=wid, tid=project["id"]), headers=auth_headers).json()
+            if f["name"] == "项目名"
+        )
+        r = client.patch(
+            FIELDS.format(wid=wid, tid=task["id"]) + f"/{link['id']}",
+            json={
+                "config": {
+                    "target_table_id": project["id"],
+                    "multiple": False,
+                    "reference_fields": [source_field["id"]],
+                }
+            },
+            headers=auth_headers,
+        )
+        assert r.status_code == 200, r.text
+        _plain(
+            client,
+            wid,
+            task["id"],
+            auth_headers,
+            "工时翻倍",
+            "formula",
+            config={"formula": "[工时] * 2", "decimals": 2},
+        )
+        _reset_cache()
+
+        payload = _schema(client, wid, auth_headers, table_ids=str(task["id"]))
+        fields = payload["tables"][0]["fields"]
+        link_field = next(f for f in fields if f["name"] == "所属项目")
+        # reference_fields 生成一个 lookup 投影字段，挂在 link 下被计数
+        assert link_field["link"]["reference_field_count"] == 1
+
+        lookup = next(f for f in fields if f["field_type"] == "lookup")
+        assert lookup["lookup"]["via_link_field_id"] == link["id"]
+        assert lookup["lookup"]["source_field_id"] == source_field["id"]
+        assert lookup["lookup"]["broken"] is False
+
+        formula = next(f for f in fields if f["field_type"] == "formula")
+        assert formula["formula"] == {"decimals": 2}
+
+    def test_role_hidden_fields_are_absent(self, client, auth_headers, db):
+        """ADR 0209 D10 / I1：按角色隐藏的字段不出现在结构视图（H17 / H64）."""
+        from cndb.plugins.tables.models import TablePermission
+
+        wid, _project, task, _link_field = self._seed(client, auth_headers)
+        db.add(TablePermission(table_id=task["id"], hidden_fields={"viewer": ["工时"]}))
+        db.commit()
+
+        viewer = _make_user(db, "graph_schema_viewer")
+        _add_member(db, viewer.id, wid)
+        viewer_auth = _login(client, viewer.username)
+        _reset_cache()
+
+        payload = _schema(client, wid, viewer_auth, table_ids=str(task["id"]))
+        names = [f["name"] for f in payload["tables"][0]["fields"]]
+        assert "工时" not in names
+        assert "标题" in names
+        # owner 视角仍然看得到
+        _reset_cache()
+        owner_payload = _schema(client, wid, auth_headers, table_ids=str(task["id"]))
+        assert "工时" in [f["name"] for f in owner_payload["tables"][0]["fields"]]
+
+    def test_unreadable_and_invalid_ids_are_skipped_silently(self, client, auth_headers, db):
+        """不可读 / 不存在 / 非法 id 一律静默跳过，不报 404（不承认存在性）."""
+        from cndb.plugins.tables.models import DataTable
+
+        wid, project, _task, _link_field = self._seed(client, auth_headers)
+        trashed = _table(client, wid, auth_headers, "回收站表")
+        target = db.get(DataTable, trashed["id"])
+        target.trashed = True
+        db.commit()
+        _reset_cache()
+
+        payload = _schema(
+            client,
+            wid,
+            auth_headers,
+            table_ids=f"{project['id']}, {trashed['id']},abc,-5,999999",
+        )
+        assert [t["id"] for t in payload["tables"]] == [project["id"]]
+        assert payload["requested"] == 3  # 999999 计入请求，-5 / abc 被丢弃
+        assert payload["returned"] == 1
+
+    def test_table_and_field_limits(self, client, auth_headers):
+        from cndb.plugins.tables.services.core.link_graph import (
+            LINK_SCHEMA_MAX_FIELDS,
+            LINK_SCHEMA_MAX_TABLES,
+        )
+
+        wid = _ws(client, auth_headers, "关联图结构视图上限")
+        first = _table(client, wid, auth_headers, "首表")
+        for i in range(3):
+            _table(client, wid, auth_headers, f"表{i}")
+        _reset_cache()
+
+        # 缺省：取可读表前 50 张，本夹具 4 张不截断
+        payload = _schema(client, wid, auth_headers)
+        assert payload["returned"] <= LINK_SCHEMA_MAX_TABLES
+        assert payload["truncated"] is False
+
+        # 请求超过上限：只取前 50 张并置 truncated
+        ids = ",".join(str(i) for i in range(1, LINK_SCHEMA_MAX_TABLES + 3))
+        payload = _schema(client, wid, auth_headers, table_ids=ids)
+        assert payload["requested"] == LINK_SCHEMA_MAX_TABLES + 2
+        assert payload["truncated"] is True
+        assert payload["returned"] <= LINK_SCHEMA_MAX_TABLES
+
+        # 单表字段未超上限时不标记
+        assert LINK_SCHEMA_MAX_FIELDS >= 1
+        payload = _schema(client, wid, auth_headers, table_ids=str(first["id"]))
+        assert payload["tables"][0]["truncated"] is False
+
+    def test_schema_cache_invalidated_by_field_write(self, client, auth_headers):
+        """ADR 0209 D8：字段写路径后结构视图立即生效（与主图共用失效入口）."""
+        wid, project, _task, _link_field = self._seed(client, auth_headers)
+        _reset_cache()
+
+        before = _schema(client, wid, auth_headers, table_ids=str(project["id"]))
+        assert [f["name"] for f in before["tables"][0]["fields"]] == ["项目名"]
+
+        _plain(client, wid, project["id"], auth_headers, "项目状态", "select", config={"options": []})
+        after = _schema(client, wid, auth_headers, table_ids=str(project["id"]))
+        assert [f["name"] for f in after["tables"][0]["fields"]] == ["项目名", "项目状态"]
+
+    def test_schema_cache_is_per_user(self, client, auth_headers, db):
+        """缓存键含用户身份：不同用户不能读到别人的裁剪结果."""
+        from cndb.plugins.tables.models import TablePermission
+
+        wid, _project, task, _link_field = self._seed(client, auth_headers)
+        db.add(TablePermission(table_id=task["id"], hidden_fields={"viewer": ["标题"]}))
+        db.commit()
+
+        other = _make_user(db, "graph_schema_other")
+        _add_member(db, other.id, wid)
+        other_auth = _login(client, other.username)
+        _reset_cache()
+
+        owner_names = [
+            f["name"] for f in _schema(client, wid, auth_headers, table_ids=str(task["id"]))["tables"][0]["fields"]
+        ]
+        other_names = [
+            f["name"] for f in _schema(client, wid, other_auth, table_ids=str(task["id"]))["tables"][0]["fields"]
+        ]
+        assert "标题" in owner_names
+        assert "标题" not in other_names
+
+    def test_static_segment_registered_before_table_id(self, client, auth_headers):
+        """`/link-graph/schema` 不得被当成 table_id 解析（否则 422）."""
+        wid, _project, _task, _link_field = self._seed(client, auth_headers)
+        r = client.get(SCHEMA.format(wid=wid), headers=auth_headers)
+        assert r.status_code == 200, r.text
+        assert "tables" in r.json()
+
+    def test_requires_workspace_membership(self, client, auth_headers, db):
+        """非工作区成员一律 403（H64 数据面单一判定）."""
+        wid, _project, _task, _link_field = self._seed(client, auth_headers)
+        outsider = _make_user(db, "graph_schema_outsider")
+        outsider_auth = _login(client, outsider.username)
+        r = client.get(SCHEMA.format(wid=wid), headers=outsider_auth)
+        assert r.status_code in (403, 404), r.text
+
+
+class TestSchemaCacheAndEdges:
+    """结构视图的缓存命中 / 淘汰与配置异常分支（ADR 0209 D8）。"""
+
+    def test_schema_cache_hit_returns_same_payload(self, client, auth_headers):
+        wid = _ws(client, auth_headers, "结构视图缓存命中")
+        table = _table(client, wid, auth_headers, "表甲")
+        _plain(client, wid, table["id"], auth_headers, "名称", "text")
+        _reset_cache()
+
+        first = _schema(client, wid, auth_headers, table_ids=str(table["id"]))
+        second = _schema(client, wid, auth_headers, table_ids=str(table["id"]))
+        assert first == second
+
+    def test_graph_cache_hit_returns_same_payload(self, client, auth_headers):
+        wid = _ws(client, auth_headers, "关联图缓存命中")
+        _table(client, wid, auth_headers, "表甲")
+        _reset_cache()
+
+        assert _graph(client, wid, auth_headers) == _graph(client, wid, auth_headers)
+
+    def test_empty_workspace_schema_is_empty(self, client, auth_headers):
+        wid = _ws(client, auth_headers, "结构视图空工作区")
+        _reset_cache()
+
+        payload = _schema(client, wid, auth_headers)
+        assert payload == {"tables": [], "requested": 0, "returned": 0, "truncated": False}
+
+    def test_schema_includes_group_name(self, client, auth_headers):
+        wid = _ws(client, auth_headers, "结构视图分组名")
+        table = _table(client, wid, auth_headers, "表甲")
+        r = client.post(
+            f"/api/v1/workspaces/{wid}/table-groups",
+            json={"name": "研发组"},
+            headers=auth_headers,
+        )
+        assert r.status_code in (200, 201), r.text
+        group_id = r.json()["id"]
+        r = client.patch(
+            f"/api/v1/workspaces/{wid}/tables/{table['id']}",
+            json={"group_id": group_id},
+            headers=auth_headers,
+        )
+        assert r.status_code == 200, r.text
+        _reset_cache()
+
+        payload = _schema(client, wid, auth_headers, table_ids=str(table["id"]))
+        assert payload["tables"][0]["group_id"] == group_id
+        assert payload["tables"][0]["group_name"] == "研发组"
+
+    def test_link_field_with_bad_target_config_is_tolerated(self, client, auth_headers, db):
+        """config 里 target_table_id 不是整数时：主图跳过该边，结构视图给 None 而不是崩."""
+        from cndb.plugins.tables.models import DataField
+
+        wid = _ws(client, auth_headers, "结构视图坏目标")
+        source = _table(client, wid, auth_headers, "源表")
+        target = _table(client, wid, auth_headers, "目标表")
+        field = _link(client, wid, source["id"], auth_headers, "关联", target["id"])
+
+        # 直接改库制造脏配置（写接口会校验，这里模拟历史脏数据）
+        row = db.get(DataField, field["id"])
+        row.config = {"target_table_id": "not-an-int", "multiple": True}
+        db.commit()
+        _reset_cache()
+
+        # 主图：目标不是整数 → 该 link 不建边（不抛错）
+        payload = _graph(client, wid, auth_headers)
+        assert all(e["id"] != field["id"] for e in payload["edges"])
+
+        # 结构视图：字段仍在，link 明细给 None 目标
+        schema = _schema(client, wid, auth_headers, table_ids=str(source["id"]))
+        row_payload = next(f for f in schema["tables"][0]["fields"] if f["id"] == field["id"])
+        assert row_payload["link"]["target_table_id"] is None
+        assert row_payload["link"]["target_visible"] is False
+
+    def test_cache_pruned_by_ttl_and_entry_cap(self, client, auth_headers, monkeypatch):
+        """TTL 过期与条目上限两条清理分支都要能跑到（长跑进程不累积缓存）。"""
+        from cndb.plugins.tables.services.core import link_graph as lg
+
+        wid = _ws(client, auth_headers, "缓存清理")
+        table = _table(client, wid, auth_headers, "表甲")
+        _reset_cache()
+
+        _schema(client, wid, auth_headers, table_ids=str(table["id"]))
+        assert lg._link_schema_cache, "首次调用应写入结构视图缓存"
+
+        # TTL 归零 ⇒ 下一次写入前把所有条目判过期清掉
+        monkeypatch.setattr(lg, "_LINK_GRAPH_CACHE_TTL_SECONDS", 0.0)
+        _schema(client, wid, auth_headers, table_ids=str(table["id"]))
+        assert len(lg._link_schema_cache) == 1
+
+        # 条目上限压到 1 ⇒ 再写第二条时淘汰最旧的
+        monkeypatch.setattr(lg, "_LINK_GRAPH_CACHE_MAX_ENTRIES", 1)
+        other = _table(client, wid, auth_headers, "表乙")
+        _schema(client, wid, auth_headers, table_ids=str(other["id"]))
+        assert len(lg._link_schema_cache) <= 1
+
+        # 主图缓存同理（两条清理分支各自独立）
+        monkeypatch.setattr(lg, "_LINK_GRAPH_CACHE_MAX_ENTRIES", 1)
+        _graph(client, wid, auth_headers)
+        assert len(lg._link_graph_cache) <= 1
+        _reset_cache()
