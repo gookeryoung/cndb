@@ -31,7 +31,7 @@ S0 / S1 / S2 的裁剪规则以 AGENTS 第 3.1 节为准：S0 直接从 C 开始
 - 需求原句逐字保留，作为唯一原文副本。
 - 逐句拆成可实施约束 C1..Cn，每条必须能落到 plugin / 表 / 字段 / 端点 / 页面 / 测试。
 - 粗查受影响代码，标候选 `文件:行号`；精查留给 B。
-- 产出模板：[REQUIREMENT_CARD_TEMPLATE.md](REQUIREMENT_CARD_TEMPLATE.md)。
+- 产出模板：[`.agents/templates/requirement-card.md`](../.agents/templates/requirement-card.md)。
 
 ### B 方案
 
@@ -71,24 +71,15 @@ S0 / S1 / S2 的裁剪规则以 AGENTS 第 3.1 节为准：S0 直接从 C 开始
 
 ## 4. 角色与驱动机制
 
-| 角色 | 负责阶段 | 输入 | 输出 / 停止条件 |
-|---|---|---|---|
-| `spec-writer` | A + B | 用户需求 | 需求卡片；S2 的 ADR（Proposed → 人工评审后 Accepted） |
-| `implementer` | C + D | 已确认方案 / ADR | 代码 + 测试；`make check-fast` 与分层测试全绿 |
-| `gate-runner` | E | 改动完成 | `make check` / CI 全绿；失败只修根因并重跑 |
-| `release-manager` | F + G | 全绿 + 人工授权 | 推送 / tag / 发布 / 部署；上线卡点由人确认 |
+四个角色（`spec-writer` / `implementer` / `gate-runner` / `release-manager`）与 A–G 阶段的对应、产出与人工卡点，见 **AGENTS.md 第 6 节**（不在此重复）。
 
 Skill 定义在 `.agents/skills/`（唯一物理副本）。这是 Agent Skills 规范的通用目录：Pi 自动发现、Trae 由默认开启的 `AI.skills.enableAgentsDir` 加载、WorkBuddy CLI 同样扫描 `.agents/skills`，三者共用同一批文件，**不存副本**。契约本身只有 `AGENTS.md` 一份（Pi / Trae / WorkBuddy 都原生读取），无第二份执行卡。Pi 侧另有 `.pi/prompts/` 的 `/preflight`、`/wrap`、`/gate` 三个高频流程模板；其它工具按 AGENTS 第 2 节手动读取。
 
 ## 5. 失败闭环
 
-```
-门禁失败输出 → 定位根因 → 修改代码 / 测试 / 文档 → 重跑失败项 → 跑完整链 → 全绿
-```
+门禁失败 → 定位根因 → 修代码 / 测试 / 文档 → 重跑失败项 → 跑完整级别门禁 → 全绿。
 
-- 禁止用 `-k` / `--ignore` / `--no-verify` / 注释断言 / 放宽门槛绕过。
-- 门禁卡住先跑 `make env-guard`（H23），再查依赖 / 环境 / 代码。
-- 修复后至少重跑失败项 + 一次完整级别门禁。
+**禁令与卡住时的第一步见 AGENTS.md 第 7 节红线**（含 H23：先跑 `make env-guard` 排除环境）。本节只保留「重跑顺序」这一阶段特有信息。
 
 ## 6. 上下文与交接
 

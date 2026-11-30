@@ -1,7 +1,7 @@
 # 需求路线图与后续事项（2026-11-26）
 
 > 本文件只做**批次索引与优先级**，不复制需求正文；每项开工前按
-> `docs/REQUIREMENT_CARD_TEMPLATE.md` 建卡，卡片仍是需求与约束的唯一副本。
+> `.agents/templates/requirement-card.md` 建卡，卡片仍是需求与约束的唯一副本。
 > S2 项必须先出 ADR 并人工评审（H5）；S1 可直接开卡实施。
 > 编号 0172 起为**预留**，正式建卡时再落文件。
 
@@ -82,7 +82,7 @@
 ### 批次 3：技术债（按成本收益排序）
 
 1. **版本存储**：已把内联压缩阈值从 50KB 下调到 4KB（格式不变）。增量 diff / 内容寻址与对象存储
-   评估结论为「暂不实施」，触发条件与对比见 `docs/REFACTOR_BACKLOG.md` §六。
+   评估结论为「暂不实施」，触发条件与对比见 `.agents/backlog.md` §六。
 2. **`content.py` 拆分**：已完成（ADR 0180 P0-P3）。原 1529 行 / 66 个顶层符号拆成
    `content/{storage,access,write,trash,links,tags,fts,serialize,graph,duplicate}.py` 十个模块 +
    `__init__.py` 显式 `__all__`，公开面零变更（`__all__` 66 项与拆分前逐项一致）；过渡文件 `_legacy.py` 已删除，

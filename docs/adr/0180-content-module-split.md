@@ -2,7 +2,7 @@
 
 Status: Implemented（2026-11-28 人工评审确认全期落地）
 Date: 2026-11-26
-Related: `src/cndb/plugins/documents/services/content/`、`docs/requirements/0180-content-module-split.md`、`docs/adr/0130-plugin-boundary-convergence.md`、`docs/adr/0177-document-template-integration.md`、`docs/REFACTOR_BACKLOG.md`
+Related: `src/cndb/plugins/documents/services/content/`、`docs/requirements/0180-content-module-split.md`、`docs/adr/0130-plugin-boundary-convergence.md`、`docs/adr/0177-document-template-integration.md`、`.agents/backlog.md`
 需求卡片: `docs/requirements/0180-content-module-split.md`（需求原文与约束编号的唯一副本）
 
 > 需求变更时**先改本 ADR 再改代码**：删去失效的口径行 / 现状条目 / 决策 D 行 / 测试与分期，不留「历史方案」「以后备用」段落；整节不适用写「无」。ADR 被新方案替代或需求作废时**直接删除本文件**，同步删除 `docs/adr/README.md` 索引行与代码 / 文档中的引用（git 历史可追溯），不在仓库保留 `Superseded` / `Deprecated` 文档；编号不复用。
@@ -21,7 +21,7 @@ Related: `src/cndb/plugins/documents/services/content/`、`docs/requirements/018
 | C4 | H28 兼容：具名导出与可 patch 目标留在顶层 | 两类目标分别用两种手段保证 patch 生效（见 D3）：**① 可写模块常量 `_DOCS_DIR` 物理定义在 `content/__init__.py`**，包内 `storage.py` 用函数内延迟读取 `content._DOCS_DIR`（不在 import 期快照），于是 `monkeypatch.setattr(content_service, "_DOCS_DIR", …)` 依旧写后生效；**② 可 patch 的函数名**（`create_document` / `latest_version` / `build_link_graph` / `reset_link_graph_cache`）在 `__init__.py` 中是普通赋值再导出，同包内调用一律写成 `from .write import create_document` 的**模块属性访问**（`write.create_document(...)`）而不是 `from .write import create_document` 的本地绑定，因此 patch 包顶层属性对内部调用同样生效 |
 | C5 | 零行为变更 | 不动 `migrations/`、`frontend/`、`routers/*` 任何语义；`RAW_INLINE_MAX_SIZE = 4 * 1024`、`_COMPRESSED_PREFIX = "gz:"`、外存路径 `data/docs/{doc_id}/v{n}.md.gz`、`_external_dir(doc_id, root=None)` 的 `root` 重定向参数、`GRAPH_MAX_NODES = 500` / 30s / 256 条缓存口径全部逐字保留 |
 | C6 | 门禁 | L2：每期 `make check-fast` 绿、收尾 `make test` 全绿；覆盖率门槛与口径零调整 |
-| C7 | 口径统一 | `docs/REFACTOR_BACKLOG.md:47` 的行数 1156 → 1529，建议列改为「已按 ADR 0180 拆为 10 个内聚模块」；`docs/requirements/BACKLOG.md` 批次 3 第 2 项回填（P3 收尾）；`CHANGELOG.md` 写 `(ADR 0180 Pn)` |
+| C7 | 口径统一 | `.agents/backlog.md:47` 的行数 1156 → 1529，建议列改为「已按 ADR 0180 拆为 10 个内聚模块」；`docs/requirements/BACKLOG.md` 批次 3 第 2 项回填（P3 收尾）；`CHANGELOG.md` 写 `(ADR 0180 Pn)` |
 | C8 | 分期与提交 | P0 建包 + `storage`/`access`；P1 `write`/`trash`；P2 `links`/`tags`/`fts`/`serialize`；P3 `graph`/`duplicate` + 文档回填。每期一个 `refactor:` 提交，每期结束时包仍可 import、测试可跑 |
 
 决策结论只在「决策记录」写一次；本节与正文不再罗列「已确认决策」。
@@ -84,11 +84,11 @@ Related: `src/cndb/plugins/documents/services/content/`、`docs/requirements/018
 2. **`__init__.py` 允许阶段性混合**：P0 结束时子模块只有 `storage` / `access`，`__init__.py` 中其余符号仍来自旧实现（临时保留 `_legacy.py`）；P1–P3 逐期把符号搬空，P3 结束时删除 `_legacy.py`。**不允许**为了「一次性干净」在单期完成全部搬迁（违反 C8 的分期内聚提交）。
 3. **`logger` 与 `_COMPRESSED_PREFIX` 归 `storage.py`**；`logs` 名称不变（`logging.getLogger(__name__)` 会随模块名变化，因此各模块统一 `logger = logging.getLogger("cndb.plugins.documents.services.content")` 固定名字，避免日志分类漂移）。
 4. **不顺手转公开、不顺手改名**：`_apply_tags` / `_refresh_tag_counts` / `_get_workspace` / `_normalize_ts` / `_mark_deleted_subtree` / `_same_delete_batch` / `_restore_subtree` / `_collect_purge_targets` 全部保持下划线名（改名会同时触碰 `routers/tags.py`、`obsidian.py:1301` 与 4 个测试文件，超出 C5 的零行为变更口径）。转公开留作后续独立 ADR（参照 ADR 0130 D4 的做法）。
-5. **不拆 `obsidian.py` / `records.py` / `main_window.py`**：仍在 `docs/REFACTOR_BACKLOG.md` 排队，各自需要独立 ADR。
+5. **不拆 `obsidian.py` / `records.py` / `main_window.py`**：仍在 `.agents/backlog.md` 排队，各自需要独立 ADR。
 
 ### 5. 迁移
 
-无 alembic 迁移；存量数据零迁移。搬运期间若需在 `docs/REFACTOR_BACKLOG.md` 更新行数，属文档改动（L0）。
+无 alembic 迁移；存量数据零迁移。搬运期间若需在 `.agents/backlog.md` 更新行数，属文档改动（L0）。
 
 ### 6. 前端
 
@@ -118,13 +118,13 @@ Related: `src/cndb/plugins/documents/services/content/`、`docs/requirements/018
 | **P0** | 建 `content/` 包：`__init__.py`（`_DOCS_DIR` + 全量再导出骨架 + `__all__`）、`storage.py`（常量 + `_docs_root` + 8 个读写函数）、`access.py`（5 个门控函数）、`_legacy.py`（其余符号临时落在原文件内容）；原 `content.py` 删除 | 中（包顶层导出遗漏 → 大量 import 失败；`_DOCS_DIR` 延迟读取写错 → 外存用例静默写真实目录） |
 | **P1** | 搬 `write.py`（`create_document` / `replace_document_asset` / `ensure_text_document` / `update_content` / `_dispatch_document_saved` / `_mark_open_change_requests_stale` / `rollback_version` / `move_target_reason`）与 `trash.py`（回收站 10 个符号） | 中（`create_document` 被字符串 patch，必须走模块属性访问） |
 | **P2** | 搬 `links.py` / `tags.py` / `fts.py` / `serialize.py` | 低（纯读与纯派生逻辑，无跨块可变状态） |
-| **P3** | 搬 `graph.py` / `duplicate.py`，删除 `_legacy.py`，回填 REFACTOR_BACKLOG / BACKLOG / CHANGELOG | 中（图谱缓存唯一实例；`_duplicate_node` 依赖 `write.create_document`） |
+| **P3** | 搬 `graph.py` / `duplicate.py`，删除 `_legacy.py`，回填 `.agents/backlog.md` / BACKLOG / CHANGELOG | 中（图谱缓存唯一实例；`_duplicate_node` 依赖 `write.create_document`） |
 
 ## 决策记录（唯一决策台账）
 
 | # | 议题 | 结论 | 依据 | 被否决项（及理由） | 代码落点 |
 |---|---|---|---|---|---|
-| D1 | 拆成几个模块、边界怎么定 | 拆 **10 个内聚模块**：`storage` / `access` / `write` / `trash` / `links` / `tags` / `fts` / `serialize` / `graph` / `duplicate`，外加 `__init__.py`（导出面）与过渡期 `_legacy.py` | AST 实测的符号级调用图：48 个函数可完全切进 10 个强内聚块，跨块引用只有 6 个横切点（`load_content` / `sync_fts` / `_refresh_tag_counts` / `require_editor` / `get_document_or_404` / `store_content_bytes`），且全部落在 `storage` / `access` / `tags` / `fts` 四个底层模块 | ① BACKLOG 的 `crud / links / graph / duplicate` 4 段：`crud` 会把 storage + write + trash 重新合成 ~700 行，回到「半个巨型模块」；② REFACTOR_BACKLOG 的 `crud/trash/links/tags/fts/serialize` 6 段：缺 `graph` / `duplicate`（正是最需要隔离的 132 行 + 80 行），且 `crud` 同样过粗 | `src/cndb/plugins/documents/services/content/` |
+| D1 | 拆成几个模块、边界怎么定 | 拆 **10 个内聚模块**：`storage` / `access` / `write` / `trash` / `links` / `tags` / `fts` / `serialize` / `graph` / `duplicate`，外加 `__init__.py`（导出面）与过渡期 `_legacy.py` | AST 实测的符号级调用图：48 个函数可完全切进 10 个强内聚块，跨块引用只有 6 个横切点（`load_content` / `sync_fts` / `_refresh_tag_counts` / `require_editor` / `get_document_or_404` / `store_content_bytes`），且全部落在 `storage` / `access` / `tags` / `fts` 四个底层模块 | ① BACKLOG 的 `crud / links / graph / duplicate` 4 段：`crud` 会把 storage + write + trash 重新合成 ~700 行，回到「半个巨型模块」；② `.agents/backlog.md` 的 `crud/trash/links/tags/fts/serialize` 6 段：缺 `graph` / `duplicate`（正是最需要隔离的 132 行 + 80 行），且 `crud` 同样过粗 | `src/cndb/plugins/documents/services/content/` |
 | D2 | 拆成包还是并列模块 | 拆成**包** `content/`，用 `__init__.py` 显式 `__all__` 承载导出面 | `documents/services/__init__.py:1-21` 已把 `content` 当模块名列入 `from . import (...)` 与 `__all__`；拆成包后该清单零改动（Context #8）。并列 `content_*.py` 会让 `services/__init__.py` 增加 10 个条目，且破坏 `…services.content.X` 的 canonical 路径 | 并列模块 `content_storage.py` / `content_graph.py` 等：破坏包名完整性、需改 2 处模块清单、且 30 处属性访问的 `content_service` 别名语义变模糊 | `src/cndb/plugins/documents/services/content/__init__.py` |
 | D3 | how to 保住 monkeypatch（H28） | 双轨：**常量**（`_DOCS_DIR`）物理定义留包顶层 + 子模块经 `_docs_root()` 延迟读取；**函数**（`create_document` / `latest_version` / `build_link_graph` / `reset_link_graph_cache`）在包顶层赋值再导出，包内调用一律 `模块.函数(...)` 属性访问 | H28 原文「拆分时 mock / monkeypatch 目标必须指向 canonical 模块」；`tests/test_cov_workspaces_extra.py:289` 用字符串路径 patch、`test_documents_robustness.py:708` / `test_documents_file_import_api.py:501` 用属性 patch，三者都要求「顶层属性是调用实际取值点」 | ① 在 12 个测试文件里改写 patch 目标到子模块：违反 C4「不得为适配拆分而改测试」；② 引入 `__getattr__` 转发：`monkeypatch.setattr` 会直接写 `__dict__` 覆盖 `__getattr__` 路径，反而不一致；③ 把 `_DOCS_DIR` 迁到 `storage.py` 再在包顶层 `from .storage import _DOCS_DIR`：`setattr` 只改包顶层，子模块读的是自己的旧值，**静默失效** | `content/__init__.py`、`content/storage.py` |
 | D4 | 图谱缓存归属 | `_graph_cache` 及三个常量只由 `graph.py` 持有；`__init__.py` 只再导出 `build_link_graph` / `reset_link_graph_cache` 两个函数 | 缓存是模块级可变状态，多实例会导致路由与管道检查读到不同图（Context #10）；`reset_link_graph_cache` 在 `src/` 无外部调用（仅 `tests/test_documents_link_graph.py:25`），因此只需保证函数名可达 | 把缓存搬进 `__init__.py`：让「导出面模块」承载业务可变状态，后续任何再导出调整都会重新引入双实例风险 | `content/graph.py` |
@@ -149,7 +149,7 @@ Related: `src/cndb/plugins/documents/services/content/`、`docs/requirements/018
 |---|---|---|---|
 | 私有符号转公开 | `documents.content` 导出名 | 本次**不转**，维持下划线名；转公开另开 ADR 并复用「转公开 + `__all__` 同步 + mock 目标改 canonical」的范式 | ADR 0130 D4 |
 | 文档模板绑定 | `documents/content.py`（本次拆分的同一文件） | 0177 在该文件末尾追加了 `export_template_ref` 的写入 / 复制 / 移动清空逻辑，属 `write.py`（`create_document` / `update_content`）与 `duplicate.py`（`_duplicate_node` 复制绑定）；本次搬运**逐字保留**，不改其判定 | ADR 0177 |
-| 版本分级存储 | `storage.py` 的 `store_content_bytes` | 压缩阈值 / `gz:` 前缀 / 外存路径以 `docs/REFACTOR_BACKLOG.md` §六与 ADR 0180 C5 为准，本次零改动 | REFACTOR_BACKLOG §六 |
+| 版本分级存储 | `storage.py` 的 `store_content_bytes` | 压缩阈值 / `gz:` 前缀 / 外存路径以 `.agents/backlog.md` §六与 ADR 0180 C5 为准，本次零改动 | `.agents/backlog.md` §六 |
 | 图谱可见性 | `graph.py` 的 `build_link_graph` | H33「不可见文档不建节点 / 边」判定随函数整块搬运，不重写 | ADR 0168 |
 
 ## 落地状态（随实现更新）

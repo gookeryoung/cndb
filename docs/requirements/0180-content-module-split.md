@@ -15,7 +15,7 @@
 
 > 2. **`content.py` 拆分**：已 1400+ 行，按 `crud / links / graph / duplicate` 拆（未开始）。
 
-`docs/REFACTOR_BACKLOG.md` §一 对同一文件的记录（口径与上句不一致，见 C7）：
+`.agents/backlog.md` §一 对同一文件的记录（口径与上句不一致，见 C7）：
 
 > `| src/cndb/plugins/documents/services/content.py | 1156 | 拆 content/{crud,trash,links,tags,fts,serialize}.py；FTS/软删子树/标签计数高耦合，成本较高 |`
 
@@ -29,7 +29,7 @@
 | C4 | （H28 兼容） | 测试依赖的具名导出与可 patch 目标**全部保留在 `content` 顶层**：`_DOCS_DIR`（含 `monkeypatch.setattr(content_service, "_DOCS_DIR", …)` 的**写后生效**语义）、`_get_workspace`、`_mark_deleted_subtree`、`_same_delete_batch`、`_apply_tags`、`_normalize_ts`、`_restore_subtree`、`_collect_purge_targets`、`_refresh_tag_counts`（`routers/tags.py` 直接 import 该私有名）、`create_document`、`latest_version`、`reset_link_graph_cache`、`build_link_graph`。受影响的 12 个测试文件**不得为适配拆分而放宽断言、删用例或改用非 canonical 目标** | `services/content/__init__.py`、`tests/**` | `make test` 全绿；逐条核对 `tests/conftest.py:228`、`test_cli_docs.py:42`、`test_cov_cli_extra.py:547`、`test_documents_robustness.py:48,708`、`test_documents_storage_gc.py:35`、`test_workspace_storage_usage.py:154`、`test_documents_file_import_api.py:501`、`test_cov_workspaces_extra.py:289,538,555,573`、`test_documents_link_graph.py:25,92,106`、`test_seed_documents.py:213,247,264` |
 | C5 | （零行为变更） | 纯结构调整：**不新增表 / 列 / 迁移、不改接口签名与响应、不改前端、不改存储格式与压缩阈值**（`RAW_INLINE_MAX_SIZE = 4 * 1024`、`gz:` 前缀、外存路径 `data/docs/{doc_id}/v{n}.md.gz` 全部不动） | 全仓 | `git diff` 不得出现 `migrations/`、`frontend/`、`routers/**` 的语义改动 |
 | C6 | （门禁） | 按 L2 执行：`make check-fast` → `make test` 全绿；覆盖率门槛不下降（`cov` 与 `frontend-coverage` 口径不变） | 门禁 | `make flow` |
-| C7 | （口径统一） | 两份文档的拆分口径必须收敛到一处：`docs/REFACTOR_BACKLOG.md:47` 的行数 `1156` 更正为实测值并改为指向 ADR 0180 的最终分层；`docs/requirements/BACKLOG.md` 批次 3 第 2 项回填状态 | `docs/REFACTOR_BACKLOG.md`、`docs/requirements/BACKLOG.md`、`CHANGELOG.md` | `make check-docs`；人工比对两处措辞 |
+| C7 | （口径统一） | 两份文档的拆分口径必须收敛到一处：`.agents/backlog.md:47` 的行数 `1156` 更正为实测值并改为指向 ADR 0180 的最终分层；`docs/requirements/BACKLOG.md` 批次 3 第 2 项回填状态 | `.agents/backlog.md`、`docs/requirements/BACKLOG.md`、`CHANGELOG.md` | `make check-docs`；人工比对两处措辞 |
 | C8 | （分期与提交） | 按 H4 分期内聚提交，每期可独立编译与通过门禁：P0 建包 + `storage`/`access`、P1 `write`/`trash`、P2 `links`/`tags`/`fts`/`serialize`、P3 `graph`/`duplicate` + 文档回填 | 提交历史 | 每期 `make check-fast` 绿；`git log --oneline` 每期一个 `refactor:` 提交 |
 
 ## 现状影响面（候选，待 ADR 核实）
@@ -57,17 +57,17 @@
 | C4 | H28 monkeypatch 兼容 | `_DOCS_DIR` 只在包顶层物理定义，`storage._docs_root()` 函数内延迟读取；被 patch 的函数包内一律 `_pkg.<name>(...)`；`EXTERNAL_MIN_SIZE` 在 `__init__.py` 显式再导出（原为隐式转发） | `test_docs_dir_monkeypatch_takes_effect` / `test_reexported_mutable_state_reads_through_package`；12 个受影响测试文件零改动通过 |
 | C5 | 零行为变更 | 无迁移、无接口签名与响应变化、无前端改动、无存储格式变化（`RAW_INLINE_MAX_SIZE` = 4KB、`gz:` 前缀、外存路径均未动） | `git diff` 无 `migrations/` / `frontend/` / `routers/` 语义改动 |
 | C6 | L2 门禁 | `make check-fast` 全绿；后端全量 **7840 passed / 17 skipped** | `make check-fast` / `make test` |
-| C7 | 口径统一 | `docs/REFACTOR_BACKLOG.md` 该行改为「已落地（P0-P3），最大模块 315 行」；`docs/requirements/BACKLOG.md` 批次概况与批次 3 第 2 项改为已完成 | `make check-docs` |
+| C7 | 口径统一 | `.agents/backlog.md` 该行改为「已落地（P0-P3），最大模块 315 行」；`docs/requirements/BACKLOG.md` 批次概况与批次 3 第 2 项改为已完成 | `make check-docs` |
 | C8 | 分期提交 | `5840ca05`(P0) → `f0896e44`(P1) → `52f5cb9c`(P2) → P3，每期一个 `refactor:` 提交 + 一个 `docs(adr):` sha 回填 | `git log --oneline` |
 
 补充：I2 / I3 已登记为硬约束 **H69**（子包依赖单向无环）与 **H70**（模块级可变状态单点），见 `docs/CONSTRAINTS.md`。
 
 ## 未决问题
 
-- [x] 拆分粒度按 BACKLOG 的 4 段还是 REFACTOR_BACKLOG 的 6 段（2026-11-26 结论）：都不采用。以 AST 实测调用图为据拆成 10 个内聚模块，两处旧措辞按 C7 收敛到 ADR 0180。
+- [x] 拆分粒度按 BACKLOG 的 4 段还是 `.agents/backlog.md` 的 6 段（2026-11-26 结论）：都不采用。以 AST 实测调用图为据拆成 10 个内聚模块，两处旧措辞按 C7 收敛到 ADR 0180。
 - [x] `_DOCS_DIR` 是否可以迁出 `content.py`（2026-11-26 结论）：不迁出。它是唯一被外部**运行时读取 + 测试写后生效**的模块常量，继续留在 `content` 包顶层；包内 `storage` 用函数内延迟读取，避免 import 期快照。
 - [x] 图谱缓存迁到 `graph.py` 后是否会有多实例（2026-11-26 结论）：不会。`_graph_cache` 只有 `graph.py` 一处物理定义，包顶层 `_graph_cache` 只是同一对象的再导出（I1 要求它与拆分前一样可访问，因此仍在 `__all__` 里）；`test_graph_cache_defined_once` 断言 `content_pkg._graph_cache is graph_mod._graph_cache`。
-- [x] 是否顺便拆 `obsidian.py`（1712 行，全仓最大）（2026-11-26 结论）：不拆。本卡只处理批次 3 第 2 项，`obsidian.py` / `records.py` / `main_window.py` 仍在 `REFACTOR_BACKLOG.md` 排队。
+- [x] 是否顺便拆 `obsidian.py`（1712 行，全仓最大）（2026-11-26 结论）：不拆。本卡只处理批次 3 第 2 项，`obsidian.py` / `records.py` / `main_window.py` 仍在 `.agents/backlog.md` 排队。
 
 ## 卡点
 

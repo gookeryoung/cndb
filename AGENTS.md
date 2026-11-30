@@ -16,6 +16,7 @@
 | 决策与交接 | `docs/adr/NNNN-*.md` + `docs/adr/README.md` | 方案、不变量、落地状态、下一步、已知坑；一行一 ADR 的速查表 `docs/adr/INDEX.md` 由 `make adr-index` 生成（勿手改） |
 | 需求原文与 C1..Cn | `docs/requirements/NNNN-*.md` | ADR 只引用，不复制 |
 | 角色操作卡 | `.agents/skills/*/SKILL.md` | 4 个角色，见第 6 节；Agent Skills 规范目录，Pi / Trae / WorkBuddy 均自动发现，不存副本 |
+| AI 规则地图 | `.agents/README.md` | 一行一条「想知道什么 → 读哪里」；不存正文（本表之外唯一的导航入口） |
 
 ## 2. 开工顺序（换会话 / 换 Agent 必做）
 

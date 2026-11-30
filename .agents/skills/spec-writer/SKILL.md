@@ -14,7 +14,7 @@ description: Use when a raw cndb requirement needs an implementable spec or an A
 ## 步骤
 
 1. **定级**：按 AGENTS 3.1 判定 S0 / S1 / S2；S0 直接交给 implementer。
-2. **需求卡片（S1 / S2）**：逐字保留需求原句，逐句拆 C1..Cn；粗查受影响代码，标候选 `file:line`；未决问题清零。模板 `docs/REQUIREMENT_CARD_TEMPLATE.md`。
+2. **需求卡片（S1 / S2）**：逐字保留需求原句，逐句拆 C1..Cn；粗查受影响代码，标候选 `file:line`；未决问题清零。模板 `../../templates/requirement-card.md`。
 3. **人工确认**：S1 卡片确认后才进入实现；S2 继续写 ADR。
 4. **ADR（S2）**：口径表沿用 C1..Cn，只补设计落点；核对真实代码，写不变量 I#、决策 D#、边界、迁移、测试、分期。模板 `docs/adr/TEMPLATE.md`。
 5. **登记**：ADR 写入 `docs/adr/README.md` 所属功能域；新术语写入 `CONTEXT.md`。
