@@ -1,7 +1,7 @@
 # AI 开发入口（cndb）
 
 > 本文件是每轮开发的唯一入口，只写“做什么 / 何时停 / 去哪里看”。
-> 阶段细则见 [AI_DRIVEN_DEV_FLOW](docs/AI_DRIVEN_DEV_FLOW.md)，硬约束编号见 [CONSTRAINTS](docs/CONSTRAINTS.md)，Trae 工具执行卡见 [.trae/rules/agent.md](.trae/rules/agent.md)。
+> 阶段细则见 [AI_DRIVEN_DEV_FLOW](docs/AI_DRIVEN_DEV_FLOW.md)，硬约束编号见 [CONSTRAINTS](docs/CONSTRAINTS.md)。Trae 侧执行卡 [.trae/rules/agent.md](.trae/rules/agent.md) 与 Pi 侧配置 `.pi/` **只是路由提示**，正文一律以本文件为准。
 > 同一规则只在一个文件维护；其他位置只写一句摘要 + 链接 / H#，不复制完整口径。
 
 ## 1. 唯一来源
@@ -14,11 +14,11 @@
 | 术语 | `CONTEXT.md` | 业务 / 架构名词；按域分片 `docs/context/<domain>.md` 由 `make context-split` 生成（勿手改） |
 | 决策与交接 | `docs/adr/NNNN-*.md` + `docs/adr/README.md` | 方案、不变量、落地状态、下一步、已知坑；一行一 ADR 的速查表 `docs/adr/INDEX.md` 由 `make adr-index` 生成（勿手改） |
 | 需求原文与 C1..Cn | `docs/requirements/NNNN-*.md` | ADR 只引用，不复制 |
-| 角色操作卡 | `.trae/skills/*/SKILL.md` | 4 个角色，见第 6 节 |
+| 角色操作卡 | `.trae/skills/*/SKILL.md` | 4 个角色，见第 6 节；Pi 经 `.pi/settings.json` 复用同一批文件，不存副本 |
 
 ## 2. 开工顺序（换会话 / 换 Agent 必做）
 
-1. 读本文件与 `.trae/rules/agent.md`。
+1. 读本文件（Trae 侧可补看 `.trae/rules/agent.md` 的 6 条路由提示）。
 2. 读 `CONTEXT.md` 里本需求的术语（或只读 `docs/context/<domain>.md` 分片），再读当前需求的 ADR（`落地状态`、`交接`）。找 ADR 用 `docs/adr/INDEX.md`（一行一 ADR，约 20 KB）或 `python scripts/adr_index.py --grep <关键词>`，**不要整目录遍历**。
 3. 对表 `docs/CONSTRAINTS.md`：设计触碰任一 H# 时先核对口径。
 4. 跑 `make preflight`（≤2s）：环境 / 脏工作区 / 上一轮失败项 / F0 门禁一次给出；它 FAIL 就先修基线。纯文档改动可直接用 `make check-docs`（同一脚本的治理子集）。
@@ -44,11 +44,12 @@
 |---|---|---|---|
 | **L0 文档** | 仅 `*.md` | `make check-docs`（含生成物 `docs/adr/INDEX.md` / `docs/context/*.md` 的新鲜度） | 测试 / 前端门禁 |
 | **L1 配置** | `Makefile`、依赖 / lock、`scripts/`、CI、`deploy/`、前端配置 | `make check-fast`；触及测试发现 / 依赖 / 打包 / CI 行为时加 `make test` | `cov` / `frontend-coverage` / `e2e` |
-| **L2 代码** | `src/`、`tests/`、`frontend/src`、`frontend/tests`、`migrations/` 等 | `make flow`；阶段收尾 / 发版 / 改覆盖率口径时 `make check` | — |
+| **L2 代码** | `src/`、`tests/`、`frontend/src`、`frontend/tests`、`migrations/` 等 | `make flow`；**改动触及 `frontend/` 时加 `make check-build`**（见下方缺口说明）；阶段收尾 / 发版 / 改覆盖率口径时 `make check` | — |
 
 - 混合改动按最高级执行；拿不准按 L2（fail-safe）。
 - 分级只约束本地内环与提交前自查；CI 始终跑全量门禁。
 - L2 执行链按 H4：`make check-fast` → `make test` → 更新文档 → `make push`；任一步失败修完重跑。
+- **为什么 L2 还要单列 `make check-build`**：CI 的 `frontend-build` job 跑的是 `pnpm build`（尾部含 `check-browser-compat --strict` + `scene-gate`）与 `pnpm bundle:budget`，这两项**此前本地没有任何 make 目标覆盖**，所以「`make check` 全绿、CI `frontend-build` 红」是必然会发生的事——2026-11-29 的教程 chunk 超限（33.70 > 33.69 KiB）、Chromium 81 兼容违规、白板子应用体积超限都属于这一类。`make check-build` 约 25s，属 F2，**不要**塞进 F0 的 `check-fast`。
 
 ### 3.3 验证漏斗与耗时预算
 
@@ -58,7 +59,7 @@
 |---|---|---|---|
 | **F0 静态** | `make check-fast` | 每轮改完立刻跑，红了先修 | ≤2s |
 | **F1 定向** | `make verify-changed`；`make cov-changed`；前端小改用 `make test-frontend DIR=<目录或文件>` | 按 git 变更只跑相关测试与**变更文件**的覆盖率门槛；`test-frontend` 直接把路径交给 vitest、不做 related 图计算，单目录通常几秒 | ≤60s |
-| **F2 全量** | `make flow`；前端改动加 `make check-frontend` | 提交前 / 阶段收尾 | ≤3min / 单项 |
+| **F2 全量** | `make flow`；前端改动加 `make check-frontend`，并加 `make check-build`（CI 的 build 尾部校验 + 体积预算，本地唯一入口） | 提交前 / 阶段收尾 | ≤3min / 单项 |
 | **F3 端到端** | `make e2e-affected` | 只跑受影响的 spec；全量 e2e 留给阶段收尾与 CI | ≤3min |
 
 - **开工先跑 `make preflight`**（≤2s）：环境 + 脏工作区 + 上一轮失败项 + F0 门禁一次给出。`PREFLIGHT FAIL` 时先修基线，不要把已有红带进新改动。

@@ -78,7 +78,7 @@ S0 / S1 / S2 的裁剪规则以 AGENTS 第 3.1 节为准：S0 直接从 C 开始
 | `gate-runner` | E | 改动完成 | `make check` / CI 全绿；失败只修根因并重跑 |
 | `release-manager` | F + G | 全绿 + 人工授权 | 推送 / tag / 发布 / 部署；上线卡点由人确认 |
 
-Skill 定义在 `.trae/skills/`；工具不自动加载时，按 AGENTS 第 2 节手动读取。
+Skill 定义在 `.trae/skills/`（唯一物理副本）：Trae 原生识别；Pi 经 `.pi/settings.json` 的 `"skills": ["../.trae/skills"]` 复用同一批文件，`/skill:<name>` 直接可用；其它工具按 AGENTS 第 2 节手动读取。高频流程另有 `.pi/prompts/` 的 `/preflight`、`/wrap`、`/gate` 三个模板。
 
 ## 5. 失败闭环
 

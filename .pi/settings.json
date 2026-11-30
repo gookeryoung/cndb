@@ -1,0 +1,5 @@
+{
+  "_readme": "Pi 项目配置。唯一目的：让 Pi 复用仓库已有的 4 份角色卡，不复制文件（副本必然漂移，见 AGENTS.md §1 单一来源）。路径相对 .pi/ 解析，故 ../.trae/skills = <repo>/.trae/skills；Trae 侧行为完全不变。使用：/skill:spec-writer、/skill:implementer、/skill:gate-runner、/skill:release-manager。",
+  "skills": ["../.trae/skills"],
+  "prompts": ["prompts"]
+}

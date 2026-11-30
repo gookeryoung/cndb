@@ -63,7 +63,7 @@ UVX_INDEX := --default-index https://mirrors.cloud.tencent.com/pypi/simple
 # package.json are unchanged the step is skipped at zero cost
 FRONTEND_DEPS := frontend/node_modules/.make-sync
 
-.PHONY: help env-guard sync free-dev-ports dev seed frontend-sync frontend-static frontend-coverage frontend-test frontend-build \
+.PHONY: help env-guard sync free-dev-ports dev seed frontend-sync frontend-static frontend-coverage frontend-test frontend-build check-build \
         build clean test cov lint typecheck e2e e2e-dev bench gitkeep-check adr-check constraint-check \
         check-fast check-docs check-backend check-frontend flow verify-changed verify-changed-plan retest gate-report \
         preflight cov-changed adr-index context-split \
@@ -118,6 +118,18 @@ test-frontend: $(FRONTEND_DEPS) ## F1 frontend loop: run vitest on DIR only (def
 
 frontend-build: $(FRONTEND_DEPS) ## Build the frontend (Vite, output goes to src/cndb/static/)
 	cd frontend && pnpm build
+
+# F2 build gate — the CI `frontend-build` job runs `pnpm build` (its tail runs
+# check-browser-compat --strict + scene-gate) plus `pnpm bundle:budget`, and no other make target
+# covered those two steps, so "make check green, CI frontend-build red" was bound to happen:
+# the 2026-11-29 tutorial chunk at 33.70 > 33.69 KiB leaked to CI exactly this way (a Chromium 81
+# compat violation or a whiteboard sub-app size overrun would leak the same way). This target
+# reproduces the CI result locally in one shot. Measured ~21s, so it is F2 — never fold it into the
+# F0 `check-fast`. Output goes to src/cndb/static/ (already gitignored, .gitkeep kept), so it never
+# dirties the worktree.
+check-build: $(FRONTEND_DEPS) ## F2 build gate: pnpm build (compat + scene-gate) + bundle-budget, same as CI frontend-build
+	cd frontend && pnpm build
+	cd frontend && pnpm bundle:budget
 
 # ── Quality gates ─────────────────────────────────────────────────────
 
