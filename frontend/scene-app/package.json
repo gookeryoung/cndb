@@ -3,9 +3,8 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "白板（场景）沙箱编辑子应用（ADR 0203 D7）",
+  "description": "白板（场景）沙箱编辑子应用（ADR 0203 D7）。不定义 build 脚本：构建只经主站 pnpm scene:build（cd scene-app && vite build），避免 fspack 按 package.json 的 build 字段把本目录误判为独立前端项目而报「产物目录仍为空」",
   "scripts": {
-    "build": "vite build",
     "dev": "vite"
   }
 }
