@@ -89,9 +89,9 @@ stages:
 
                 # ── 发布到 PyPI（走全局变量注入的 token）──
                 # CodeUp 不支持 GitHub OIDC，改用经典 API token（用户名固定 __token__）。
-                # --check-url：同版本文件已存在时跳过上传。GitHub / CodeUp 两条 release
-                # 流水线都会发布同一 tag，后到的一边不再因 400 duplicate 失败。
-                uv publish --check-url https://pypi.org/simple/
+                # 「已发布」以版本为单位判定（同版本不同字节不阻断，只告警）：与 GitHub
+                # release.yml 共用 scripts/publish_pypi.py，判定表只维护一处。
+                uv run python scripts/publish_pypi.py
 
       # ── 生产部署（pypi 成功后，TAT 下发服务器端构建）─────────────
       # 与 GitHub release.yml 的 deploy-tencent job 等价：pypi 成功 = wheel 已在 PyPI，

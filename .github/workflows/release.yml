@@ -71,9 +71,12 @@ jobs:
         run: uv build
 
       - name: Publish to PyPI (OIDC)
-        # --check-url：同版本文件已存在时跳过上传。本仓库 CodeUp / GitHub 两条
-        # release 流水线都会发布同一 tag，后到的一边不再因 400 duplicate 失败。
-        run: uv publish --check-url https://pypi.org/simple/
+        # 「已发布」以版本为单位判定，不是按字节：uv publish --check-url 只在内容完全相同时
+        # 跳过，一旦 tag 被移动（v0.5.9 就是如此：两次 release 分别构建自 609390c5 与
+        # 64d2224b），同版本不同字节会直接报 "Local file and index file do not match" 并让
+        # 整个 Release 变红——尽管该版本其实已经在 PyPI 上。脚本区分「已发布」与「真冲突」，
+        # 冲突只告警不阻断，理由与判定表见 scripts/publish_pypi.py 文件头。
+        run: uv run python scripts/publish_pypi.py
 
       - name: Upload sdist & wheel artifacts
         uses: actions/upload-artifact@v7

@@ -133,7 +133,8 @@ describe('文档内容模板页（需求 0169）', () => {
   it('列出模板并选中首个，修改正文后保存携带完整草稿', async () => {
     renderPage()
     expect(await screen.findByTestId('content-template-row-1')).toHaveTextContent('会议纪要')
-    expect(screen.getByTestId('template-markdown')).toHaveValue('# 纪要')
+    // 右栏正文要等「自定义列表 + 内置库」两个查询都成功才挂载，不能只等左栏列表行
+    expect(await screen.findByTestId('template-markdown')).toHaveValue('# 纪要')
 
     fireEvent.change(screen.getByTestId('template-markdown'), { target: { value: '# 新纪要正文' } })
     fireEvent.click(screen.getByTestId('content-template-save'))
@@ -151,7 +152,7 @@ describe('文档内容模板页（需求 0169）', () => {
     renderPage()
     expect(await screen.findByTestId('content-template-row-2')).toBeInTheDocument()
     fireEvent.click(screen.getByTestId('content-template-row-2'))
-    expect(screen.getByTestId('template-markdown')).toHaveValue('# 周报')
+    expect(await screen.findByTestId('template-markdown')).toHaveValue('# 周报')
     fireEvent.click(screen.getByTestId('content-template-delete'))
     // Popconfirm 二次确认（antd 两字按钮插空格）
     fireEvent.click(await screen.findByRole('button', { name: /^删\s*除$/ }))
@@ -160,7 +161,8 @@ describe('文档内容模板页（需求 0169）', () => {
 
   it('有未保存修改时切换模板先确认，确认后切换', async () => {
     renderPage()
-    expect(await screen.findByTestId('content-template-row-1')).toBeInTheDocument()
+    // 同上：先等正文编辑器挂载，否则同步 getByTestId 会在 CI 上偶发失败
+    expect(await screen.findByTestId('template-markdown')).toHaveValue('# 纪要')
     fireEvent.change(screen.getByTestId('template-markdown'), { target: { value: '# 未保存改动' } })
 
     fireEvent.click(screen.getByTestId('content-template-row-2'))
@@ -216,6 +218,22 @@ describe('文档内容模板页（需求 0169）', () => {
     fireEvent.click(screen.getByTestId('content-template-save'))
 
     await waitFor(() => expect(savedPayload).toMatchObject({ export_template_ref: 'builtin:thesis' }))
+  })
+
+  it('内置库晚于列表返回时，正文编辑器随后挂载（防「只等列表行」的时序假设回归）', async () => {
+    // 右栏正文要等「自定义列表 + 内置库」两个查询都成功才挂载。此前用例只等左栏列表行，
+    // 随后同步 getByTestId('template-markdown')，在 CI 慢机上必然偶发失败（不是产品缺陷）。
+    server.use(
+      http.get('/api/v1/workspaces/:wid/document-content-templates/builtin', async () => {
+        await new Promise(r => setTimeout(r, 120))
+        return HttpResponse.json(builtinLibrary)
+      }),
+    )
+    renderPage()
+    // 左栏先到：此时正文区尚未挂载
+    expect(await screen.findByTestId('content-template-row-1')).toBeInTheDocument()
+    // 内置库到达后正文区挂载，选中首个自定义模板
+    expect(await screen.findByTestId('template-markdown')).toHaveValue('# 纪要')
   })
 
   it('「去除标题序号」只剥标题行序号，保存后生效（ADR 0186 C6）', async () => {
