@@ -44,50 +44,50 @@
   },
   "ci": {
     "coldGrid": {
-      "lcp": 776,
-      "fcp": 776,
-      "jsBytes": 1104349,
+      "lcp": 896,
+      "fcp": 896,
+      "jsBytes": 1104530,
       "cssBytes": 31081,
       "fontBytes": 112109,
-      "totalBytes": 1257996
+      "totalBytes": 1258183
     },
     "documentView": {
-      "lcp": 880,
-      "fcp": 728,
-      "jsBytes": 839973,
+      "lcp": 1134,
+      "fcp": 920,
+      "jsBytes": 840088,
       "cssBytes": 31081,
       "fontBytes": 112109,
-      "totalBytes": 1007013
+      "totalBytes": 1007138
     },
     "gridInteraction": {
-      "lcp": 780,
-      "fcp": 780,
-      "jsBytes": 1104349,
+      "lcp": 908,
+      "fcp": 908,
+      "jsBytes": 1104530,
       "cssBytes": 31081,
       "fontBytes": 112109,
-      "totalBytes": 1259138
+      "totalBytes": 1259324
     },
     "gridPaging": {
-      "lcp": 776,
-      "fcp": 776,
-      "jsBytes": 1104349,
+      "lcp": 902,
+      "fcp": 902,
+      "jsBytes": 1104530,
       "cssBytes": 31081,
       "fontBytes": 112109,
-      "totalBytes": 1257996
+      "totalBytes": 1258182
     },
     "gridInlineEdit": {
-      "lcp": 768,
-      "fcp": 768,
-      "jsBytes": 1104349,
+      "lcp": 900,
+      "fcp": 900,
+      "jsBytes": 1104530,
       "cssBytes": 31081,
       "fontBytes": 112109,
-      "totalBytes": 1260152
+      "totalBytes": 1260339
     }
   },
   "_meta": {
-    "environment": "local",
-    "runs": 3,
-    "reason": "首屏假空态修复后本地 3 轮中位数（LCP 测法为 goto 直达 + 单一采集实现）",
-    "updatedAt": "2026-12-01T00:29:16.722Z"
+    "environment": "ci",
+    "runs": 12,
+    "reason": "GitHub 真 runner 多机采样：4 台 × 3 轮中位数（run 46576322175）",
+    "updatedAt": "2026-12-01T04:40:15.130Z"
   }
 }

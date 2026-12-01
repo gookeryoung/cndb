@@ -679,12 +679,17 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - name: Install pnpm
+        uses: pnpm/action-setup@v6.1.1
+        with:
+          version: 12.4.2
+
       - name: Setup Node
         uses: actions/setup-node@v7.1.0
         with:
           node-version: "22"
 
-      # 各 runner 的读数落到同一目录下的不同子目录（shard-1..4），合并脚本按目录识别来源
+      # 各 runner 的读数落到同一目录下的不同子目录（perf-samples-1..4），合并脚本按目录识别来源
       - name: Download perf samples
         uses: actions/download-artifact@v8
         with:

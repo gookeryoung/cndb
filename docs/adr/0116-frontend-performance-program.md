@@ -212,4 +212,6 @@ Related: `frontend/src/main.tsx`、`frontend/src/components/ProtectedRoute.tsx`�
   - `--out` 模式的语义差异：**不受「至少 3 轮」约束**（样本量由矩阵决定，单台跑 1 轮合法），样本量门槛下沉到合并端（合并后仍需 ≥3 份，且必须全部是 `environment: ci`，混入 `local` 直接拒绝）。这两条在本地都验证过（4 分片合并成功；把一份改成 `local` 后正确拒绝）。
   - `perf-baseline-merge.mjs` 只做「收集 + 校验 + 转交」，取中位数与 `GATED_METRICS` 白名单仍只在 `perf-baseline.mjs` 一处实现（同一规则只维护一处）。
   - 为什么不再直接用普通 E2E job 的 `journeys.json` 回填：那份读数只有 1 份、且只来自当次那一台机器，等价于「单机单次」，比多机中位数更不可靠。
-  - `ci` 段在本次改动中保持 run 46540923269 的读数（776 等）不变，**待下次 `workflow_dispatch`（`perf_baseline_runs=3`）用多机样本刷新**；在刷新前该基线偏松（按单机慢机采的话会偏紧，按 776 则是偏松），不会误报。
+  - 首次多机采样（run 46576322175，4 台 × 3 轮 = 12 份）验证了机制的必要性：4 台机器的 `coldGrid.lcp` 分成三档 —— 784 / 800（快机）、1004 / 1008（慢机），单台最小值 764、最大值 1188（**跨机 spread +55%**）。单机采样必然踩到某一档，这就是此前「同一份代码时而全绿时而全红」的机制性原因，也说明 D13 把容差放宽到 +40% 仍不够。
+  - `ci` 段已用这 12 份读数合并刷新：coldGrid 896 / documentView 1134 / gridInteraction 908 / gridPaging 902 / gridInlineEdit 900。中位数同时覆盖快慢档，阈值（×1.4）落在 1254~1588，不会再因落到慢机而误报。
+  - 反向验证：把 `ci.coldGrid.lcp` 人为压到 300ms 后，实测 688ms 被判红（阈值 420ms），确认门禁没有被削弱。
