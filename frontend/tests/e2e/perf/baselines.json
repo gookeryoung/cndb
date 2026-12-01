@@ -42,11 +42,52 @@
       "totalBytes": 1260148
     }
   },
-  "ci": {},
+  "ci": {
+    "coldGrid": {
+      "lcp": 776,
+      "fcp": 776,
+      "jsBytes": 1104349,
+      "cssBytes": 31081,
+      "fontBytes": 112109,
+      "totalBytes": 1257996
+    },
+    "documentView": {
+      "lcp": 880,
+      "fcp": 728,
+      "jsBytes": 839973,
+      "cssBytes": 31081,
+      "fontBytes": 112109,
+      "totalBytes": 1007013
+    },
+    "gridInteraction": {
+      "lcp": 780,
+      "fcp": 780,
+      "jsBytes": 1104349,
+      "cssBytes": 31081,
+      "fontBytes": 112109,
+      "totalBytes": 1259138
+    },
+    "gridPaging": {
+      "lcp": 776,
+      "fcp": 776,
+      "jsBytes": 1104349,
+      "cssBytes": 31081,
+      "fontBytes": 112109,
+      "totalBytes": 1257996
+    },
+    "gridInlineEdit": {
+      "lcp": 768,
+      "fcp": 768,
+      "jsBytes": 1104349,
+      "cssBytes": 31081,
+      "fontBytes": 112109,
+      "totalBytes": 1260152
+    }
+  },
   "_meta": {
-    "environment": "local",
+    "environment": "ci",
     "runs": 3,
-    "reason": "LCP 测法修正后本地 3 轮中位数（直达目标页，单次 document 加载）",
-    "updatedAt": "2026-11-30T23:39:01.215Z"
+    "reason": "GitHub 真 runner 连续 3 轮中位数（LCP 测法修正后首次重采，workflow_dispatch run 46540923269）",
+    "updatedAt": "2026-12-01T00:01:04.705Z"
   }
 }
