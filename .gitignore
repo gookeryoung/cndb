@@ -53,6 +53,8 @@ frontend/public/scene/
 .e2e-data/
 frontend/e2e-output/
 frontend/test-results/
+# 多 runner 性能采样分片（CI 内临时产物，由 perf-baseline-merge 消费）
+frontend/perf-runs/
 frontend/playwright-report/
 frontend/blob-report/
 frontend/e2e-report/

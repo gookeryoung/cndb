@@ -39,7 +39,7 @@ on:
   workflow_dispatch:  # 手动触发可绕过 paths 过滤跑全量
     inputs:
       perf_baseline_runs:
-        description: '性能基线采集：在真 runner 连跑 N 轮并回填 ci 基线（0 = 不采集）'
+        description: '性能基线采集：每台 runner 连跑 N 轮、多台合并后回填 ci 基线（0 = 不采集）'
         required: false
         default: '0'
         type: string
@@ -583,7 +583,12 @@ jobs:
   # ── ci 性能基线采集（手动触发，ADR 0116 已知坑：必须用 CI 读数回填，禁止手改数字）──
   # `frontend/tests/e2e/perf/baselines.json` 的 `ci` 段原先是「本地 CI=true 复现 runner」
   # 采的，与真 runner 在 FCP / LCP 上差 20%~60%，导致时序指标长期误报。
-  # 本 job 在真 runner 上连跑 N 轮（默认 10），由 perf-baseline-ci.mjs 取中位数回填。
+  #
+  # 为什么拆成「矩阵采样 + 汇总」两个 job（2026-12-01）：单 job 连跑 N 轮只覆盖**一台**
+  # 机器，中位数天生是单机读数。实测同一份代码、同一天，普通 E2E job 读到 coldGrid 772ms，
+  # 而单机采集 job 采到 996ms（3 轮 988/996/996，很稳）—— 差 224ms 是跨机器方差（D13），
+  # 重复多少轮都盖不住。现在每台 runner 只采集并导出读数，汇总 job 合并后再取中位数，
+  # 样本同时覆盖多台机器，中位数才代表「门禁实际会落在什么机器上」。
   # 产物 baselines.json 作为 artifact 上传，人工 review 后提交（不自动 commit）。
   #
   # 采集模式（2026-11-29 修复）：perf-baseline-ci.mjs 会置 PERF_BASELINE_CAPTURE=1，
@@ -591,12 +596,17 @@ jobs:
   # => 断言失败 => 中止 => 新基线永远采不出来（当时 ci 段只有 3 轮样本，+15% 容差
   # 在 runner 抖动下常年超标，采集链路长期卡死）。硬上限（LCP 4500ms / eventMax 600ms /
   # longTaskMax 400ms / DOM 规模）与基线来源无关，采集时仍然生效。
-  perf-baseline:
-    name: Perf baseline (ci)
+  perf-baseline-sample:
+    name: Perf baseline sample ${{ matrix.shard }}/${{ strategy.job-total }}
     needs: changes
     if: github.event_name == 'workflow_dispatch' && inputs.perf_baseline_runs != '0'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    # 每台 runner 一个分片：4 台 × N 轮 = 4N 份读数，跨机器方差由合并后的中位数吸收
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v7
 
@@ -644,10 +654,50 @@ jobs:
       - name: Build frontend static bundle
         run: cd frontend && pnpm build
 
-      - name: Collect ci baseline（连跑 N 轮取中位数）
+      # 只采集并导出读数，不写 baselines.json：多台 runner 各写一次会互相覆盖，
+      # 且单机中位数正是要消除的偏差来源。合并交给下面的 perf-baseline-merge。
+      - name: Collect perf samples（本 runner 连跑 N 轮）
         env:
           CI: "true"
-        run: cd frontend && pnpm perf:baseline:ci --runs ${{ inputs.perf_baseline_runs }} --reason "GitHub runner 连续 ${{ inputs.perf_baseline_runs }} 轮中位数（真 runner 采集）"
+        run: |
+          cd frontend
+          pnpm perf:baseline:ci --runs ${{ inputs.perf_baseline_runs }} --out perf-runs/shard-${{ matrix.shard }}
+
+      - name: Upload perf samples
+        uses: actions/upload-artifact@v7
+        with:
+          name: perf-samples-${{ matrix.shard }}
+          path: frontend/perf-runs/shard-${{ matrix.shard }}
+          retention-days: 7
+
+  perf-baseline-merge:
+    name: Perf baseline merge
+    needs: [changes, perf-baseline-sample]
+    if: github.event_name == 'workflow_dispatch' && inputs.perf_baseline_runs != '0'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup Node
+        uses: actions/setup-node@v7.1.0
+        with:
+          node-version: "22"
+
+      # 各 runner 的读数落到同一目录下的不同子目录（shard-1..4），合并脚本按目录识别来源
+      - name: Download perf samples
+        uses: actions/download-artifact@v8
+        with:
+          pattern: perf-samples-*
+          path: frontend/perf-runs
+
+      - name: Merge samples into ci baseline
+        run: |
+          cd frontend
+          ls -R perf-runs
+          # 分片数写死为 4（与上面 matrix.shard 一致）：strategy.job-total 只在矩阵 job
+          # 内可用，汇总 job 里是空的，写成变量会得到「0 台」这种假描述。
+          pnpm perf:baseline:merge perf-runs --reason "GitHub 真 runner 多机采样：4 台 × ${{ inputs.perf_baseline_runs }} 轮中位数"
 
       - name: Upload updated baselines.json
         uses: actions/upload-artifact@v7

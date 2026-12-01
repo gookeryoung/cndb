@@ -13,11 +13,23 @@
  *   pnpm perf:baseline:ci
  *   pnpm perf:baseline:ci --runs 10 --reason "CI 首轮基线"
  *   pnpm perf:baseline:ci --runs 1 --dry-run      # 只验证采集链路，不写文件
+ *   pnpm perf:baseline:ci --runs 2 --out perf-runs/shard-1   # 只采集，导出读数供合并
  *
  * 约束：
  *  - 默认只允许在 CI 环境执行（`CI=true`）：本机/沙箱读数与 runner 差异大，
  *    混写会让基线失真；本地调试可显式加 `--allow-non-ci`。
  *  - 写基线至少 3 轮（`perf-baseline.mjs` 也会再校验一次）。
+ *
+ * ## 为什么支持「多 runner 采样」（--out）
+ *
+ * 2026-12-01 实测：同一份代码、同一天，普通 E2E job 的 `journeys` 读到 coldGrid 772ms，
+ * 而本 job（**另一台 runner**）采到 996ms（3 轮 988/996/996，很稳，说明那台机器整体偏慢）。
+ * 差 224ms 不是抖动、也不是回归，而是 ADR 0116 D13 记录的跨机器方差——`--runs N` 只在
+ * **一台**机器上重复，中位数天生是单机读数，重复多少轮都盖不住机器间差异。
+ *
+ * 所以采集拆成两段：矩阵里每台 runner 用 `--out <dir>` 只采集并导出读数（artifact），
+ * 再由一个汇总 job 把所有分片合并后跑 `perf-baseline.mjs` 取中位数。样本同时覆盖
+ * 多台机器，中位数才代表「门禁实际会落在什么机器上」。
  */
 import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
@@ -42,6 +54,8 @@ const argValue = (flag) => {
   return index >= 0 && argv[index + 1] && !argv[index + 1].startsWith('--') ? argv[index + 1] : null
 }
 const runs = Number(argValue('--runs') ?? '10')
+/** 只采集并导出读数到该目录（多 runner 采样模式：由汇总 job 合并），不写 baselines.json */
+const outDir = argValue('--out')
 const dryRun = argv.includes('--dry-run')
 const allowNonCi = argv.includes('--allow-non-ci')
 const reason = argValue('--reason') ?? `CI 连续 ${runs} 轮中位数`
@@ -52,7 +66,11 @@ const fail = (message) => {
 }
 
 if (!Number.isInteger(runs) || runs < 1) fail(`--runs 必须是正整数（收到 ${String(runs)}）`)
-if (!dryRun && runs < 3) fail(`写基线至少需要 3 轮（收到 ${runs} 轮）——单次读数会把抖动固化进门槛`)
+// 「至少 3 轮」只约束**直接写基线**的场景。`--out` 是多机采样：样本数由矩阵决定
+// （4 台 × N 轮），单台跑 1 轮完全合法，样本量由合并端的 perf-baseline-merge 把关。
+if (!dryRun && !outDir && runs < 3) {
+  fail(`写基线至少需要 3 轮（收到 ${runs} 轮）——单次读数会把抖动固化进门槛`)
+}
 
 const isCi = Boolean(process.env.CI) && process.env.CI !== 'false' && process.env.CI !== '0'
 if (!isCi && !allowNonCi) {
@@ -124,6 +142,21 @@ async function main() {
   if (dryRun) {
     console.log(`[perf-baseline-ci] --dry-run：${runFiles.length} 轮采集完成，未写入 baselines.json`)
     console.log(`[perf-baseline-ci] 快照目录：${runsDir}`)
+    return
+  }
+
+  // 多 runner 采样模式：只把读数导出到指定目录，由汇总 job 统一合并。
+  // 每轮一个文件（而不是合成一份），让合并端仍按「N 份读数取中位数」的老口径工作。
+  if (outDir) {
+    const target = path.resolve(frontendDir, outDir)
+    await rm(target, { recursive: true, force: true })
+    await mkdir(target, { recursive: true })
+    for (const [index, file] of runFiles.entries()) {
+      await copyFile(file, path.join(target, `run-${index + 1}.json`))
+    }
+    console.log(
+      `[perf-baseline-ci] --out：${runFiles.length} 轮读数已导出到 ${target}（未写 baselines.json，交由汇总 job 合并）`,
+    )
     return
   }
 

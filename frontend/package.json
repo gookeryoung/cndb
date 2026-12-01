@@ -12,6 +12,7 @@
     "bundle:budget:update": "node scripts/bundle-budget.mjs --update",
     "perf:baseline": "node scripts/perf-baseline.mjs",
     "perf:baseline:ci": "node scripts/perf-baseline-ci.mjs",
+    "perf:baseline:merge": "node scripts/perf-baseline-merge.mjs",
     "preview": "vite preview",
     "typecheck": "tsc -b --noEmit --incremental",
     "lint": "eslint . --cache --cache-location .eslintcache",
