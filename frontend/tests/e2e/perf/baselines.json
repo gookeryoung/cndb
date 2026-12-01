@@ -2,44 +2,44 @@
   "$comment": "性能旅程基线（ADR 0116 C1）。按环境分 local / ci，键为旅程名，值为各指标基线；缺失的旅程或指标只记录不判 FAIL。回填方式：连续 3 次同环境读数取中位数后由 scripts/perf-baseline.mjs 写入，禁止手改数字。2026-12-01 LCP 测法修正（改为 page.goto 直达目标页，避免点击关闭 LCP 观测窗口）后 ci 段已清空，待 workflow_dispatch 跑 perf-baseline job 用真 runner 读数重采。",
   "local": {
     "coldGrid": {
-      "lcp": 872,
-      "fcp": 700,
-      "jsBytes": 1104349,
+      "lcp": 960,
+      "fcp": 960,
+      "jsBytes": 1104530,
       "cssBytes": 31081,
       "fontBytes": 112109,
-      "totalBytes": 1257992
+      "totalBytes": 1258181
     },
     "documentView": {
-      "lcp": 740,
-      "fcp": 640,
-      "jsBytes": 839973,
+      "lcp": 756,
+      "fcp": 648,
+      "jsBytes": 840088,
       "cssBytes": 31081,
       "fontBytes": 112109,
-      "totalBytes": 1007005
+      "totalBytes": 1007132
     },
     "gridInteraction": {
-      "lcp": 688,
-      "fcp": 688,
-      "jsBytes": 1104349,
+      "lcp": 672,
+      "fcp": 672,
+      "jsBytes": 1104530,
       "cssBytes": 31081,
       "fontBytes": 112109,
-      "totalBytes": 1259134
+      "totalBytes": 1259323
     },
     "gridPaging": {
-      "lcp": 696,
-      "fcp": 696,
-      "jsBytes": 1104349,
+      "lcp": 676,
+      "fcp": 676,
+      "jsBytes": 1104530,
       "cssBytes": 31081,
       "fontBytes": 112109,
-      "totalBytes": 1257992
+      "totalBytes": 1258181
     },
     "gridInlineEdit": {
-      "lcp": 692,
-      "fcp": 692,
-      "jsBytes": 1104349,
+      "lcp": 696,
+      "fcp": 696,
+      "jsBytes": 1104530,
       "cssBytes": 31081,
       "fontBytes": 112109,
-      "totalBytes": 1260148
+      "totalBytes": 1260337
     }
   },
   "ci": {
@@ -85,9 +85,9 @@
     }
   },
   "_meta": {
-    "environment": "ci",
+    "environment": "local",
     "runs": 3,
-    "reason": "GitHub 真 runner 连续 3 轮中位数（LCP 测法修正后首次重采，workflow_dispatch run 46540923269）",
-    "updatedAt": "2026-12-01T00:01:04.705Z"
+    "reason": "首屏假空态修复后本地 3 轮中位数（LCP 测法为 goto 直达 + 单一采集实现）",
+    "updatedAt": "2026-12-01T00:29:16.722Z"
   }
 }

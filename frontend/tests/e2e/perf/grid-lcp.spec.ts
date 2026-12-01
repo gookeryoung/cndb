@@ -19,6 +19,10 @@ import type { Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { getTableId, getWorkspaceId } from "../helpers/api";
+// LCP 采集只有一份实现（口径说明见 metrics.ts 文件头）：此前本文件在页面就绪后
+// 才建观察器、再多等 200ms，而无用户输入时 LCP 窗口始终开着，晚到的更大元素被计入，
+// 同一页面读出 1108~1260ms，而 journeys.spec.ts 是 668~680ms。
+import { collectMetrics, installObservers, navigationTiming } from "./metrics";
 
 const ANON = ["setup", "chromium-anon"];
 
@@ -104,44 +108,14 @@ test.describe("性能冒烟：进表页 LCP", () => {
     async ({ page }) => {
       test.skip(ANON.includes(test.info().project.name), "anon 项目跳过");
 
+      // 观察器必须在导航前注册：document 起点才能捕获早期 LCP 条目
+      await installObservers(page);
       await gotoGrid(page);
 
-      // 双 rAF + 200ms：等异步数据驱动的最大元素绘制落定，再从 buffered 时间线读最后一条 LCP
-      await page.evaluate(
-        () =>
-          new Promise<void>((resolve) =>
-            requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 200))),
-          ),
-      );
-
-      const metrics = await page.evaluate(() => {
-        return new Promise<{ lcp: number; detail: string }>((resolve) => {
-          let lcp = 0;
-          const observer = new PerformanceObserver((list) => {
-            for (const entry of list.getEntries()) {
-              if (entry.startTime > lcp) lcp = entry.startTime;
-            }
-          });
-          observer.observe({ type: "largest-contentful-paint", buffered: true });
-
-          setTimeout(() => {
-            observer.disconnect();
-            const [nav] = performance.getEntriesByType("navigation") as PerformanceNavigationTiming[];
-            const fcpEntry = performance
-              .getEntriesByName("first-contentful-paint")
-              .at(-1);
-            resolve({
-              lcp,
-              detail: JSON.stringify({
-                ttfb: Math.round(nav.responseStart),
-                fcp: fcpEntry ? Math.round(fcpEntry.startTime) : null,
-                domContentLoaded: Math.round(nav.domContentLoadedEventEnd),
-                load: Math.round(nav.loadEventEnd),
-              }),
-            });
-          }, 200);
-        });
-      });
+      // 采集口径与 journeys.spec.ts 完全一致（共用 metrics.ts）：
+      // 在「就绪 + 双 rAF + 200ms」这一个固定时刻读一次，不再额外等待。
+      const metrics = await collectMetrics(page);
+      const detail = await navigationTiming(page);
 
       // 失败时把 TTFB/FCP/DCL/load 一并带出，便于区分是后端慢还是前端渲染慢
       const { limit, source } = resolveLcpLimit();
@@ -153,13 +127,13 @@ test.describe("性能冒烟：进表页 LCP", () => {
       } else {
         expect(
           metrics.lcp,
-          `LCP=${Math.round(metrics.lcp)}ms，阈值 ${limit}ms（${source}），导航计时 ${metrics.detail}`,
+          `LCP=${Math.round(metrics.lcp)}ms，阈值 ${limit}ms（${source}），导航计时 ${detail}`,
         ).toBeLessThan(limit);
       }
       // 硬上限：与基线来源无关，采集模式也必须满足（真回归兜底）
       expect(
         metrics.lcp,
-        `LCP=${Math.round(metrics.lcp)}ms 超出硬上限 ${LCP_HARD_CAP_MS}ms，导航计时 ${metrics.detail}`,
+        `LCP=${Math.round(metrics.lcp)}ms 超出硬上限 ${LCP_HARD_CAP_MS}ms，导航计时 ${detail}`,
       ).toBeLessThan(LCP_HARD_CAP_MS);
     },
   );

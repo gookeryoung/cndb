@@ -196,3 +196,14 @@ Related: `frontend/src/main.tsx`、`frontend/src/components/ProtectedRoute.tsx`�
   - 基线处置：`local` 段用新测法 3 轮中位数经 `perf-baseline.mjs` 重采（lcp 冷进表 872 / 文档 740 / 交互 688 / 翻页 696 / 内联编辑 692）。**`ci` 段已清空**——旧值是旧测法采的，与新测法不可比，且 ADR 明确禁止用本机读数冒充 runner；空段按既有口径「缺失只记录不判 FAIL」，故 CI 立即恢复绿，等 `workflow_dispatch` 跑 `perf-baseline` job（`inputs.perf_baseline_runs>0`）用真 runner 读数回填。
   - **口径约束（后续改性能用例必读）**：document 级指标（lcp / fcp）的旅程**不得包含任何点击**，否则窗口提前关闭、量到上一页。要进目标页就 `page.goto` 直达并用 `data-testid` 等就绪信号等待；只有在量「交互后」指标（INP / eventMax / longTask）时才允许点击，且此时不应再断言 document 级 lcp/fcp。
   - 验证：`tests/e2e/perf/journeys.spec.ts` + `grid-lcp.spec.ts` 共 7 例，CI 模式 3 轮全绿（`ci` 段空 → 只记录）、本地模式 3 轮全绿（对重采后的 `local` 段判定）；读数从「480/820 随机双峰」收敛到 660~792 的窄区间。
+- **已修复（2026-12-01 续）：表页首屏渲染假空态，用户可见且污染 LCP**。把 `grid-lcp` 与 `journeys` 统一到一份采集实现后，两个 spec 仍差 140~200ms，继续追到真正的 LCP 元素是 `DIV.ant-empty-description`（7650px）。埋点时间线（员工表，3 轮一致）：
+  ```
+  loading-shown  t=106
+  lcp  924ms  P.
+  empty-shown  t=1061   ← 渲染「这张表还没有数据」
+  lcp 1084ms  DIV.ant-empty-description
+  rows-shown   t=1137   ← 真实行才到位
+  ```
+  根因是 `GridPage` 用 `isLoading`（只覆盖表**元数据**查询 `useTable`）决定渲染骨架屏；元数据一回来就挂 `GridTableSection`，而**行数据仍在请求**（`rowsFetching` 以 `loading` 传给 antd Table）。antd 的 `loading` 只叠一层 spin，`locale.emptyText` 仍会进 DOM 并参与绘制，于是用户先看到「这张表还没有数据」闪一下、再被真实行替换 —— 这不只是性能问题，是**可见的交互缺陷**（每张有数据的表首次打开都会闪）。修复：`gridTableSection.tsx` 的 `emptyText` 改为「首屏取数中（`isLoading && rows.length === 0`）渲染骨架占位 `grid-first-load-placeholder`，否则才是真空态 `grid-empty-state`」；新增 `gridTableSection.emptyState.test.tsx` 3 例钉住三条分支（取数中不显示空态 / 取数完且无数据才显示 / 已有行时都不显示）。
+- **采集实现收敛为一份（2026-12-01 续）**：`grid-lcp.spec.ts` 与 `journeys.spec.ts` 测的是**同一个**「冷启动进表」旅程，此前各写一套采集，等待时长还不一致（`grid-lcp` 在页面就绪后才建观察器、再多等 200ms），同一页面读出 680 vs 1136，两条用例对同一份基线得出相反结论。现统一到 `tests/e2e/perf/metrics.ts`（`installObservers` / `collectMetrics` / `navigationTiming`），两处只调用、不再各自实现。**口径**：观察器必须在导航前用 `addInitScript` 注册（document 起点才能捕获早期条目），并在「就绪信号 + 双 rAF + 200ms」这一个固定时刻读一次；LCP 在无用户输入时不会自行收敛，任何「再多等一会儿」都会把更晚的候选算进来，让读数变成等待时长的函数。改等待时长必须同时重采基线。
+- 基线：修复假空态后 `local` 段用 3 轮中位数重采（coldGrid 960 / documentView 756 / gridInteraction 672 / gridPaging 676 / gridInlineEdit 696；`coldGrid` 单跑约 940~960、与其它旅程同进程合跑约 680，采集命令与门禁命令一致）。`ci` 段仍是 run 46540923269 的真 runner 读数，**假空态修复会显著降低它**，需再跑一次 `workflow_dispatch`（`perf_baseline_runs=3`）刷新；在此之前 `ci` 门禁偏松（基线偏高约 100~400ms），不会误报。

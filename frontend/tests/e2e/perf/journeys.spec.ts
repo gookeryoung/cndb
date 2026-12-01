@@ -16,6 +16,12 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import path from "node:path"
 import { getTableId, getWorkspaceId } from "../helpers/api"
 import { publishedDocUrl } from "./docFixtures"
+// LCP / 资源指标采集只有一份实现（口径说明见 metrics.ts 文件头）：
+// 此前 journeys 与 grid-lcp 各写一套、等待时长不同，同一页面读出 680 vs 1136。
+import { collectMetrics, installObservers } from "./metrics"
+import type { CoreMetrics } from "./metrics"
+
+type JourneyMetrics = CoreMetrics
 
 const ANON = ["setup", "chromium-anon"]
 /**
@@ -68,90 +74,10 @@ const BASELINE_PATH = path.resolve(process.cwd(), "tests/e2e/perf", "baselines.j
  */
 const CAPTURE_ONLY = process.env.PERF_BASELINE_CAPTURE === "1"
 
-interface JourneyMetrics {
-  lcp: number
-  fcp: number
-  ttfb: number
-  longTaskMax: number
-  longTaskCount: number
-  eventMax: number
-  eventCount: number
-  jsBytes: number
-  cssBytes: number
-  fontBytes: number
-  totalBytes: number
-}
-
 type Environment = "local" | "ci"
 
 function environment(): Environment {
   return process.env.CI ? "ci" : "local"
-}
-
-/** 页面初始化时注册观测器：LCP / longtask / event timing（buffered 覆盖早期条目） */
-async function installObservers(page: Page): Promise<void> {
-  await page.addInitScript(() => {
-    const w = window as unknown as {
-      __perfLcp: number
-      __perfLongTasks: Array<{ d: number; t: number }>
-      __perfEvents: Array<{ d: number; t: number }>
-    }
-    w.__perfLcp = 0
-    w.__perfLongTasks = []
-    w.__perfEvents = []
-    new PerformanceObserver((list) => {
-      for (const entry of list.getEntries()) {
-        if (entry.startTime > w.__perfLcp) w.__perfLcp = entry.startTime
-      }
-    }).observe({ type: "largest-contentful-paint", buffered: true })
-    new PerformanceObserver((list) => {
-      for (const entry of list.getEntries()) {
-        w.__perfLongTasks.push({ d: entry.duration, t: entry.startTime })
-      }
-    }).observe({ type: "longtask", buffered: true })
-    new PerformanceObserver((list) => {
-      for (const entry of list.getEntries()) {
-        w.__perfEvents.push({ d: entry.duration, t: entry.startTime })
-      }
-    }).observe({ type: "event", buffered: true, durationThreshold: 16 } as PerformanceObserverInit)
-  })
-}
-
-/** 等异步数据驱动的绘制落定后收集指标（双 rAF + 200ms，与 grid-lcp 一致） */
-async function collectMetrics(page: Page): Promise<JourneyMetrics> {
-  await page.evaluate(
-    () =>
-      new Promise<void>((resolve) =>
-        requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 200))),
-      ),
-  )
-  return page.evaluate(() => {
-    const w = window as unknown as {
-      __perfLcp: number
-      __perfLongTasks: Array<{ d: number }>
-      __perfEvents: Array<{ d: number }>
-    }
-    const [nav] = performance.getEntriesByType("navigation") as PerformanceNavigationTiming[]
-    const fcpEntry = performance.getEntriesByName("first-contentful-paint").at(-1)
-    const resources = performance.getEntriesByType("resource") as PerformanceResourceTiming[]
-    const sum = (pattern: RegExp) =>
-      resources
-        .filter((entry) => pattern.test(entry.name))
-        .reduce((total, entry) => total + (entry.transferSize || 0), 0)
-    return {
-      lcp: Math.round(w.__perfLcp || 0),
-      fcp: fcpEntry ? Math.round(fcpEntry.startTime) : 0,
-      ttfb: nav ? Math.round(nav.responseStart) : 0,
-      longTaskMax: Math.round(Math.max(0, ...w.__perfLongTasks.map((item) => item.d))),
-      longTaskCount: w.__perfLongTasks.length,
-      eventMax: Math.round(Math.max(0, ...w.__perfEvents.map((item) => item.d))),
-      eventCount: w.__perfEvents.length,
-      jsBytes: sum(/\.js(\?|$)/),
-      cssBytes: sum(/\.css(\?|$)/),
-      fontBytes: sum(/\.woff2(\?|$)/),
-      totalBytes: resources.reduce((total, entry) => total + (entry.transferSize || 0), 0),
-    }
-  })
 }
 
 function readBaselines(): Record<string, Record<string, Partial<JourneyMetrics>>> {

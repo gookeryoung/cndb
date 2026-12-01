@@ -7,7 +7,7 @@
  */
 
 import { useCallback, useMemo, useRef, useState } from 'react'
-import { Table, Button, Empty, Pagination, type TableProps } from 'antd'
+import { Table, Button, Empty, Pagination, Skeleton, type TableProps } from 'antd'
 import { PlusOutlined } from '@ant-design/icons'
 import type { RowResponse } from '@/api'
 import type { TableScrollTarget } from './cells/useNewRowAutoScroll'
@@ -196,7 +196,17 @@ export default function GridTableSection({
         ref={tableRef as any}
         rowKey="id" className={`cn-table cn-table-${settings.density}`} size={densityToSize(settings.density)} loading={isLoading} columns={sortableColumns}
         locale={{
-          emptyText: (
+          // 首屏行数据未到时**不得**渲染空态：`loading` 只让 antd 叠一层 spin，空态的
+          // description 仍会进 DOM 并参与绘制，于是用户先看到「这张表还没有数据」闪一下、
+          // 再被真实行替换。实测（2026-12-01，员工表）：loading 106ms → 假空态 1061ms
+          // → 真实行 1137ms，且该空态的 `ant-empty-description`（7650px）成为 LCP 元素，
+          // 把「进表页 LCP」门禁的读数从 ~700ms 抬到 ~1100ms。
+          // 首屏无行且正在取数时渲染骨架占位，与「确实没有数据」区分开。
+          emptyText: isLoading && rows.length === 0 ? (
+            <div style={{ padding: '32px 0' }} data-testid="grid-first-load-placeholder">
+              <Skeleton active paragraph={{ rows: 4 }} title={false} />
+            </div>
+          ) : (
             <div style={{ padding: '32px 0' }} data-testid="grid-empty-state">
               <Empty description="这张表还没有数据，点击下方按钮录入第一行，或通过「更新」批量导入" />
               <Button
