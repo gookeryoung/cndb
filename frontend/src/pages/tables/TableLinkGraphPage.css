@@ -349,10 +349,13 @@
   color: var(--cn-text-primary);
 }
 
+/* 字段区**不滚动**：卡片高度由 schemaLayout.cardHeight 精确算出（表头 + 行数 × 行高 +
+ * 内边距 + 提示行），再多字段也只截断成「还有 N 个字段」一行 —— 需求明确「数据表面板
+ * 不应再出现滚动条」。内层滚动还会在拖动 / 缩放的画布上抢走滚轮事件。 */
 .cn-tgraph-schema-card-body {
   flex: 1;
   min-height: 0;
-  overflow: auto;
+  overflow: hidden;
   padding: var(--cn-space-xs) 0;
 }
 
@@ -361,6 +364,15 @@
   display: block;
   padding: 0 var(--cn-space-sm);
   font-size: var(--cn-text-2xs);
+}
+
+/* 提示行高度与 SCHEMA_CARD_MORE_HEIGHT 对齐，否则卡片内会多出 / 少掉一截 */
+.cn-tgraph-schema-card-more {
+  height: 18px;
+  line-height: 18px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .cn-tgraph-schema-row {

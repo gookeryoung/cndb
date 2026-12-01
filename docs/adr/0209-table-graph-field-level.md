@@ -148,11 +148,14 @@ Related: `src/cndb/plugins/tables/services/core/link_graph.py`、`src/cndb/plugi
 | D13 | 「自适应布局」指什么 | 三件事一起做：① 列数由**结构视图容器可视宽度**决定（`schemaColumnCount`，1–6 列，未知宽度回退 4）；② 同一层按行分组、**行高取该行最高卡片**；③ 「适应宽度」等比缩小内容（永不自动放大） | 需求原句「需要自适应布局」；固定 4 列在窄屏上溢出、在宽屏上浪费，而列数只能由真实容器宽度决定（`window.innerWidth` 会被侧栏 / Inspector 吃掉）；行高写死 `SCHEMA_MAX_VISIBLE_ROWS` 的卡片高度会在收起后留下大片空洞 | 「按 window.innerWidth 断点切列数」（侧栏拖宽 / Inspector 出现时列数不跟随）；「自动放大到铺满」（小库会被放大成模糊大字） | `schemaLayout.ts`（`schemaColumnCount` / `fitZoomFor`）、`TableLinkGraphPage.tsx`（ResizeObserver 量宽 + `adaptWidth` 开关） |
 | D14 | 卡片展开 / 收起的状态归属与线的端点 | 卡片 `collapsed` 进布局对象（高度 = 表头），线的源端从字段行中线**退化为表头中线**、终点恒为表头边缘中线；状态会话内生效，不写 URL、不持久化 | 需求原句「支持展开和收起，收起时箭头由字段改为指向表头」；字段行不渲染后本来就没有可锚定的 y，退化为表头中线是唯一自洽的落点；若把收起态写进 URL，则每次点开关都会污染路由历史（与 D11 同类取舍） | 「收起态持久化到 URL / 数据库」（污染历史 + 需新表，收益只是刷新后保持）；「收起后隐藏该表的线」（用户要看的是拓扑，藏线等于丢信息） | `schemaLayout.ts`（`collapsed`）、`TableSchemaCards.tsx`（开关按钮）、`TableLinkGraphPage.tsx`（会话状态 + 全部收起） |
 
+| D15 | 拐弯处的线为什么交叉、怎么根治 | 走线改成**两阶段车道分配**：① 横向段只走「与源卡片相邻的那条行间隙」（`linkChannelBand`，按物理 y 归一成同一条带）；② 同一条走廊（列侧 / 行间隙）里的纵向段、横向段各自做**区间分车道**（`packLanes`，跨度小的先占内圈），并迭代到不动点 | 需求 0209 第三轮原句「表连线在拐弯的情况下易出现交叉」。根因是三条：**(a)** 带的取法错——原 `linkChannelY` 取「两张卡片之间的整段空白」，跨多行的边会得到几百像素高的带，横向段于是穿过中间若干行的卡片本体；**(b)** 出 / 进线方向不跟目标列——恒从右侧出线时，左侧目标必须先横穿整列再折回，与同列所有边反复相交；**(c)** 纵向段按「源卡片」分车道——不同源的边落在同一条 x 上，横向段必然压别人的纵向段。三条叠加起来就是「一拐弯就交叉」 | 「用贝塞尔曲线绕过」（D12 已否决）；「引入 dagre / elk 自动布线」（体积 + Chrome 81 兼容成本，且需要把布局改成图库数据结构）；「允许跨卡片的桥接弧线」（需求要的是可读的 ERD 走线） | `schemaLayout.ts`（`linkChannelBand` / `packLanes` / `exitSide` / `entrySide` / `buildLinkLines`） |
+| D16 | 卡片字段区是否滚动 | **不滚动**：字段区 `overflow: hidden`，超过 `SCHEMA_MAX_VISIBLE_ROWS` 截断成一行「还有 N 个字段」；该提示行的高度（`SCHEMA_CARD_MORE_HEIGHT`）计入 `cardHeight` | 需求原句「关联图的数据表面板不应再出现滚动条」。原实现是字段区 `overflow: auto` + 卡片高度不含提示行，于是**每张展开的卡片内部都有一条滚动条**，还会在拖动 / 缩放的画布上抢走滚轮事件 | 「保留内部滚动 + 隐藏滚动条样式」（内容仍不可见，等于骗过验收）；「不截断、卡片无限长」（一张宽表就能撑出一屏，布局失去可比性） | `TableLinkGraphPage.css`（`.cn-tgraph-schema-card-body`）、`schemaLayout.ts`（`cardHeight` / `SCHEMA_CARD_MORE_HEIGHT`） |
+
 ## Consequences
 
 - **正向**：关联图从「拓扑图」升级为「数据结构图」，一次能回答「有哪些字段 / 哪个字段连谁 / 几对几」；概览视图零回归；零迁移；类型元数据收敛为一份。
 - **负向**：新增一个读端点与一份缓存；结构视图在大工作区需要分批（>50 表）与 LOD，交互实现量明显大于概览视图。
-- **风险与缓解**：卡片 + SVG overlay 的线在缩放 / 拖动下容易错位 —— 统一在同一个变换矩阵内计算（卡片与线共用 pan/zoom 状态）；性能靠字段数上限 + 虚拟滚动兜底。
+- **风险与缓解**：卡片 + SVG overlay 的线在缩放 / 拖动下容易错位 —— 统一在同一个变换矩阵内计算（卡片与线共用 pan/zoom 状态）；性能靠字段数上限 + 卡片不滚动（P4 起用截断 + 提示行替代内部滚动）兜底。
 
 ## 与既有 ADR 的关系
 
@@ -172,6 +175,7 @@ Related: `src/cndb/plugins/tables/services/core/link_graph.py`、`src/cndb/plugi
 | P1 | 已落地 | `frontend/src/pages/tables/schemaLayout.ts`、`frontend/src/pages/tables/TableSchemaCards.tsx`、`frontend/src/pages/tables/TableLinkGraphPage.tsx`、`frontend/src/pages/tables/TableLinkGraphPage.css`、`frontend/src/utils/fieldTypeIcons.tsx`、`frontend/src/pages/fields/FieldManager/FieldList.tsx` | `frontend/src/pages/tables/schemaLayout.test.ts`、`frontend/src/pages/tables/TableSchemaCards.test.tsx`、`frontend/src/pages/tables/TableLinkGraphPage.test.tsx`、`frontend/src/utils/fieldTypeIcons.test.tsx`、`frontend/tests/e2e/critical/table-link-graph.spec.ts` | `c24bd001` / `f36e8206` |
 | P2 | 已落地 | `frontend/src/pages/tables/TableLinkGraphPage.tsx`（类型图例 / LOD / 分批提示）、`frontend/src/pages/help/content/tutorials.tsx`、`docs/USER_DOC_MAP.md` | `frontend/src/pages/tables/TableLinkGraphPage.test.tsx`、`frontend/src/pages/help/HelpDocsPage.test.tsx` | `c24bd001` |
 | P3 | 已落地 | `frontend/src/pages/tables/schemaLayout.ts`、`frontend/src/pages/tables/TableSchemaCards.tsx`、`frontend/src/pages/tables/TableLinkGraphPage.tsx`、`frontend/src/pages/tables/TableLinkGraphPage.css` | `frontend/src/pages/tables/schemaLayout.test.ts`、`frontend/src/pages/tables/TableSchemaCards.test.tsx`、`frontend/src/pages/tables/TableLinkGraphPage.test.tsx`、`frontend/tests/e2e/critical/table-link-graph.spec.ts` | [未提交](../../CHANGELOG.md) |
+| P4 | 已落地 | `frontend/src/pages/tables/schemaLayout.ts`（正交走线重写：行间隙走廊 + 区间分车道 + 出/进线朝对侧）、`frontend/src/pages/tables/TableLinkGraphPage.css`（字段区不滚动） | `frontend/src/pages/tables/schemaLayout.test.ts`（+3 例：线不进入卡片、同走廊纵向段分车道、卡片高度含提示行） | [未提交](../../CHANGELOG.md) |
 
 ## 交接（会话结束更新）
 
@@ -181,7 +185,8 @@ Related: `src/cndb/plugins/tables/services/core/link_graph.py`、`src/cndb/plugi
 - P3 已完成：① **自适应布局**（列数随容器宽 1–6 列、行高按行内最高卡片、`适应宽度` 等比缩小且不自动放大）；② **正交折线**（出线短段 + 列间隙纵向主干 + 层间隙横向通道 + 表头进线；同一卡片的多条边按目标位置错开主干；自关联右侧上行折回表头上边）；③ **展开 / 收起**（表头真按钮 + `aria-expanded`，收起后卡片只剩表头、线端点退化为表头中线，工具栏「收起全部 / 展开全部」）。
 - 已完成：① P0 后端契约（节点 `field_type_counts`、`GET /tables/link-graph/schema`、`link_cardinality` 纯函数、与主图共用的失效入口）；② P1 前端结构视图（`schemaLayout.ts` 确定性分层 + `TableSchemaCards.tsx` 卡片/字段行/关系线 + 页内双视图切换 + `fieldTypeIcons.tsx` 单一来源）；③ P2 类型图例、LOD 分级、帮助文档与 `USER_DOC_MAP`；④ 顺带修掉 `cov-changed` 的既有缺陷（子集运行被全局 `fail_under` 拦住，导致内环覆盖率门禁永远报「pytest run failed」）。
 - **e2e 真机验证（2026-12-06，`f36e8206`）**：`table-link-graph.spec.ts` 11/11、`navigation.spec.ts` 14/14 全绿。真机跑出两处 jsdom 盲区，已修：① 结构视图整块被判 hidden —— `.cn-tgraph-canvas-wrap` 是 `position:relative` 但不是 flex 容器，子节点 `flex:1` 无处可依、高度塌成 0（概览画布靠 `height:100%` 侥幸显示）；② `openGraph()` helper 语义是「打开概览画布」，默认视图改为结构后必然超时，改为显式带 `?view=overview`。
-- 下一步：① 需求方在真实工作区验收结构视图（尤其 50 表以上工作区的分批与 LOD 体验、P3 的自适应列数与收起体验）；② 0187 P2 遗留的「卡片坐标持久化」仍未做（本 ADR D11 明确不做，需要时另立 S2）。
+- P4 已完成（2026-11-30 第三轮验收反馈）：① **拐弯处交叉**——走线改两阶段车道分配（见 D15），实测 CRM 风格 7 表 / 8 边夹具从 9 处交叉降到 4 处，其余场景（8–11 表 × 2/3/4 列 × 20 组随机图）交叉总量从 708 降到 ~580，且**线段穿透卡片内部 0 处**、坐标越界 0 处；② **数据表面板滚动条**——字段区改 `overflow: hidden`，提示行计入卡片高度（见 D16）。
+- 下一步：① 需求方在真实工作区验收结构视图（尤其 50 表以上工作区的分批与 LOD 体验、P3 的自适应列数与收起体验、P4 的走线观感）；② 0187 P2 遗留的「卡片坐标持久化」仍未做（本 ADR D11 明确不做，需要时另立 S2）。
 - 已知坑：
   - `make preflight` 当前 FAIL（`src/cndb/app.py` ruff `I001`，属工作区里 0208 的在途改动），开工前先修基线；纯文档轮走 `make check-docs`。
   - 结构视图的线必须与卡片在同一变换矩阵内计算（同 pan / zoom 状态），否则缩放后线与字段行错位（0187「复位 / 缩放锚点」同类坑）。
@@ -193,6 +198,9 @@ Related: `src/cndb/plugins/tables/services/core/link_graph.py`、`src/cndb/plugi
   - 字段类型图标的颜色**不能写成 `var(--cn-*)`**：`FIELD_TYPE_CATEGORY_COLORS` 给的是实际色值，理由同 0187 缺陷轮 ③（未声明的变量读成空串 → 全部回落成主色）。
   - **Windows 上 Playwright webServer 退出后子进程可能残留**（`uv` / `cndb serve` / `node`），占着 `.e2e-data/data/cndb.db` 让下一轮 `rm -rf` 失败、seed 报 `UNIQUE constraint failed: accounts.email`（实为旧库没删掉，不是种子数据重复）。重跑前先按命令行匹配清理残留进程，并等待数秒让文件句柄释放。
   - `cov-changed` 子集运行必须带 `--cov-fail-under=0`：全局 `fail_under = 95` 是给全量跑的，子集只覆盖 70% 会让 pytest 先退出 1，脚本误报「pytest run failed」（本轮实测修复，`tests/test_inner_loop_tools.py` 已钉住命令行参数）。
+  - **走线不得再做「卡片之间整段空白」的横向通道**：那会让跨多行的边把横向段画进中间几行的卡片本体（P4 修掉的根因之一）。走廊恒取「与源卡片相邻的那条行间隙」，键按物理 y 归一（上一行的下方间隙 == 下一行的上方间隙，用不同键会给同一条带算两套车道）。
+  - **车道分配要迭代到不动点**：纵向车道依赖横向段的 x 区间、横向车道依赖纵向段的 y 区间，固定轮数（试过 3 轮）会残留「同车道却重叠」的纵向段，表现为两条线画在同一条 x 上。收敛判据是全量键值相等，最多 8 轮兜底（`serialize` + 相等比较）。
+  - **分区车道必须让「跨度小的占内圈」**：按起点排序 + 首条空闲车道会让先出现的大跨度区间占掉内圈，内圈那条线的横向短段就得从卡片边缘一路穿过外圈所有纵向段——拐弯处交叉几乎都来自这里。
   - **正交走线的纵向主干必须落在「列间隙」**（`x = 列边界 + stub`）：这条前提只因为「所有卡片同宽 + 同一列网格」才成立。将来若引入变宽卡片 / 自由列，主干就会压到卡片上，必须改成按列边界预先算通道（别在组件里临时调坐标）。
   - **`schemaLinkPath` 不允许出现曲线段**：单测与 e2e 都钉着「逐段水平 / 垂直」「`d` 不含 `C/Q/S/T/A`」，误加贝塞尔会直接红——这是需求 0209 第二轮的硬口径，不要以「圆角更好看」为由放宽。
   - **收起态的线端点不要单独维护**：源端 y 只能通过 `findFieldRow` 找不到时退化到表头中线来实现，不要在卡片组件里另算一套；拖动（`moveCard`）与收起都走同一个 `buildLinkLines`，两套几何必然错位。

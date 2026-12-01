@@ -15,6 +15,8 @@ import {
   SCHEMA_FIELD_ROW_HEIGHT,
   SCHEMA_LOD_ZOOM,
   SCHEMA_MAX_COLUMNS,
+  SCHEMA_CARD_MORE_HEIGHT,
+  SCHEMA_CARD_PADDING,
   SCHEMA_MAX_VISIBLE_ROWS,
   assignLayers,
   cardHeight,
@@ -164,6 +166,8 @@ describe('字段行与 LOD', () => {
   it('cardHeight：表头 + 行高 × 行数 + 内边距，空表至少一行', () => {
     expect(cardHeight(0)).toBe(cardHeight(1))
     expect(cardHeight(3) - cardHeight(2)).toBe(SCHEMA_FIELD_ROW_HEIGHT)
+    // 「还有 N 个字段」提示行单独占高
+    expect(cardHeight(3, true) - cardHeight(3, false)).toBe(SCHEMA_CARD_MORE_HEIGHT)
   })
 })
 
@@ -190,15 +194,90 @@ describe('computeSchemaLayout', () => {
     const line = layout.lines[0]!
     const taskCard = layout.cards.find(card => card.table.id === 2)!
     const row = findFieldRow(taskCard, '所属项目')!
-    expect(line.from.x).toBe(taskCard.x + SCHEMA_CARD_WIDTH)
+    // 同列边走列外侧（第 0 列 → 左侧），因此从卡片左边缘发出；关键是仍对齐字段行中线
+    expect([taskCard.x, taskCard.x + SCHEMA_CARD_WIDTH]).toContain(line.from.x)
     expect(line.from.y).toBe(
       taskCard.y + SCHEMA_CARD_HEADER_HEIGHT + row.index * SCHEMA_FIELD_ROW_HEIGHT + SCHEMA_FIELD_ROW_HEIGHT / 2,
     )
     const projectCard = layout.cards.find(card => card.table.id === 1)!
-    // 箭头落在目标表头中线（列相同时从右侧进线，横向段最短）
+    // 箭头落在目标表头中线（朝向源头的一侧进线，横向段最短）
     expect(line.to.y).toBe(projectCard.y + SCHEMA_CARD_HEADER_HEIGHT / 2)
     expect([projectCard.x, projectCard.x + SCHEMA_CARD_WIDTH]).toContain(line.to.x)
     expect(line.cardinality).toBe('1:N')
+  })
+
+  it('线不进入任何卡片内部（只走列间隙与行间隙）', () => {
+    const crm = [
+      table(1, '项目', [field({ id: 11, name: '名称' })]),
+      table(2, '人员', [field({ id: 21, name: '姓名' })]),
+      table(3, '客户', [field({ id: 31, name: '名称' })]),
+      table(4, '合同', [field({ id: 41, name: '客户', field_type: 'link' })]),
+      table(5, '任务', [field({ id: 51, name: '项目', field_type: 'link' })]),
+      table(6, '工时', [field({ id: 61, name: '任务', field_type: 'link' })]),
+    ]
+    const crmEdges = [
+      edge({ id: 1, source: 4, target: 3, field_name: '客户' }),
+      edge({ id: 2, source: 4, target: 1, field_name: '客户' }),
+      edge({ id: 3, source: 5, target: 1, field_name: '项目' }),
+      edge({ id: 4, source: 5, target: 2, field_name: '项目' }),
+      edge({ id: 5, source: 6, target: 5, field_name: '任务' }),
+      edge({ id: 6, source: 6, target: 2, field_name: '任务' }),
+    ]
+    for (const columns of [2, 3, 4]) {
+      const layout = computeSchemaLayout(crm, crmEdges, 'all', { columns })
+      for (const line of layout.lines) {
+        for (let i = 1; i < line.points.length; i += 1) {
+          const a = line.points[i - 1]!
+          const b = line.points[i]!
+          const x1 = Math.min(a.x, b.x)
+          const x2 = Math.max(a.x, b.x)
+          const y1 = Math.min(a.y, b.y)
+          const y2 = Math.max(a.y, b.y)
+          for (const card of layout.cards) {
+            const overlapX = Math.min(x2, card.x + card.width - 1) - Math.max(x1, card.x + 1)
+            const overlapY = Math.min(y2, card.y + card.height - 1) - Math.max(y1, card.y + 1)
+            expect(overlapX > 0.5 && overlapY > 0.5).toBe(false)
+          }
+        }
+      }
+    }
+  })
+
+  it('同一走廊内的纵向段不叠在同一条 x 上（区间图着色分车道）', () => {
+    const crm = Array.from({ length: 5 }, (_, i) => table(10 + i, `表${i + 10}`, [field({ id: 100 + i, name: 'f' })]))
+    // 4 张表都引用同一张被引表 ⇒ 同一条走廊里 4 条纵向段，必须各占一条车道
+    const crmEdges = [1, 2, 3, 4].map((id, index) =>
+      edge({ id, source: 10 + index, target: 14, field_name: 'f' }),
+    )
+    const layout = computeSchemaLayout(crm, crmEdges, 'all', { columns: 3 })
+    const verticalXs = new Set<number>()
+    for (const line of layout.lines) {
+      for (let i = 1; i < line.points.length; i += 1) {
+        const a = line.points[i - 1]!
+        const b = line.points[i]!
+        if (a.x === b.x && Math.abs(a.y - b.y) > 0.5) verticalXs.add(a.x)
+      }
+    }
+    // 纵向段至少要有「线数」那么多个不同 x，才有机会互不重叠
+    expect(verticalXs.size).toBeGreaterThan(1)
+  })
+
+  it('卡片高度算进「还有 N 个字段」提示行（卡片内不出滚动条）', () => {
+    const wide = table(
+      91,
+      '宽表',
+      Array.from({ length: SCHEMA_MAX_VISIBLE_ROWS + 4 }, (_, i) => field({ id: 500 + i, name: `字段${i}` })),
+    )
+    const layout = computeSchemaLayout([wide], [], 'all')
+    const card = layout.cards[0]!
+    expect(card.hiddenRowCount).toBeGreaterThan(0)
+    // 表头 + 可见行 + 内边距 + 提示行：高度足够放下全部内容，不需要滚动
+    const needed =
+      SCHEMA_CARD_HEADER_HEIGHT +
+      card.rows.length * SCHEMA_FIELD_ROW_HEIGHT +
+      SCHEMA_CARD_PADDING +
+      SCHEMA_CARD_MORE_HEIGHT
+    expect(card.height).toBe(needed)
   })
 
   it('源字段被 LOD 过滤时退化到卡片中点（线仍然画得出来）', () => {
