@@ -803,6 +803,32 @@ describe('AnalyticsPage', () => {
   })
 })
 
+describe('AnalyticsPage 未配置大模型时隐藏 AI 入口（需求 0069）', () => {
+  beforeEach(() => {
+    setupHandlers()
+    server.use(
+      http.get('/api/v1/llm/config', () => HttpResponse.json({
+        configured: false, base_url: '', model: '', has_api_key: false,
+        system_prompt: '', default_system_prompt: '',
+      })),
+    )
+  })
+
+  it('AI 生成面板与「AI 解读」按钮都不渲染', async () => {
+    renderPage('/w/1/analytics?template=7')
+    await waitTemplateLoaded()
+    await waitFor(() => expect(screen.getByTestId('analytics-run-btn')).toBeEnabled())
+    fireEvent.click(screen.getByTestId('analytics-run-btn'))
+    // 等到图表结果真的渲染出来，确认「没有 AI 按钮」不是「结果还没到」
+    await screen.findByTestId('analytics-summary-table', {}, { timeout: 5000 })
+
+    expect(screen.queryByTestId('analytics-ai-panel')).toBeNull()
+    expect(screen.queryByTestId('analytics-ai-explain')).toBeNull()
+    // 非 AI 的结果区仍在：隐藏的是入口，不是整块结果
+    expect(screen.getByTestId('chart-container')).toBeInTheDocument()
+  })
+})
+
 describe('AnalyticsPage 区块启用开关', () => {
   beforeEach(() => {
     setupHandlers()

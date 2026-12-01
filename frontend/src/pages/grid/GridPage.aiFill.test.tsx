@@ -12,8 +12,21 @@ import { http, HttpResponse } from 'msw'
 import { renderProviders } from '@/test/render-providers'
 import { preloadGridViews } from '@/test/preloadGridViews'
 import { server } from '@/test/msw'
+
 import { useTableSettingsStore } from '@/store/tableSettings'
 import GridPage from './GridPage'
+
+/** 覆盖 `/llm/config` 的 configured 值：走真实 `useLlmConfigured`，不 mock hook */
+function stubLlmConfigured(configured: boolean) {
+  server.use(http.get('/api/v1/llm/config', () => HttpResponse.json({
+    configured,
+    base_url: configured ? 'https://api.deepseek.com' : '',
+    model: configured ? 'deepseek-chat' : '',
+    has_api_key: configured,
+    system_prompt: '',
+    default_system_prompt: '',
+  })))
+}
 
 beforeAll(async () => {
   await preloadGridViews()
@@ -53,8 +66,13 @@ vi.mock('@/api/hooks', async (importOriginal) => {
   }
 })
 
-vi.mock('@/api', () => ({
-  tableApi: { get: vi.fn(), references: vi.fn(), aiFillField: vi.fn() },
+// AI 入口显隐的判定口径必须以真实 `useLlmConfigured` 为准，所以这里不 mock 它——
+// 只替换需要断言的 API 门面，其余导出沿用真实实现。
+vi.mock('@/api', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/api')>()
+  return {
+    ...actual,
+    tableApi: { get: vi.fn(), references: vi.fn(), aiFillField: vi.fn() },
   recordApi: { list: vi.fn(), create: vi.fn(), update: vi.fn(), bulkDelete: vi.fn(), bulkCreate: vi.fn() },
   viewApi: { list: vi.fn(), create: vi.fn(), update: vi.fn(), remove: vi.fn(), reorder: vi.fn() },
   auditApi: { list: vi.fn() },
@@ -63,8 +81,8 @@ vi.mock('@/api', () => ({
   },
   changeRequestsApi: { listGrouped: vi.fn().mockResolvedValue({ groups: [], ungrouped: [], total: 0 }) },
   isChangeRequestResponse: () => false,
-  useLlmConfigured: () => true,
-}))
+  }
+})
 
 beforeEach(() => {
   useTableSettingsStore.setState({ density: 'comfortable', defaultPageSize: 20 })
@@ -83,6 +101,15 @@ function renderGrid() {
 }
 
 describe('GridPage 列头 AI 填充接线', () => {
+  it('未配置大模型时不渲染列头 AI 入口（需求 0069）', async () => {
+    stubLlmConfigured(false)
+    renderGrid()
+    // 等表格真正渲染出列头，确认不是「还没渲染」造成的假通过
+    expect(await screen.findByText('姓名', {}, { timeout: 3000 })).toBeInTheDocument()
+    expect(screen.queryByTestId('header-ai-fill-2')).toBeNull()
+    expect(screen.queryByTestId('header-ai-fill-1')).toBeNull()
+  })
+
   it('点击列头入口：懒加载抽屉并对当前页行发起 fill_field 建议请求', async () => {
     const bodies: any[] = []
     server.use(

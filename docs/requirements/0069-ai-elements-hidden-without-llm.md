@@ -30,9 +30,15 @@
 
 ## 测试
 
-- hook 单测：configured true/false 两态。
-- 各入口组件未配置态不渲染的定向单测（文档顶栏 AI、工具栏 AI、分析 AI 面板、列头 AI 填充、导入 AI 映射、数据源 llm_prompt 选项）。
-- `LlmConfigPanel` 保存后缓存失效的回归。
+- hook 单测：configured true/false 两态（`api/useLlmConfigured.test.tsx`，true / false / 接口失败降级 3 例）。
+- 各入口组件未配置态不渲染的定向单测：
+  - 文档顶栏 AI（`doc-ai-entry`）与工具栏 AI 改写（`md-toolbar-ai-polish`）、窄屏菜单 AI 项 —— `DocumentEditorPage.modeAi.test.tsx`；
+  - 列头 AI 填充（`header-ai-fill-*`）—— `GridPage.aiFill.test.tsx`（**走真实 `useLlmConfigured`**，只覆盖 MSW `/llm/config`；若在 `@/api` mock 里写死 `useLlmConfigured: () => true`，用例永远绿、判定口径坏了也测不出来）；
+  - 分析页 AI 生成面板（`analytics-ai-panel`）与「AI 解读」按钮（`analytics-ai-explain`）—— `AnalyticsPage.test.tsx`；
+  - 导入对话框 AI 列映射（`ai-mapping-panel` / `ai-mapping-btn`）—— `ImportPanel.aiMapping.test.tsx`；
+  - 数据源 `llm_prompt` 提供方选项 —— `DatasourcePage.test.tsx`。
+- **「不渲染」用例必须同时断言「页面其余部分已就绪」**（如列头「姓名」、`analytics-summary-table`、预览步骤「选择参考列」），否则「还没渲染完」会被误判为「已隐藏」而假通过。
+- `LlmConfigPanel` 保存后缓存失效的回归（`setQueryData(['llm-config'])` 同 key 即时生效）。
 
 ## 备注
 

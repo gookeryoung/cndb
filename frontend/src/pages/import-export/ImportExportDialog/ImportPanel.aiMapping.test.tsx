@@ -104,6 +104,22 @@ async function openPreview(tid = '100') {
   await screen.findByText(/选择参考列/, {}, { timeout: 3000 })
 }
 
+describe('ImportPanel 未配置大模型时隐藏 AI 入口（需求 0069）', () => {
+  it('预览步骤不渲染「AI 建议列映射」面板，手动映射照常可用', async () => {
+    server.use(
+      http.get('/api/v1/llm/config', () => HttpResponse.json({
+        configured: false, base_url: '', model: '', has_api_key: false,
+        system_prompt: '', default_system_prompt: '',
+      })),
+    )
+    await openPreview()
+    // 预览步骤已就绪（手动映射 UI 在），确认「没有 AI 面板」不是「还没渲染」
+    expect(screen.getByText(/选择参考列/)).toBeInTheDocument()
+    expect(screen.queryByTestId('ai-mapping-panel')).toBeNull()
+    expect(screen.queryByTestId('ai-mapping-btn')).toBeNull()
+  })
+})
+
 describe('ImportPanel AI 列映射建议', () => {
   it('预览步骤点击按钮：回填 source→target 映射编辑态、展示置信度与 unmapped，且不自动确认导入', async () => {
     const bodies = mockMappingSuggestion()
