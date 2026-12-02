@@ -46,7 +46,7 @@ import {
   UploadOutlined,
 } from '@ant-design/icons'
 
-import { contentTemplateApi, exportTemplateApi } from '@/api'
+import { BUILTIN_TEMPLATE_LABELS, contentTemplateApi, exportTemplateApi } from '@/api'
 import type { BuiltinContentTemplate, ContentTemplateItem, ContentTemplateList } from '@/api'
 import CnListMeta from '@/components/CnListMeta'
 import MarkdownLiveEditor, { type MarkdownEditorMode } from '@/components/Document/MarkdownLiveEditor'
@@ -145,7 +145,13 @@ export default function ContentTemplatePanel() {
   const exportTemplateLabel = (ref: string | null) => {
     if (!ref) return '跟随工作区默认'
     const found = exportTemplateOptions.find(option => option.ref === ref)
-    return found ? `${found.source === 'builtin' ? '内置' : '自定义'} · ${found.name}` : ref
+    if (found) return `${found.source === 'builtin' ? '内置' : '自定义'} · ${found.name}`
+    // 列表未加载 / 接口暂不可用时也不能把 builtin:research 这种内部 key 直接展示给用户
+    if (ref.startsWith('builtin:')) {
+      const label = BUILTIN_TEMPLATE_LABELS[ref.slice('builtin:'.length)]
+      if (label) return `内置 · ${label}`
+    }
+    return ref
   }
 
   const templatesQuery = useQuery({
@@ -560,7 +566,7 @@ export default function ContentTemplatePanel() {
     <>
       <Space size={SPACE.sm} wrap>
         <Tag>内置 · 只读</Tag>
-        <Tag>{selectedBuiltin.export_template_ref ?? '跟随工作区默认'}</Tag>
+        <Tag>{exportTemplateLabel(selectedBuiltin.export_template_ref)}</Tag>
         <Tooltip title="以当前正文另建一份可编辑的自定义模板（名称自动加「（自定义）」）">
           <Button
             size="small"

@@ -445,7 +445,7 @@ describe('内置内容模板库（ADR 0185）', () => {
     renderPage()
     fireEvent.click(await screen.findByTestId('content-template-builtin-research-pm.project-proposal'))
     await waitFor(() =>
-      expect(screen.getByTestId('content-template-builtin-binding')).toHaveTextContent('builtin:official'),
+      expect(screen.getByTestId('content-template-builtin-binding')).toHaveTextContent('内置 · 公文'),
     )
   })
 
