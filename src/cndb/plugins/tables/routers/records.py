@@ -80,7 +80,7 @@ MAX_RECORD_OFFSET = 100_000
 router = APIRouter(prefix="/{workspace_id}/tables/{table_id}/records", tags=["records"])
 
 
-#: 写请求幂等（ADR 0145）：提供该头时同一 key 只执行一次，重复请求回放首个响应
+#: 写请求幂等（需求 0145）：提供该头时同一 key 只执行一次，重复请求回放首个响应
 IdempotencyHeader = Annotated[
     str | None, Header(alias="Idempotency-Key", description="可选：写请求幂等键（≤128 字符）")
 ]

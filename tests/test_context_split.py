@@ -29,7 +29,7 @@ CONTEXT_FIXTURE = """# Context
 | 文档模板（Document Template） | 导出排版的模板 | 见 ADR 0152 |
 | 团队（Team） | 工作区的组织层 | 见 ADR 0153 |
 | 流水线 DSL（Pipeline DSL） | 检查动作的组合 | 见 ADR 0076 |
-| 设计 IR（编译快照） | 结构 DSL 编译产出 | 见 ADR 0195 |
+| 白板（Whiteboard） | 文档内的画布 | 见 ADR 0203 |
 | 自助改密（Password Change） | 用户改自己的密码 | 见 ADR 0031 |
 | 一个没有关键词的术语 | 什么都不匹配 | 应落到兜底域 |
 """

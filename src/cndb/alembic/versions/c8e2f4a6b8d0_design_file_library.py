@@ -1,4 +1,4 @@
-"""design_file_library —— 设计文件库与装配约束（ADR 0086 P0）.
+"""design_file_library —— 设计文件库与装配约束（模块已随 ADR 0211 移除，迁移保留）.
 
 Revision ID: c8e2f4a6b8d0
 Revises: b6c7d8e9f0a1

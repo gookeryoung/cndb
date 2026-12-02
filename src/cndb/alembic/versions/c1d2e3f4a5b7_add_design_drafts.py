@@ -4,7 +4,7 @@ Revision ID: c1d2e3f4a5b7
 Revises: b0c1d2e3f4a5
 Create Date: 2026-11-08 09:00:00.000000
 
-ADR 0125：3s 自动保存此前每次都落一条 ``design_designversion``，版本序列被
+设计草稿（模块已随 ADR 0211 移除，迁移保留）：3s 自动保存此前每次都落一条 ``design_designversion``，版本序列被
 过程态淹没。本迁移新增 ``design_designdraft``：自动保存只写个人草稿，
 手动保存 / 10 分钟检查点才落版本。每位用户对每份设计至多一份，随设计或
 用户级联删除；存量表与数据零改动。

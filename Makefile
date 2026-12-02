@@ -191,7 +191,7 @@ changelog-archive: ## Release step: move 未发布 into docs/releases/<VERSION>.
 	@test -n "$(VERSION)" || { echo "usage: make changelog-archive VERSION=x.y.z"; exit 1; }
 	@uv run python scripts/changelog_add.py --archive $(VERSION)
 
-# F0 in one process (requirement 0207 / ADR 0181): the six static checks used to be six separate
+# F0 in one process (requirement 0207 / 0181): the six static checks used to be six separate
 # `uv run` invocations (~0.4s startup each on Windows, 40% of the budget) printing 110+ lines.
 # scripts/gates.py imports the governance scripts, calls ruff / pyrefly directly, skips the
 # frontend chain unless `frontend/**` changed, prints one line on success and records timings.

@@ -440,7 +440,7 @@ def link_rows(
 
 
 def link_export_csv(db: Session, user: User, resolved: ResolvedLink) -> str:
-    """导出链接数据为 CSV（受同一行 / 列裁剪与 ``EXPORT_MAX_ROWS`` 上限，ADR 0148）."""
+    """导出链接数据为 CSV（受同一行 / 列裁剪与 ``EXPORT_MAX_ROWS`` 上限，需求 0148）."""
     from cndb.core.config import settings
     from cndb.plugins.tables.services.core.records import list_rows
     from cndb.plugins.tables.services.transfer.exporting import export_rows_to_csv

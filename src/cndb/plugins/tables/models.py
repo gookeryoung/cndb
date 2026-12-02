@@ -656,7 +656,7 @@ class RecordRevision(TimestampMixin, Base):
         return f"RecordRevision(row={self.row_id}, v={self.version}, op={self.op!r})"
 
 
-# 幂等键（ADR 0145）：同一用户 + 同一 key + 同一路由只执行一次写，重复请求回放首个响应
+# 幂等键（需求 0145）：同一用户 + 同一 key + 同一路由只执行一次写，重复请求回放首个响应
 class IdempotencyKey(TimestampMixin, Base):
     """写请求幂等登记：``(user_id, key, route)`` 唯一，命中即回放首个响应."""
 

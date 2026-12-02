@@ -1,4 +1,4 @@
-"""纯文本 diff 工具：unified diff 唯一入口（ADR 0057 I1 / ADR 0113 D6）.
+"""纯文本 diff 工具：unified diff 唯一入口（ADR 0057 I1）.
 
 documents 与其它文本类插件共用，避免插件间反向依赖，前端统一解析 ``difflib`` 输出。
 """

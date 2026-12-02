@@ -7,7 +7,7 @@
  * （CHROMIUM81_REVISION 与 BROWSER_BASELINE 同处 browser-baseline.mjs，避免版本漂移）。
  *
  * 覆盖：
- *  - 登录 → 工作区列表 → 数据表打开 / 视图切换 → 文档页 → 设计编辑器（three.js，ADR 0079 D4）；
+ *  - 登录 → 工作区列表 → 数据表打开 / 视图切换 → 文档页；
  *  - 兼容层自检：StyleProvider 产物无 :where()、--cn-mix-* 兜底已写入、flex-gap shim 已装载；
  *  - PDF 导出（html2canvas-pro 依赖 Intl.Segmenter，旧内核必须走垫片）；
  *  - 10 套主题逐一切换截图（输出到 .cache/chrome81-screenshots）。

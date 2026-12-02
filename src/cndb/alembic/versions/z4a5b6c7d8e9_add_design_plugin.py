@@ -1,4 +1,4 @@
-"""add_design_plugin —— 设计模块两表（ADR 0079 P0）.
+"""add_design_plugin —— 设计模块两表（该模块已随 ADR 0211 移除，迁移保留以维持历史）.
 
 Revision ID: z4a5b6c7d8e9
 Revises: y3z4a5b6c7d8

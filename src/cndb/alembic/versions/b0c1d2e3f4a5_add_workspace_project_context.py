@@ -1,4 +1,4 @@
-"""工作区项目上下文（ADR 0122 P0）.
+"""工作区项目上下文（存量迁移）.
 
 新增 ``workspaces_workspace.project_mode``（默认 workspace，存量零回填）与
 项目状态表 ``workspaces_workspace_project_state``、项目文档映射表

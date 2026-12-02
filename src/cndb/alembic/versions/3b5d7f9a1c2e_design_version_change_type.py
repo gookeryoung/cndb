@@ -1,4 +1,4 @@
-"""design_version_change_type —— 设计版本区分主动保存 / 自动小版本（ADR 0113 P0）.
+"""design_version_change_type —— 设计版本区分主动保存 / 自动小版本（模块已随 ADR 0211 移除，迁移保留）.
 
 Revision ID: 3b5d7f9a1c2e
 Revises: 2a4c6e8f0b1d

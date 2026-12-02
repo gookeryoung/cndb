@@ -1,4 +1,4 @@
-"""Run the F0 static gates in one process (requirement 0207 / ADR 0181 follow-up).
+"""Run the F0 static gates in one process (requirement 0207 / 0181 follow-up).
 
 Why this exists
 ---------------
