@@ -840,4 +840,63 @@ describe('关联图结构视图（需求 0209 / ADR 0209 P1）', () => {
     renderPage('/w/10/tables/graph')
     expect(await screen.findByTestId('table-graph-schema-error')).toBeInTheDocument()
   })
+  // ── 连线在结构视图（默认视图）里必须同样走得通 ─────────────────
+  // 回归：卡片点击原先只 setSelectedId，连线态点第二张表卡片被当成「换选中」，
+  // 命名弹窗永远不出现，用户表现为「两个表连不上」。
+
+  it('结构视图两步连线：点第二张卡片作为目标并建出 link 字段', async () => {
+    let captured: { tid: string; body: Record<string, unknown> } | null = null
+    server.use(
+      http.post('/api/v1/workspaces/:wid/tables/:tid/fields', async ({ request, params }) => {
+        captured = {
+          tid: String(params.tid),
+          body: (await request.json()) as Record<string, unknown>,
+        }
+        return HttpResponse.json({ id: 99 }, { status: 201 })
+      }),
+    )
+
+    renderPage('/w/10/tables/graph')
+    // 第一步：选中源表 1（项目），从 Inspector 开始连线
+    fireEvent.mouseDown(await screen.findByTestId('table-graph-schema-card-1'))
+    fireEvent.click(await screen.findByTestId('table-graph-inspector-connect'))
+    expect(await screen.findByTestId('table-graph-connect-hint')).toBeInTheDocument()
+
+    // 第二步：点表 2（任务）卡片作为目标 —— 这里必须进入命名弹窗，而不是切换选中
+    fireEvent.mouseDown(screen.getByTestId('table-graph-schema-card-2'))
+
+    const nameInput = await screen.findByTestId('table-graph-connect-name')
+    expect((nameInput as HTMLInputElement).value).toBe('关联任务')
+    fireEvent.change(nameInput, { target: { value: '任务列表' } })
+    fireEvent.click(screen.getByRole('button', { name: /建\s*立/ }))
+
+    await waitFor(() => expect(captured).not.toBeNull())
+    // 源表是 1（不是被点的目标 2）
+    expect(captured!.tid).toBe('1')
+    expect(captured!.body).toMatchObject({
+      name: '任务列表',
+      field_type: 'link',
+      config: { target_table_id: 2, multiple: true },
+    })
+  })
+
+  it('连线态临时忽略局部图——局部图之外的表仍是可选目标', async () => {
+    // `?focus=1&depth=1` 常态只画 1 及其邻居；连线第二步要选的目标恰恰可能不在局部图里
+    renderPage('/w/10/tables/graph?view=overview&focus=1&depth=1')
+    await waitFor(() => expect(lastGraphOption()).toBeDefined())
+    const focused = lastGraphOption()!.data as Array<{ value: number }>
+    // 1 的邻居：2（边 11）与虚拟节点 -2（边 12）；孤立表 3 被局部图裁掉
+    const focusedIds = focused.map(n => n.value).sort((a, b) => a - b)
+    expect(focusedIds).toEqual([-2, 1, 2])
+
+    // 进入连线态：全图恢复，孤立表 3 与虚拟节点重新可选
+    clickNode(1)
+    await screen.findByTestId('table-graph-inspector-detail')
+    fireEvent.click(await screen.findByTestId('table-graph-inspector-connect'))
+    expect(await screen.findByTestId('table-graph-connect-hint')).toBeInTheDocument()
+    await waitFor(() => {
+      const all = lastGraphOption()!.data as Array<{ value: number }>
+      expect(all.map(n => n.value).sort((a, b) => a - b)).toEqual([-2, 1, 2, 3])
+    })
+  })
 })

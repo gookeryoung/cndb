@@ -611,9 +611,14 @@ export default function TableLinkGraphPage() {
   /** 中心表不在图里（已删除 / 超出 500 上限）：不能静默画全图，否则用户以为在看局部图 */
   const focusMissing = focusId != null && nodes.length > 0 && !nodes.some(n => n.id === focusId)
 
+  /** 连线中态临时忽略局部图（focus/depth）：第二步要选的目标恰恰是「还没连过」的表，
+   * 被局部图裁掉就永远选不到 —— 点字段行（`?field=`）会同时写 `focus=`，最容易踩到。
+   * 退出连线态后恢复局部图，URL 不动（用户的定位意图保留）。
+   */
+  const effectiveScope = connectFrom != null ? null : scope
   const visible = useMemo(
-    () => filterGraph(nodes, edges, filters, { scope, hiddenGroups, degrees }),
-    [nodes, edges, filters, scope, hiddenGroups, degrees],
+    () => filterGraph(nodes, edges, filters, { scope: effectiveScope, hiddenGroups, degrees }),
+    [nodes, edges, filters, effectiveScope, hiddenGroups, degrees],
   )
 
   const { mode: themeMode } = useTheme()
@@ -765,12 +770,6 @@ export default function TableLinkGraphPage() {
       return allCollapsed ? new Set<number>() : new Set(schemaTables.map(table => table.id))
     })
   }, [schemaTables])
-
-  /** 结构视图选中态：与概览视图共用 `selectedId`，切换视图不丢选择 */
-  const selectSchemaTable = useCallback((table: LinkSchemaTable) => {
-    if (table.virtual) return
-    setSelectedId(table.id)
-  }, [])
 
   const openSchemaTable = useCallback(
     (table: LinkSchemaTable) => {
@@ -988,8 +987,12 @@ export default function TableLinkGraphPage() {
   const [form] = Form.useForm()
 
   const queryClient = useQueryClient()
+  /** 图数据失效：概览（节点 / 边）与结构视图（字段清单）是**两个**查询，
+   * 新建关联后两张卡片都要重新取数，否则源表卡片里看不到刚建的字段行。
+   */
   const invalidateGraph = useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: ['table-link-graph', workspaceId] })
+    void queryClient.invalidateQueries({ queryKey: ['table-link-graph-schema', workspaceId] })
   }, [queryClient, workspaceId])
 
   /** 可连线的目标表：真实节点（虚拟节点没有可建的 link 目标） */
@@ -1008,6 +1011,7 @@ export default function TableLinkGraphPage() {
     onSuccess: () => {
       message.success('已建立关联')
       setConnectFrom(null)
+      setPendingTarget(null)
       invalidateGraph()
     },
     onError: (err: unknown) => message.error((err instanceof Error ? err.message : '建立关联失败')),
@@ -1077,6 +1081,27 @@ export default function TableLinkGraphPage() {
     setConnectFrom(null)
     setPendingTarget(null)
   }, [])
+
+  /** 结构视图选中态：与概览视图共用 `selectedId`，切换视图不丢选择。
+   *
+   * 连线中态下点第二张表卡片 = 选目标（与概览视图点节点同语义）：结构视图是默认视图，
+   * 不在这里分流的话「从此表连线」在默认视图里永远走不到命名弹窗（ADR 0187 E4）。
+   * 定义在 `pickConnectTarget` 之后：它要读那个回调，提前定义会撞 TDZ。
+   */
+  const selectSchemaTable = useCallback(
+    (table: LinkSchemaTable) => {
+      if (table.virtual) return
+      if (connectFrom) {
+        // 目标必须是图里的真实节点（picker 要读 can_edit / virtual）；结构视图的卡片
+        // 来自另一个端点，这里按 id 回查，查不到就当作不可选。
+        const target = nodes.find(node => node.id === table.id)
+        if (target) pickConnectTarget(target)
+        return
+      }
+      setSelectedId(table.id)
+    },
+    [connectFrom, nodes, pickConnectTarget],
+  )
 
   /** 打开编辑弹窗：从 Inspector 的边列表进入 */
   const openEdgeEditor = useCallback(
