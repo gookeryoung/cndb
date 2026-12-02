@@ -32,6 +32,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 ADR_DIR = ROOT / "docs" / "adr"
+RELEASES_DIR = ROOT / "docs" / "releases"
 SKIP_FILES = {"TEMPLATE.md", "README.md", "INDEX.md"}
 VALID_STATUS = {"Proposed", "Accepted", "Implemented"}
 REMOVED_STATUS = {"Superseded", "Deprecated"}
@@ -293,6 +294,17 @@ def _check_number_registry(index_text: str, adr_paths: list[Path]) -> list[str]:
     return problems
 
 
+def changelog_text() -> str:
+    """All changelog text the ADR gate must see.
+
+    Released cycles move from ``CHANGELOG.md`` to ``docs/releases/<version>.md`` (the working
+    changelog only carries ``未发布``), so scanning just the root file would make every older
+    ADR look like it has no ``(ADR NNNN Pn)`` entry.
+    """
+    paths = [ROOT / "CHANGELOG.md", *sorted(RELEASES_DIR.glob("*.md"))]
+    return "\n".join(path.read_text(encoding="utf-8") for path in paths if path.exists())
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Verify ADR landing status, Related links and CHANGELOG references.")
     parser.add_argument("--strict", action="store_true", help="treat warnings as failures")
@@ -303,7 +315,7 @@ def main(argv: list[str] | None = None) -> int:
         print("[adr-check] no ADR found")
         return 0
 
-    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8") if (ROOT / "CHANGELOG.md").exists() else ""
+    changelog = changelog_text()
     total_errors = 0
     total_warnings = 0
     for path in paths:

@@ -31,6 +31,7 @@ on:
       # 术语唯一来源与它的生成分片（需求 0207 C6）：改了不同步会让「生成物新鲜度」门禁失效时也无人发现
       - 'CONTEXT.md'
       - 'docs/context/**'
+      - 'docs/releases/**'
       - 'CHANGELOG.md'
       - '.github/workflows/ci.yml'
   pull_request:
@@ -83,7 +84,7 @@ jobs:
 
           # ADR / 术语 / 生成物 / CHANGELOG / 三个 ADR 治理脚本：只影响 ADR Landing，
           # 对代码 job 没有判别力。
-          adr_re='^(docs/adr/|docs/context/|CONTEXT\.md$|CHANGELOG\.md$|scripts/check_adr_landing\.py$|scripts/adr_index\.py$|scripts/context_split\.py$)'
+          adr_re='^(docs/adr/|docs/context/|docs/releases/|CONTEXT\.md$|CHANGELOG\.md$|scripts/check_adr_landing\.py$|scripts/adr_index\.py$|scripts/context_split\.py$)'
           backend_re='^(src/|tests/|migrations/|scripts/|pyproject\.toml$|pyrefly\.toml$|pytest\.ini$|ruff\.toml$|\.python-version$|uv\.lock$|Makefile$|\.pre-commit-config\.yaml$|\.github/workflows/)'
           frontend_re='^frontend/'
           # runtime = 真正会改变运行行为的路径；e2e 与静态产物构建只跟它走。

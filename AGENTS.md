@@ -25,7 +25,7 @@
    - 术语：只读本域分片 `docs/context/<domain>.md`（约 1–4 KB，由 `make context-split` 从 `CONTEXT.md` 生成），不要整读 76 KB 的 `CONTEXT.md`。
    - 约束：在 `docs/CONSTRAINTS.md` 里按 H 编号检索（`rg -n "H31" docs/CONSTRAINTS.md`），不整读；需要上下文时连带读到下一条 H 编号为止。
    - 单份 ADR：按需读目标 ADR 的「落地状态 / 交接」两节，不必整份读 200–400 行的正文。
-   - 找 ADR：`make adr-index` 生成的 `docs/adr/INDEX.md`（一行一 ADR），或 `python scripts/adr_index.py --grep <关键词>`；**不要整目录遍历** `docs/adr/`。
+   - 找 ADR：优先 `make adr-find Q=<关键词>`（按标题 / 文件名 / 代码落点，只回匹配行，不必读 26 KB 的 INDEX）；需要全貌时再读 `docs/adr/INDEX.md`（一行一 ADR）；**不要整目录遍历** `docs/adr/`。
 3. 对表 `docs/CONSTRAINTS.md`（按 H 编号检索，不整读）：设计触碰任一 H# 时先核对口径。
 4. 跑 `make preflight`（≤2s）：环境 / 脏工作区 / 上一轮失败项 / F0 门禁一次给出；它 FAIL 就先修基线。纯文档改动可直接用 `make check-docs`（同一脚本的治理子集）。
 5. 先给任务定级（第 3 节），再决定是否写卡片 / ADR。
@@ -96,7 +96,7 @@
 ## 5. 收工与提交
 
 1. 按第 3.2 节跑到对应级别全绿；机器类 H 条目的命令必须绿。
-2. 更新 `CHANGELOG.md`（带 `(ADR NNNN Pn)`，S0 / S1 正常写条目）与相关文档。**用 `make changelog-add` 写入，不要整读文件**——它约 1.1 MB（单条条目 2–7 KB、头部 20 行 44 KB），整读等于每轮白烧一份上下文；脚本只回报插入行号与字节增量。
+2. 更新 `CHANGELOG.md`（带 `(ADR NNNN Pn)`，S0 / S1 正常写条目）与相关文档。**用 `make changelog-add` 写入，不要整读文件**；单条条目控制在 ~1 KB（一句话结论 + 链接），设计细节写 ADR / 提交信息。`CHANGELOG.md` 只保留 `[未发布]`，已发布历史在 `docs/releases/<version>.md`；发版时用 `make changelog-archive VERSION=x.y.z` 把当期条目移出（ADR 落地门禁同时扫描两处）。
 3. commit 用 conventional commits（H2）：L0 `docs:`，L1 `chore:` / `ci:` / `build:`，L2 `feat:` / `fix:` / `refactor:` / `test:`。
 4. 禁止 `--no-verify`、禁止跳过 prek（H1）；不擅自改 git config；未授权不 force push、不直推 main/master、不打 tag（H6）。
 5. 推送按 H4 / H6；打 tag 与生产部署是人工卡点，未确认不执行。

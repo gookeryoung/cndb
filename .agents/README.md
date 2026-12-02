@@ -13,7 +13,7 @@
 | 需求卡片模板 | [`templates/requirement-card.md`](templates/requirement-card.md) |
 | 4 个角色操作卡 | [`skills/*/SKILL.md`](skills/) |
 | 业务 / 架构术语 | [`CONTEXT.md`](../CONTEXT.md)；按域分片 `docs/context/<domain>.md`（生成物） |
-| 决策、不变量、落地状态、已知坑 | `docs/adr/NNNN-*.md`；速查表 [`docs/adr/INDEX.md`](../docs/adr/INDEX.md) |
+| 决策、不变量、落地状态、已知坑 | `make adr-find Q=<关键词>` 定位；速查表 [`docs/adr/INDEX.md`](../docs/adr/INDEX.md) |
 | 前端样式规范（标尺 / 颜色 / 组件） | [`docs/DESIGN_SYSTEM.md`](../docs/DESIGN_SYSTEM.md) |
 | 体积预算超限怎么处置 | [`docs/BUNDLE_BUDGET.md`](../docs/BUNDLE_BUDGET.md) |
 | 冗余梳理待办 | [`backlog.md`](backlog.md) |
@@ -48,7 +48,7 @@
 
 | 文件 | 体积 | 处理方式 |
 |---|---|---|
-| `CHANGELOG.md` | **1106 KB** | **永不整读**：写入用 `make changelog-add` |
+| `CHANGELOG.md` | 450 KB（仅「未发布」；已发布在 `docs/releases/`） | **永不整读**：写入用 `make changelog-add`；发版用 `make changelog-archive` |
 | `CONTEXT.md` | 76 KB | **读分片**：`docs/context/<domain>.md`（约 1–4 KB/域，由 `make context-split` 生成） |
 | `docs/CONSTRAINTS.md` | 16 KB | **按编号检索**：`rg -n "H31" docs/CONSTRAINTS.md`（连带上下文读到下一条 H 编号） |
 | `docs/adr/*.md` | 单份 59 KB / 全目录 2.6 MB | **只读需要的节**：「落地状态 / 交接」两节；先看 `INDEX.md` 定位 |

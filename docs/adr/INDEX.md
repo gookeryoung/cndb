@@ -3,7 +3,7 @@
 > 由 `make adr-index` 生成、`make adr-check` 校验；面向上下文预算有限的 Agent：
 > **先读本文件（约 20 KB）挑 ADR，再读命中的 1–2 份**（目录全量约 2.4 MB，不要整目录遍历）。
 > 人读的、按功能域分组并带落地阶段 / 代码 / 测试列的索引见 [README.md](README.md)。
-> 找某个模块归谁管：`python scripts/adr_index.py --grep <关键词>`（同时匹配标题、文件名、代码落点）。
+> 找某个模块归谁管：`make adr-find Q=<关键词>`（同时匹配标题、文件名、代码落点），不必先读本文件。
 
 | [0002](0002-frontend-check-sharding.md) | Frontend Check 拆分并行（分片 + 覆盖率合并） | Implemented |  | frontend/vite.config.ts, frontend/scripts/check-coverage.mjs |
 | [0003](0003-view-visibility-permission-model.md) | 视图可见性三档模型与开放范围上限 | Implemented |  | plugins/tables/routers/views.py, plugins/tables/services/core/view_access.py |

@@ -188,3 +188,38 @@ def test_unknown_section_passes_through_verbatim(tmp_path: Path) -> None:
 
     assert changelog_add.main(["--file", str(entry), "--path", str(path), "--section", "安全"]) == 0
     assert "### 安全" in path.read_text(encoding="utf-8")
+
+
+# ── archive mode: released history moves out of CHANGELOG.md ─────────────
+
+
+def test_archive_moves_unreleased_body_and_links_the_release(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = tmp_path / "CHANGELOG.md"
+    path.write_text(BASE, encoding="utf-8")
+    releases = tmp_path / "releases"
+
+    code = changelog_add.main(
+        ["--archive", "1.3.0", "--date", "2026-02-02", "--path", str(path), "--releases", str(releases)]
+    )
+
+    assert code == 0
+    changelog = path.read_text(encoding="utf-8")
+    # 未发布清空，历史版本段不被动，归档索引新增一行
+    assert "旧修复" not in changelog
+    assert "## [1.2.3]" in changelog and "历史修复" in changelog
+    assert "- [1.3.0](docs/releases/1.3.0.md)" in changelog
+    release = (releases / "1.3.0.md").read_text(encoding="utf-8")
+    assert release.startswith("# Changelog — 1.3.0（2026-02-02）")
+    assert "旧修复" in release
+
+
+def test_archive_refuses_an_empty_unreleased_section(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    path = tmp_path / "CHANGELOG.md"
+    path.write_text("# Changelog\n\n## [未发布]\n\n## [1.2.3] - 2026-01-01\n\n- 旧\n", encoding="utf-8")
+
+    code = changelog_add.main(["--archive", "1.3.0", "--path", str(path), "--releases", str(tmp_path / "releases")])
+
+    assert code == 1
+    assert "no entries" in capsys.readouterr().err

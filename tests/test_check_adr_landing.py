@@ -162,6 +162,19 @@ class TestCrossChecks:
 
         assert any("CHANGELOG does not mention ADR 0007" in item for item in errors)
 
+    def test_changelog_scan_includes_release_archive(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """归档后的历史版本仍要参与 ADR 落地校验，否则老 ADR 会集体误报缺条目."""
+        (tmp_path / "CHANGELOG.md").write_text("## [未发布]\n- 本期\n", encoding="utf-8")
+        releases = tmp_path / "docs" / "releases"
+        releases.mkdir(parents=True)
+        (releases / "0.5.0.md").write_text("# Changelog — 0.5.0\n\n- 历史 (ADR 0007 P0)\n", encoding="utf-8")
+        monkeypatch.setattr(adr_check, "ROOT", tmp_path)
+        monkeypatch.setattr(adr_check, "RELEASES_DIR", releases)
+
+        text = adr_check.changelog_text()
+
+        assert "本期" in text and "ADR 0007" in text
+
     def test_missing_related_path_is_error(self, isolated: Path) -> None:
         path = isolated / "0007-sample.md"
         path.write_text(

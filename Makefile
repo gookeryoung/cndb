@@ -161,6 +161,11 @@ adr-check: ## Verify ADR landing status, handoff sections and CHANGELOG referenc
 adr-index: ## Regenerate docs/adr/INDEX.md (one line per ADR, for context-budgeted agents)
 	uv run python scripts/adr_index.py
 
+# 不读 26 KB 的 INDEX.md 也能定位 ADR：按标题 / 文件名 / 代码落点检索，只回匹配行。
+adr-find: ## Find ADRs by keyword without reading INDEX.md (Q=<keyword>)
+	@test -n "$(Q)" || { echo "usage: make adr-find Q=<keyword>"; exit 1; }
+	@uv run python scripts/adr_index.py --grep "$(Q)"
+
 context-split: ## Regenerate docs/context/*.md glossary shards from CONTEXT.md (generated, never hand-edited)
 	uv run python scripts/context_split.py
 
@@ -174,13 +179,17 @@ MIN ?= 500
 long-files: ## List source files above MIN lines (default 500; backend + frontend)
 	uv run python scripts/long_files.py --min $(MIN)
 
-# 回填 CHANGELOG 但不读它：文件约 1.1 MB，单条条目 2–7 KB，头部 20 行就 44 KB。
-# 「更新 CHANGELOG」若让 agent 整读，每轮白烧 ~1.1 MB 上下文；本目标只报插入行号与增量。
-# 用法：printf '%s\n' '- **【域】标题（S0）**：说明。' | make changelog-add
+# CHANGELOG 只保留「未发布」：已发布的历史在 docs/releases/<version>.md（门禁会一起扫描）。
+# 回填不读文件：本目标只报插入行号与增量；单条条目请控制在 1 KB 内，细节写进 ADR / 提交信息。
+# 用法：printf '%s\n' '- **【域】标题（S0）**：一句话结论。' | make changelog-add
 #      make changelog-add FILE=/tmp/entry.md SECTION=feature
 SECTION ?= fix
 changelog-add: ## Append one CHANGELOG entry without reading the file (FILE= or stdin; SECTION= default 修复)
 	@uv run python scripts/changelog_add.py $(if $(FILE),--file $(FILE),) --section $(SECTION)
+
+changelog-archive: ## Release step: move 未发布 into docs/releases/<VERSION>.md (VERSION=x.y.z)
+	@test -n "$(VERSION)" || { echo "usage: make changelog-archive VERSION=x.y.z"; exit 1; }
+	@uv run python scripts/changelog_add.py --archive $(VERSION)
 
 # F0 in one process (requirement 0207 / ADR 0181): the six static checks used to be six separate
 # `uv run` invocations (~0.4s startup each on Windows, 40% of the budget) printing 110+ lines.

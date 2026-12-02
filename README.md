@@ -233,6 +233,8 @@ make flow          # 全量后端测试（阶段收尾 / 离线复现；日常�
 make check-backend # 只跑后端门禁：cov + lint + pyrefly + gitkeep + ADR
 make check-frontend # 只跑前端门禁：vitest 覆盖率 + 补丁 + tsc + eslint
 make check         # 全套门禁：check-backend → check-frontend 串行（阶段收尾 / 发版）
+make changelog-add # 追加一条 CHANGELOG（不读文件；细节写 ADR/提交信息）
+make changelog-archive VERSION=x.y.z  # 发版：把「未发布」移入 docs/releases/
 make push          # 推送全部 remote（含 tags）
 ```
 

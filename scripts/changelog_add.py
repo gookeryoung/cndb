@@ -40,8 +40,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 CHANGELOG = ROOT / "CHANGELOG.md"
+RELEASES = ROOT / "docs" / "releases"
 
 UNRELEASED = "## [未发布]"
+HISTORY_HEADING = "## 历史版本"
 DEFAULT_SECTION = "修复"
 
 # ASCII 别名 -> 中文段名。`make changelog-add` 传 `SECTION=fix` 而不是中文：
@@ -111,6 +113,54 @@ def insert(text: str, entry: str, section: str = DEFAULT_SECTION) -> tuple[str, 
     return "\n".join(lines) + "\n", at + 1, created
 
 
+def archive(text: str, version: str, date: str) -> tuple[str, str]:
+    """Move the ``未发布`` body into a release document.
+
+    Returns ``(new_changelog, release_document)``. Released history lives in
+    ``docs/releases/<version>.md`` so the working changelog only carries the current cycle:
+    before this, ``CHANGELOG.md`` reached 1.1 MB and its head 20 lines were 44 KB, which made
+    every accidental read expensive. The gate (``check_adr_landing``) scans both locations, so
+    no ADR reference is lost by moving the text.
+    """
+    lines = text.splitlines()
+    try:
+        unreleased = next(i for i, line in enumerate(lines) if line.strip() == UNRELEASED)
+    except StopIteration:
+        raise ValueError(f"{UNRELEASED} not found; is this a changelog?") from None
+
+    block_end = next(
+        (i for i in range(unreleased + 1, len(lines)) if lines[i].startswith("## ")),
+        len(lines),
+    )
+    body = lines[unreleased + 1 : block_end]
+    while body and not body[0].strip():
+        body.pop(0)
+    while body and not body[-1].strip():
+        body.pop()
+    if not any(line.lstrip().startswith("- ") for line in body):
+        raise ValueError(f"{UNRELEASED} has no entries to archive")
+
+    release_doc = f"# Changelog — {version}（{date}）\n\n" + "\n".join(body) + "\n"
+
+    # Reset the unreleased block to a single blank line so the next cycle starts clean.
+    new_lines = [*lines[: unreleased + 1], "", *lines[block_end:]]
+
+    link = f"- [{version}](docs/releases/{version}.md)"
+    try:
+        history = next(i for i, line in enumerate(new_lines) if line.strip() == HISTORY_HEADING)
+    except StopIteration:
+        if new_lines and new_lines[-1].strip():
+            new_lines.append("")
+        new_lines.extend([HISTORY_HEADING, "", link, ""])
+    else:
+        at = history + 1
+        while at < len(new_lines) and not new_lines[at].strip():
+            at += 1
+        new_lines.insert(at, link)
+
+    return "\n".join(new_lines) + "\n", release_doc
+
+
 def _say(message: str) -> None:
     """Print UTF-8 regardless of console code page.
 
@@ -127,7 +177,39 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--section", default=DEFAULT_SECTION, help=f"section heading (default {DEFAULT_SECTION})")
     parser.add_argument("--path", type=Path, default=CHANGELOG, help="changelog path (tests override this)")
     parser.add_argument("--dry-run", action="store_true", help="report the target line without writing")
+    parser.add_argument(
+        "--archive",
+        metavar="VERSION",
+        help="move the whole 未发布 section into docs/releases/<VERSION>.md (release step)",
+    )
+    parser.add_argument("--date", help="release date for --archive (default: today, YYYY-MM-DD)")
+    parser.add_argument("--releases", type=Path, default=RELEASES, help="release archive directory")
     args = parser.parse_args(argv)
+
+    if args.archive:
+        from datetime import date as _date
+
+        text = args.path.read_text(encoding="utf-8")
+        release_date = args.date or _date.today().isoformat()
+        try:
+            new_text, release_doc = archive(text, args.archive, release_date)
+        except ValueError as exc:
+            print(f"[changelog-archive] {exc}", file=sys.stderr)
+            return 1
+        target = args.releases / f"{args.archive}.md"
+        moved = len(release_doc.encode("utf-8"))
+        if args.dry_run:
+            _say(f"[changelog-archive] dry-run: would write {target} ({moved} bytes) and reset {UNRELEASED}")
+            return 0
+        args.releases.mkdir(parents=True, exist_ok=True)
+        target.write_text(release_doc, encoding="utf-8", newline="\n")
+        args.path.write_text(new_text, encoding="utf-8", newline="\n")
+        try:
+            shown = target.relative_to(ROOT).as_posix()
+        except ValueError:
+            shown = str(target)
+        _say(f"[changelog-archive] wrote {shown} ({moved} bytes); {UNRELEASED} is empty now")
+        return 0
 
     section = SECTION_ALIASES.get(args.section, args.section)
     raw = args.file.read_text(encoding="utf-8") if args.file else _read_stdin()
