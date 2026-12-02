@@ -20,13 +20,10 @@
 }
 
 .cn-scene-tpl-item {
-  display: grid;
-  grid-template-columns: 160px 1fr;
-  grid-template-areas: 'thumb name' 'thumb desc';
-  gap: var(--cn-space-xs) var(--cn-space-sm);
+  display: block;
   width: 100%;
-  margin-bottom: var(--cn-space-xs);
-  padding: var(--cn-space-xs);
+  margin-bottom: 4px;
+  padding: 6px 10px;
   border: 1px solid var(--cn-border);
   border-radius: var(--cn-radius-sm);
   background: var(--cn-bg-container);
@@ -43,25 +40,21 @@
   border-color: var(--cn-brand-color);
 }
 
-/* 缩略图固定 4:3 容器；图片用 contain 完整显示（原先 height:auto 会被容器裁掉底部） */
-.cn-scene-tpl-item .cn-scene-thumb {
-  grid-area: thumb;
-  width: 160px;
-  height: 120px;
-  background: var(--cn-bg-subtle);
-}
-
 .cn-scene-tpl-item-name {
-  grid-area: name;
-  align-self: end;
+  display: block;
   font-weight: var(--cn-weight-medium);
+  line-height: 1.4;
 }
 
+/* 列表只留名称 + 单行描述；预览图在右侧详情区，左侧不再占高度 */
 .cn-scene-tpl-item-desc {
-  grid-area: desc;
-  align-self: start;
+  display: block;
+  overflow: hidden;
   color: var(--cn-text-secondary);
   font-size: var(--cn-text-xs);
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .cn-scene-tpl-detail-body {
@@ -92,15 +85,4 @@
   max-width: 100%;
   max-height: 56vh;
   object-fit: contain;
-}
-
-@media (max-width: 575.98px) {
-  .cn-scene-tpl-item {
-    grid-template-columns: 112px 1fr;
-  }
-
-  .cn-scene-tpl-item .cn-scene-thumb {
-    width: 112px;
-    height: 84px;
-  }
 }

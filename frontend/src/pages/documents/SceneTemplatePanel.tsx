@@ -18,7 +18,6 @@ import { documentsApi } from '@/api/documents'
 import SectionBox from '@/components/SectionBox'
 import TemplateListBox from '@/components/Template/TemplateListBox'
 import { SPACE } from '@/theme/tokens'
-import { SceneThumbnail } from './scene/SceneReadonlyView'
 import { sceneSvgDataUrl } from './scene/sceneSvg'
 import { sceneSummary } from './scene/sceneSvg'
 import { parseScene } from './scene/sceneModel'
@@ -152,7 +151,6 @@ export default function SceneTemplatePanel() {
                         onClick={() => setSelectedRef(template.ref)}
                         data-testid={`scene-tpl-item-${template.key}`}
                       >
-                        <SceneThumbnail content={template.scene_json} width={160} testId={`scene-tpl-thumb-${template.key}`} />
                         <span className="cn-scene-tpl-item-name">{template.name}</span>
                         <span className="cn-scene-tpl-item-desc">{template.description}</span>
                       </button>

@@ -137,8 +137,8 @@ describe('SceneTemplatePanel', () => {
     renderPanel()
     await screen.findByTestId('scene-tpl-export')
     fireEvent.click(screen.getByTestId('scene-tpl-export'))
-    // 预览（Blob URL）+ 导出各一次，不能按固定 1 次断言
-    expect(createObjectURL.mock.calls.length).toBeGreaterThanOrEqual(2)
+    // 列表已移除缩略图，只有「导出 JSON」创建 1 次 Blob URL
+    expect(createObjectURL.mock.calls.length).toBeGreaterThanOrEqual(1)
     expect(clickSpy).toHaveBeenCalledTimes(1)
     clickSpy.mockRestore()
   })
