@@ -2,59 +2,11 @@
  * 页面骨架复用内容模板同款的 cn-page-head + TemplateListBox / SectionBox；
  * 这里只保留白板清单行与预览图的差异样式。只用 --cn-* token。 */
 
-.cn-scene-tpl-group {
-  margin-bottom: var(--cn-space-md);
-}
-
-.cn-scene-tpl-group-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: var(--cn-space-xs);
-  color: var(--cn-text-secondary);
-  font-size: var(--cn-text-xs);
-}
-
-.cn-scene-tpl-count {
-  color: var(--cn-text-muted);
-}
-
-.cn-scene-tpl-item {
-  display: block;
-  width: 100%;
-  margin-bottom: 4px;
-  padding: 6px 10px;
-  border: 1px solid var(--cn-border);
-  border-radius: var(--cn-radius-sm);
-  background: var(--cn-bg-container);
-  text-align: start;
-  cursor: pointer;
-}
-
-.cn-scene-tpl-item:hover {
-  border-color: var(--cn-brand-color);
-}
-
-.cn-scene-tpl-item.is-active {
-  background: var(--cn-bg-selected);
-  border-color: var(--cn-brand-color);
-}
-
-.cn-scene-tpl-item-name {
-  display: block;
-  font-weight: var(--cn-weight-medium);
-  line-height: 1.4;
-}
-
-/* 列表只留名称 + 单行描述；预览图在右侧详情区，左侧不再占高度 */
-.cn-scene-tpl-item-desc {
-  display: block;
-  overflow: hidden;
-  color: var(--cn-text-secondary);
-  font-size: var(--cn-text-xs);
-  line-height: 1.4;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+/* 清单行 / 分组 / 选中态直接复用内容模板的 cn-qc-row / cn-doc-tpl-group 原语，
+ * 这里只补清单顶部的搜索框留白。 */
+.cn-scene-tpl-search {
+  padding: var(--cn-space-sm) var(--cn-space-lg);
+  border-bottom: 1px solid var(--cn-border);
 }
 
 .cn-scene-tpl-detail-body {

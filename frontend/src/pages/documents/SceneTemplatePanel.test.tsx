@@ -81,6 +81,11 @@ describe('SceneTemplatePanel', () => {
     expect(await screen.findByTestId('scene-tpl-group-diagram')).toBeInTheDocument()
     expect(screen.getByTestId('scene-tpl-item-flowchart')).toBeInTheDocument()
     expect(screen.getByTestId('scene-tpl-item-timeline')).toBeInTheDocument()
+    // 行 / 选中态与内容模板共用 cn-qc-row（左侧品牌色指示条）
+    expect(screen.getByTestId('scene-tpl-item-flowchart')).toHaveClass(
+      'cn-qc-row',
+      'cn-qc-row--active',
+    )
   })
 
   it('默认选中第一个模板并展示预览（img 而非内联注入）', async () => {
@@ -99,6 +104,8 @@ describe('SceneTemplatePanel', () => {
     await screen.findByTestId('scene-tpl-item-timeline')
     fireEvent.click(screen.getByTestId('scene-tpl-item-timeline'))
     await waitFor(() => expect(screen.getByTestId('scene-tpl-name')).toHaveTextContent('时间线'))
+    expect(screen.getByTestId('scene-tpl-item-timeline')).toHaveClass('cn-qc-row--active')
+    expect(screen.getByTestId('scene-tpl-item-flowchart')).not.toHaveClass('cn-qc-row--active')
   })
 
   it('搜索过滤模板', async () => {
