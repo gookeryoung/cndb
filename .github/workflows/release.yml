@@ -165,6 +165,12 @@ jobs:
             fspack-windows-
             fspack-
 
+      # fspack 的 python-build-standalone 下载基址硬编码为阿里云 GitHub 镜像，
+      # GitHub 托管 runner 在海外，该镜像会长时间卡住（v0.5.10 即因此 30min 超时）。
+      # 先从官方 Release 预取到 fspack 缓存，构建阶段直接命中缓存、不再走镜像。
+      - name: Prefetch fspack runtime from GitHub
+        run: uv run python scripts/prefetch_fspack_runtime.py --target windows
+
       # 国内镜像未同步 PEP 658 `.whl.metadata`（声明支持但文件 404）会让 pip 解析直接失败，
       # 故追加官方 PyPI 为 extra-index。该参数仅 build 子命令支持，package(--no-build) 无需指定。
       - name: Build with fspack
@@ -258,6 +264,10 @@ jobs:
           restore-keys: |
             fspack-linux-
             fspack-
+
+      # 同 pack-windows：绕开 fspack 硬编码的阿里云镜像，从官方 Release 预取运行时。
+      - name: Prefetch fspack runtime from GitHub
+        run: uv run python scripts/prefetch_fspack_runtime.py --target linux
 
       - name: Build with fspack
         run: uv run fspack b . --target linux --extra-index-url https://pypi.org/simple/
