@@ -65,7 +65,7 @@ FRONTEND_DEPS := frontend/node_modules/.make-sync
 
 .PHONY: help env-guard sync free-dev-ports dev seed frontend-sync frontend-static frontend-coverage frontend-test frontend-build check-build \
         build build-budget clean test cov lint typecheck e2e e2e-dev bench gitkeep-check adr-check constraint-check \
-        check-fast check-docs check-backend check-frontend flow verify-changed verify-changed-plan retest test-flake gate-report \
+        check-fast check-docs check-backend check-frontend flow verify-changed verify-changed-plan retest test-flake test-durations gate-report \
         preflight cov-changed adr-index context-split long-files changelog-add \
         e2e-affected e2e-reuse check bump pub push pack-doctor pack pack-cache-clean \n        ops ops-check ops-maintain ops-apply \
         docker-dev docker-dev-fg docker-dev-logs docker-dev-down docker-stop docker-build docker-export dd df dl ds ddd db de \
@@ -121,6 +121,11 @@ test-frontend: $(FRONTEND_DEPS) ## F1 frontend loop: run vitest on DIR only (def
 #   make test-flake FILE=src/pages/documents/ContentTemplatePanel.test.tsx N=20
 test-flake: $(FRONTEND_DEPS) ## Repeat one frontend test target to expose flakiness (FILE=... N=20)
 	@uv run python scripts/flake_check.py --file "$(FILE)" --times $(or $(N),20)
+
+# Regenerate the duration map used by CI backend sharding (`--splitting-algorithm least_duration`).
+# Run after large test additions / fixture changes; a stale map only affects balance, not correctness.
+test-durations: env-guard ## Refresh .test_durations used by CI backend sharding
+	uv run pytest -m "not slow" -n $(PYTEST_JOBS) --store-durations --durations-path=.test_durations
 
 frontend-build: $(FRONTEND_DEPS) ## Build the frontend (Vite, output goes to src/cndb/static/)
 	cd frontend && pnpm build

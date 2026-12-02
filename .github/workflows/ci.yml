@@ -551,6 +551,7 @@ jobs:
           uv run pytest -m "not slow" \
             --cov=cndb --cov-report= --cov-fail-under=0 \
             --splits 2 --group ${{ matrix.shard }} \
+            --splitting-algorithm least_duration \
             --durations=25 -n 4
 
       - name: Upload coverage shard
