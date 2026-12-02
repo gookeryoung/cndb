@@ -65,7 +65,7 @@ FRONTEND_DEPS := frontend/node_modules/.make-sync
 
 .PHONY: help env-guard sync free-dev-ports dev seed frontend-sync frontend-static frontend-coverage frontend-test frontend-build check-build \
         build build-budget clean test cov lint typecheck e2e e2e-dev bench gitkeep-check adr-check constraint-check \
-        check-fast check-docs check-backend check-frontend flow verify-changed verify-changed-plan retest gate-report \
+        check-fast check-docs check-backend check-frontend flow verify-changed verify-changed-plan retest test-flake gate-report \
         preflight cov-changed adr-index context-split long-files changelog-add \
         e2e-affected e2e-reuse check bump pub push pack-doctor pack pack-cache-clean \n        ops ops-check ops-maintain ops-apply \
         docker-dev docker-dev-fg docker-dev-logs docker-dev-down docker-stop docker-build docker-export dd df dl ds ddd db de \
@@ -115,6 +115,12 @@ frontend-coverage: $(FRONTEND_DEPS) ## Frontend tests + dual coverage thresholds
 DIR ?= src
 test-frontend: $(FRONTEND_DEPS) ## F1 frontend loop: run vitest on DIR only (default src; budget <=60s)
 	cd frontend && pnpm exec vitest run $(DIR)
+
+# Stability probe for a known-flaky file: repeat one target N times, stop at first failure.
+# Not part of the daily gate — use it when docs/FLAKY_TESTS.md points at a file.
+#   make test-flake FILE=src/pages/documents/ContentTemplatePanel.test.tsx N=20
+test-flake: $(FRONTEND_DEPS) ## Repeat one frontend test target to expose flakiness (FILE=... N=20)
+	@uv run python scripts/flake_check.py --file "$(FILE)" --times $(or $(N),20)
 
 frontend-build: $(FRONTEND_DEPS) ## Build the frontend (Vite, output goes to src/cndb/static/)
 	cd frontend && pnpm build

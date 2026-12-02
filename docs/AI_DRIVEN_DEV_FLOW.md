@@ -43,6 +43,7 @@ S0 / S1 / S2 的裁剪见 AGENTS §3.1：S0 直接从 C 开始，S1 从 A 开始
 - 按 H12 分层：判定层单测 / 接口 / 迁移 / 备份往返 / 前端单测 / e2e；门槛见 H10 / H11。
 - 断言行为而非实现细节；覆盖 ADR 的边界与例外。
 - 失败只重跑失败项（`make retest`）；定向用 `make go`，不要手写 `-k`。
+- 偶发失败（非代码回归）按 [FLAKY_TESTS.md](FLAKY_TESTS.md) 登记与定位：禁止用重跑/retry 变绿，已知文件用 `make test-flake FILE=... N=20` 压力复现。
 
 ### E 集成
 

@@ -74,6 +74,13 @@ const builtinHandler = http.get('/api/v1/workspaces/:wid/document-content-templa
   HttpResponse.json(builtinLibrary),
 )
 
+const pageNode = () => screen.getByTestId('document-content-templates-page')
+
+/** 显式等待「自定义列表 + 内置库」都就绪，再做右栏交互（避免只等左栏行）。 */
+async function waitReady() {
+  await waitFor(() => expect(pageNode()).toHaveAttribute('data-ready', 'true'))
+}
+
 function renderPage() {
   return renderProviders(
     <Routes>
@@ -132,6 +139,7 @@ describe('文档内容模板页（需求 0169）', () => {
 
   it('列出模板并选中首个，修改正文后保存携带完整草稿', async () => {
     renderPage()
+    await waitReady()
     expect(await screen.findByTestId('content-template-row-1')).toHaveTextContent('会议纪要')
     // 右栏正文要等「自定义列表 + 内置库」两个查询都成功才挂载，不能只等左栏列表行
     expect(await screen.findByTestId('template-markdown')).toHaveValue('# 纪要')
@@ -293,8 +301,8 @@ describe('内容模板能力对齐（ADR 0177 C5）', () => {
 
   it('创建副本调用服务端并以「原名 副本」选中新模板', async () => {
     renderPage()
-    // 就绪信号必须是「右侧操作区已渲染」而不是「列表已有行」：列表先于内置库查询返回，
-    // 自动选中 effect 要等两个查询都 success 才跑，此时操作按钮尚未出现（CI 偶发 flaky）
+    // 统一就绪契约：两个查询都成功后才操作，不再靠「列表行已出现」推断右栏可用。
+    await waitReady()
     fireEvent.click(await screen.findByTestId('content-template-duplicate'))
 
     await waitFor(() => expect(duplicated).toEqual([1]))

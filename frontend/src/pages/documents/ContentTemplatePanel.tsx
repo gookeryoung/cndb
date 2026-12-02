@@ -617,7 +617,11 @@ export default function ContentTemplatePanel() {
   )
 
   return (
-    <div className="cn-page" data-testid="document-content-templates-page">
+    <div
+      className="cn-page"
+      data-testid="document-content-templates-page"
+      data-ready={listsReady ? 'true' : 'false'}
+    >
       <header className="cn-page-head">
         <div className="cn-page-head-main">
           <span className="cn-page-head-icon" aria-hidden><SnippetsOutlined /></span>

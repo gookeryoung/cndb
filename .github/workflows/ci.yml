@@ -332,10 +332,16 @@ jobs:
       - name: Vitest shard ${{ matrix.shard }}/3
         run: |
           cd frontend
+          mkdir -p test-results
+          # default reporter 把失败用例名 / 断言写进 CI 日志；blob 只供覆盖率合流。
+          # 只开 blob 时失败日志里只有 blob 路径，无法判断是回归还是抖动。
           pnpm exec vitest run \
             --shard=${{ matrix.shard }}/3 \
+            --reporter=default \
             --reporter=blob \
             --outputFile.blob=blob-report/report-${{ matrix.shard }}.blob \
+            --reporter=junit \
+            --outputFile.junit=test-results/shard-${{ matrix.shard }}.xml \
             --coverage.enabled=true \
             --coverage.reporter=json-summary \
             --coverage.reportsDirectory=coverage-shard-${{ matrix.shard }}
@@ -347,6 +353,14 @@ jobs:
           name: vitest-blob-${{ matrix.shard }}
           path: frontend/blob-report/
           retention-days: 1
+
+      - name: Upload JUnit report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: vitest-junit-${{ matrix.shard }}
+          path: frontend/test-results/
+          retention-days: 3
 
   frontend-coverage:
     name: Frontend Coverage Gate
