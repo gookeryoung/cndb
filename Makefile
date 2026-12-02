@@ -64,9 +64,9 @@ UVX_INDEX := --default-index https://mirrors.cloud.tencent.com/pypi/simple
 FRONTEND_DEPS := frontend/node_modules/.make-sync
 
 .PHONY: help env-guard sync free-dev-ports dev seed frontend-sync frontend-static frontend-coverage frontend-test frontend-build check-build \
-        build clean test cov lint typecheck e2e e2e-dev bench gitkeep-check adr-check constraint-check \
+        build build-budget clean test cov lint typecheck e2e e2e-dev bench gitkeep-check adr-check constraint-check \
         check-fast check-docs check-backend check-frontend flow verify-changed verify-changed-plan retest gate-report \
-        preflight cov-changed adr-index context-split long-files changelog-add \n        context constraints adr \
+        preflight cov-changed adr-index context-split long-files changelog-add \
         e2e-affected e2e-reuse check bump pub push pack-doctor pack pack-cache-clean \n        ops ops-check ops-maintain ops-apply \
         docker-dev docker-dev-down docker-stop docker-build docker-export dd ds ddd db de \
         patch minor major
@@ -119,6 +119,9 @@ test-frontend: $(FRONTEND_DEPS) ## F1 frontend loop: run vitest on DIR only (def
 frontend-build: $(FRONTEND_DEPS) ## Build the frontend (Vite, output goes to src/cndb/static/)
 	cd frontend && pnpm build
 
+build-budget: ## Bundle size budget (same as the CI frontend-build tail)
+	cd frontend && pnpm bundle:budget
+
 # F2 build gate — the CI `frontend-build` job runs `pnpm build` (its tail runs
 # check-browser-compat --strict + scene-gate) plus `pnpm bundle:budget`, and no other make target
 # covered those two steps, so "make check green, CI frontend-build red" was bound to happen:
@@ -128,8 +131,7 @@ frontend-build: $(FRONTEND_DEPS) ## Build the frontend (Vite, output goes to src
 # F0 `check-fast`. Output goes to src/cndb/static/ (already gitignored, .gitkeep kept), so it never
 # dirties the worktree.
 check-build: $(FRONTEND_DEPS) ## F2 build gate: pnpm build (compat + scene-gate) + bundle-budget, same as CI frontend-build
-	cd frontend && pnpm build
-	cd frontend && pnpm bundle:budget
+	@uv run python scripts/gate_tee.py --name check-build -- $(MAKE) --no-print-directory -j1 frontend-build build-budget
 
 # ── Quality gates ─────────────────────────────────────────────────────
 
@@ -140,13 +142,10 @@ lint: ## Backend style checks (ruff check + format, same scope as CI: src + test
 typecheck: ## Backend type checks (pyrefly)
 	uv run pyrefly check -j 0
 
-# 成功只打一行（约 30 B），失败才输出完整报告 —— 详见 scripts/pytest_quiet.py 的文件头。
-# 为什么不是加 -q：pytest.ini 已有 -q，但 xdist 仍为每个 worker 打 "bringing up nodes..."
-# 与进度点，实测 make flow 成功输出 10.9 KB / 137 行，其中 117 行是零信息的点。
-# 需要流式输出（盯长跑）：make test PYTEST_VERBOSE=1
-PYTEST_VERBOSE ?=
-test: env-guard ## Backend tests (no coverage; one line on success)
-	uv run python scripts/pytest_quiet.py $(if $(PYTEST_VERBOSE),--verbose,) -m "not slow" -n $(PYTEST_JOBS)
+# 输出口径由 pytest.ini 的 addopts 决定（-q --tb=short --no-header）：成功保留汇总行与
+# xdist 的进度点，失败给到「哪个用例、哪一行断言」。需要更细的 traceback 用 PYTEST_EXTRA。
+test: env-guard ## Backend tests (no coverage)
+	uv run pytest -m "not slow" -n $(PYTEST_JOBS) $(PYTEST_EXTRA)
 
 cov: env-guard ## Backend tests + coverage gate (same scope as CI, cndb package only; threshold in pyproject [tool.coverage.report])
 	uv run pytest -m "not slow" --cov=$(PACKAGE) --cov-report=term --cov-report=html -n $(PYTEST_JOBS)
@@ -174,20 +173,6 @@ constraint-check: ## Verify hard-constraint ledger format, unique ids, source AD
 MIN ?= 500
 long-files: ## List source files above MIN lines (default 500; backend + frontend)
 	uv run python scripts/long_files.py --min $(MIN)
-
-# ── 上下文取用：按关键词取，不整读 ──────────────────────────────────────
-# 这三个目标替代「把大文件整读进上下文」的动作。实测收益：
-#   CONTEXT.md        76 KB → make context GREP=白板        ≈ 2 KB
-#   CONSTRAINTS.md    16 KB → make constraints GREP=H31     ≈ 0.3 KB
-#   docs/adr/*.md  200–400 行 → make adr 0203               ≈ 8.6 KB（--full 才是全文）
-context: ## Print only glossary rows matching GREP (replaces reading CONTEXT.md)
-	uv run python scripts/context_split.py --grep "$(GREP)"
-
-constraints: ## Print only ledger rows matching GREP, e.g. GREP=H31 (replaces reading CONSTRAINTS.md)
-	uv run python scripts/check_constraints.py --grep "$(GREP)"
-
-adr: ## Print one ADR's status / 落地状态 / 交接 / 不变量 (N=0203; FULL=1 or BRIEF=1)
-	uv run python scripts/adr_show.py $(N) $(if $(FULL),--full,) $(if $(BRIEF),--brief,)
 
 # 回填 CHANGELOG 但不读它：文件约 1.1 MB，单条条目 2–7 KB，头部 20 行就 44 KB。
 # 「更新 CHANGELOG」若让 agent 整读，每轮白烧 ~1.1 MB 上下文；本目标只报插入行号与增量。
@@ -246,7 +231,6 @@ check-docs: env-guard ## Documentation gate (use when only *.md changed)
 	uv run python scripts/gates.py --no-frontend --only-governance
 # L2 code changes: lightweight static gates + full backend suite (requirement 0181 four-level funnel, L2)
 flow: check-fast test ## L2 gate: lightweight static checks + full backend suite (budget <=3min)
-
 # L1 targeted verification (requirement 0181 C2): run only the tests related to the git change,
 # typically 20-40s for a single module. Shared infrastructure / too-wide hits fall back to the
 # full suite — slower is better than missing. BASE can point at a remote branch.
@@ -261,10 +245,12 @@ retest: env-guard ## Re-run only last round's failures (falls back to the full s
 	@uv run python scripts/retest.py $(PYTEST_EXTRA)
 
 check-backend: env-guard ## Backend gate (cov + lint + types + gitkeep + ADR; PYTEST_JOBS tunable)
-	@$(MAKE) --no-print-directory -j1 cov gitkeep-check adr-check lint typecheck
+	@uv run python scripts/gate_tee.py --name check-backend -- $(MAKE) --no-print-directory -j1 cov gitkeep-check adr-check lint typecheck
 
+# F2 门禁最长（前端 305 文件 / ~3 分钟），输出靠 scripts/gate_tee.py 落盘并回显失败摘要：
+# 红色时即便调用方用 `| tail -N` 也能看到「哪个文件失败 + 日志路径」，不必再跑一次。
 check-frontend: $(FRONTEND_DEPS) ## Frontend gate (vitest coverage + patch + tsc + eslint; VITEST_MAX_WORKERS tunable)
-	@$(MAKE) --no-print-directory -j1 frontend-coverage frontend-static
+	@uv run python scripts/gate_tee.py --name check-frontend -- $(MAKE) --no-print-directory -j1 frontend-coverage frontend-static
 
 # Backend and frontend run serially: vitest jsdom cases next to pytest -n 16 oversubscribe the
 # CPU and the RTL findBy* default 1s wait times out under the congestion; the semantics are

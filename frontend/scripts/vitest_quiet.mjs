@@ -9,7 +9,7 @@
  * table — ``scripts/check-coverage.mjs`` reads ``coverage/coverage-summary.json``. So the table is
  * pure context cost for an agent, and it is printed on every green run.
  * 
- * Split, same as ``scripts/pytest_quiet.py``: **success → one line; failure → everything**. The
+ * Split: **success → one line; failure → everything**. The
  * coverage numbers that matter (the gate's own pass/fail and the failing metric) come from
  * ``check-coverage.mjs``, which is chained after vitest by ``pnpm test:coverage``.
  * 

@@ -21,12 +21,12 @@
 ## 2. 开工顺序（换会话 / 换 Agent 必做）
 
 1. 读本文件（`AGENTS.md` 是唯一契约，各工具均原生读取，无第二份执行卡）。
-2. **按需投影，不整读大文件**（体积实测见 `.agents/README.md`「上下文成本」）：
-   - 术语：`make context GREP=<词>`（替代整读 76 KB 的 `CONTEXT.md`）
-   - 约束：`make constraints GREP=H31`（替代整读 16 KB 的 `CONSTRAINTS.md`）
-   - 单份 ADR：`make adr N=0203`（默认只打 Status / 落地状态 / 交接 / 不变量；`BRIEF=1` 再截短，`FULL=1` 才取全文）
+2. **按需读取，不整读大文件**（体积实测见 `.agents/README.md`「上下文成本」）：
+   - 术语：只读本域分片 `docs/context/<domain>.md`（约 1–4 KB，由 `make context-split` 从 `CONTEXT.md` 生成），不要整读 76 KB 的 `CONTEXT.md`。
+   - 约束：在 `docs/CONSTRAINTS.md` 里按 H 编号检索（`rg -n "H31" docs/CONSTRAINTS.md`），不整读；需要上下文时连带读到下一条 H 编号为止。
+   - 单份 ADR：按需读目标 ADR 的「落地状态 / 交接」两节，不必整份读 200–400 行的正文。
    - 找 ADR：`make adr-index` 生成的 `docs/adr/INDEX.md`（一行一 ADR），或 `python scripts/adr_index.py --grep <关键词>`；**不要整目录遍历** `docs/adr/`。
-3. 对表 `docs/CONSTRAINTS.md`（用 `make constraints GREP=<H#>`，不整读）：设计触碰任一 H# 时先核对口径。
+3. 对表 `docs/CONSTRAINTS.md`（按 H 编号检索，不整读）：设计触碰任一 H# 时先核对口径。
 4. 跑 `make preflight`（≤2s）：环境 / 脏工作区 / 上一轮失败项 / F0 门禁一次给出；它 FAIL 就先修基线。纯文档改动可直接用 `make check-docs`（同一脚本的治理子集）。
 5. 先给任务定级（第 3 节），再决定是否写卡片 / ADR。
 
