@@ -41,7 +41,6 @@ frontend/.eslintcache
 
 # 工作区元数据
 .workbuddy
-.trae
 .claude
 
 # 虚拟环境
@@ -53,7 +52,6 @@ env
 .uv-cache
 .ruff_cache
 .pyrefly_cache
-.mypy_cache
 
 # IDE 与编辑器
 .idea

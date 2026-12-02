@@ -23,7 +23,6 @@ _ROOT_PATTERNS = (
     "coverage.xml",
     ".ruff_cache",
     ".pyrefly_cache",
-    ".mypy_cache",
 )
 # Source directories whose __pycache__ / *.pyc are removed recursively
 _SOURCE_DIRS = ("src", "tests")

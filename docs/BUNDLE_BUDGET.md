@@ -54,7 +54,7 @@
    比任何压缩手段都有效。
 
 2. **检查是否误把重型依赖拉进了关键路径**：`echarts`、`jspdf`、
-   `html2canvas-pro`、`nunjucks` 等必须走 lazy，绝不静态链入首屏 chunk（H31）。
+   `html2canvas-pro` 等必须走 lazy，绝不静态链入首屏 chunk（H31）。
 
 3. **确认增长不可避免**，才更新基线 —— 见下一节。
 

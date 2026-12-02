@@ -16,7 +16,6 @@ htmlcov/
 coverage.xml
 
 # 工具缓存
-.mypy_cache/
 .pnpm-store/
 .pytmp/
 .pytest_cache/
@@ -80,7 +79,6 @@ logs/
 *_profile.html
 
 # 本地协作产物一律不入库
-.trae/*
 .claude/
 .workbuddy/
 # 但 .agents/ 是 Agent Skills 规范的共享目录（Pi / Trae / WorkBuddy 均自动发现），入库
