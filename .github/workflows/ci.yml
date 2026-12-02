@@ -545,7 +545,7 @@ jobs:
       # 由 backend-coverage 合并数据后按 pyproject 的 fail_under 统一判一次。
       - name: Run tests
         env:
-          COVERAGE_FILE: coverage/.coverage.${{ matrix.shard }}
+          COVERAGE_FILE: coverage/shard-${{ matrix.shard }}.coverage
         run: |
           mkdir -p coverage
           uv run pytest -m "not slow" \
@@ -592,7 +592,7 @@ jobs:
       # 缺片时必须显式失败：只有一片的合并结果看起来仍"正常"，但分母变小、结论失真。
       - name: Assert both coverage shards present
         run: |
-          got=$(find coverage -maxdepth 1 -name '.coverage.*' | wc -l)
+          got=$(find coverage -maxdepth 1 -name 'shard-*.coverage' | wc -l)
           if [ "$got" -ne 2 ]; then
             echo "::error::期望 2 个 coverage 分片，实际 $got 个；拒绝在残缺覆盖率上判定门槛"
             ls -la coverage || true
@@ -605,7 +605,7 @@ jobs:
         env:
           COVERAGE_FILE: coverage/.coverage
         run: |
-          uv run coverage combine coverage
+          uv run coverage combine coverage/shard-1.coverage coverage/shard-2.coverage
           uv run coverage report
 
   e2e:
