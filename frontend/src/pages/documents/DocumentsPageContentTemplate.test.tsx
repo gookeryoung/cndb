@@ -1,4 +1,4 @@
-/** 文档列表「从模板新建」入口测试（需求 0169 C4）.
+/** 文档列表「从模板新建文档」入口测试（需求 0169 C4）.
  *
  * 覆盖：入口可见、模板选择弹层列出模板、选中后以模板名与正文调用现有
  * create_document（草稿口径与直接新建一致）。
@@ -101,11 +101,11 @@ describe('从内容模板新建文档（需求 0169 C4）', () => {
     )
   })
 
-  it('新建下拉提供「从模板新建」，选中模板后携带模板正文建文档', async () => {
+  it('新建下拉提供「从模板新建文档」，选中模板后携带模板正文建文档', async () => {
     renderPage()
 
     fireEvent.click(await screen.findByTestId('doc-create-menu'))
-    fireEvent.click(await screen.findByText('从模板新建'))
+    fireEvent.click(await screen.findByText('从模板新建文档'))
 
     const option = await screen.findByTestId('content-template-option-7')
     expect(option).toHaveTextContent('会议纪要')
@@ -125,7 +125,7 @@ describe('从内容模板新建文档（需求 0169 C4）', () => {
     renderPage()
 
     fireEvent.click(await screen.findByTestId('doc-create-menu'))
-    fireEvent.click(await screen.findByText('从模板新建'))
+    fireEvent.click(await screen.findByText('从模板新建文档'))
 
     // 内置分类标题来自接口返回（前端不硬编码领域）
     expect(await screen.findByTestId('content-template-picker-category-research-pm')).toHaveTextContent('科研项目管理')
@@ -136,7 +136,7 @@ describe('从内容模板新建文档（需求 0169 C4）', () => {
   it('搜索同时过滤内置与自定义两组', async () => {
     renderPage()
     fireEvent.click(await screen.findByTestId('doc-create-menu'))
-    fireEvent.click(await screen.findByText('从模板新建'))
+    fireEvent.click(await screen.findByText('从模板新建文档'))
 
     fireEvent.change(await screen.findByTestId('content-template-search'), { target: { value: '结题' } })
     expect(await screen.findByTestId('content-template-option-research-pm.final-report')).toBeInTheDocument()
@@ -148,7 +148,7 @@ describe('从内容模板新建文档（需求 0169 C4）', () => {
   it('选内置条目后以接口返回正文 + 绑定调用创建', async () => {
     renderPage()
     fireEvent.click(await screen.findByTestId('doc-create-menu'))
-    fireEvent.click(await screen.findByText('从模板新建'))
+    fireEvent.click(await screen.findByText('从模板新建文档'))
 
     fireEvent.click(await screen.findByTestId('content-template-option-research-pm.final-report'))
 
@@ -171,7 +171,7 @@ describe('从内容模板新建文档（需求 0169 C4）', () => {
     fireEvent.click(screen.getByRole('button', { name: /^取\s*消$/ }))
 
     fireEvent.click(await screen.findByTestId('doc-create-menu'))
-    fireEvent.click(await screen.findByText('从模板新建'))
+    fireEvent.click(await screen.findByText('从模板新建文档'))
     fireEvent.click(await screen.findByTestId('content-template-option-7'))
 
     await waitFor(() => {
@@ -195,7 +195,7 @@ describe('从内容模板新建文档（需求 0169 C4）', () => {
     renderPage()
 
     fireEvent.click(await screen.findByTestId('doc-create-menu'))
-    fireEvent.click(await screen.findByText('从模板新建'))
+    fireEvent.click(await screen.findByText('从模板新建文档'))
 
     expect(await screen.findByText('还没有内容模板')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '去创建模板' })).toBeInTheDocument()

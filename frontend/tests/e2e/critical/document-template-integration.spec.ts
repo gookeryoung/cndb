@@ -71,7 +71,7 @@ test.describe("文档模板整合与文档级绑定", () => {
     // ── 文档列表：「从模板新建」 ──
     await page.goto(`/w/${wid}/documents`);
     await page.getByTestId("doc-create-menu").click();
-    await page.getByText("从模板新建").click();
+    await page.getByText("从模板新建文档").click();
     const picker = page.getByRole("dialog", { name: "从模板新建文档" });
     await expect(picker).toBeVisible({ timeout: 10_000 });
     await picker.getByText(TEMPLATE_NAME, { exact: true }).click();
@@ -123,7 +123,7 @@ test.describe("文档模板整合与文档级绑定", () => {
     // ── 文档列表：「从模板新建」按内置分类分组 ──
     await page.goto(`/w/${wid}/documents`);
     await page.getByTestId("doc-create-menu").click();
-    await page.getByText("从模板新建").click();
+    await page.getByText("从模板新建文档").click();
     const picker = page.getByRole("dialog", { name: "从模板新建文档" });
     await expect(picker).toBeVisible({ timeout: 10_000 });
     await expect(picker.getByTestId("content-template-picker-category-research-pm")).toContainText(

@@ -1501,6 +1501,15 @@ export default function DocumentsPage() {
                 items: [
                   { key: 'doc', icon: <FileAddOutlined />, label: '新建文档', onClick: () => openCreate('doc') },
                   {
+                    key: 'from-template',
+                    icon: <SnippetsOutlined />,
+                    label: '从模板新建文档',
+                    onClick: () => {
+                      setTemplateKeyword('')
+                      setTemplatePickerOpen(true)
+                    },
+                  },
+                  {
                     key: 'scene',
                     icon: <HighlightOutlined />,
                     label: '新建白板',
@@ -1509,17 +1518,8 @@ export default function DocumentsPage() {
                   {
                     key: 'scene-from-template',
                     icon: <SnippetsOutlined />,
-                    label: '从白板模板新建',
+                    label: '从模板新建白板',
                     onClick: () => navigate(`/w/${workspaceId}/documents/templates?kind=scene`),
-                  },
-                  {
-                    key: 'from-template',
-                    icon: <SnippetsOutlined />,
-                    label: '从模板新建',
-                    onClick: () => {
-                      setTemplateKeyword('')
-                      setTemplatePickerOpen(true)
-                    },
                   },
                 ],
               }}
