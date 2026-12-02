@@ -67,22 +67,25 @@
   font-size: var(--cn-text-xs);
 }
 
+/* 预览区给固定高度 + contain：宽/高都按容器缩放，不裁切也不出现内部滚动条 */
 .cn-scene-tpl-preview {
   display: flex;
   align-items: center;
   justify-content: center;
+  height: min(56vh, 520px);
   min-height: 240px;
-  max-height: 60vh;
   padding: var(--cn-space-sm);
   border: 1px solid var(--cn-border);
   border-radius: var(--cn-radius-sm);
   background: var(--cn-bg-subtle);
-  overflow: auto;
+  overflow: hidden;
 }
 
 .cn-scene-tpl-preview img {
   display: block;
+  width: auto;
+  height: auto;
   max-width: 100%;
-  max-height: 56vh;
+  max-height: 100%;
   object-fit: contain;
 }
