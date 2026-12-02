@@ -6,13 +6,12 @@
  *   生成，点小节或条目会滚动并写入 `#锚点`，因此任意一条文档都可分享。
  */
 
-import { MenuOutlined, PlayCircleOutlined } from '@ant-design/icons'
+import { MenuOutlined } from '@ant-design/icons'
 import { Button, Drawer, Menu, Typography } from 'antd'
 import type { MenuProps } from 'antd'
 import { useEffect, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useResponsive } from '@/hooks/useResponsive'
-import { useOnboardingStore } from '@/store/onboarding'
 import HelpDoc from './content/HelpDoc'
 import {
     HELP_DOCS_TITLE,
@@ -42,7 +41,6 @@ export default function HelpDocsPage() {
     const navigate = useNavigate()
     const location = useLocation()
     const { sectionKey, topicKey } = useParams<{ sectionKey: string; topicKey: string }>()
-    const requestTour = useOnboardingStore((s) => s.requestTour)
     const [navOpen, setNavOpen] = useState(false)
     const [openKeys, setOpenKeys] = useState<string[]>(() => HELP_SECTIONS.map((item) => item.key))
     const [activeAnchor, setActiveAnchor] = useState<string>('')
@@ -232,15 +230,6 @@ export default function HelpDocsPage() {
                     <Text type="secondary" className="cn-help-docs-breadcrumb">
                         {isMobile ? HELP_DOCS_TITLE : section.label}
                     </Text>
-                    <Button
-                        type="text"
-                        size="small"
-                        icon={<PlayCircleOutlined />}
-                        onClick={() => requestTour()}
-                        data-testid="help-docs-replay-tour"
-                    >
-                        重新播放新手引导
-                    </Button>
                 </div>
 
                 <div className="cn-help-docs-content">

@@ -61,8 +61,6 @@ const HomeNav = lazy(() => import('@/components/HomeNav'))
 const SettingsModal = lazy(() => import('@/pages/settings/SettingsModal'))
 // 关于系统弹窗 lazy import：点击打开时才加载
 const AboutModal = lazy(() => import('@/components/AboutModal'))
-// 新手引导：MainLayout 挂载一次，内部自行判定触发时机
-const OnboardingTour = lazy(() => import('@/components/onboarding/OnboardingTour'))
 
 function ModalFallback() {
   return null
@@ -1425,7 +1423,7 @@ export default function MainLayout() {
           )}
           {/* 帮助文档入口（ADR 0029）—— 桌面端常驻图标，整页路由；移动端收进用户菜单 */}
           {!isMobile && (
-            <Tooltip title="帮助文档：使用说明、操作教程与新手引导">
+            <Tooltip title="帮助文档：使用说明与操作教程">
               <Button
                 type="text"
                 className="cn-header-btn-ghost cn-header-tool"
@@ -1643,9 +1641,6 @@ export default function MainLayout() {
         onOk={values => createTeam(values)}
       />
 
-      <Suspense fallback={<ModalFallback />}>
-        <OnboardingTour />
-      </Suspense>
     </Layout>
   )
 }

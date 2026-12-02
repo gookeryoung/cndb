@@ -317,10 +317,6 @@ async function main() {
     await page.evaluateOnNewDocument(
       (token) => {
         window.localStorage.setItem('cndb_access_token', token)
-        window.localStorage.setItem(
-          'cndb_onboarding_done_v1',
-          JSON.stringify({ state: { tourDone: true }, version: 0 }),
-        )
       },
       seed.token,
     )

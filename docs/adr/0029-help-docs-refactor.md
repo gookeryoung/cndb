@@ -2,7 +2,7 @@
 
 Status: Implemented（已评审；2026-10-27 人工确认 P0-P2 全期落地）
 Date: 2026-10-25
-Related: `frontend/src/pages/help/HelpDocsPage.tsx`、`frontend/src/pages/help/helpNav.tsx`、`frontend/src/layouts/MainLayout.tsx`、`frontend/src/App.tsx`、`frontend/src/components/HelpTip.tsx`、`frontend/src/components/onboarding/OnboardingTour.tsx`、`src/cndb/cli/seed/runner.py`、`src/cndb/cli/seed/paths.py`、`pyproject.toml`、`docs/adr/README.md`；承接：`docs/requirements/0106-demo-workspace-pack.md`
+Related: `frontend/src/pages/help/HelpDocsPage.tsx`、`frontend/src/pages/help/helpNav.tsx`、`frontend/src/layouts/MainLayout.tsx`、`frontend/src/App.tsx`、`frontend/src/components/HelpTip.tsx`、`src/cndb/cli/seed/runner.py`、`src/cndb/cli/seed/paths.py`、`pyproject.toml`、`docs/adr/README.md`；承接：`docs/requirements/0106-demo-workspace-pack.md`
 需求卡片: `docs/requirements/0029-help-docs-refactor.md`（需求原文与约束编号的唯一副本）
 
 ## 口径（需求 → 设计落点）
@@ -35,7 +35,7 @@ Related: `frontend/src/pages/help/HelpDocsPage.tsx`、`frontend/src/pages/help/h
 | 4 | 路由表只有 `/w/*`、`/admin`、`/public/share/:token`，未知路径 `*` 统一 `Navigate to="/w"` | `frontend/src/App.tsx:79`、`:136` | `/help` 当前会被兜底重定向，必须显式注册 | 确认（C2） |
 | 5 | `MainLayout` 在 `/admin` 或 `!wsFeatures.tables` 时不渲染 Sider，内容区拿到整幅宽度 | `frontend/src/layouts/MainLayout.tsx:319`、`:489` | `/help` 需加入「无工作区侧栏」判定，否则会残留「请先选择工作区」占位 | 确认（C3） |
 | 6 | 现有测试断言抽屉开合、移动端胶囊、6 主题与「帮助中心」常量（P0 已重写为 `pages/help/*.test.tsx` 与新的 MainLayout 用例） | `frontend/src/pages/help/HelpDocsPage.test.tsx`、`helpNav.test.tsx`、`frontend/src/layouts/MainLayout.test.tsx` | 抽屉删除后测试全部失效，需按新页面模型重写 | 确认（C1/C2/C4） |
-| 7 | 「重新播放新手引导」按钮位于抽屉 footer，点击后关抽屉并发 `requestTour()`（P0 迁到帮助页工具条） | `frontend/src/pages/help/HelpDocsPage.tsx` | 入口需迁移到帮助文档页；`useOnboardingStore.requestTour` 保持不变 | 确认（C2） |
+| 7 | 原「重新播放新手引导」入口位于抽屉 footer（P0 迁到帮助页工具条；引导本身已于 2026-12-12 移除） | — | 帮助页不再提供重放入口 | 已移除 |
 | 8 | `cndb seed` 从 `examples/datasets` 注入三套工作区（销售 / 科研 / 数据源）及视图、文档、分析、数据源任务 | `src/cndb/cli/seed/runner.py:22`、`src/cndb/cli/seed/datasets.py:145` | 帮助示例的内容来源明确，但帮助不得依赖 seed 运行结果 | 确认（C5） |
 | 9 | `examples/datasets` 已通过 hatch `force-include` 打包为 `cndb/datasets`，seed 侧有包内优先、仓库根兜底的路径解析 | `pyproject.toml:84`、`src/cndb/cli/seed/paths.py:12` | 帮助可复用同一资产源，wheel 安装版也能取到文件 | 确认（C5/C6） |
 | 10 | 示例 CSV 三套场景共 18 个表文件 | `examples/datasets/工作区-某企业销售管理/`、`examples/help/科研项目管理/`、`工作区-数据源示例/` | 示例需精选子集并写清单，避免把全部演示数据当「典型示例」 | 新增（C5/C6） |
@@ -117,7 +117,6 @@ export function topicPath(sectionKey: string, topicKey: string): string   // `/h
 - `/help/:section/:topic` → `HelpDocsPage`；`findTopic` 对未知 key 回落第一个主题并 `replace` 纠正 URL（I1）。
 - 侧栏 `openKeys` 默认全部展开；点击一级只展开/收起，不改变当前主题；点击二级 `navigate(topicPath(...))`。
 - 窄屏（`isMobile`）：侧栏改为左侧 `Drawer`（宽 280），顶部工具条显示「目录」按钮；选中主题后自动关闭抽屉。
-- 页面顶部提供「重新播放新手引导」按钮（`requestTour()`，不再关闭任何弹层）。
 
 ### 3. API 变更清单
 
@@ -178,7 +177,6 @@ export function topicPath(sectionKey: string, topicKey: string): string   // `/h
 - `HelpDocsPage`：`/help` 默认重定向首个主题；深链 `/help/tutorials/roles` 渲染对应内容且二级选中；未知 key 回落并纠正 URL；移动端目录抽屉可开关且选中后关闭。
 - `MainLayout`：桌面点「帮助文档」跳 `/help`，不再渲染 `help-center-drawer`；移动端菜单项同款；`/help` 下不渲染工作区 Sider。
 - `ExamplesSection`：加载 / 失败重试 / 清单渲染 / CSV 下载链接 URL 正确。
-- 「重新播放新手引导」按钮置 `tourRequested=true`。
 - 文案：`HELP_DOCS_TITLE === '帮助文档'`；`HelpCenterDrawer` 文件不存在（删除）。
 
 **e2e（前端）**
@@ -208,7 +206,6 @@ export function topicPath(sectionKey: string, topicKey: string): string   // `/h
 | D8 | seed 移除时机 | 本期只解耦，不删 seed | 需求原文「后续将移除」；seed 仍被 e2e / 演示部署使用，同期删除风险大 | 本期一并删除：影响 CI 与演示环境，且与重构目标无关 | — |
 | D9 | 旧组件处理 | 直接删除抽屉与扁平 `helpContent`，不留兼容层 | 仓库规范：不留历史方案 / 兼容 shim；无外部深链依赖 | 保留重新导出：长期双份内容漂移 | `frontend/src/pages/help/helpNav.tsx` |
 | D10 | 命名口径 | 用户可见名「帮助文档」，路由 `/help`，常量 `HELP_DOCS_TITLE` | 需求 1；`help` 路由短且稳定 | 改路由 `/help-docs`：无额外收益，链接更长 | `helpNav.tsx`、`MainLayout.tsx` |
-| D11 | 新手引导入口 | 迁到帮助文档页顶部按钮，沿用 `requestTour()` | 抽屉删除后需要新落点；store 与引导组件不变 | 放个人设置：与帮助语义不一致，用户不易找到 | `HelpDocsPage.tsx` |
 
 门禁：`Proposed` → `Accepted` 前本表不得有「待定」。
 

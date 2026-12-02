@@ -4,7 +4,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { Route, Routes } from 'react-router-dom'
 import { renderProviders } from '@/test/render-providers'
-import { useOnboardingStore } from '@/store/onboarding'
 import type { ResponsiveState } from '@/hooks/useResponsive'
 import HelpDocsPage from './HelpDocsPage'
 import { HELP_SECTIONS } from './helpNav'
@@ -34,7 +33,6 @@ beforeEach(() => {
         deviceType: 'desktop', isMobile: false, isTablet: false, isDesktop: true,
         width: 1280, height: 800,
     }
-    useOnboardingStore.setState({ tourRequested: false })
 })
 
 describe('HelpDocsPage 桌面端', () => {
@@ -77,12 +75,6 @@ describe('HelpDocsPage 桌面端', () => {
         expect(await screen.findByRole('heading', { name: '认识晶格协同' })).toBeVisible()
     })
 
-    it('「重新播放新手引导」发出 requestTour 信号', async () => {
-        renderHelp('/help')
-
-        fireEvent.click(await screen.findByTestId('help-docs-replay-tour'))
-        expect(useOnboardingStore.getState().tourRequested).toBe(true)
-    })
 })
 
 describe('HelpDocsPage 页内目录（L3 / L4）', () => {

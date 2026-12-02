@@ -3,6 +3,9 @@
 遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
 ## [未发布]
+### 移除
+- **【前端】移除新手引导（driver.js）**：删除 `OnboardingTour` / `onboardingSteps` / onboarding store 及单测、e2e `smoke/onboarding.spec.ts`、帮助页「重新播放新手引导」入口、`MainLayout` 挂载、driver.js 主题 CSS 与依赖；e2e setup / helpers / Chrome81 冒烟里的完成标记预置同步删除；`quickStart` 帮助文案去掉重放说明；ADR 0029 / 0105 口径同步为「引导已移除」。净减 608 行。
+
 ### 文档
 - **【CI / 性能门禁】记录多机采样的残留限制：单轮只覆盖 4 台机器，基线值仍取决于抽到哪些机器（S0 · 文档）**：连续两轮 `workflow_dispatch` 多机采样（各 4 台 × 3 轮）合并结果分别是 coldGrid **896** 与 **798**，差 98ms。逐机看第一轮是 800 / 1004 / 1008 / 784（2 快 2 慢），第二轮 4 台恰好都在快档。即多机采样把「单机读数」的偏差从 ±250ms 压到 ±100ms 量级，但**没有消除**：基线值仍取决于这一轮抽到哪些机器。据此明确两点口径：① 基线是门禁的参照物而非 SLA，不必追求绝对精确；② 某次 CI 全红且时序指标整体偏高 100~200ms 时，先怀疑本轮落在慢机档，判据是「`jsBytes` 等体积指标是否同时变差」（体积确定性，代码没改就不会动），而不是直接判定回归。要进一步收敛需把采样扩到更多机器、或改为「每台机器各自与自身历史比」，属后续议题。改动：`docs/adr/0116-frontend-performance-program.md`、`CHANGELOG.md`。
 

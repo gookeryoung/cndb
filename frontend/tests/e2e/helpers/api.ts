@@ -166,11 +166,6 @@ export async function sessionAs(
 
   await page.addInitScript((t: string) => {
     window.localStorage.setItem("cndb_access_token", t);
-    // onboarding 只引导新用户，测试里跳过，避免遮罩挡住断言
-    window.localStorage.setItem(
-      "cndb_onboarding_done_v1",
-      JSON.stringify({ state: { tourDone: true }, version: 0 }),
-    );
   }, token);
 
   const me = await apiCall(page.request, token, "get", "/accounts/auth/me");

@@ -32,8 +32,8 @@ Related: `frontend/src/pages/help/helpNav.tsx`、`frontend/src/pages/help/HelpDo
 | 4 | 帮助内容对新功能零覆盖：grep「工作区模板 / 数据流程 / 派生字段 / 推送」在 content 目录无命中 | `frontend/src/pages/help/content/*.tsx` | ADR 0094 / 0095 / 0097 / 0099 / 0100 的功能在帮助里查不到 | 确认（C3） |
 | 5 | 既有主题 intro 面向已入门读者，直接讲机制（如导入主题首句「导入不是『上传即入库』：表头识别、类型推断与预览确认都会影响落表结果…」），无「本页你能学到什么 / 适合谁」的导引 | `frontend/src/pages/help/content/tutorials.tsx:209`、`:343` | 初级用户无法快速判断「这篇是不是写给我看的」 | 新增（C1/C3） |
 | 6 | `tutorials.tsx` 单文件 1135 行承载 10 个主题正文，长主题正文以整段叙述为主、L4 条目占比低 | `frontend/src/pages/help/content/tutorials.tsx`（全文件 subsection 引用 10 处） | 长页不可扫读，细节混在段落里无法锚点直达 | 新增（C4 内容下沉工作面） |
-| 7 | 新手引导底座已存在（OnboardingTour + onboarding store，localStorage 持久化） | `frontend/src/components/onboarding/OnboardingTour.tsx`、`frontend/src/store/onboarding.ts:27` | 首次登录引导已有，本次不重建、不扩展引导步骤 | 排除（无改动） |
-| 8 | 主界面帮助入口已有 Tooltip「帮助文档与新手引导」 | `frontend/src/layouts/MainLayout.tsx:882` | 提示易读性改写时纳入 §3 清单统一口径 | 新增（C2） |
+| 7 | 新手引导已于 2026-12-12 移除（OnboardingTour / onboarding store / driver.js 全部删除） | — | 不再有引导弹层，帮助页也不提供重放入口 | 已移除 |
+| 8 | 主界面帮助入口 Tooltip「帮助文档：使用说明与操作教程」 | `frontend/src/layouts/MainLayout.tsx` | 提示易读性改写时纳入 §3 清单统一口径；已去掉「新手引导」 | 新增（C2） |
 | 9 | 权限不足提示已有独立口径（角色 + 拥有者联系指引） | `docs/adr/0047-permission-denied-message.md` | 0047 文案已是「发生了什么 + 怎么办」结构，不重复改写 | 排除（无改动） |
 | 10 | 帮助图示按 key 挂在 L3 body 上，与导航层级无关 | `docs/adr/0030-help-figures.md` | 层级下沉不动图示挂载方式 | 排除（无改动） |
 
@@ -140,7 +140,7 @@ Related: `frontend/src/pages/help/helpNav.tsx`、`frontend/src/pages/help/HelpDo
 ### 6. 边界与例外
 
 1. 权限不足提示（0047）、表头识别概率提示（0018）等已有 ADR 口径的文案**只校对用词一致性（R6），不重写结构**。
-2. OnboardingTour 引导步骤文案不在本次范围（引导底座独立演进）。
+2. 新手引导已于 2026-12-12 移除，不再涉及引导步骤文案。
 3. 帮助图示（0030）继续挂 L3 body，层级下沉不改变挂载方式。
 4. 侧栏 L3 仅静态展示小节 key/label；不含 L4、不做跨主题搜索（全局搜索已有 ADR 0012 口径）。
 5. 提示文案的巡检判定「不改」是合法结论（如纯图标按钮的既有 Tooltip 已达标），但须在 PR 留痕，保证 I6 的全量巡检可审计。
