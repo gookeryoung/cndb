@@ -48,6 +48,23 @@ describe('SelectableListRow', () => {
     expect(spaceEvent.defaultPrevented).toBe(true)
   })
 
+  it('as="button" 渲染原生按钮，键盘由浏览器翻成 click（不重复触发）', () => {
+    const onClick = vi.fn()
+    render(
+      <SelectableListRow as="button" role="option" active testId="row-btn" onClick={onClick}>
+        行内容
+      </SelectableListRow>,
+    )
+    const row = screen.getByTestId('row-btn')
+    expect(row.tagName).toBe('BUTTON')
+    expect(row).toHaveAttribute('type', 'button')
+    expect(row).toHaveAttribute('role', 'option')
+    expect(row).toHaveAttribute('aria-selected', 'true')
+    expect(row).not.toHaveAttribute('tabindex')
+    fireEvent.click(row)
+    expect(onClick).toHaveBeenCalledTimes(1)
+  })
+
   it('role=option 时输出 aria-selected', () => {
     const { rerender } = render(
       <SelectableListRow role="option" active testId="row-4" onClick={() => {}}>

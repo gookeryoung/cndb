@@ -7,10 +7,11 @@
  * 只负责：选中态 class 拼装、`role` / `tabIndex` / `aria-selected`、Enter/Space 处理、
  * 可选 className 合并。不限制子内容，不依赖 `CnListMeta`，不感知业务类型（D5）。
  */
-
 import { useCallback, type ReactNode } from 'react'
 
 export interface SelectableListRowProps {
+  /** 渲染标签：`div`（默认）或 `button`（原生可聚焦，键盘行为交给浏览器） */
+  as?: 'div' | 'button'
   /** 选中态：追加 `cn-qc-row--active` */
   active?: boolean
   /** 键盘 / 无障碍角色（列表内一般用 `option`，独立行用 `button`） */
@@ -21,7 +22,7 @@ export interface SelectableListRowProps {
   className?: string
   /** 透传给行的 testId（组件不生成业务 testid） */
   testId?: string
-  /** 拖拽等需要透传到 <div> 的额外属性 */
+  /** 拖拽等需要透传到行元素的额外属性 */
   draggable?: boolean
   onDragStart?: () => void
   onDragEnd?: () => void
@@ -34,6 +35,7 @@ export interface SelectableListRowProps {
 }
 
 export default function SelectableListRow({
+  as = 'div',
   active = false,
   role = 'button',
   ariaSelected,
@@ -49,16 +51,18 @@ export default function SelectableListRow({
   children,
 }: SelectableListRowProps) {
   const handleKeyDown = useCallback(
-    (event: React.KeyboardEvent<HTMLDivElement>) => {
+    (event: React.KeyboardEvent<HTMLElement>) => {
       // 行内可能嵌着按钮 / 开关：它们的回车与空格只属于自己，不能顺带上抛成「选中本行」
       if (event.target !== event.currentTarget) return
+      // 原生 button 已由浏览器把回车 / 空格翻成 click，再补一次就是重复选中
+      if (as === 'button') return
       if (event.key === 'Enter' || event.key === ' ') {
         // 空格默认会滚动页面，必须拦下（ADR 0213 D7：键盘行为统一）
         event.preventDefault()
         onClick()
       }
     },
-    [onClick],
+    [onClick, as],
   )
 
   const classes = ['cn-qc-row']
@@ -68,13 +72,32 @@ export default function SelectableListRow({
 
   const selected = ariaSelected ?? (role === 'option' ? active : undefined)
 
+  const classNames = classes.join(' ')
+
+  // 原生 button 自己就是键盘可达的，回车 / 空格由浏览器翻成 click，不再挂 keydown
+  if (as === 'button') {
+    return (
+      <button
+        type="button"
+        role={role}
+        aria-selected={selected}
+        data-testid={testId}
+        className={classNames}
+        onClick={onClick}
+        {...dataAttrs}
+      >
+        {children}
+      </button>
+    )
+  }
+
   return (
     <div
       role={role}
       tabIndex={0}
       aria-selected={selected}
       data-testid={testId}
-      className={classes.join(' ')}
+      className={classNames}
       draggable={draggable}
       onClick={onClick}
       onKeyDown={handleKeyDown}

@@ -24,6 +24,7 @@ import {
 import {
   CheckOutlined, PlusOutlined, PullRequestOutlined, RightOutlined, TableOutlined, UnorderedListOutlined,
 } from '@ant-design/icons'
+import SelectableListRow from '@/components/SelectableListRow'
 import PageHead from '@/components/PageHead'
 import { FieldDiffTable } from '@/components/DiffView'
 import { changeSummary, formatValue } from '@/components/DiffView/FieldDiffTable'
@@ -328,22 +329,17 @@ function WorkspaceSplitView({ wid, items, nameById, showStatus, goDetail, isLoad
           ) : (
             <div role="listbox" aria-label="涉及的工作表" className="cn-cr-side-list">
               {groups.map(g => (
-                <button
+                <SelectableListRow
                   key={String(g.tableId)}
-                  type="button"
+                  as="button"
                   role="option"
-                  aria-selected={g.tableId === activeTableId}
-                  className={[
-                    'cn-cr-side-item',
-                    'cn-qc-row',
-                    'cn-qc-row--selectable',
-                    g.tableId === activeTableId ? 'cn-qc-row--active' : '',
-                  ].filter(Boolean).join(' ')}
+                  active={g.tableId === activeTableId}
+                  className="cn-cr-side-item"
                   onClick={() => setSelected(g.tableId)}
                 >
                   <span className="cn-cr-side-name">{g.name}</span>
                   <Badge count={g.items.length} color="blue" title="申请数" />
-                </button>
+                </SelectableListRow>
               ))}
             </div>
           )}
@@ -486,18 +482,12 @@ function TableGroupedView({ wid, tid, groups, ungrouped, nameById, canReview, go
                 const key = String(group.row_id)
                 const preview = rowPreview(group.row_values)
                 return (
-                  <button
+                  <SelectableListRow
                     key={key}
-                    type="button"
+                    as="button"
                     role="option"
-                    aria-selected={key === activeKey}
-                    className={[
-                      'cn-cr-side-item',
-                      'cn-cr-group-item',
-                      'cn-qc-row',
-                      'cn-qc-row--selectable',
-                      key === activeKey ? 'cn-qc-row--active' : '',
-                    ].filter(Boolean).join(' ')}
+                    active={key === activeKey}
+                    className="cn-cr-side-item cn-cr-group-item"
                     onClick={() => setSelectedKey(key)}
                   >
                     <span className="cn-cr-side-main">
@@ -512,21 +502,15 @@ function TableGroupedView({ wid, tid, groups, ungrouped, nameById, canReview, go
                         {group.row_missing && <Tag>行已删除</Tag>}
                       </span>
                     </span>
-                  </button>
+                  </SelectableListRow>
                 )
               })}
               {ungrouped.length > 0 && (
-                <button
-                  type="button"
+                <SelectableListRow
+                  as="button"
                   role="option"
-                  aria-selected={activeUngrouped}
-                  className={[
-                    'cn-cr-side-item',
-                    'cn-cr-group-item',
-                    'cn-qc-row',
-                    'cn-qc-row--selectable',
-                    activeUngrouped ? 'cn-qc-row--active' : '',
-                  ].filter(Boolean).join(' ')}
+                  active={activeUngrouped}
+                  className="cn-cr-side-item cn-cr-group-item"
                   onClick={() => setSelectedKey('ungrouped')}
                 >
                   <span className="cn-cr-side-main">
@@ -536,7 +520,7 @@ function TableGroupedView({ wid, tid, groups, ungrouped, nameById, canReview, go
                     </span>
                     <span className="cn-cr-side-preview">无目标行（新增行）</span>
                   </span>
-                </button>
+                </SelectableListRow>
               )}
             </div>
           )}
