@@ -2,11 +2,10 @@
 
 Why this exists
 ---------------
-``CHANGELOG.md`` is ~1.1 MB and a single entry is 2–7 KB (they are long, evidence-dense lines).
-Any workflow that says "update CHANGELOG" and lets the agent read the file burns ~1.1 MB of
-context per round — for a 1 M-window model with cheap-but-not-free prefix misses that is the
-single largest avoidable cost in this repo's inner loop. Reading only the head is not enough
-either: the first 20 lines are already ~44 KB.
+``CHANGELOG.md`` only carries ``## [未发布]`` (released cycles live in ``docs/releases/``).
+The working file is still hundreds of KB and a single entry can be several KB, so "update
+CHANGELOG" must never mean "read the file": that burns context proportional to the whole
+history for one line of output.
 
 So the write path becomes a command. The agent supplies the entry (usually via a heredoc or a
 temp file) and gets back a two-line report: where it was inserted, and how much the file grew.

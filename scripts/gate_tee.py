@@ -2,7 +2,7 @@
 
 Why this exists
 ---------------
-The F2 gates (``make check-frontend`` / ``make check-build`` / ``make flow``) print minutes of
+The wrap-up gates (``make check-frontend`` / ``make check-build`` / ``make flow``) print minutes of
 output whose load-bearing part is the *failure block* in the middle: vitest lists one line per
 failing file plus the assertion diff, tsc prints every type error after the tests. Piping such a
 gate through ``tail`` (or hitting the output cap) hides exactly those lines, and the only way to

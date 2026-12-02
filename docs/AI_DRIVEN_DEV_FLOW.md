@@ -16,7 +16,7 @@
 |---|---|---|---|---|---|
 | **A 需求** | 用户口语需求 | 逐句拆 C1..Cn；粗查影响面 | 需求卡片 `docs/requirements/NNNN-*.md` | 每句有 C 编号、未决问题清零 | ✅ 需求确认 |
 | **B 方案** | 需求卡片 | 核对代码、定不变量、写决策与分期 | S2 的 ADR（Proposed） | 卡片约束逐条有落点、D 表无待定 | ✅ ADR 评审 |
-| **C 实现** | 已确认方案 | 按 P0 → P1 → P2 小步实现 | 代码 / 迁移 / 前端 | `make check-fast` | — |
+| **C 实现** | 已确认方案 | 按 P0 → P1 → P2 小步实现 | 代码 / 迁移 / 前端 | `make go`（F0 + 定向测试） | — |
 | **D 测试** | 与 C 同轮 | 分层补测试；本地跑定向验证，全量交给 CI | 单测 / 接口 / 迁移与备份 / 前端 / e2e | `make go`；动前端时 `make pre-push`；全量 pytest / 覆盖率 / e2e 由 CI 分片裁定 | — |
 | **E 集成** | C + D 全绿 | 更新文档、回填 ADR、推送后看 CI | CHANGELOG、文档、ADR 交接 | `make pre-push` + CI 全绿（阶段收尾再跑 `make check`） | — |
 | **F 发布** | E 全绿 + 人工确认 | `make push`、bump、打 tag | 包 / Release | `release.yml` | ✅ 上线 tag |
@@ -46,16 +46,16 @@ S0 / S1 / S2 的裁剪规则以 AGENTS 第 3.1 节为准：S0 直接从 C 开始
 - 迁移：幂等 + downgrade 可还原；新表纳入 `backup_io`（H13 / H14）。
 - 前端：`frontend/src/`，API 类型与后端对齐。
 - 每改完跑 `make go`（F0 + 定向测试，≤60s）；每期完成回填 ADR 的“落地状态 / 交接”。
-- 需要更宽反馈时按验证漏斗升级：`make go`（F1）→ `make pre-push`（F2，≤2min，含前端 build 尾校验）→ 推送后由 CI 跑全量 pytest / 前端覆盖率 / e2e。本地只在阶段收尾 / 离线时跑 `make flow` / `make check`。`make go` 遇到需要回退全量的改动会 exit 3 并指到 `make pre-push` / `make flow`，不会静默跑全量。
-- 上下文取用：术语只读本域分片 `docs/context/<domain>.md`（`make context-split` 生成）；找 ADR 先查 `docs/adr/INDEX.md` 或 `python scripts/adr_index.py --grep <关键词>`，再读命中的 1–2 份，不整目录遍历。
+- 反馈升级：`make go`（F1）→ `make pre-push`（F2）→ 推送后由 CI 跑全量；`make flow` / `make check` 只在阶段收尾或离线时跑。命令与预算见 AGENTS §3.3，不在此重复。
+- 上下文取用：术语读本域分片 `docs/context/<domain>.md`；找 ADR 用 `make adr-find Q=<关键词>`，命中后只读「落地状态 / 交接」两节。
 
 ### D 测试
 
 - 与实现同轮，按 H12 分层：判定层单测 / 接口 / 迁移 / 备份往返 / 前端单测 / e2e。
 - 断言行为而非实现细节；覆盖 ADR 的边界与例外。
 - 门槛：后端 ≥95%；前端双门槛；e2e 不得跳过用例（H10 / H11）。
-- 失败后只重跑失败项：`make retest`（读 pytest `lastfailed`；为空时显式回退全量，不要直接 `pytest --lf`）。
-- **不要手写 `-k` 自查**：`-k` 是对「文件路径 + 用例 id」做子串匹配（`-k link` 会带进 `link_source` / `split_links` / `link_sweep`），一条 `-k "a or b or c"` 常常就是全量的 1/4；要定向请用 `make verify-changed`。`pytest.ini` 已默认 `-n auto --maxprocesses=32`，裸 `pytest` 也会并行（命令行显式 `-n 0` 可串行复现）。
+- 失败后只重跑失败项：`make retest`（读 `lastfailed`；为空时显式回退全量，不要直接 `pytest --lf`）。
+- 不要手写 `-k` 自查：`-k` 是「文件路径 + 用例 id」子串匹配，一条 `-k "a or b or c"` 常命中全量 1/4；定向用 `make go` / `make verify-changed`。`pytest.ini` 默认 `-n auto`，裸 `pytest` 也并行。
 
 ### E 集成
 

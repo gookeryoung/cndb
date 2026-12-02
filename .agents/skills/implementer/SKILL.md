@@ -1,6 +1,6 @@
 ---
 name: implementer
-description: Use when implementing a confirmed S0/S1 requirement or an Accepted S2 ADR in cndb. Implement in phases, write tests in the same round, and keep make check-fast green.
+description: Use when implementing a confirmed S0/S1 requirement or an Accepted S2 ADR in cndb. Implement in phases, write tests in the same round, and keep make go green.
 ---
 
 # 实现与测试（implementer）

@@ -19,7 +19,7 @@
  * 而 spec 命名本身就带有模块语义（row-crud / dashboard-edit / design-library…），
  * 用它做映射比维护一张手写对照表更不容易腐烂。
  *
- * 注意：这是**本地快速反馈**的定向筛选，不能替代 `make check` 的全量 e2e 门禁。
+ * 注意：这是**本地快速反馈**的定向筛选，不能替代 CI 的全量 e2e 门禁。
  */
 import { execSync, spawnSync } from "node:child_process";
 import fs from "node:fs";

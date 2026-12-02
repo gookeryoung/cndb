@@ -198,8 +198,8 @@ def _frontend_step(pnpm: str) -> Step:
 def _frontend_build_step(pnpm: str) -> Step:
     """Pre-push variant: the CI `frontend-build` tail (compat + scene-gate) plus the bundle budget.
 
-    `make check-build` was the only local entry for these two (see AGENTS §3.2); folding it into
-    `gates.py --build` removes one make target without adding a script. `pnpm build` already runs
+    `make pre-push` is the documented local entry for these two (see AGENTS §3.2); `gates.py
+    --build` keeps it in the same process without adding a script. `pnpm build` already runs
     check-patches / scene:build / tsc / vite / check-browser-compat --strict / scene-gate, so the
     static chain is not repeated.
     """
