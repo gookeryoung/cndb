@@ -97,3 +97,4 @@
 | [0209](0209-table-graph-field-level.md) | 数据表关联图增强（字段级结构视图 + 基数与字段行连线 + 页签前置） | Implemented | 0209-table-graph-field-level.md | src/cndb/plugins/tables/services/core/link_graph.py, src/cndb/plugins/tables/routers/tables.py |
 | [0211](0211-design-module-removal.md) | 全面移除设计模块（结构 DSL / 3D 预览）与存量兼容 | Implemented | 0211-design-module-removal.md | src/cndb/plugins/workspaces/modules.py, src/cndb/plugins/workspaces/models.py |
 | [0212](0212-formal-diagrams.md) | 正式流程图 / 泳道图（BPMN 2.0）与文档轻量图（Mermaid） | Proposed | 0212-formal-diagrams.md | src/cndb/plugins/documents/kinds.py, src/cndb/plugins/documents/models.py |
+| [0213](0213-template-ui-primitives.md) | 文档模板页公共 UI 原语抽取（页头 / 双栏 / 分组 / 可选行） | Proposed | 无卡片（需求直接立项；后续补卡片时按模板迁回）。需求原句与 | frontend/src/pages/documents/ContentTemplatePanel.tsx, frontend/src/pages/documents/ExportTemplatePanel.tsx |
