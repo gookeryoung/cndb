@@ -258,18 +258,18 @@ toolbar?: ReactNode   // 搜索框 / 筛选条，渲染在清单顶部
 
 | 期 | 状态 | 代码落点 | 测试 | 提交 |
 |---|---|---|---|---|
-| P0 | 未开始 | 计划：现有 Panel 测试 + 基线记录 | 计划：三页契约测试 | — |
-| P1 | 未开始 | 计划：`frontend/src/components/{PageHead,SelectableListRow}.tsx`、`components/Template/{TemplateSplit,TemplateGroupHeader,TemplateRow}.tsx` | 计划：各组件 `*.test.tsx` | — |
-| P2 | 未开始 | 计划：`SceneTemplatePanel.tsx` | 计划：`SceneTemplatePanel.test.tsx` | — |
-| P3 | 未开始 | 计划：`ContentTemplatePanel.tsx`、`ExportTemplatePanel.tsx` | 计划：两页现有测试 + 模板 e2e | — |
-| P4 | 未开始 | 计划：`DocumentsPage.tsx`、`PipelinesPage.tsx`、`ChangeRequestsPage.tsx` 等 | 计划：对应目录测试 + e2e | — |
+| P0 | 已落地 | `frontend/src/pages/documents/SceneTemplatePanel.tsx` 等三页结构本期不动 | `frontend/src/pages/documents/SceneTemplatePanel.test.tsx`、`frontend/src/pages/documents/ContentTemplatePanel.test.tsx`、`frontend/src/pages/documents/ExportTemplatePanel.test.tsx` 原样保留为契约 | `8d86a05b` |
+| P1 | 已落地 | `frontend/src/components/PageHead.tsx`、`frontend/src/components/SelectableListRow.tsx`、`frontend/src/components/Template/TemplateSplit.tsx`、`frontend/src/components/Template/TemplateGroupHeader.tsx`、`frontend/src/components/Template/TemplateRow.tsx`、`frontend/src/components/Template/TemplateListBox.tsx`、`frontend/src/index.css` | `frontend/src/components/PageHead.test.tsx`（4）、`frontend/src/components/SelectableListRow.test.tsx`（5）、`frontend/src/components/Template/TemplatePrimitives.test.tsx`（11） | `8d86a05b` |
+| P2 | 已落地 | `frontend/src/pages/documents/SceneTemplatePanel.tsx` 改走 PageHead / TemplateSplit / TemplateGroupHeader / TemplateRow / toolbar；`frontend/src/pages/documents/SceneTemplatePanel.css` 删掉旧搜索框留白 | `frontend/src/pages/documents/SceneTemplatePanel.test.tsx` 7 例未改即通过 | `844362cc` |
+| P3 | 未开始 | 计划：`frontend/src/pages/documents/ContentTemplatePanel.tsx`、`frontend/src/pages/documents/ExportTemplatePanel.tsx` | 计划：两页现有测试 + 模板 e2e | — |
+| P4 | 未开始 | 计划：`frontend/src/pages/documents/DocumentsPage.tsx`、`frontend/src/pages/pipelines/PipelinesPage.tsx`、`frontend/src/pages/changeRequests/ChangeRequestsPage.tsx` | 计划：对应目录测试 + e2e | — |
 
 > 状态只取「未开始 / 进行中 / 已落地」。标「已落地」的期必须有代码落点与测试文件；全期落地后由人确认 `Status` 是否改 `Accepted` / `Implemented`。
 
 ## 交接（会话结束更新）
 
-- 当前阶段：Proposed（2026-12-03 立项；待人工评审后转 Accepted）
-- 已完成：无（仅方案）
-- 下一步：评审 D1–D8；通过后按 P0 → P1 先落组件与契约测试，再以白板模板试点
+- 当前阶段：Proposed（2026-12-03 立项；P0–P2 已落地，待人工评审后转 Accepted）
+- 已完成：P1 五个公共原语 + 契约测试；P2 白板模板试点迁移（DOM / testid 不变，7 例既有用例原样通过）
+- 下一步：P3 先迁 `ContentTemplatePanel.tsx`（内联 flex → `TemplateSplit`，拖拽行保留 `draggable` / 抓手 / `data-drag-over` / `cn-qc-row--drop`），再迁 `ExportTemplatePanel.tsx`；两页各自独立提交
 - 已知坑：① 既有测试大量依赖 `data-testid` 与 `cn-qc-row--active`，迁移时只能透传、不能改名；② 内容模板自定义行有拖拽排序，替换外壳时必须保留 `draggable` / 抓手 / `data-drag-over`；③ `PageHead` 不要把返回按钮 / Tab / 自定义布局一次吃进来；④ P3 两个大面板按页提交，避免一次 diff 覆盖 2000+ 行；⑤ 组件若被非模板页引用，注意 Vite 分包与 `index.css` 体积，跑 `make check-build` 对比基线。
-- 最近一次全绿：`make check-fast` @ `e2d84d13`（2026-12-03）
+- 最近一次全绿：`make check-fast` + `make check-build` + `make test-frontend DIR=src/pages/documents`（694 例）@ `844362cc`（2026-12-03）
