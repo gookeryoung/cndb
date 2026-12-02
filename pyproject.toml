@@ -72,6 +72,7 @@ test = [
     "pytest-html>=4.1.1",
     # Upper bound <2.5: 2.5.0 was officially yanked (accidental breaking change)
     "pytest-timeout>=2.3.0,<2.5",
+    "pytest-split>=0.11.0",
     "pytest-xdist>=3.6.1",
     "pytest>=8.0.0",
 ]

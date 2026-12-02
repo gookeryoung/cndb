@@ -38,7 +38,7 @@
 
 | 测试 / 范围 | 首次出现 | 现象 | 当前假设 / 根因 | 状态 | 截止 |
 |---|---|---|---|---|---|
-| `Frontend Test shard 2/3`（用例名待 default reporter 捕获） | run 1113 / `1782c604` | 同分片 5 分钟后退出 1；同 commit 后续 run 1114 与本地 101 文件 / 1210 例全绿 | 尚未拿到用例名：旧 CI 仅 `blob` reporter，日志不含失败用例；下一次失败可直接看 JUnit / default 输出 | 观测中 | 2026-12-10 |
+| `Frontend Test shard 2/4`（原 2/3；用例名待 default reporter 捕获） | run 1113 / `1782c604` | 同分片 5 分钟后退出 1；同 commit 后续 run 1114 与本地 101 文件 / 1210 例全绿 | 尚未拿到用例名：旧 CI 仅 `blob` reporter，日志不含失败用例；下一次失败可直接看 JUnit / default 输出 | 观测中 | 2026-12-10 |
 | `ContentTemplatePanel.test.tsx` 自动选中竞态 | 需求 0184 记录 | 并发 worker 下偶发找不到 `content-template-duplicate` / `content-template-export-template` | 两个查询（自定义列表 + 内置库）就绪前测试就操作右栏；已加 `data-ready` 与统一等待，待压力跑确认 | 修复验证中 | 2026-12-10 |
 
 > 历史已修项不必长期保留；关闭时在 CHANGELOG 或对应 ADR 交接里留一句即可。

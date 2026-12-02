@@ -68,6 +68,8 @@ jobs:
       frontend: ${{ steps.scope.outputs.frontend }}
       adr: ${{ steps.scope.outputs.adr }}
       runtime: ${{ steps.scope.outputs.runtime }}
+      frontend_build: ${{ steps.scope.outputs.frontend_build }}
+      e2e: ${{ steps.scope.outputs.e2e }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -87,19 +89,25 @@ jobs:
           adr_re='^(docs/adr/|docs/context/|docs/releases/|CONTEXT\.md$|CHANGELOG\.md$|scripts/check_adr_landing\.py$|scripts/adr_index\.py$|scripts/context_split\.py$)'
           backend_re='^(src/|tests/|migrations/|scripts/|pyproject\.toml$|pyrefly\.toml$|pytest\.ini$|ruff\.toml$|\.python-version$|uv\.lock$|Makefile$|\.pre-commit-config\.yaml$|\.github/workflows/)'
           frontend_re='^frontend/'
-          # runtime = 真正会改变运行行为的路径；e2e 与静态产物构建只跟它走。
-          # scripts / tests / CI / Makefile 改动不需要 4 个 e2e 分片陪跑。
-          runtime_re='^(src/|migrations/|frontend/|pyproject\.toml$|uv\.lock$)'
+          # 运行行为 / 构建 / E2E 拆成三个域：
+          # - frontend_build：会改变构建产物的前端输入（源码、构建配置、build scripts）；
+          # - e2e：会改变运行行为的前后端输入；测试文件 / 测试脚本 / CI 不触发；
+          # - runtime 保留为 e2e 的兼容别名（历史 job 引用）。
+          # 测试 / 测试工具改动仍跑 Static + Test，但不再重建前端、不再跑 4 个 E2E 分片。
+          backend_runtime_re='^(src/|migrations/|pyproject\.toml$|uv\.lock$)'
+          # build 不含测试 / e2e 配置；e2e 不含单测与测试工具，但包含 e2e spec / playwright 配置。
+          frontend_non_build_re='^frontend/(tests/|src/test/|playwright\.config\.ts$|.*\.(test|spec)\.[cm]?[jt]sx?$)'
+          frontend_non_runtime_re='^frontend/src/(test/|.*\.(test|spec)\.[cm]?[jt]sx?$)'
 
           # 首次推送 / 手动触发 / force push（base 已不在历史）按全量处理（fail-safe）
           if [ -z "${BASE_SHA}" ] || [ "${BASE_SHA}" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
-            printf 'code=true\nbackend=true\nfrontend=true\nadr=true\nruntime=true\n' >> "$GITHUB_OUTPUT"
+            printf 'code=true\nbackend=true\nfrontend=true\nadr=true\nruntime=true\nfrontend_build=true\ne2e=true\n' >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
           changed="$(git diff --name-only "${BASE_SHA}" "${HEAD_SHA}")"
           if [ -z "${changed}" ]; then
-            printf 'code=false\nbackend=false\nfrontend=false\nadr=false\nruntime=false\n' >> "$GITHUB_OUTPUT"
+            printf 'code=false\nbackend=false\nfrontend=false\nadr=false\nruntime=false\nfrontend_build=false\ne2e=false\n' >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
@@ -109,11 +117,21 @@ jobs:
           if printf '%s\n' "${changed}" | grep -vE "${adr_re}" | grep -qE "${backend_re}"; then backend=true; else backend=false; fi
           if printf '%s\n' "${changed}" | grep -qE "${frontend_re}"; then frontend=true; else frontend=false; fi
           if printf '%s\n' "${changed}" | grep -qE "${adr_re}"; then adr=true; else adr=false; fi
-          if printf '%s\n' "${changed}" | grep -qE "${runtime_re}"; then runtime=true; else runtime=false; fi
 
-          printf 'code=%s\nbackend=%s\nfrontend=%s\nadr=%s\nruntime=%s\n' \
-            "$code" "$backend" "$frontend" "$adr" "$runtime" >> "$GITHUB_OUTPUT"
-          echo "scope: code=$code backend=$backend frontend=$frontend adr=$adr runtime=$runtime"
+          frontend_build=false
+          e2e=false
+          if [ "${frontend}" = "true" ]; then
+            build_paths="$(printf '%s\n' "${changed}" | grep '^frontend/' | grep -vE "${frontend_non_build_re}" || true)"
+            if [ -n "${build_paths}" ]; then frontend_build=true; fi
+            e2e_paths="$(printf '%s\n' "${changed}" | grep '^frontend/' | grep -vE "${frontend_non_runtime_re}" | grep -vE '^frontend/scripts/' || true)"
+            if [ -n "${e2e_paths}" ]; then e2e=true; fi
+          fi
+          if printf '%s\n' "${changed}" | grep -qE "${backend_runtime_re}"; then e2e=true; fi
+          runtime="${e2e}"
+
+          printf 'code=%s\nbackend=%s\nfrontend=%s\nadr=%s\nruntime=%s\nfrontend_build=%s\ne2e=%s\n' \
+            "$code" "$backend" "$frontend" "$adr" "$runtime" "$frontend_build" "$e2e" >> "$GITHUB_OUTPUT"
+          echo "scope: code=$code backend=$backend frontend=$frontend adr=$adr frontend_build=$frontend_build e2e=$e2e"
 
   # 原独立 workflow adr-check.yml 的 job，合并后仅承接 ADR-only 推送；
   # 代码推送时改由 lint 顺带执行同一条命令（两者互斥，不重复起 runner）。
@@ -209,7 +227,7 @@ jobs:
 
   # 前端门禁拆成 4 个 job：静态检查 / 构建 / 测试分片 / 覆盖率合流。
   # 原「Frontend Check」单 job 内 vitest 全量跑 317s，是整条 CI 的关键路径（其余 job 均 <180s）；
-  # 拆开后 vitest 按 --shard 分摊到 3 台 runner，关键路径压到其 1/3 + 合流开销。
+  # 拆开后 vitest 按 --shard 分摊到 4 台 runner，关键路径压到其 1/4 + 合流开销。
   frontend-static:
     name: Frontend Static
     needs: changes
@@ -239,6 +257,18 @@ jobs:
           npm_config_registry: https://registry.npmjs.org/
         run: cd frontend && pnpm install --frozen-lockfile
 
+      # tsc 增量信息与 eslint 缓存跨 run 复用；key 只含工具链版本，源码变化由
+      # tsc / eslint 自身按文件内容判定，不会把旧结论套到新代码上。
+      - name: Cache frontend static caches
+        uses: actions/cache@v6
+        with:
+          path: |
+            frontend/*.tsbuildinfo
+            frontend/.eslintcache
+          key: frontend-static-cache-${{ runner.os }}-${{ hashFiles('frontend/package.json','frontend/pnpm-lock.yaml','frontend/tsconfig*.json','frontend/eslint.config.js') }}
+          restore-keys: |
+            frontend-static-cache-${{ runner.os }}-
+
       - name: Typecheck
         run: cd frontend && pnpm typecheck
 
@@ -248,19 +278,31 @@ jobs:
   frontend-build:
     name: Frontend Build
     needs: changes
-    # 只在运行面变化时构建：e2e 复用这份静态产物，scripts / tests / CI 改动不需要。
-    if: needs.changes.outputs.runtime == 'true'
+    # Build 域只覆盖会改变产物的前端输入；backend-only 改动也进来，但优先恢复静态产物缓存。
+    # e2e=true 时即使前端未变也要产出 artifact（缓存命中则直接上传）。
+    if: needs.changes.outputs.frontend_build == 'true' || needs.changes.outputs.e2e == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
 
+      # 精确 key：只要前端输入没变（典型是 backend-only 提交），直接复用上次产物，
+      # 跳过 install + build（约 80s）。不要加 restore-keys 模糊匹配，避免旧产物掩盖改动。
+      - name: Restore static bundle cache
+        id: static-cache
+        uses: actions/cache@v6
+        with:
+          path: src/cndb/static
+          key: frontend-static-${{ runner.os }}-${{ hashFiles('frontend/src/**','frontend/scene-app/**','frontend/index.html','frontend/public/**','frontend/vite.config.ts','frontend/tsconfig*.json','frontend/package.json','frontend/pnpm-lock.yaml','frontend/scripts/**') }}
+
       - name: Install pnpm
+        if: steps.static-cache.outputs.cache-hit != 'true'
         uses: pnpm/action-setup@v6.1.1
         with:
           version: 12.4.2
 
       - name: Setup Node
+        if: steps.static-cache.outputs.cache-hit != 'true'
         uses: actions/setup-node@v7.1.0
         with:
           node-version: "22"
@@ -268,11 +310,13 @@ jobs:
           cache-dependency-path: frontend/pnpm-lock.yaml
 
       - name: Install dependencies
+        if: steps.static-cache.outputs.cache-hit != 'true'
         env:
           npm_config_registry: https://registry.npmjs.org/
         run: cd frontend && pnpm install --frozen-lockfile
 
       - name: Build frontend
+        if: steps.static-cache.outputs.cache-hit != 'true'
         run: cd frontend && pnpm build
 
       # 关键 chunk（主入口 / GridPage / 帮助各部分等）gzip 体积门禁：actual > budget 才 FAIL，
@@ -280,9 +324,10 @@ jobs:
       # 超限输出会带 Top-N 源文件归因；确属合理增长走 --update（基线）/ --set-budget（上限）+ --reason，
       # 理由随 JSON 提交。详见 docs/BUNDLE_BUDGET.md
       - name: Bundle size budget
+        if: steps.static-cache.outputs.cache-hit != 'true'
         run: cd frontend && pnpm bundle:budget
 
-      # 构建产物供 4 个 E2E 分片复用：原先每个分片各 build 一次（4×26s）。
+      # 构建产物供 E2E 分片复用：原先每个分片各 build 一次（4×26s）。
       - name: Upload static bundle
         uses: actions/upload-artifact@v7
         with:
@@ -291,7 +336,7 @@ jobs:
           retention-days: 3
 
   frontend-test:
-    name: Frontend Test shard ${{ matrix.shard }}/3
+    name: Frontend Test shard ${{ matrix.shard }}/4
     needs: changes
     if: needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-24.04
@@ -304,7 +349,7 @@ jobs:
       # 单分片失败即整轮失败，无需等其余分片跑完
       fail-fast: true
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v7
 
@@ -329,14 +374,14 @@ jobs:
       # 因此这里只开 coverage、不判定门槛；门槛统一在 frontend-coverage 里对合并结果判定。
       # blob 目录必须只放 blob 文件（--mergeReports 会拒绝目录内的非 blob 条目），
       # 故覆盖率报告写到 coverage-shard/，与 blob-report/ 分开。
-      - name: Vitest shard ${{ matrix.shard }}/3
+      - name: Vitest shard ${{ matrix.shard }}/4
         run: |
           cd frontend
           mkdir -p test-results
           # default reporter 把失败用例名 / 断言写进 CI 日志；blob 只供覆盖率合流。
           # 只开 blob 时失败日志里只有 blob 路径，无法判断是回归还是抖动。
           pnpm exec vitest run \
-            --shard=${{ matrix.shard }}/3 \
+            --shard=${{ matrix.shard }}/4 \
             --reporter=default \
             --reporter=blob \
             --outputFile.blob=blob-report/report-${{ matrix.shard }}.blob \
@@ -400,7 +445,7 @@ jobs:
         uses: actions/github-script@v9
         with:
           script: |
-            const expected = ['vitest-blob-1', 'vitest-blob-2', 'vitest-blob-3'];
+            const expected = ['vitest-blob-1', 'vitest-blob-2', 'vitest-blob-3', 'vitest-blob-4'];
             const deadline = Date.now() + 180_000;
             for (;;) {
               const { data } = await github.rest.actions.listWorkflowRunArtifacts({
@@ -423,7 +468,7 @@ jobs:
               await new Promise((resolve) => setTimeout(resolve, 5000));
             }
 
-      # merge-multiple 把 3 个 blob 落到同一目录，目录内只有 *.blob 才符合 --mergeReports 要求
+      # merge-multiple 把 4 个 blob 落到同一目录，目录内只有 *.blob 才符合 --mergeReports 要求
       - name: Download blob reports
         uses: actions/download-artifact@v8
         with:
@@ -435,7 +480,7 @@ jobs:
       # 不能让它混到门槛判定里。期望片数 = frontend-test 的 matrix.shard 长度。
       - name: Assert all shards merged
         run: |
-          expected=3
+          expected=4
           got=$(find frontend/blob-report -maxdepth 1 -name '*.blob' | wc -l)
           if [ "$got" -ne "$expected" ]; then
             echo "::error::期望 $expected 个分片 blob，实际 $got 个；拒绝在残缺覆盖率上判定门槛"
@@ -456,7 +501,7 @@ jobs:
           node scripts/check-coverage.mjs
 
   test:
-    name: Test (Python 3.12)
+    name: Test (Python 3.12) shard ${{ matrix.shard }}/2
     needs: changes
     if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-24.04
@@ -465,13 +510,14 @@ jobs:
       fail-fast: false
       matrix:
         python-version: ["3.12"]
+        shard: [1, 2]
     steps:
       - uses: actions/checkout@v7
 
       - name: Install uv
         uses: astral-sh/setup-uv@v10.4.0
         with:
-          cache-suffix: test
+          cache-suffix: test-${{ matrix.shard }}
           enable-cache: true
           cache-dependency-glob: "uv.lock"
 
@@ -494,11 +540,73 @@ jobs:
           fc-cache -f >/dev/null
           fc-list :lang=zh | head -5
 
-      # 4 vCPU runner：-n 4 与核数对齐（实测 n4 比 n2 快约 1.6×；再往上受 SQLite 单文件写锁限制，
-      # 本机 24 核实测 n8 收益已明显收敛）。
-      # 覆盖率阈值只在 pyproject [tool.coverage.report].fail_under 维护，此处不再重复传 --cov-fail-under。
+      # 2 台 runner 各 -n 4：按历史时长/用例数切半，总 CPU 翻倍而单机仍不超订。
+      # 每片显式 --cov-fail-under=0（否则 pytest-cov 会用全局 95% 直接判每片失败），
+      # 由 backend-coverage 合并数据后按 pyproject 的 fail_under 统一判一次。
       - name: Run tests
-        run: uv run pytest -m "not slow" --cov=cndb --cov-report=term-missing -n 4
+        env:
+          COVERAGE_FILE: coverage/.coverage.${{ matrix.shard }}
+        run: |
+          mkdir -p coverage
+          uv run pytest -m "not slow" \
+            --cov=cndb --cov-report= --cov-fail-under=0 \
+            --splits 2 --group ${{ matrix.shard }} \
+            --durations=25 -n 4
+
+      - name: Upload coverage shard
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: backend-coverage-${{ matrix.shard }}
+          path: coverage/
+          retention-days: 1
+
+  backend-coverage:
+    name: Backend Coverage Gate
+    needs: [changes, test]
+    if: needs.changes.outputs.backend == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.4.0
+        with:
+          cache-suffix: test
+          enable-cache: true
+          cache-dependency-glob: "uv.lock"
+
+      - name: Sync dependencies
+        env:
+          UV_DEFAULT_INDEX: https://pypi.org/simple
+        run: uv sync --frozen --extra test
+
+      - name: Download coverage shards
+        uses: actions/download-artifact@v8
+        with:
+          pattern: backend-coverage-*
+          path: coverage
+          merge-multiple: true
+
+      # 缺片时必须显式失败：只有一片的合并结果看起来仍"正常"，但分母变小、结论失真。
+      - name: Assert both coverage shards present
+        run: |
+          got=$(find coverage -maxdepth 1 -name '.coverage.*' | wc -l)
+          if [ "$got" -ne 2 ]; then
+            echo "::error::期望 2 个 coverage 分片，实际 $got 个；拒绝在残缺覆盖率上判定门槛"
+            ls -la coverage || true
+            exit 1
+          fi
+
+      # coverage combine 只合并数据，不重跑测试；fail_under / omit / branch 全部
+      # 仍读 pyproject [tool.coverage.report]，不在这里另写一套阈值。
+      - name: Merge & gate coverage
+        env:
+          COVERAGE_FILE: coverage/.coverage
+        run: |
+          uv run coverage combine coverage
+          uv run coverage report
 
   e2e:
     name: E2E (Playwright) shard ${{ matrix.shard }}
@@ -509,7 +617,7 @@ jobs:
     # 依赖 frontend-build 复用静态产物：原先 4 个分片各自 pnpm build（4×26s），
     # 而 webServer 只读 src/cndb/static，产物可直接由 artifact 灌入。
     needs: [changes, frontend-build]
-    if: needs.changes.outputs.runtime == 'true'
+    if: needs.changes.outputs.e2e == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -575,20 +683,85 @@ jobs:
           CI: "true"
         run: cd frontend && pnpm e2e --shard=${{ matrix.shard }}/4 --grep-invert="@perf"
 
+      - name: Upload Playwright report on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report-shard${{ matrix.shard }}
+          path: |
+            frontend/playwright-report/
+            frontend/test-results/
+          retention-days: 7
+
+  # perf 冒烟 + dev-mode E2E 从 shard 1 拆出：shard 1 原先 207s、其余 108–137s，
+  # 拆成独立 job 后 4 个分片只跑主 E2E，关键路径约 145s；extra 与分片并行。
+  e2e-extra:
+    name: E2E extras (perf + dev)
+    needs: [changes, frontend-build]
+    if: needs.changes.outputs.e2e == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Download static bundle
+        uses: actions/download-artifact@v8
+        with:
+          name: frontend-static-bundle
+          path: src/cndb/static
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.4.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: "uv.lock"
+          cache-suffix: e2e-extra
+
+      - name: Sync backend deps
+        env:
+          UV_DEFAULT_INDEX: https://pypi.org/simple
+        run: uv sync --frozen --extra dev
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v6.1.1
+        with:
+          version: 12.4.2
+
+      - name: Setup Node
+        uses: actions/setup-node@v7.1.0
+        with:
+          node-version: "22"
+          cache: "pnpm"
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: Install dependencies
+        env:
+          npm_config_registry: https://registry.npmjs.org/
+        run: cd frontend && pnpm install --frozen-lockfile
+
+      - name: Cache Playwright browsers
+        id: cache-playwright
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('frontend/pnpm-lock.yaml','frontend/package.json') }}
+          restore-keys: |
+            playwright-${{ runner.os }}-
+
+      - name: Install Playwright Chromium
+        if: steps.cache-playwright.outputs.cache-hit != 'true'
+        run: cd frontend && npx playwright install --with-deps chromium
+
       # @perf 用例必须串行独占：并行 worker 抢 CPU 时 LCP 读数反映争抢而非页面性能
-      - name: Run perf 冒烟（shard 1 内串行独占，观察期）
-        if: matrix.shard == 1
+      - name: Run perf 冒烟（串行独占）
         env:
           CI: "true"
         run: cd frontend && pnpm e2e --project=chromium-authed tests/e2e/perf --workers=1
 
-      # 性能旅程的结构化读数（test-results/perf/journeys.json）必须在**成功时也上传**：
-      # ADR 0116 已知坑要求 `ci` 基线用 CI artifact 的真实读数回填、禁止手改数字，
-      # 而原来的上传步骤限定 `if: failure()`，于是一旦全绿就拿不到回填基线所需的
-      # 数据（2026-11-28 就卡在这里：CI 绿了但 artifacts 里没有 journeys.json）。
-      # 该文件很小（几条 JSON），always() 上传的代价可忽略。
+      # 性能旅程的结构化读数（test-results/perf/journeys.json）必须在成功时也上传：
+      # ADR 0116 已知坑要求 `ci` 基线用 CI artifact 的真实读数回填、禁止手改数字。
       - name: Upload perf journey metrics (baseline source of truth)
-        if: matrix.shard == 1 && always()
+        if: always()
         uses: actions/upload-artifact@v7
         with:
           name: perf-journeys-shard1
@@ -597,10 +770,8 @@ jobs:
           if-no-files-found: warn
 
       # dev 模式 E2E（vite dev 源码直出）：生产构建会绕开 rc-field-form 的 es barrel，
-      # 登录页崩溃（2026-10-20）那类依赖补丁回归只在 dev 现形，常规 e2e 全绿也发现不了。
-      # 无需 build 产物，webServer 自起隔离后端；串行 1 worker，约 1 分钟
+      # 登录页崩溃（2026-10-20）那类依赖补丁回归只在 dev 现形。
       - name: Run dev-mode E2E (vite dev，兜 dev-only 回归)
-        if: matrix.shard == 1
         env:
           CI: "true"
         run: cd frontend && pnpm e2e:dev
@@ -609,7 +780,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: playwright-report-shard${{ matrix.shard }}
+          name: playwright-report-e2e-extra
           path: |
             frontend/playwright-report/
             frontend/test-results/
