@@ -42,6 +42,7 @@ import type {
 } from '@/api/analytics'
 import { useLlmAction } from '@/hooks/useLlmAction'
 import { useAuthStore } from '@/store/auth'
+import PageHead from '@/components/PageHead'
 import SectionBox from '@/components/SectionBox'
 import {
   DEFAULT_ANALYTICS_BLOCKS, useAnalyticsBlocksStore, type AnalyticsBlockKey,
@@ -965,144 +966,143 @@ export default function AnalyticsPage() {
   return (
     <div data-testid="analytics-page" className="cn-page cn-an-page">
       {/* ── 页头：标题 + 当前模板 + 模板操作／运行（主操作常驻右侧） ── */}
-      <header className="cn-page-head">
-        <div className="cn-page-head-main">
-          <span className="cn-page-head-icon" aria-hidden><BarChartOutlined /></span>
-          <div className="cn-page-head-text">
-            <h1 className="cn-page-head-title">数据分析</h1>
-            <div className="cn-page-head-sub">
-              {activeTemplateId != null ? (
-                <span
-                  data-testid="analytics-template-meta"
-                  className="cn-page-head-meta"
-                  title={templateDesc ? `模板描述：${templateDesc}` : undefined}
-                >
-                  当前模板：{templateName}
-                  {activeTemplate?.updated_at ? ` · 更新于 ${new Date(activeTemplate.updated_at).toLocaleString()}` : ''}
-                </span>
-              ) : (
-                <span>工作区任意数据表 · 模板存后端，可跨设备复用</span>
-              )}
-              {dirty && <Tag color="orange" data-testid="analytics-dirty">未保存</Tag>}
-            </div>
-          </div>
-        </div>
-
-        <div className="cn-page-head-actions">
-          {/* 连体按钮组：不设 size，与周围默认尺寸控件等高 */}
-          <Space.Compact className="cn-an-block-toggles" data-testid="analytics-block-toggles">
-            {([
-              { key: 'chart', label: '可视化', icon: <BarChartOutlined /> },
-              { key: 'summary', label: '分组汇总', icon: <GroupOutlined /> },
-              { key: 'formula', label: '计算模板', icon: <FunctionOutlined /> },
-            ] as Array<{ key: AnalyticsBlockKey; label: string; icon: ReactElement }>).map(item => (
-              <Button
-                key={item.key}
-                className="cn-an-block-toggle"
-                data-testid={`analytics-block-toggle-${item.key}`}
-                aria-label={`启用${item.label}区块`}
-                aria-pressed={blocks[item.key]}
-                type={blocks[item.key] ? 'primary' : 'default'}
-                ghost={blocks[item.key]}
-                icon={item.icon}
-                onClick={() => toggleBlock(item.key, !blocks[item.key])}
+      <PageHead
+        icon={<BarChartOutlined />}
+        title="数据分析"
+        subtitle={
+          <>
+            {activeTemplateId != null ? (
+              <span
+                data-testid="analytics-template-meta"
+                className="cn-page-head-meta"
+                title={templateDesc ? `模板描述：${templateDesc}` : undefined}
               >
-                {item.label}
-              </Button>
-            ))}
-          </Space.Compact>
-          <Select
-            data-testid="analytics-template-select"
-            style={{ width: 200 }}
-            placeholder="选择已保存模板"
-            value={activeTemplateId ?? undefined}
-            allowClear
-            options={templates.map(t => ({ value: t.id, label: t.name }))}
-            onChange={id => {
-              if (id == null) {
-                clearActiveTemplate()
-                return
-              }
-              const tpl = templates.find(t => t.id === id)
-              if (tpl) requestTemplateLoad(tpl)
-            }}
-          />
-          <Tooltip title="分析列表：打开 / 复制 / 删除 / 新建">
-            <Button
-              data-testid="analytics-manager-btn"
-              aria-label="分析列表"
-              icon={<UnorderedListOutlined />}
-              onClick={() => setManagerOpen(true)}
+                当前模板：{templateName}
+                {activeTemplate?.updated_at ? ` · 更新于 ${new Date(activeTemplate.updated_at).toLocaleString()}` : ''}
+              </span>
+            ) : (
+              <span>工作区任意数据表 · 模板存后端，可跨设备复用</span>
+            )}
+            {dirty && <Tag color="orange" data-testid="analytics-dirty">未保存</Tag>}
+          </>
+        }
+        actions={
+          <>
+            {/* 连体按钮组：不设 size，与周围默认尺寸控件等高 */}
+            <Space.Compact className="cn-an-block-toggles" data-testid="analytics-block-toggles">
+              {([
+                { key: 'chart', label: '可视化', icon: <BarChartOutlined /> },
+                { key: 'summary', label: '分组汇总', icon: <GroupOutlined /> },
+                { key: 'formula', label: '计算模板', icon: <FunctionOutlined /> },
+              ] as Array<{ key: AnalyticsBlockKey; label: string; icon: ReactElement }>).map(item => (
+                <Button
+                  key={item.key}
+                  className="cn-an-block-toggle"
+                  data-testid={`analytics-block-toggle-${item.key}`}
+                  aria-label={`启用${item.label}区块`}
+                  aria-pressed={blocks[item.key]}
+                  type={blocks[item.key] ? 'primary' : 'default'}
+                  ghost={blocks[item.key]}
+                  icon={item.icon}
+                  onClick={() => toggleBlock(item.key, !blocks[item.key])}
+                >
+                  {item.label}
+                </Button>
+              ))}
+            </Space.Compact>
+            <Select
+              data-testid="analytics-template-select"
+              style={{ width: 200 }}
+              placeholder="选择已保存模板"
+              value={activeTemplateId ?? undefined}
+              allowClear
+              options={templates.map(t => ({ value: t.id, label: t.name }))}
+              onChange={id => {
+                if (id == null) {
+                  clearActiveTemplate()
+                  return
+                }
+                const tpl = templates.find(t => t.id === id)
+                if (tpl) requestTemplateLoad(tpl)
+              }}
             />
-          </Tooltip>
-          <Button
-            data-testid="analytics-save-btn"
-            icon={<SaveOutlined />}
-            loading={saveMutation.isPending}
-            onClick={saveActiveTemplate}
-          >
-            {activeTemplateId != null ? '保存' : '保存为模板'}
-          </Button>
-          <Tooltip title="另存为副本">
-            <Button
-              data-testid="analytics-saveas-btn"
-              aria-label="另存为副本"
-              icon={<CopyOutlined />}
-              disabled={templatePending}
-              onClick={openSaveAs}
-            />
-          </Tooltip>
-          <Tooltip title="重命名当前模板">
-            <Button
-              data-testid="analytics-rename-btn"
-              aria-label="重命名当前模板"
-              icon={<EditOutlined />}
-              disabled={activeTemplateId == null || templatePending}
-              onClick={openRename}
-            />
-          </Tooltip>
-          {activeTemplateId != null && (
-            <Tooltip title="删除当前模板">
+            <Tooltip title="分析列表：打开 / 复制 / 删除 / 新建">
               <Button
-                danger
-                aria-label="删除当前模板"
-                icon={<DeleteOutlined />}
-                loading={removeMutation.isPending}
-                onClick={() => {
-                  modal.confirm({
-                    title: `删除模板「${templateName || activeTemplate?.name || ''}」？`,
-                    onOk: () => removeMutation.mutate(activeTemplateId),
-                  })
-                }}
+                data-testid="analytics-manager-btn"
+                aria-label="分析列表"
+                icon={<UnorderedListOutlined />}
+                onClick={() => setManagerOpen(true)}
               />
             </Tooltip>
-          )}
-          <Tooltip title="Win / ⌘ / Ctrl + Enter">
             <Button
-              type="primary"
-              data-testid="analytics-run-btn"
-              icon={<PlayCircleOutlined />}
-              loading={computeMutation.isPending}
-              disabled={!canRun}
-              onClick={runAnalysis}
+              data-testid="analytics-save-btn"
+              icon={<SaveOutlined />}
+              loading={saveMutation.isPending}
+              onClick={saveActiveTemplate}
             >
-              运行分析 (Ctrl+Enter)
+              {activeTemplateId != null ? '保存' : '保存为模板'}
             </Button>
-          </Tooltip>
-          {!sourceSelected && (
-            <Text type="secondary" className="cn-an-run-hint">请先选择分析表、外部链接或组合数据源</Text>
-          )}
-          {sourceSelected && compositeInvalid && (
-            <Text type="danger" className="cn-an-run-hint">复合数据源有失效项，重新配置后可运行</Text>
-          )}
-          {sourceSelected && !compositeInvalid && noRunnableConfig && (
-            <Text type="secondary" className="cn-an-run-hint">请填写公式，或配置图表 / 分组汇总后再运行</Text>
-          )}
-          {sourceSelected && !compositeInvalid && hasError && (
-            <Text type="danger" className="cn-an-run-hint">公式存在错误，修正后可运行</Text>
-          )}
-        </div>
-      </header>
+            <Tooltip title="另存为副本">
+              <Button
+                data-testid="analytics-saveas-btn"
+                aria-label="另存为副本"
+                icon={<CopyOutlined />}
+                disabled={templatePending}
+                onClick={openSaveAs}
+              />
+            </Tooltip>
+            <Tooltip title="重命名当前模板">
+              <Button
+                data-testid="analytics-rename-btn"
+                aria-label="重命名当前模板"
+                icon={<EditOutlined />}
+                disabled={activeTemplateId == null || templatePending}
+                onClick={openRename}
+              />
+            </Tooltip>
+            {activeTemplateId != null && (
+              <Tooltip title="删除当前模板">
+                <Button
+                  danger
+                  aria-label="删除当前模板"
+                  icon={<DeleteOutlined />}
+                  loading={removeMutation.isPending}
+                  onClick={() => {
+                    modal.confirm({
+                      title: `删除模板「${templateName || activeTemplate?.name || ''}」？`,
+                      onOk: () => removeMutation.mutate(activeTemplateId),
+                    })
+                  }}
+                />
+              </Tooltip>
+            )}
+            <Tooltip title="Win / ⌘ / Ctrl + Enter">
+              <Button
+                type="primary"
+                data-testid="analytics-run-btn"
+                icon={<PlayCircleOutlined />}
+                loading={computeMutation.isPending}
+                disabled={!canRun}
+                onClick={runAnalysis}
+              >
+                运行分析 (Ctrl+Enter)
+              </Button>
+            </Tooltip>
+            {!sourceSelected && (
+              <Text type="secondary" className="cn-an-run-hint">请先选择分析表、外部链接或组合数据源</Text>
+            )}
+            {sourceSelected && compositeInvalid && (
+              <Text type="danger" className="cn-an-run-hint">复合数据源有失效项，重新配置后可运行</Text>
+            )}
+            {sourceSelected && !compositeInvalid && noRunnableConfig && (
+              <Text type="secondary" className="cn-an-run-hint">请填写公式，或配置图表 / 分组汇总后再运行</Text>
+            )}
+            {sourceSelected && !compositeInvalid && hasError && (
+              <Text type="danger" className="cn-an-run-hint">公式存在错误，修正后可运行</Text>
+            )}
+          </>
+        }
+      />
 
       {showTableMissing && (
         <Alert

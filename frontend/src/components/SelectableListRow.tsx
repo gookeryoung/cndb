@@ -50,6 +50,8 @@ export default function SelectableListRow({
 }: SelectableListRowProps) {
   const handleKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLDivElement>) => {
+      // 行内可能嵌着按钮 / 开关：它们的回车与空格只属于自己，不能顺带上抛成「选中本行」
+      if (event.target !== event.currentTarget) return
       if (event.key === 'Enter' || event.key === ' ') {
         // 空格默认会滚动页面，必须拦下（ADR 0213 D7：键盘行为统一）
         event.preventDefault()

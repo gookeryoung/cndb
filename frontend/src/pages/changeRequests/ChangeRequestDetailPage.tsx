@@ -19,6 +19,7 @@ import {
 } from '@ant-design/icons'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
+import PageHead from '@/components/PageHead'
 import { FieldDiffTable } from '@/components/DiffView'
 import { changeSummary } from '@/components/DiffView/FieldDiffTable'
 import SectionBox from '@/components/SectionBox'
@@ -201,21 +202,20 @@ export default function ChangeRequestDetailPage() {
   return (
     <div className="cn-page cn-qc-run-page" data-testid="change-request-detail">
       {/* ── 页头：申请标题 + 状态 / 元信息 + 操作（与运行详情页同款紧凑页头） ── */}
-      <header className="cn-page-head">
-        <div className="cn-page-head-main">
-          <span className="cn-page-head-icon" aria-hidden><PullRequestOutlined /></span>
-          <div className="cn-page-head-text">
-            <h1 className="cn-page-head-title">{cr.title}</h1>
-            <div className="cn-page-head-sub">
-              <Tag color={statusMeta.color} style={{ marginInlineEnd: 0 }}>{statusMeta.label}</Tag>
-              {cr.stale && <Tag color="warning" style={{ marginInlineEnd: 0 }}>基准已过期</Tag>}
-              <span className="cn-page-head-meta">
-                #{cr.id} · {memberDisplayName(nameById, cr.submitted_by_id, '未知')} 提交于 {formatDateTime(cr.created_at)}
-              </span>
-            </div>
-          </div>
-        </div>
-        <div className="cn-page-head-actions">
+      <PageHead
+        icon={<PullRequestOutlined />}
+        title={cr.title}
+        subtitle={
+          <>
+            <Tag color={statusMeta.color} style={{ marginInlineEnd: 0 }}>{statusMeta.label}</Tag>
+            {cr.stale && <Tag color="warning" style={{ marginInlineEnd: 0 }}>基准已过期</Tag>}
+            <span className="cn-page-head-meta">
+              #{cr.id} · {memberDisplayName(nameById, cr.submitted_by_id, '未知')} 提交于 {formatDateTime(cr.created_at)}
+            </span>
+          </>
+        }
+        actions={
+          <>
           <Button
             icon={<ArrowLeftOutlined />}
             // 来源为工作区级分栏列表（需求 0107）时回到工作区列表，否则回单表列表
@@ -240,8 +240,9 @@ export default function ChangeRequestDetailPage() {
               重开申请
             </Button>
           )}
-        </div>
-      </header>
+          </>
+        }
+      />
 
       {/* ── 告警区：基准过期 / 字段漂移 / 目标行缺失，运行式叠放 ── */}
       {cr.stale && (

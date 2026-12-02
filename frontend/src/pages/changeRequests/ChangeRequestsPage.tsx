@@ -24,6 +24,7 @@ import {
 import {
   CheckOutlined, PlusOutlined, PullRequestOutlined, RightOutlined, TableOutlined, UnorderedListOutlined,
 } from '@ant-design/icons'
+import PageHead from '@/components/PageHead'
 import { FieldDiffTable } from '@/components/DiffView'
 import { changeSummary, formatValue } from '@/components/DiffView/FieldDiffTable'
 import SectionBox from '@/components/SectionBox'
@@ -675,28 +676,22 @@ export default function ChangeRequestsPage() {
   return (
     <div className="cn-page cn-qc-page cn-cr-page" data-testid="change-requests-page">
       {/* ── 页头：标题 + 口径说明 + 筛选 / 新建入口（与质量检查页同款紧凑页头） ── */}
-      <header className="cn-page-head">
-        <div className="cn-page-head-main">
-          <span className="cn-page-head-icon" aria-hidden><PullRequestOutlined /></span>
-          <div className="cn-page-head-text">
-            <h1 className="cn-page-head-title">修改申请</h1>
-            <div className="cn-page-head-sub">
-              <span className="cn-page-head-meta">
-                {workspaceMode
-                  ? '左侧为涉及的工作表，右侧为选中表的修改项；点击申请查看详情并审批。'
-                  : '同行合并视图按目标行聚合待审核申请，可勾选批量审批；历史申请按平铺列表展示。'}
-              </span>
-            </div>
-          </div>
-        </div>
-        <div className="cn-page-head-actions">
-          <Segmented options={SCOPE_OPTIONS} value={scope} onChange={(v) => setScope(v as Scope)} />
-          {!workspaceMode && scope === 'open' && (
-            <Segmented options={VIEW_OPTIONS} value={view} onChange={(v) => setView(v as View)} />
-          )}
-          <Button type="primary" icon={<PlusOutlined />} onClick={openNewDialog}>新建修改申请</Button>
-        </div>
-      </header>
+      <PageHead
+        icon={<PullRequestOutlined />}
+        title="修改申请"
+        meta={workspaceMode
+          ? '左侧为涉及的工作表，右侧为选中表的修改项；点击申请查看详情并审批。'
+          : '同行合并视图按目标行聚合待审核申请，可勾选批量审批；历史申请按平铺列表展示。'}
+        actions={
+          <>
+            <Segmented options={SCOPE_OPTIONS} value={scope} onChange={(v) => setScope(v as Scope)} />
+            {!workspaceMode && scope === 'open' && (
+              <Segmented options={VIEW_OPTIONS} value={view} onChange={(v) => setView(v as View)} />
+            )}
+            <Button type="primary" icon={<PlusOutlined />} onClick={openNewDialog}>新建修改申请</Button>
+          </>
+        }
+      />
 
       {banner && (
         <Alert

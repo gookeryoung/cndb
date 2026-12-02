@@ -30,6 +30,8 @@ import {
 } from '@ant-design/icons'
 import CnListMeta from '@/components/CnListMeta'
 import SectionBox from '@/components/SectionBox'
+import SelectableListRow from '@/components/SelectableListRow'
+import PageHead from '@/components/PageHead'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useParams } from 'react-router-dom'
 import { formatDateTime } from '@/utils/datetime'
@@ -114,9 +116,9 @@ function RunItem({ run, showWorkflow, canDelete, deleting, onOpen, onDelete }: {
     ? `已用时 ${formatElapsed(Date.now() - startedAt)}`
     : ''
   return (
-    <div
-      className="cn-list-item cn-qc-row cn-qc-row--selectable"
-      data-testid={`run-item-${run.id}`}
+    <SelectableListRow
+      className="cn-list-item"
+      testId={`run-item-${run.id}`}
       onClick={onOpen}
     >
       <div className="cn-list-item-main">
@@ -167,7 +169,7 @@ function RunItem({ run, showWorkflow, canDelete, deleting, onOpen, onDelete }: {
         ))}
         <RightOutlined style={{ color: 'var(--cn-text-muted)' }} aria-hidden />
       </div>
-    </div>
+    </SelectableListRow>
   )
 }
 
@@ -470,22 +472,12 @@ export default function PipelinesPage({ domain = 'table' }: { domain?: PipelineC
   return (
     <div className="cn-page cn-qc-page" data-testid="pipelines-page">
       {/* ── 页头：标题 + 口径说明 + 新建入口（与数据分析页同款紧凑页头） ── */}
-      <header className="cn-page-head">
-        <div className="cn-page-head-main">
-          <span className="cn-page-head-icon" aria-hidden><SafetyCertificateOutlined /></span>
-          <div className="cn-page-head-text">
-            <h1 className="cn-page-head-title">质量检查</h1>
-            <div className="cn-page-head-sub">
-              <span className="cn-page-head-meta">
-                左侧检查规则、右侧运行历史（默认全部规则，选中后只看该规则）；{meta.scope}
-              </span>
-            </div>
-          </div>
-        </div>
-        <div className="cn-page-head-actions">
-          <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>新建流水线</Button>
-        </div>
-      </header>
+      <PageHead
+        icon={<SafetyCertificateOutlined />}
+        title="质量检查"
+        meta={`左侧检查规则、右侧运行历史（默认全部规则，选中后只看该规则）；${meta.scope}`}
+        actions={<Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>新建流水线</Button>}
+      />
 
       {/* 检查动作目录为空：当前域没有可用检查动作，给出明确提示而非静默空态（ADR 0080 边界 #1） */}
       {!isLoading && checks.length === 0 && (
@@ -512,14 +504,10 @@ export default function PipelinesPage({ domain = 'table' }: { domain?: PipelineC
             {/* 「全部」置顶并默认激活（selectedId == null）：右栏展示当前域全部规则的运行历史，
                 点击它清除规则过滤；列表为空时不渲染，避免与空态示例重复 */}
             {workflows.length > 0 && (
-              <div
-                className={[
-                  'cn-list-item',
-                  'cn-qc-row',
-                  'cn-qc-row--selectable',
-                  selectedId == null ? 'cn-qc-row--active' : '',
-                ].filter(Boolean).join(' ')}
-                data-testid="pipeline-item-all"
+              <SelectableListRow
+                className="cn-list-item"
+                active={selectedId == null}
+                testId="pipeline-item-all"
                 onClick={() => setSelectedId(null)}
               >
                 <div className="cn-list-item-main">
@@ -552,7 +540,7 @@ export default function PipelinesPage({ domain = 'table' }: { domain?: PipelineC
                     />
                   </Tooltip>
                 </div>
-              </div>
+              </SelectableListRow>
             )}
             {workflows.length === 0 && !isLoading ? (
               <div className="cn-qc-empty">
@@ -560,15 +548,11 @@ export default function PipelinesPage({ domain = 'table' }: { domain?: PipelineC
               </div>
             ) : (
               workflows.map(workflow => (
-                <div
+                <SelectableListRow
                   key={workflow.id}
-                  className={[
-                    'cn-list-item',
-                    'cn-qc-row',
-                    'cn-qc-row--selectable',
-                    workflow.id === selectedId ? 'cn-qc-row--active' : '',
-                  ].filter(Boolean).join(' ')}
-                  data-testid={`pipeline-item-${workflow.id}`}
+                  className="cn-list-item"
+                  active={workflow.id === selectedId}
+                  testId={`pipeline-item-${workflow.id}`}
                   onClick={() => setSelectedId(prev => (prev === workflow.id ? null : workflow.id))}
                 >
                   <div className="cn-list-item-main">
@@ -644,7 +628,7 @@ export default function PipelinesPage({ domain = 'table' }: { domain?: PipelineC
                       />
                     </Popconfirm>
                   </div>
-                </div>
+                </SelectableListRow>
               ))
             )}
           </Spin>

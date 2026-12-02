@@ -19,6 +19,7 @@ import {
 } from '@ant-design/icons'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import PageHead from '@/components/PageHead'
 import { FieldDiffTable } from '@/components/DiffView'
 import SectionBox from '@/components/SectionBox'
 import { formatDateTime } from '@/utils/datetime'
@@ -167,22 +168,14 @@ export default function ChangeRequestRowMergePage() {
   return (
     <div className="cn-page" data-testid="change-request-row-merge">
       {/* ── 页头：行号 + 待合并 / 冲突计数 + 返回（与质量检查页同款紧凑页头） ── */}
-      <header className="cn-page-head">
-        <div className="cn-page-head-main">
-          <span className="cn-page-head-icon" aria-hidden><ApartmentOutlined /></span>
-          <div className="cn-page-head-text">
-            <h1 className="cn-page-head-title">冲突处理 · 行 #{group.row_id}</h1>
-            <div className="cn-page-head-sub">
-              <span className="cn-page-head-meta">
-                待合并 {details.length} 份申请 · 冲突字段 {conflictFields.length} 个
-              </span>
-            </div>
-          </div>
-        </div>
-        <div className="cn-page-head-actions">
+      <PageHead
+        icon={<ApartmentOutlined />}
+        title={`冲突处理 · 行 #${group.row_id}`}
+        meta={`待合并 ${details.length} 份申请 · 冲突字段 ${conflictFields.length} 个`}
+        actions={
           <Button icon={<ArrowLeftOutlined />} onClick={() => navigate(listUrl)}>返回修改申请</Button>
-        </div>
-      </header>
+        }
+      />
 
       {group.row_missing && (
         <Alert type="warning" showIcon title="目标行已删除：本行变更可能无法落库，请确认后处理。" />

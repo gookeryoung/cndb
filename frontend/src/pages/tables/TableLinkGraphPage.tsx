@@ -49,6 +49,7 @@ import { LabelLayout } from 'echarts/features'
 import { SVGRenderer } from 'echarts/renderers'
 import type { EChartsCoreOption, EChartsType } from 'echarts/core'
 
+import PageHead from '@/components/PageHead'
 import { fieldApi, tableApi } from '@/api'
 import type { LinkGraphEdge, LinkGraphNode, LinkSchemaField, LinkSchemaTable } from '@/api'
 import { useTheme } from '@/theme/ThemeProvider'
@@ -1145,128 +1146,128 @@ export default function TableLinkGraphPage() {
 
   return (
     <div className="cn-page cn-tgraph-page" data-testid="table-graph-page">
-      <header className="cn-page-head">
-        <div className="cn-page-head-main">
-          <span className="cn-page-head-icon" aria-hidden><ApartmentOutlined /></span>
-          <div className="cn-page-head-text">
-            <h1 className="cn-page-head-title">关联图</h1>
-            <div className="cn-page-head-sub">
-              {view === 'schema'
-                ? '每张表一张卡片：列出全部可见字段（图标 = 字段类型），连线从关联字段行发出并标基数（1:1 / 1:N / N:M）；点表头打开表'
-                : '数据表之间通过「关联」字段的引用关系（不是文档知识图谱）；单击选中、双击打开表，虚线为目标不可见'}
-            </div>
-          </div>
-        </div>
-        <div className="cn-page-head-actions">
-          <Space size={SPACE.sm}>
-            {/* 视图切换（ADR 0209 C2）：结构 = 表卡片 + 字段清单，概览 = 0187 力导向 */}
-            <Space.Compact size="small" data-testid="table-graph-view-switch">
-              <Button
-                size="small"
-                type={view === 'schema' ? 'primary' : 'default'}
-                aria-pressed={view === 'schema'}
-                data-testid="table-graph-view-schema"
-                onClick={() => setView('schema')}
-              >
-                结构
-              </Button>
-              <Button
-                size="small"
-                type={view === 'overview' ? 'primary' : 'default'}
-                aria-pressed={view === 'overview'}
-                data-testid="table-graph-view-overview"
-                onClick={() => setView('overview')}
-              >
-                概览
-              </Button>
-            </Space.Compact>
-            {view === 'overview' ? (
-              <>
+      <PageHead
+        icon={<ApartmentOutlined />}
+        title="关联图"
+        subtitle={
+          <>
+            {view === 'schema'
+              ? '每张表一张卡片：列出全部可见字段（图标 = 字段类型），连线从关联字段行发出并标基数（1:1 / 1:N / N:M）；点表头打开表'
+              : '数据表之间通过「关联」字段的引用关系（不是文档知识图谱）；单击选中、双击打开表，虚线为目标不可见'}
+          </>
+        }
+        actions={
+          <>
+            <Space size={SPACE.sm}>
+              {/* 视图切换（ADR 0209 C2）：结构 = 表卡片 + 字段清单，概览 = 0187 力导向 */}
+              <Space.Compact size="small" data-testid="table-graph-view-switch">
                 <Button
                   size="small"
-                  data-testid="table-graph-labels-toggle"
-                  aria-pressed={showLabels}
-                  onClick={() => setShowLabels(v => !v)}
+                  type={view === 'schema' ? 'primary' : 'default'}
+                  aria-pressed={view === 'schema'}
+                  data-testid="table-graph-view-schema"
+                  onClick={() => setView('schema')}
                 >
-                  {showLabels ? '隐藏标签' : '显示标签'}
-                </Button>
-                <Text type="secondary" data-testid="table-graph-zoom-pct" style={{ fontSize: 'var(--cn-text-xs)' }}>
-                  {zoomPct}%
-                </Text>
-                <Button
-                  size="small"
-                  icon={<MinusOutlined />}
-                  aria-label="缩小"
-                  disabled={zoomPct <= ZOOM_MIN * 100}
-                  data-testid="table-graph-zoom-out"
-                  onClick={() => zoomBy(ZOOM_STEP_OUT)}
-                />
-                <Button
-                  size="small"
-                  icon={<PlusOutlined />}
-                  aria-label="放大"
-                  disabled={zoomPct >= ZOOM_MAX * 100}
-                  data-testid="table-graph-zoom-in"
-                  onClick={() => zoomBy(ZOOM_STEP_IN)}
-                />
-                <Button size="small" data-testid="table-graph-reset" onClick={reset}>复位</Button>
-              </>
-            ) : (
-              <>
-                <Button
-                  size="small"
-                  aria-pressed={schemaAutoFit}
-                  data-testid="table-graph-schema-fit"
-                  onClick={() => setSchemaAutoFit(v => !v)}
-                >
-                  适应宽度
+                  结构
                 </Button>
                 <Button
                   size="small"
-                  data-testid="table-graph-schema-collapse-all"
-                  aria-pressed={schemaAllCollapsed}
-                  onClick={toggleSchemaCollapseAll}
+                  type={view === 'overview' ? 'primary' : 'default'}
+                  aria-pressed={view === 'overview'}
+                  data-testid="table-graph-view-overview"
+                  onClick={() => setView('overview')}
                 >
-                  {schemaAllCollapsed ? '展开全部' : '收起全部'}
+                  概览
                 </Button>
-                <Text type="secondary" data-testid="table-graph-schema-zoom-pct" style={{ fontSize: 'var(--cn-text-xs)' }}>
-                  {Math.round(schemaZoom * 100)}%
-                </Text>
-                <Button
-                  size="small"
-                  icon={<MinusOutlined />}
-                  aria-label="缩小"
-                  data-testid="table-graph-schema-zoom-out"
-                  onClick={() => {
-                    setSchemaAutoFit(false)
-                    setSchemaZoom(prev => Math.max(ZOOM_MIN, Number((prev * ZOOM_STEP_OUT).toFixed(2))))
-                  }}
-                />
-                <Button
-                  size="small"
-                  icon={<PlusOutlined />}
-                  aria-label="放大"
-                  data-testid="table-graph-schema-zoom-in"
-                  onClick={() => {
-                    setSchemaAutoFit(false)
-                    setSchemaZoom(prev => Math.min(ZOOM_MAX, Number((prev * ZOOM_STEP_IN).toFixed(2))))
-                  }}
-                />
-                <Button
-                  size="small"
-                  data-testid="table-graph-schema-reset"
-                  onClick={() => {
-                    setSchemaAutoFit(true)
-                    setSchemaLayout(computedSchemaLayout)
-                  }}
-                >
-                  复位
-                </Button>
-              </>
-            )}
-          </Space>
-        </div>
-      </header>
+              </Space.Compact>
+              {view === 'overview' ? (
+                <>
+                  <Button
+                    size="small"
+                    data-testid="table-graph-labels-toggle"
+                    aria-pressed={showLabels}
+                    onClick={() => setShowLabels(v => !v)}
+                  >
+                    {showLabels ? '隐藏标签' : '显示标签'}
+                  </Button>
+                  <Text type="secondary" data-testid="table-graph-zoom-pct" style={{ fontSize: 'var(--cn-text-xs)' }}>
+                    {zoomPct}%
+                  </Text>
+                  <Button
+                    size="small"
+                    icon={<MinusOutlined />}
+                    aria-label="缩小"
+                    disabled={zoomPct <= ZOOM_MIN * 100}
+                    data-testid="table-graph-zoom-out"
+                    onClick={() => zoomBy(ZOOM_STEP_OUT)}
+                  />
+                  <Button
+                    size="small"
+                    icon={<PlusOutlined />}
+                    aria-label="放大"
+                    disabled={zoomPct >= ZOOM_MAX * 100}
+                    data-testid="table-graph-zoom-in"
+                    onClick={() => zoomBy(ZOOM_STEP_IN)}
+                  />
+                  <Button size="small" data-testid="table-graph-reset" onClick={reset}>复位</Button>
+                </>
+              ) : (
+                <>
+                  <Button
+                    size="small"
+                    aria-pressed={schemaAutoFit}
+                    data-testid="table-graph-schema-fit"
+                    onClick={() => setSchemaAutoFit(v => !v)}
+                  >
+                    适应宽度
+                  </Button>
+                  <Button
+                    size="small"
+                    data-testid="table-graph-schema-collapse-all"
+                    aria-pressed={schemaAllCollapsed}
+                    onClick={toggleSchemaCollapseAll}
+                  >
+                    {schemaAllCollapsed ? '展开全部' : '收起全部'}
+                  </Button>
+                  <Text type="secondary" data-testid="table-graph-schema-zoom-pct" style={{ fontSize: 'var(--cn-text-xs)' }}>
+                    {Math.round(schemaZoom * 100)}%
+                  </Text>
+                  <Button
+                    size="small"
+                    icon={<MinusOutlined />}
+                    aria-label="缩小"
+                    data-testid="table-graph-schema-zoom-out"
+                    onClick={() => {
+                      setSchemaAutoFit(false)
+                      setSchemaZoom(prev => Math.max(ZOOM_MIN, Number((prev * ZOOM_STEP_OUT).toFixed(2))))
+                    }}
+                  />
+                  <Button
+                    size="small"
+                    icon={<PlusOutlined />}
+                    aria-label="放大"
+                    data-testid="table-graph-schema-zoom-in"
+                    onClick={() => {
+                      setSchemaAutoFit(false)
+                      setSchemaZoom(prev => Math.min(ZOOM_MAX, Number((prev * ZOOM_STEP_IN).toFixed(2))))
+                    }}
+                  />
+                  <Button
+                    size="small"
+                    data-testid="table-graph-schema-reset"
+                    onClick={() => {
+                      setSchemaAutoFit(true)
+                      setSchemaLayout(computedSchemaLayout)
+                    }}
+                  >
+                    复位
+                  </Button>
+                </>
+              )}
+            </Space>
+          </>
+        }
+      />
 
       {graph?.truncated && (
         <Alert
@@ -1649,7 +1650,7 @@ export default function TableLinkGraphPage() {
           type="info"
           showIcon
           data-testid="table-graph-connect-hint"
-          title={`正在从「${connectFrom.name}」连线：点另一个表作为目标，按 ESC 取消`}
+          title="正在从「${connectFrom.name}」连线：点另一个表作为目标，按 ESC 取消"
           action={
             <Button size="small" data-testid="table-graph-connect-cancel" onClick={cancelConnect}>
               取消

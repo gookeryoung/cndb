@@ -18,13 +18,20 @@ export interface PageHeadProps {
   subtitle?: ReactNode
   /** 长描述等单行收敛文本：渲染为 `.cn-page-head-meta`（超长省略、title 悬停） */
   meta?: ReactNode
+  /** `.cn-page-head-meta` 的 testId / 悬停标题（`meta` 需包成 span 时用它，避免再嵌一层同名 class） */
+  metaTestId?: string
+  metaTitle?: string
   /** 右侧操作区；不传则不渲染 `.cn-page-head-actions` */
   actions?: ReactNode
+  /** `.cn-page-head-actions` 的 testId */
+  actionsTestId?: string
   /** 透传给 `<header>` 的 testId（组件不生成业务 testid） */
   testId?: string
 }
 
-export default function PageHead({ icon, title, subtitle, meta, actions, testId }: PageHeadProps) {
+export default function PageHead({
+  icon, title, subtitle, meta, metaTestId, metaTitle, actions, actionsTestId, testId,
+}: PageHeadProps) {
   const hasSub = subtitle != null || meta != null
   return (
     <header className="cn-page-head" data-testid={testId}>
@@ -39,12 +46,20 @@ export default function PageHead({ icon, title, subtitle, meta, actions, testId 
           {hasSub ? (
             <div className="cn-page-head-sub">
               {subtitle}
-              {meta != null ? <span className="cn-page-head-meta">{meta}</span> : null}
+              {meta != null ? (
+                <span className="cn-page-head-meta" data-testid={metaTestId} title={metaTitle}>
+                  {meta}
+                </span>
+              ) : null}
             </div>
           ) : null}
         </div>
       </div>
-      {actions != null ? <div className="cn-page-head-actions">{actions}</div> : null}
+      {actions != null ? (
+        <div className="cn-page-head-actions" data-testid={actionsTestId}>
+          {actions}
+        </div>
+      ) : null}
     </header>
   )
 }

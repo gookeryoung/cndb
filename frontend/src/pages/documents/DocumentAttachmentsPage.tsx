@@ -28,6 +28,7 @@ import {
 } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 
+import PageHead from '@/components/PageHead'
 import { documentsApi } from '@/api/documents'
 import type { AttachmentItem, AttachmentScanResult } from '@/api/documents'
 import { workspaceApi } from '@/api/workspaces'
@@ -207,52 +208,52 @@ export default function DocumentAttachmentsPage() {
 
   return (
     <div className="cn-page" data-testid="document-attachments-page">
-      <header className="cn-page-head">
-        <div className="cn-page-head-main">
-          <span className="cn-page-head-icon" aria-hidden><PaperClipOutlined /></span>
-          <div className="cn-page-head-text">
-            <h1 className="cn-page-head-title">附件</h1>
-            <div className="cn-page-head-sub">
-              工作区上传的图片与原件文件；体检会扫描正文引用，孤儿可回收
-            </div>
-          </div>
-        </div>
-        <div className="cn-page-head-actions">
-          <Space size={SPACE.sm}>
-            <Button
-              size="small"
-              icon={<SafetyCertificateOutlined />}
-              loading={scanMut.isPending}
-              data-testid="attachment-scan"
-              onClick={() => scanMut.mutate()}
-            >
-              体检
-            </Button>
-            {isOwner && (
-              <Popconfirm
-                title={`回收 ${reclaimableCount} 个附件？`}
-                description={`孤儿 ${scan?.orphan_count ?? 0} 个 + 冗余副本 ${scan?.redundant_count ?? 0} 个（同内容已有一份在用），操作不可撤销`}
-                okText="回收"
-                okButtonProps={{ danger: true }}
-                cancelText="取消"
-                disabled={!scan || reclaimableCount === 0}
-                onConfirm={() => purgeMut.mutate()}
+      <PageHead
+        icon={<PaperClipOutlined />}
+        title="附件"
+        subtitle={
+          <>
+            工作区上传的图片与原件文件；体检会扫描正文引用，孤儿可回收
+          </>
+        }
+        actions={
+          <>
+            <Space size={SPACE.sm}>
+              <Button
+                size="small"
+                icon={<SafetyCertificateOutlined />}
+                loading={scanMut.isPending}
+                data-testid="attachment-scan"
+                onClick={() => scanMut.mutate()}
               >
-                <Button
-                  size="small"
-                  danger
-                  icon={<DeleteOutlined />}
+                体检
+              </Button>
+              {isOwner && (
+                <Popconfirm
+                  title={`回收 ${reclaimableCount} 个附件？`}
+                  description={`孤儿 ${scan?.orphan_count ?? 0} 个 + 冗余副本 ${scan?.redundant_count ?? 0} 个（同内容已有一份在用），操作不可撤销`}
+                  okText="回收"
+                  okButtonProps={{ danger: true }}
+                  cancelText="取消"
                   disabled={!scan || reclaimableCount === 0}
-                  loading={purgeMut.isPending}
-                  data-testid="attachment-purge"
+                  onConfirm={() => purgeMut.mutate()}
                 >
-                  回收冗余与孤儿
-                </Button>
-              </Popconfirm>
-            )}
-          </Space>
-        </div>
-      </header>
+                  <Button
+                    size="small"
+                    danger
+                    icon={<DeleteOutlined />}
+                    disabled={!scan || reclaimableCount === 0}
+                    loading={purgeMut.isPending}
+                    data-testid="attachment-purge"
+                  >
+                    回收冗余与孤儿
+                  </Button>
+                </Popconfirm>
+              )}
+            </Space>
+          </>
+        }
+      />
 
       {scan && (
         <Alert

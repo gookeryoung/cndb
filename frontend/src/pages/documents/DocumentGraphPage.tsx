@@ -50,6 +50,7 @@ import type { EChartsCoreOption, EChartsType } from 'echarts/core'
 
 import { documentsApi } from '@/api/documents'
 import type { GraphEdge, GraphNode } from '@/api/documents'
+import PageHead from '@/components/PageHead'
 import { DOC_FORMAT_META, formatMeta } from '@/components/Document/docFormat'
 import { STATUS_LABELS } from './documentDisplay'
 import { formatRelativeTime } from '@/utils/datetime'
@@ -1224,43 +1225,42 @@ export default function DocumentGraphPage() {
     <div className="cn-page cn-graph-page" data-testid="document-graph-page">
       {/* 页头只留身份信息（0189 C4）：画布动作全部下沉到画布内控制簇，
           交互提示（单击选中 / 双击进入 / 拖拽平移）收进副标题（C6）。 */}
-      <header className="cn-page-head">
-        <div className="cn-page-head-main">
-          <span className="cn-page-head-icon" aria-hidden><ApartmentOutlined /></span>
-          <div className="cn-page-head-text">
-            <h1 className="cn-page-head-title">知识图谱</h1>
-            <div className="cn-page-head-sub">
-              工作区内可见文档与 [[双链]] 关系 · 单击选中、双击进入文档、拖拽平移、滚轮缩放 · 虚线为断链
-            </div>
-          </div>
-        </div>
-        {/* 标题 / 状态筛选与标题同行（0189 C4 修订）：高频筛选上移到页头右端，
-            低频的断链 / 孤立点开关与读数仍留在筛选条 */}
-        <div className="cn-page-head-actions" data-testid="graph-head-filters">
-          <Input
-            allowClear
-            size="small"
-            placeholder="按标题筛选"
-            prefix={<FilterOutlined />}
-            value={filters.keyword}
-            data-testid="graph-filter-keyword"
-            onChange={e => setFilters(prev => ({ ...prev, keyword: e.target.value }))}
-            style={{ width: 200 }}
-          />
-          <Select
-            allowClear
-            size="small"
-            mode="multiple"
-            placeholder="状态"
-            value={filters.statuses}
-            data-testid="graph-filter-status"
-            onChange={(value: string[]) => setFilters(prev => ({ ...prev, statuses: value }))}
-            options={Object.entries(STATUS_LABELS).map(([value, label]) => ({ value, label }))}
-            style={{ minWidth: 140 }}
-            maxTagCount="responsive"
-          />
-        </div>
-      </header>
+      <PageHead
+        icon={<ApartmentOutlined />}
+        title="知识图谱"
+        subtitle={
+          <>
+            工作区内可见文档与 [[双链]] 关系 · 单击选中、双击进入文档、拖拽平移、滚轮缩放 · 虚线为断链
+          </>
+        }
+        actions={
+          <>
+            <Input
+              allowClear
+              size="small"
+              placeholder="按标题筛选"
+              prefix={<FilterOutlined />}
+              value={filters.keyword}
+              data-testid="graph-filter-keyword"
+              onChange={e => setFilters(prev => ({ ...prev, keyword: e.target.value }))}
+              style={{ width: 200 }}
+            />
+            <Select
+              allowClear
+              size="small"
+              mode="multiple"
+              placeholder="状态"
+              value={filters.statuses}
+              data-testid="graph-filter-status"
+              onChange={(value: string[]) => setFilters(prev => ({ ...prev, statuses: value }))}
+              options={Object.entries(STATUS_LABELS).map(([value, label]) => ({ value, label }))}
+              style={{ minWidth: 140 }}
+              maxTagCount="responsive"
+            />
+          </>
+        }
+        actionsTestId="graph-head-filters"
+      />
 
       {/* 三条提示不再各带 marginBottom（0189 C11）：纵向节奏统一由 .cn-page 的 gap 承担 */}
       {graph?.truncated && (

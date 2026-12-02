@@ -24,6 +24,7 @@ import {
   MinusCircleOutlined, RightOutlined, SyncOutlined, UpOutlined,
 } from '@ant-design/icons'
 import type { ReactNode } from 'react'
+import PageHead from '@/components/PageHead'
 import SectionBox from '@/components/SectionBox'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useNavigate, useParams } from 'react-router-dom'
@@ -221,32 +222,30 @@ export default function PipelineRunDetail({ domain = 'table' }: { domain?: Pipel
   return (
     <div className="cn-page cn-qc-run-page" data-testid="pipeline-run-detail">
       {/* ── 页头：工作流名 + 运行状态 / 元信息 + 返回（与规则页同款紧凑页头） ── */}
-      <header className="cn-page-head">
-        <div className="cn-page-head-main">
-          <span className="cn-page-head-icon" aria-hidden><HistoryOutlined /></span>
-          <div className="cn-page-head-text">
-            <h1 className="cn-page-head-title">{run.workflow_name || `运行 #${run.id}`}</h1>
-            <div className="cn-page-head-sub">
-              <Tag
-                color={statusMeta.color}
-                style={{ marginInlineEnd: 0 }}
-                icon={active ? <SyncOutlined spin /> : undefined}
-              >
-                {statusMeta.label}
-              </Tag>
-              <span className="cn-page-head-meta">
-                #{run.id} · {PIPELINE_TRIGGER_LABEL[run.trigger] ?? run.trigger}触发 · {formatDateTime(run.created_at)}
-                {active ? ` · 已用时 ${elapsed}` : ''}
-              </span>
-            </div>
-          </div>
-        </div>
-        <div className="cn-page-head-actions">
+      <PageHead
+        icon={<HistoryOutlined />}
+        title={run.workflow_name || `运行 #${run.id}`}
+        subtitle={
+          <>
+            <Tag
+              color={statusMeta.color}
+              style={{ marginInlineEnd: 0 }}
+              icon={active ? <SyncOutlined spin /> : undefined}
+            >
+              {statusMeta.label}
+            </Tag>
+            <span className="cn-page-head-meta">
+              #{run.id} · {PIPELINE_TRIGGER_LABEL[run.trigger] ?? run.trigger}触发 · {formatDateTime(run.created_at)}
+              {active ? ` · 已用时 ${elapsed}` : ''}
+            </span>
+          </>
+        }
+        actions={
           <Button icon={<ArrowLeftOutlined />} onClick={() => navigate(listPath)}>
             返回质量检查
           </Button>
-        </div>
-      </header>
+        }
+      />
 
       {active && (
         <Alert type="info" showIcon title="运行中，页面会自动刷新" />
