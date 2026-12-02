@@ -74,6 +74,17 @@ const SceneEditorView = forwardRef<SceneEditorViewHandle, SceneEditorViewProps>(
 
   useEffect(() => clearReadyTimer, [clearReadyTimer])
 
+  // 宿主切换主题时把明暗推给子应用（白板打开期间也能跟随）
+  useEffect(() => {
+    const push = () => {
+      const theme = document.body.classList.contains('theme-dark') ? 'dark' : 'light'
+      postToSceneFrame(frameRef.current, { type: 'theme', theme })
+    }
+    const observer = new MutationObserver(push)
+    observer.observe(document.body, { attributes: true, attributeFilter: ['class'] })
+    return () => observer.disconnect()
+  }, [])
+
   const summary = parseScene(content)
 
   useEffect(() => {
@@ -116,7 +127,9 @@ const SceneEditorView = forwardRef<SceneEditorViewHandle, SceneEditorViewProps>(
     initializedRef.current = true
     latestSceneRef.current = content
     setDirty(false)
-    postToSceneFrame(frameRef.current, { type: 'init', scene: content, readOnly })
+    // 子应用在沙箱里拿不到宿主 CSS 变量，只同步明暗（宿主主题 class 由 ThemeProvider 挂载）
+    const theme = document.body.classList.contains('theme-dark') ? 'dark' : 'light'
+    postToSceneFrame(frameRef.current, { type: 'init', scene: content, readOnly, theme })
   }, [engineReady, content, readOnly])
 
   // 只读态变化：重载一次，让引擎切 viewModeEnabled 之外的行为也一致

@@ -27,18 +27,20 @@ export type SceneToHostMessage =
 
 /** 宿主 → 子应用的消息 */
 export type HostToSceneMessage =
-  | { type: 'init'; scene: string; readOnly: boolean }
+  | { type: 'init'; scene: string; readOnly: boolean; theme?: 'light' | 'dark' }
   /** 宿主保存前索取最新正文（requestId 用于配对 flush-result） */
   | { type: 'flush'; requestId: string }
   /** 宿主撤销未保存改动：重新载入给定正文 */
   | { type: 'reload'; scene: string }
+  /** 宿主切换明暗主题：子应用同步引擎与顶栏，不必重载画面 */
+  | { type: 'theme'; theme: 'light' | 'dark' }
   /** 宿主已把当前画布落库：引擎据此把「脏」基线上移，后续改动才重新算脏 */
   | { type: 'synced' }
 
 export function isHostToSceneMessage(value: unknown): value is HostToSceneMessage {
   if (!value || typeof value !== 'object') return false
   const type = (value as { type?: unknown }).type
-  return type === 'init' || type === 'flush' || type === 'reload' || type === 'synced'
+  return type === 'init' || type === 'flush' || type === 'reload' || type === 'synced' || type === 'theme'
 }
 
 /** 消息来源是否为本窗口的父窗口（沙箱内唯一的可信对端判据） */

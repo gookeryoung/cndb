@@ -23,9 +23,11 @@ export type SceneToHostMessage =
 
 /** 宿主 → 子应用 */
 export type HostToSceneMessage =
-  | { type: 'init'; scene: string; readOnly: boolean }
+  | { type: 'init'; scene: string; readOnly: boolean; theme?: 'light' | 'dark' }
   | { type: 'flush'; requestId: string }
   | { type: 'reload'; scene: string }
+  /** 宿主切换明暗主题：子应用同步引擎与顶栏，不必重载画面 */
+  | { type: 'theme'; theme: 'light' | 'dark' }
   /** 宿主已把当前画布落库：引擎据此把「脏」基线上移（与 `scene-app/src/protocol.ts` 同口径） */
   | { type: 'synced' }
 

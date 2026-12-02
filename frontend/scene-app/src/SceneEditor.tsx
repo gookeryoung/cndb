@@ -14,6 +14,7 @@
  * `getSceneVersion` 记基线，只有版本真的变了才算脏。
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Excalidraw, getSceneVersion, serializeAsJSON } from '@excalidraw/excalidraw'
 import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types'
 import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types'
@@ -22,6 +23,15 @@ import '@excalidraw/excalidraw/index.css'
 import './index.css'
 import { isFromParent, isHostToSceneMessage, type SceneToHostMessage } from './protocol'
 import { normalizeScene } from './normalize'
+
+/** 背景色预设：白 / 浅灰 / 蓝灰 / 深色 / 透明（透明与场景底色同义） */
+const BACKGROUND_PRESETS = [
+  { value: '#ffffff', label: '白色' },
+  { value: '#f8f9fa', label: '浅灰' },
+  { value: '#f1f5f9', label: '蓝灰' },
+  { value: '#1e1e1e', label: '深色' },
+  { value: 'transparent', label: '透明' },
+] as const
 
 /** 场景 JSON 的最小可读形态；解析失败按空场景处理（宿主已负责提示坏正文） */
 interface ParsedScene {
@@ -52,6 +62,39 @@ function parseScene(scene: string): ParsedScene {
 export default function SceneEditor() {
   const apiRef = useRef<ExcalidrawImperativeAPI | null>(null)
   const [readOnly, setReadOnly] = useState(false)
+  const [hostTheme, setHostTheme] = useState<'light' | 'dark'>('light')
+  const [themeMode, setThemeMode] = useState<'auto' | 'light' | 'dark'>('auto')
+  const theme = themeMode === 'auto' ? hostTheme : themeMode
+  const [background, setBackground] = useState('#ffffff')
+  const [openMenu, setOpenMenu] = useState<'bg' | 'theme' | 'help' | null>(null)
+  const [footerHost, setFooterHost] = useState<HTMLElement | null>(null)
+  const colorInputRef = useRef<HTMLInputElement>(null)
+
+  // 拦截 ? 快捷键：引擎原生帮助弹窗含未汉化条目 / 不可用操作，改为打开我们的精简中文帮助
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== '?') return
+      const target = event.target as HTMLElement | null
+      if (target?.closest('input, textarea, [contenteditable="true"]')) return
+      event.preventDefault()
+      event.stopPropagation()
+      setOpenMenu(current => (current === 'help' ? null : 'help'))
+    }
+    window.addEventListener('keydown', onKeyDown, true)
+    return () => window.removeEventListener('keydown', onKeyDown, true)
+  }, [])
+
+  // 把自定义控制条挂进引擎右下角 footer（与自带帮助按钮同一 flex 行，天然对齐位置与基线）
+  useEffect(() => {
+    let raf = 0
+    const find = () => {
+      const host = document.querySelector('.layer-ui__wrapper__footer-right')
+      if (host instanceof HTMLElement) setFooterHost(host)
+      else raf = requestAnimationFrame(find)
+    }
+    find()
+    return () => cancelAnimationFrame(raf)
+  }, [])
   const [initialData, setInitialData] = useState<{ elements: ExcalidrawElement[]; appState: { viewBackgroundColor: string } } | null>(
     null,
   )
@@ -83,6 +126,7 @@ export default function SceneEditor() {
     // 图片元素只有 fileId，必须先把 files 交给引擎，否则渲染成「裂图」
     const files = Object.values(parsed.files)
     if (files.length > 0) api.addFiles(files)
+    setBackground(parsed.background)
     api.updateScene({ elements: parsed.elements, appState: { viewBackgroundColor: parsed.background } })
     pendingSceneRef.current = null
   }, [])
@@ -107,6 +151,7 @@ export default function SceneEditor() {
         dirtyRef.current = false
         readOnlyRef.current = data.readOnly
         setReadOnly(data.readOnly)
+        setHostTheme(data.theme === 'dark' ? 'dark' : 'light')
         applyScene(data.scene)
         post({ type: 'dirty', dirty: false })
         return
@@ -115,6 +160,10 @@ export default function SceneEditor() {
         dirtyRef.current = false
         applyScene(data.scene)
         post({ type: 'dirty', dirty: false })
+        return
+      }
+      if (data.type === 'theme') {
+        setHostTheme(data.theme)
         return
       }
       if (data.type === 'synced') {
@@ -132,9 +181,150 @@ export default function SceneEditor() {
     return () => window.removeEventListener('message', onMessage)
   }, [applyScene, currentScene, post])
 
+  const applyBackground = useCallback((color: string) => {
+    setBackground(color)
+    apiRef.current?.updateScene({ appState: { viewBackgroundColor: color } })
+    // 背景色属于场景数据（currentScene 从 appState 读取）：没有元素变化，需手动标脏
+    if (!readOnlyRef.current) {
+      dirtyRef.current = true
+      post({ type: 'dirty', dirty: true })
+    }
+  }, [post])
+
   return (
-    <div className="cn-scene-engine">
+    <div className="cn-scene-engine" data-scene-theme={theme}>
+      {footerHost &&
+        createPortal(
+          <div className="cn-scene-footer-actions" data-testid="scene-controls">
+            <div className="cn-scene-fbtn-wrap">
+              <button
+                type="button"
+                className="help-icon cn-scene-fbtn"
+                title="背景"
+                aria-label="背景"
+                aria-expanded={openMenu === 'bg'}
+                onClick={() => setOpenMenu(current => (current === 'bg' ? null : 'bg'))}
+                data-testid="scene-bg-trigger"
+              >
+                <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                  <path d="M12 3a9 9 0 1 0 0 18c1.4 0 2-0.9 2-1.8 0-0.6-0.3-1-0.3-1.6 0-0.8 0.7-1.4 1.5-1.4H17a4 4 0 0 0 4-4c0-4.4-4-9.2-9-9.2Z" fill="currentColor" opacity="0.9" />
+                  <circle cx="8" cy="10" r="1.4" fill="var(--island-bg-color)" />
+                  <circle cx="12" cy="7.5" r="1.4" fill="var(--island-bg-color)" />
+                  <circle cx="16" cy="10" r="1.4" fill="var(--island-bg-color)" />
+                </svg>
+              </button>
+              {openMenu === 'bg' && (
+                <div className="cn-scene-popover" role="dialog" aria-label="背景" data-testid="scene-bg-menu">
+                  <div className="cn-scene-popover-title">背景</div>
+                  <div className="cn-scene-swatches">
+                    {BACKGROUND_PRESETS.map(preset => (
+                      <button
+                        key={preset.value}
+                        type="button"
+                        className={`cn-scene-swatch${background === preset.value ? ' is-active' : ''}`}
+                        title={preset.label}
+                        aria-label={preset.label}
+                        style={{
+                          background:
+                            preset.value === 'transparent'
+                              ? 'repeating-conic-gradient(#ccc 0 25%, #fff 0 50%) 0 0/8px 8px'
+                              : preset.value,
+                        }}
+                        onClick={() => {
+                          applyBackground(preset.value)
+                          setOpenMenu(null)
+                        }}
+                        data-testid={`scene-bg-${preset.value.replace('#', '')}`}
+                      />
+                    ))}
+                    <label className="cn-scene-swatch cn-scene-swatch-custom" title="自定义">
+                      自定义
+                      <input
+                        ref={colorInputRef}
+                        type="color"
+                        value={/^#[0-9a-f]{6}$/i.test(background) ? background : '#ffffff'}
+                        onChange={e => applyBackground(e.target.value)}
+                        data-testid="scene-bg-color"
+                      />
+                    </label>
+                  </div>
+                </div>
+              )}
+            </div>
+            <div className="cn-scene-fbtn-wrap">
+              <button
+                type="button"
+                className="help-icon cn-scene-fbtn"
+                title="主题"
+                aria-label="主题"
+                aria-expanded={openMenu === 'theme'}
+                onClick={() => setOpenMenu(current => (current === 'theme' ? null : 'theme'))}
+                data-testid="scene-theme-trigger"
+              >
+                <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                  <circle cx="12" cy="12" r="7" fill="currentColor" opacity="0.9" />
+                  <path d="M12 5a7 7 0 0 1 0 14Z" fill="var(--island-bg-color)" />
+                </svg>
+              </button>
+              {openMenu === 'theme' && (
+                <div className="cn-scene-popover" role="dialog" aria-label="主题" data-testid="scene-theme-menu">
+                  <div className="cn-scene-popover-title">主题</div>
+                  {(['auto', 'light', 'dark'] as const).map(mode => (
+                    <button
+                      key={mode}
+                      type="button"
+                      className={`cn-scene-option${themeMode === mode ? ' is-active' : ''}`}
+                      onClick={() => {
+                        setThemeMode(mode)
+                        setOpenMenu(null)
+                      }}
+                      data-testid={`scene-theme-${mode}`}
+                    >
+                      {mode === 'auto' ? '跟随页面' : mode === 'light' ? '浅色' : '深色'}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+            <div className="cn-scene-fbtn-wrap">
+              <button
+                type="button"
+                className="help-icon cn-scene-fbtn"
+                title="帮助"
+                aria-label="帮助"
+                aria-expanded={openMenu === 'help'}
+                onClick={() => setOpenMenu(current => (current === 'help' ? null : 'help'))}
+                data-testid="scene-help-trigger"
+              >
+                <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" strokeWidth="2" />
+                  <path d="M9.6 9.2a2.6 2.6 0 1 1 3.6 2.4c-.8.5-1.2 1-1.2 1.9" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+                  <circle cx="12" cy="16.6" r="1.2" fill="currentColor" />
+                </svg>
+              </button>
+              {openMenu === 'help' && (
+                <div className="cn-scene-popover cn-scene-help-popover" role="dialog" aria-label="白板操作帮助" data-testid="scene-help-menu">
+                  <div className="cn-scene-popover-title">白板操作</div>
+                  <ul className="cn-scene-help-list">
+                    <li>从左侧工具栏选图形（矩形 / 椭圆 / 菱形 / 箭头 / 线 / 自由绘制 / 文本 / 图片），拖到画布绘制。</li>
+                    <li>双击图形或文本进入文字编辑；选中后拖动、缩放、旋转。</li>
+                    <li>箭头连接：拖动图形边缘的连接点，吸附到另一个图形即自动绑定。</li>
+                    <li>Shift 点选或拖框可多选；Delete / Backspace 删除选中元素。</li>
+                    <li>Ctrl/⌘ + Z 撤销，Ctrl/⌘ + Shift + Z 重做。</li>
+                    <li>Ctrl/⌘ + 滚轮缩放；按住空格拖动平移画布。</li>
+                    <li>粘贴或拖入图片文件即可插入图片（随白板一起保存）。</li>
+                    <li>背景 / 主题在右下角切换；保存 / 提交在页面顶部完成。</li>
+                  </ul>
+                  <button type="button" className="cn-scene-help-close" onClick={() => setOpenMenu(null)}>关闭</button>
+                </div>
+              )}
+            </div>
+          </div>,
+          footerHost,
+        )}
       <Excalidraw
+        langCode="zh-CN"
+        theme={theme}
         initialData={initialData ?? undefined}
         viewModeEnabled={readOnly}
         /* 窄屏工具栏会挤成两行，交给引擎自适应；宿主只保证容器占满 iframe */

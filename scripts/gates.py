@@ -65,6 +65,7 @@ import context_split  # noqa: E402
 # verify_changed.FRONTEND_SHARED: any ts / tsx / config / lock change re-runs the chain.
 FRONTEND_TRIGGERS = (
     "frontend/src/",
+    "frontend/scene-app/",
     "frontend/scripts/",
     "frontend/package.json",
     "frontend/pnpm-lock.yaml",
