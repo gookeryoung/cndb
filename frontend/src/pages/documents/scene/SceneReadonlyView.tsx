@@ -61,6 +61,15 @@ export default function SceneReadonlyView({
   }, [content, background])
 
   const elementCount = parsed.ok ? parsed.elements.filter(e => e.type !== 'delete').length : 0
+  // 图片元素只有 fileId，字节在 payload.files 里。文件缺失时（旧数据 / 刚保存尚未落库 /
+  // 体积超限被服务端拒绝）明确提示，而不是只画一个占位框让用户以为内容丢了。
+  const missingImages = parsed.ok
+    ? parsed.elements.filter(e => {
+        if (e.type !== 'image') return false
+        const dataURL = parsed.payload.files?.[String(e.fileId ?? '')]?.dataURL
+        return typeof dataURL !== 'string' || !dataURL.startsWith('data:image/')
+      }).length
+    : 0
 
   // 内容或底色变化后重新允许渲染；上一次的失败不应粘住新预览
   useEffect(() => setImageFailed(false), [dataUrl])
@@ -123,6 +132,15 @@ export default function SceneReadonlyView({
         )}
       </div>
 
+      {missingImages > 0 && (
+        <Alert
+          type="warning"
+          showIcon
+          data-testid={`${testIdPrefix}-missing-images`}
+          message={`白板中有 ${missingImages} 张图片的文件未随正文加载`}
+          description="如果是刚保存的白板，请返回编辑态再保存一次（保存完成后再切换查看）；若仍失败，通常是图片使场景超过 2 MiB 上限，可删减图片后重试。"
+        />
+      )}
       {elementCount === 0 ? (
         <div className="cn-state" data-testid={`${testIdPrefix}-empty`}>
           <Empty description="这块白板还没有内容" />

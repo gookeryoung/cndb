@@ -170,3 +170,28 @@ describe('白板：切查看模式不丢改动（缺陷 2）', () => {
     expect(await screen.findByTestId('scene-meta')).toHaveTextContent('2 个元素')
   })
 })
+
+describe('切查看：保存失败 / 保存中不展示旧正文', () => {
+  it('保存失败时留在编辑态并显示错误，不切到旧内容的查看态', async () => {
+    resetEngine()
+    useSceneDocument()
+    server.use(
+      http.put('/api/v1/workspaces/:wid/documents/:docId/draft', () =>
+        HttpResponse.json({ detail: '场景体积超过上限（2097152 字节）' }, { status: 413 }),
+      ),
+    )
+
+    renderEditor()
+    await screen.findByTestId('scene-edit-stub')
+    engine.scene = EDITED
+    fireEvent.click(screen.getByTestId('scene-stub-dirty'))
+    await screen.findByTestId('scene-unsaved-tag')
+
+    fireEvent.click(within(screen.getByTestId('doc-mode-switch')).getByRole('button', { name: /查看/ }))
+
+    // 未落库就不能切走：否则预览的是保存前正文，刷新后又变回去了
+    await screen.findByText(/场景体积超过上限/)
+    expect(screen.getByTestId('scene-edit-stub')).toBeInTheDocument()
+    expect(screen.queryByTestId('scene-meta')).not.toBeInTheDocument()
+  })
+})

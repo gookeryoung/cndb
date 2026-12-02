@@ -862,24 +862,36 @@ export default function DocumentEditorPage() {
 
   /** 切换查看 / 编辑：离开编辑且有未保存改动时先落草稿（草稿不提交、不影响版本） */
   const handleModeChange = useCallback(
-    (next: 'view' | 'edit') => {
+    async (next: 'view' | 'edit') => {
       if (next === viewMode) return
-      // 白板：离开编辑态前先把引擎里的改动落成草稿，否则切回只读会丢掉它们
-      // （Markdown 走下面的 hasChanges 分支，两条路径语义一致：切走即保存草稿，不提交）
-      // 必须先拿到引擎正文再切模式：切走会卸载编辑器（iframe 被销毁），
-      // 先 setViewMode 再异步取正文就取不到了，只能回落到旧 state（用户看到“编辑后不可查看”）。
-      if (next === 'view' && sceneHasEdits && !draftMut.isPending) {
-        // 先取正文再切模式：切走会卸载编辑器（iframe 被销毁），
-        // 先 setViewMode 再异步取正文就取不到了，只能回落到旧 state
-        void sceneContentForSave().then(body => {
-          setContent(body)
-          setViewMode('view')
-          draftMut.mutate(body)
-        })
+      // 保存进行中不要切走：切到查看会用「保存前的正文」渲染，用户看到旧白板 /
+      // 刚插入的图片缺失（表现为预览失败）。等落库成功后再切。
+      if (next === 'view' && draftMut.isPending) {
+        message.info('正在保存，保存完成后即可查看')
         return
       }
-      if (next === 'view' && hasChanges && hasUnsaved && !draftMut.isPending) {
-        draftMut.mutate(content)
+      // 白板：离开编辑态前先把引擎里的改动落成草稿，否则切回只读会丢掉它们
+      // （Markdown 走下面的 hasChanges 分支，两条路径语义一致：切走即保存草稿，不提交）。
+      // 必须先拿到引擎正文再切模式：切走会卸载编辑器（iframe 被销毁）。
+      if (next === 'view' && sceneHasEdits) {
+        try {
+          const body = await sceneContentForSave()
+          await draftMut.mutateAsync(body)
+          setViewMode('view')
+        } catch {
+          // 保存失败（如体积超限 413）留在编辑态，saveError 已给出原因；
+          // 不能带着未落库正文切到查看，否则预览与刷新后的内容不一致。
+        }
+        return
+      }
+      if (next === 'view' && hasChanges && hasUnsaved) {
+        try {
+          await draftMut.mutateAsync(content)
+          setViewMode('view')
+        } catch {
+          // 同上：失败留在编辑态
+        }
+        return
       }
       setViewMode(next)
     },

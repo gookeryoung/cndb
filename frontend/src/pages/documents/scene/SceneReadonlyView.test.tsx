@@ -72,3 +72,25 @@ describe('SceneThumbnail', () => {
     expect(screen.getByTestId('scene-thumb-empty')).toBeInTheDocument()
   })
 })
+
+describe('内嵌图片缺失提示', () => {
+  it('图片元素没有对应 files 时给出明确提示与处置建议', () => {
+    const content = JSON.stringify({
+      type: 'excalidraw', version: SCENE_VERSION,
+      elements: [{ id: 'img', type: 'image', x: 0, y: 0, width: 100, height: 60, fileId: 'f1' }],
+    })
+    render(<SceneReadonlyView content={content} />)
+    expect(screen.getByTestId('scene-missing-images')).toHaveTextContent('1 张图片')
+    expect(screen.getByText(/返回编辑态再保存一次/)).toBeInTheDocument()
+  })
+
+  it('files 齐全时不出缺失提示', () => {
+    const content = JSON.stringify({
+      type: 'excalidraw', version: SCENE_VERSION,
+      elements: [{ id: 'img', type: 'image', x: 0, y: 0, width: 100, height: 60, fileId: 'f1' }],
+      files: { f1: { id: 'f1', mimeType: 'image/png', dataURL: 'data:image/png;base64,AAAA' } },
+    })
+    render(<SceneReadonlyView content={content} />)
+    expect(screen.queryByTestId('scene-missing-images')).not.toBeInTheDocument()
+  })
+})
