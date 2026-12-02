@@ -9968,6 +9968,13 @@ body.cn-doc-focus-view .cn-doc-stats {
   align-items: start;
 }
 
+/* 清单顶部槽位（搜索 / 筛选，ADR 0213 D2）：与分组头同款留白与分隔线，
+ * 三页共用，不再各自定义 `.cn-*-tpl-search`。 */
+.cn-doc-tpl-toolbar {
+  padding: var(--cn-space-sm) var(--cn-space-lg);
+  border-bottom: 1px solid var(--cn-border);
+}
+
 /* 分组小标题：内置 / 自定义之间的一行弱化标签，比再套一个 SectionBox 省一层描边 */
 .cn-doc-tpl-group {
   display: flex;

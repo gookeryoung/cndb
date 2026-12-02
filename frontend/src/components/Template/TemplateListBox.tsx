@@ -21,6 +21,8 @@ export interface TemplateListBoxProps {
   testId: string
   /** 清单为空时的节点（含引导动作）；有 `children` 时不渲染 */
   empty?: ReactNode
+  /** 清单顶部槽位：搜索框 / 筛选条（ADR 0213 D2）。为空时不占位 */
+  toolbar?: ReactNode
   children?: ReactNode
 }
 
@@ -30,10 +32,12 @@ export default function TemplateListBox({
   count,
   testId,
   empty,
+  toolbar,
   children,
 }: TemplateListBoxProps) {
   return (
     <SectionBox title={title} icon={icon} extra={<span>{count} 个</span>} flush testId={testId}>
+      {toolbar != null ? <div className="cn-doc-tpl-toolbar">{toolbar}</div> : null}
       {count === 0 && empty ? empty : children}
     </SectionBox>
   )
