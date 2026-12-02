@@ -22,7 +22,7 @@
 | H6 | 不擅自修改 git config；未获明确授权不 force push、不直推 main/master、不打 tag（tag 属上线卡点） | 人工:上线 tag | 全局 |
 | H7 | ADR `Proposed → Accepted` 前决策记录表无「待定」，卡片约束 C1..Cn 逐条有落点 | `make adr-check` | 全局 |
 | H8 | ADR 被替代 / 需求作废即**直接删除**文件、索引行与全仓引用（代码注释 / 测试 / CSS / 文档），不留 Superseded / Deprecated，编号不复用；删除前先迁移仍在生效的 H 条目 / 不变量 | `make adr-check` | 全局 |
-| H26 | 需求原文与约束编号 C1..Cn 的唯一副本在需求卡片 `docs/requirements/NNNN-*.md`，ADR 只引用不复制；需求澄清 / 变更先改卡片再同步 ADR | 人工:需求确认 | 全局 |
+| H26 | 需求原文与约束编号 C1..Cn 的唯一副本在需求卡片 `docs/requirements/NNNN-*.md`，ADR 只引用不复制；需求澄清 / 变更先改卡片再同步 ADR。已落地且无 ADR / 无代码 / 无其它卡片引用的 S0/S1 卡片在收尾后删除（追溯走 git log），不留长期档案 | 人工:需求确认 | 全局 |
 | H27 | 跨需求长期生效的 ADR 不变量（I#）须在 `Proposed → Accepted` 前登记入台账，来源写 `ADR NNNN I#`；ADR 删除前先迁移 | 人工:方案评审 | 全局 |
 
 ## 覆盖率与测试
