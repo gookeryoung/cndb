@@ -96,3 +96,4 @@
 | [0203](0203-excalidraw-whiteboard.md) | 白板（场景）作为文档新体裁（kind 矩阵 + 内置场景模板 + 三态导出 + 沙箱子应用） | Accepted | 0203-excalidraw-whiteboard.md | src/cndb/plugins/documents/models.py, src/cndb/plugins/documents/services/content/write.py |
 | [0209](0209-table-graph-field-level.md) | 数据表关联图增强（字段级结构视图 + 基数与字段行连线 + 页签前置） | Implemented | 0209-table-graph-field-level.md | src/cndb/plugins/tables/services/core/link_graph.py, src/cndb/plugins/tables/routers/tables.py |
 | [0211](0211-design-module-removal.md) | 全面移除设计模块（结构 DSL / 3D 预览）与存量兼容 | Implemented | 0211-design-module-removal.md | src/cndb/plugins/workspaces/modules.py, src/cndb/plugins/workspaces/models.py |
+| [0212](0212-formal-diagrams.md) | 正式流程图 / 泳道图（BPMN 2.0）与文档轻量图（Mermaid） | Proposed | 0212-formal-diagrams.md | src/cndb/plugins/documents/kinds.py, src/cndb/plugins/documents/models.py |
