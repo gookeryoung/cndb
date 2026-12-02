@@ -139,6 +139,7 @@ version = "{current_version}"'`——只改 `name = "cndb"` 包块下的那一�
 - **【主页 / 顶栏】中间宽度下顶栏左右两区互相挤压导致导航标签折行、图标按钮变形；分组标题「已收藏」与用户侧术语不一致（需求 0160 / 0162 补充）**：顶栏右区固定控件不参与 flex 收缩、只让搜索框收缩，品牌字与一级导航标签单行省略、图标不收缩；工作区分组标题统一为「收藏工作区」，分组间补虚线分隔（`--cn-space-2xl` 对齐），同步更新单测与 e2e 文案。改动：`frontend/src/components/ScopeSwitcher.tsx`、`frontend/src/pages/workspace/WorkspaceList.tsx`、`frontend/src/pages/workspace/WorkspaceList.test.tsx`、`frontend/tests/e2e/critical/favorite-views.spec.ts`、`frontend/src/index.css`。验证：`themeMix.test.ts` / `tokens.test.ts` 与主页相关单测通过，前端全量门禁通过。
 
 ### 变更
+- **【文档】白板模板页布局对齐内容模板（S0 · UI）**：页头改用 `cn-page-head`（图标 + 标题 + 单行副标题），移除顶部「本期只提供内置模板」提示；左清单改用 `TemplateListBox`、右详情改用 `SectionBox`，操作按钮上移到盒子标题栏；列表缩略图固定 4:3 容器并改 `object-fit: contain`，不再裁掉预览底部，详情预览限制 `max-height` 可滚动。
 - **【文档】「新建」下拉顺序与文案调整（S0 · UI）**：依次为「新建文档 / 从模板新建文档 / 新建白板 / 从模板新建白板」，白板模板入口从「从白板模板新建」改名为「从模板新建白板」；同步单测与 e2e 的菜单项文案。
 - **【文档】工具栏顺序调整：新建 / 新建文件夹 / 导入 / 导出（S0 · UI）**：把「新建文件夹」从「新建」下拉移出、放到「新建」右侧；「导入」「导出」从桌面「更多」下拉移出，紧跟其后常驻显示。移动端仍保留紧凑菜单。同步更新单测与 e2e 的入口按钮。
 - **【工程效率】清理失效配置与未使用依赖（S0 · 工具链）**：删除 `.trae*` / `.mypy_cache` / `.benchmarks` 在 `pyproject.toml` sdist、`.gitignore`、`.dockerignore`、`scripts/clean.py` 中的残留（目录与工具均已不存在）；移除前端未使用依赖 `nunjucks`、`@codemirror/theme-one-dark` 与 `src/nunjucks.d.ts`（全仓零 import，`knip` 检出）；H31 / `BUNDLE_BUDGET.md` 的重型依赖示例同步去掉 nunjucks。审计：Python `vulture` @70 仅 1 条误报（字符串注解），测试无同作用域重名（不会静默漏跑），`knip` 其余告警为 scene-app / e2e setup 的独立入口。

@@ -1,14 +1,6 @@
 /* 白板模板面板样式（ADR 0203 P3）——随页面 chunk 加载。
- * 只被 `SceneTemplatePanel.tsx`（懒加载页）使用，同 §1.1 口径不进全局 index.css。
- * 只用 --cn-* token，断点同全局口径（767.98 / 575.98）。 */
-
-/* ── 白板模板面板（ADR 0203 P3）────────────────────────────────── */
-.cn-scene-tpl-body {
-  display: grid;
-  grid-template-columns: minmax(240px, 320px) 1fr;
-  gap: var(--cn-space-md);
-  align-items: start;
-}
+ * 页面骨架复用内容模板同款的 cn-page-head + TemplateListBox / SectionBox；
+ * 这里只保留白板清单行与预览图的差异样式。只用 --cn-* token。 */
 
 .cn-scene-tpl-group {
   margin-bottom: var(--cn-space-md);
@@ -29,7 +21,7 @@
 
 .cn-scene-tpl-item {
   display: grid;
-  grid-template-columns: 120px 1fr;
+  grid-template-columns: 160px 1fr;
   grid-template-areas: 'thumb name' 'thumb desc';
   gap: var(--cn-space-xs) var(--cn-space-sm);
   width: 100%;
@@ -51,10 +43,12 @@
   border-color: var(--cn-brand-color);
 }
 
+/* 缩略图固定 4:3 容器；图片用 contain 完整显示（原先 height:auto 会被容器裁掉底部） */
 .cn-scene-tpl-item .cn-scene-thumb {
   grid-area: thumb;
-  width: 120px;
-  aspect-ratio: 4 / 3;
+  width: 160px;
+  height: 120px;
+  background: var(--cn-bg-subtle);
 }
 
 .cn-scene-tpl-item-name {
@@ -70,23 +64,8 @@
   font-size: var(--cn-text-xs);
 }
 
-.cn-scene-tpl-detail {
+.cn-scene-tpl-detail-body {
   padding: var(--cn-space-md);
-  border: 1px solid var(--cn-border);
-  border-radius: var(--cn-radius-sm);
-  background: var(--cn-bg-container);
-}
-
-.cn-scene-tpl-detail-head {
-  display: flex;
-  align-items: center;
-  gap: var(--cn-space-sm);
-  margin-bottom: var(--cn-space-xs);
-}
-
-.cn-scene-tpl-detail-name {
-  font-size: var(--cn-text-lg);
-  font-weight: var(--cn-weight-semibold);
 }
 
 .cn-scene-tpl-detail-meta {
@@ -100,31 +79,28 @@
   align-items: center;
   justify-content: center;
   min-height: 240px;
-  margin-bottom: var(--cn-space-md);
+  max-height: 60vh;
   padding: var(--cn-space-sm);
   border: 1px solid var(--cn-border);
   border-radius: var(--cn-radius-sm);
   background: var(--cn-bg-subtle);
+  overflow: auto;
 }
 
 .cn-scene-tpl-preview img {
   display: block;
   max-width: 100%;
-  height: auto;
+  max-height: 56vh;
+  object-fit: contain;
 }
 
-.cn-scene-tpl-actions {
-  display: flex;
-  gap: var(--cn-space-sm);
-  flex-wrap: wrap;
-}
-
-@media (max-width: 767.98px) {
-  .cn-scene-tpl-body {
-    grid-template-columns: 1fr;
+@media (max-width: 575.98px) {
+  .cn-scene-tpl-item {
+    grid-template-columns: 112px 1fr;
   }
 
-  .cn-scene-tpl-detail {
-    order: -1;
+  .cn-scene-tpl-item .cn-scene-thumb {
+    width: 112px;
+    height: 84px;
   }
 }
