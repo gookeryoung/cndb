@@ -33,6 +33,7 @@ import {
   CompressOutlined,
   CopyOutlined,
   DisconnectOutlined,
+  EyeInvisibleOutlined,
   FilterOutlined,
   FontSizeOutlined,
   MinusOutlined,
@@ -70,6 +71,10 @@ const ZOOM_STEP_IN = 1.25
 const ZOOM_STEP_OUT = 0.8
 const ZOOM_MIN = 0.25
 const ZOOM_MAX = 4
+/** 复位 / 初始视图的放大档：力导向会留白，默认 1.0 时画布利用率偏低 */
+const DEFAULT_ZOOM = 1.25
+/** 隐藏孤立点后的放大档：节点变少，进一步利用画布高度 */
+const HIDE_ISOLATED_ZOOM = 1.6
 
 /** 标签淡化阈值（C7）：低于该倍率时标签整体隐藏，避免缩小后糊成一片 */
 const LABEL_ZOOM_THRESHOLD = 0.6
@@ -125,6 +130,22 @@ const DEFAULT_FORCE: ForceParams = { repulsion: 220, edgeLength: 100, gravity: 0
 /** 视图偏好 localStorage 键前缀（0191 C2）：按 workspace 隔离，避免 A 区偏好串到 B 区 */
 const VIEW_PREF_PREFIX = 'cndb.graph.view.'
 
+export interface GraphFilters {
+  keyword: string
+  statuses: string[]
+  onlyBroken: boolean
+  onlyIsolated: boolean
+  hideIsolated?: boolean
+}
+
+const EMPTY_FILTERS: GraphFilters = {
+  keyword: '',
+  statuses: [],
+  onlyBroken: false,
+  onlyIsolated: false,
+  hideIsolated: false,
+}
+
 /** 节点着色维度（0191 C4）：类型（默认）/ 标签 / 文件夹 */
 type ColorBy = 'type' | 'tag' | 'folder'
 const COLOR_BY_OPTIONS: { value: ColorBy; label: string }[] = [
@@ -146,6 +167,10 @@ export interface GraphViewPrefs {
   legendOpen: boolean
   force: ForceParams
   colorBy: ColorBy
+  /** 筛选条（关键词 / 状态 / 只看断链 / 只看孤立点 / 隐藏孤立点） */
+  filters: GraphFilters
+  /** 图例里被关掉的格式键 */
+  hiddenFormats: string[]
 }
 
 const DEFAULT_VIEW_PREFS: GraphViewPrefs = {
@@ -154,6 +179,8 @@ const DEFAULT_VIEW_PREFS: GraphViewPrefs = {
   legendOpen: true,
   force: DEFAULT_FORCE,
   colorBy: 'type',
+  filters: EMPTY_FILTERS,
+  hiddenFormats: [],
 }
 
 function isForceParams(value: unknown): value is ForceParams {
@@ -164,6 +191,16 @@ function isForceParams(value: unknown): value is ForceParams {
 
 function isColorBy(value: unknown): value is ColorBy {
   return value === 'type' || value === 'tag' || value === 'folder'
+}
+
+function isGraphFilters(value: unknown): value is GraphFilters {
+  if (typeof value !== 'object' || value == null) return false
+  const v = value as Record<string, unknown>
+  return typeof v.keyword === 'string'
+    && Array.isArray(v.statuses) && v.statuses.every(item => typeof item === 'string')
+    && typeof v.onlyBroken === 'boolean'
+    && typeof v.onlyIsolated === 'boolean'
+    && (v.hideIsolated === undefined || typeof v.hideIsolated === 'boolean')
 }
 
 /** 读视图偏好：字段缺失或类型不合规逐项回退默认（JSON 容错，0191 C2） */
@@ -179,6 +216,10 @@ function loadViewPrefs(workspaceId: string): GraphViewPrefs {
       legendOpen: typeof parsed.legendOpen === 'boolean' ? parsed.legendOpen : DEFAULT_VIEW_PREFS.legendOpen,
       force: isForceParams(parsed.force) ? parsed.force : DEFAULT_VIEW_PREFS.force,
       colorBy: isColorBy(parsed.colorBy) ? parsed.colorBy : DEFAULT_VIEW_PREFS.colorBy,
+      filters: isGraphFilters(parsed.filters) ? parsed.filters : DEFAULT_VIEW_PREFS.filters,
+      hiddenFormats: Array.isArray(parsed.hiddenFormats)
+        ? parsed.hiddenFormats.filter((item): item is string => typeof item === 'string')
+        : DEFAULT_VIEW_PREFS.hiddenFormats,
     }
   } catch {
     return DEFAULT_VIEW_PREFS
@@ -400,19 +441,6 @@ export function collectNeighborhood(
   return seen
 }
 
-export interface GraphFilters {
-  keyword: string
-  statuses: string[]
-  onlyBroken: boolean
-  onlyIsolated: boolean
-}
-
-const EMPTY_FILTERS: GraphFilters = {
-  keyword: '',
-  statuses: [],
-  onlyBroken: false,
-  onlyIsolated: false,
-}
 
 interface FilterDeps {
   /** 中心节点集（C3 局部图）；null 表示全图 */
@@ -437,6 +465,7 @@ export function filterGraph(
     if (filters.statuses.length > 0 && !node.broken && !filters.statuses.includes(node.status)) return false
     if (filters.onlyBroken && !node.broken) return false
     if (filters.onlyIsolated && (deps.degrees.get(node.id) ?? 0) > 0) return false
+    if (filters.hideIsolated && (deps.degrees.get(node.id) ?? 0) === 0) return false
     return true
   })
   const ids = new Set(kept.map(node => node.id))
@@ -497,6 +526,8 @@ function buildOption(
   force: ForceParams,
   selectedId: number | null = null,
   colorBy: ColorBy = 'type',
+  onlyIsolated = false,
+  zoomLevel: number = DEFAULT_ZOOM,
 ): EChartsCoreOption {
   const degree = buildDegrees(nodes, edges)
   const nodeById = new Map(nodes.map(node => [node.id, node]))
@@ -557,6 +588,8 @@ function buildOption(
         layout: 'force',
         roam: true,
         draggable: true,
+        // 初始 / 复位放大档：默认 1.0 时节点只占中间一小块，画布高度利用不足
+        zoom: zoomLevel,
         // 缩放上下限：无限制时滚轮会把图缩成一个点或放大到只剩一个节点
         scaleLimit: { min: ZOOM_MIN, max: ZOOM_MAX },
         // 缩放时节点尺寸变化幅度（1 = 完全随缩放，0 = 尺寸恒定）
@@ -592,14 +625,16 @@ function buildOption(
           const isSelected = node.id === selectedId
           // 孤立点（非断链且度 0）：画布上退后，侧栏清单仍可点进来（C3）
           const isIsolated = !node.broken && nodeDegree === 0 && !isSelected
-          const size = isIsolated
+          // 只看孤立点时按「有 1 条连线的正常节点」取尺寸，与图里关联的点保持同一档大小
+          const sizingDegree = onlyIsolated && isIsolated ? Math.max(nodeDegree, 1) : nodeDegree
+          const size = isIsolated && !onlyIsolated
             ? ISOLATED_NODE_SIZE
             : isSelected
-              ? Math.min(MAX_NODE_SIZE, Math.round(nodeSize(node, nodeDegree) * SELECTED_NODE_SCALE))
-              : nodeSize(node, nodeDegree)
+              ? Math.min(MAX_NODE_SIZE, Math.round(nodeSize(node, sizingDegree) * SELECTED_NODE_SCALE))
+              : nodeSize(node, sizingDegree)
           const opacity = isDimmed(node.id)
             ? DIMMED_NODE_OPACITY
-            : isIsolated
+            : isIsolated && !onlyIsolated
               ? ISOLATED_NODE_OPACITY
               : 0.95
           // 需求 0191 C4：节点色跟著着色维度走；0191 C5：断链虚拟节点用虚线边框 + 淡色
@@ -634,9 +669,11 @@ function buildOption(
             selected: isSelected,
             // 标签底衬（C7）：度数 ≥2 才加，避免满屏小方块压住边。
             // 不写 show：显隐仍由「标签 / 缩放」那次独立 setOption 统管，逐项 show 会覆盖它。
-            // 孤立点单独关掉标签，画布上只剩一个小圆（侧栏清单仍能点进来，C3）。
+            // 孤立点默认也显示名称，但与节点一样半透明（不抢连通节点的注意力）；
+            // 「只看孤立点」时没有连通节点可参照，改为完全不透明 + 正常尺寸。
+            // 不写 show：显隐仍由「标签 / 缩放」那次独立 setOption 统管。
             label: {
-              ...(isIsolated ? { show: false } : {}),
+              ...(isIsolated ? { opacity: onlyIsolated ? 1 : ISOLATED_NODE_OPACITY } : {}),
               backgroundColor:
                 nodeDegree >= LABEL_BACKPLATE_MIN_DEGREE ? colors.container : 'transparent',
               padding: [2, 4],
@@ -696,13 +733,13 @@ export default function DocumentGraphPage() {
   const containerRef = useRef<HTMLDivElement>(null)
   const chartRef = useRef<EChartsType | null>(null)
   /** 当前缩放倍率：只用于界面上「100%」这类读数，真值由 echarts 自己维护 */
-  const zoomRef = useRef(1)
-  const [zoomPct, setZoomPct] = useState(100)
-  const [filters, setFilters] = useState<GraphFilters>(EMPTY_FILTERS)
-  const [hiddenFormats, setHiddenFormats] = useState<Set<string>>(() => new Set())
-  // 需求 0191 C2：标签 / 箭头 / 图例 / 力参数 / 着色维度是稳定偏好，挂载时从 localStorage 恢复。
+  // 需求 0191 C2：标签 / 箭头 / 图例 / 力参数 / 着色维度 / 筛选是稳定偏好，挂载时从 localStorage 恢复。
   // workspaceId 路由段在页面生命周期内不变，只在挂载读一次（刻意不进依赖）
   const initialPrefs = useMemo(() => loadViewPrefs(workspaceId), []) // eslint-disable-line react-hooks/exhaustive-deps
+  const zoomRef = useRef(DEFAULT_ZOOM)
+  const [zoomPct, setZoomPct] = useState(Math.round(DEFAULT_ZOOM * 100))
+  const [filters, setFilters] = useState<GraphFilters>(initialPrefs.filters)
+  const [hiddenFormats, setHiddenFormats] = useState<Set<string>>(() => new Set(initialPrefs.hiddenFormats))
   const [force, setForce] = useState<ForceParams>(initialPrefs.force)
   const [selectedId, setSelectedId] = useState<number | null>(null)
   const [showLabels, setShowLabels] = useState(initialPrefs.labels)
@@ -776,14 +813,24 @@ export default function DocumentGraphPage() {
     [themeMode],
   )
   const option = useMemo(
-    () => buildOption(visible.nodes, displayEdges, colors, metrics, force, selectedId, colorBy),
-    [visible.nodes, displayEdges, colors, metrics, force, selectedId, colorBy],
+    // 用 zoomRef 而不是 targetZoom：选中节点 / 搜索等重建 series 时保留用户当前缩放，
+    // 只有显式切换筛选（下方 handler 先改 zoomRef）才按新档位复位。
+    () => buildOption(visible.nodes, displayEdges, colors, metrics, force, selectedId, colorBy, filters.onlyIsolated, zoomRef.current),
+    [visible.nodes, displayEdges, colors, metrics, force, selectedId, colorBy, filters.onlyIsolated],
   )
 
   /** 视图偏好变更写回 localStorage（0191 C2）：集中一处，避免每个 setter 各写一遍 */
   useEffect(() => {
-    saveViewPrefs(workspaceId, { labels: showLabels, arrows: showArrows, legendOpen, force, colorBy })
-  }, [workspaceId, showLabels, showArrows, legendOpen, force, colorBy])
+    saveViewPrefs(workspaceId, {
+      labels: showLabels,
+      arrows: showArrows,
+      legendOpen,
+      force,
+      colorBy,
+      filters,
+      hiddenFormats: [...hiddenFormats],
+    })
+  }, [workspaceId, showLabels, showArrows, legendOpen, force, colorBy, filters, hiddenFormats])
 
   /** 图例条目按「当前着色维度 + 当前可见图里有出现的组」生成（0191 C4：图例随维度联动） */
   const legend = useMemo(() => {
@@ -932,7 +979,7 @@ export default function DocumentGraphPage() {
   /** 复位：'restore' 会把 option 重置回初始提交态，同时让力导向重新收敛；
    * 需求 0191 C2：复位同时清空持久化偏好，回到默认视图 */
   const reset = useCallback(() => {
-    zoomRef.current = 1
+    zoomRef.current = filters.hideIsolated ? HIDE_ISOLATED_ZOOM : DEFAULT_ZOOM
     syncZoomPct()
     chartRef.current?.dispatchAction({ type: 'restore' })
     setShowLabels(DEFAULT_VIEW_PREFS.labels)
@@ -940,8 +987,10 @@ export default function DocumentGraphPage() {
     setLegendOpen(DEFAULT_VIEW_PREFS.legendOpen)
     setForce(DEFAULT_VIEW_PREFS.force)
     setColorBy(DEFAULT_VIEW_PREFS.colorBy)
+    setFilters({ ...DEFAULT_VIEW_PREFS.filters })
+    setHiddenFormats(new Set())
     clearViewPrefs(workspaceId)
-  }, [syncZoomPct, workspaceId])
+  }, [syncZoomPct, workspaceId, filters.hideIsolated])
 
   /** 定位到某个节点：echarts 没有「把节点移到中心」的公开能力，用它自带的邻接聚焦代替 */
   const focusNode = useCallback((nodeId: number) => {
@@ -1039,7 +1088,27 @@ export default function DocumentGraphPage() {
             aria-label="只看孤立点"
             aria-pressed={filters.onlyIsolated}
             data-testid="graph-filter-isolated"
-            onClick={() => setFilters(prev => ({ ...prev, onlyIsolated: !prev.onlyIsolated }))}
+            onClick={() => {
+              zoomRef.current = DEFAULT_ZOOM
+              syncZoomPct()
+              setFilters(prev => ({ ...prev, onlyIsolated: !prev.onlyIsolated, hideIsolated: false }))
+            }}
+          />
+        </Tooltip>
+        <Tooltip title={filters.hideIsolated ? '显示孤立点' : '隐藏孤立点'}>
+          <Button
+            size="small"
+            icon={<EyeInvisibleOutlined />}
+            type={filters.hideIsolated ? 'primary' : 'default'}
+            aria-label="隐藏孤立点"
+            aria-pressed={filters.hideIsolated}
+            data-testid="graph-filter-hide-isolated"
+            onClick={() => {
+              const next = !filters.hideIsolated
+              zoomRef.current = next ? HIDE_ISOLATED_ZOOM : DEFAULT_ZOOM
+              syncZoomPct()
+              setFilters(prev => ({ ...prev, hideIsolated: next, onlyIsolated: false }))
+            }}
           />
         </Tooltip>
       </Space.Compact>

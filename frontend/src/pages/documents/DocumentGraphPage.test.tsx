@@ -135,6 +135,9 @@ describe('知识图谱页（需求 0168 / 0182）', () => {
     expect(String(series.links[1].lineStyle.color)).not.toContain('var(')
     expect(String(series.data[3].itemStyle.color)).not.toContain('var(')
     expect(series.data[2].is_folder).toBe(true)
+    // 默认视图：孤立点显示名称标签，但与点一样半透明
+    expect(series.data[2].label?.show).not.toBe(false)
+    expect(series.data[2].label?.opacity).toBe(0.35)
 
     const tooltip = option.tooltip.formatter({ dataType: 'edge', data: series.links[1] })
     expect(tooltip).toContain('断链')
@@ -233,11 +236,12 @@ describe('知识图谱页（需求 0168 / 0182）', () => {
     expect(zoomIn).toMatchObject({ type: 'graphRoam', zoom: 1.25, originX: 400, originY: 300 })
     expect(Number.isNaN(zoomIn.originX)).toBe(false)
     expect(Number.isNaN(zoomIn.originY)).toBe(false)
-    expect(screen.getByTestId('graph-zoom-pct')).toHaveTextContent('125%')
+    // 默认复位档 1.25：一次放大后约 156%
+    expect(screen.getByTestId('graph-zoom-pct')).toHaveTextContent('156%')
 
     fireEvent.click(screen.getByTestId('graph-zoom-out'))
     expect(echartsMock.dispatchAction.mock.calls.at(-1)?.[0]).toMatchObject({ zoom: 0.8, originX: 400, originY: 300 })
-    expect(screen.getByTestId('graph-zoom-pct')).toHaveTextContent('100%')
+    expect(screen.getByTestId('graph-zoom-pct')).toHaveTextContent('125%')
   })
 
   it('到达缩放上下限时停止派发并禁用按钮', async () => {
@@ -363,8 +367,8 @@ describe('知识图谱页（需求 0168 / 0182）', () => {
       echartsMock.setOption.mock.calls.at(-1)?.[0]?.series?.[0]?.label?.show as boolean | undefined
     await waitFor(() => expect(labelShows()).toBe(true))
 
-    // 0.8^3 ≈ 51%，低于 60% 阈值
-    for (let i = 0; i < 3; i += 1) fireEvent.click(screen.getByTestId('graph-zoom-out'))
+    // 0.8^4 ≈ 51%（默认 1.25 起步），低于 60% 阈值
+    for (let i = 0; i < 4; i += 1) fireEvent.click(screen.getByTestId('graph-zoom-out'))
     await waitFor(() => expect(labelShows()).toBe(false))
 
     // 0189 C5：标签开关下沉到画布视图控制簇，用图标按钮 + aria-label 表达状态
@@ -456,6 +460,37 @@ describe('知识图谱页（需求 0168 / 0182）', () => {
 
     fireEvent.click(hubs.querySelector('a') as HTMLElement)
     await waitFor(() => expect(screen.getByTestId('graph-inspector-title')).toHaveTextContent('甲'))
+  })
+
+  it('只看孤立点时显示名称标签，而不是只剩一个点（C3 例外）', async () => {
+    renderPage()
+    await screen.findByTestId('document-graph-canvas')
+    fireEvent.click(screen.getByTestId('graph-filter-isolated'))
+
+    await waitFor(() => {
+      const series = lastGraphOption()
+      const node = series.data.find((item: { name?: string }) => item.name === '资料夹')
+      expect(node).toBeTruthy()
+      expect(node.label?.show).not.toBe(false)
+      // 不再透明化：点与文字都按正常不透明度显示
+      expect(node.label?.opacity).toBe(1)
+      expect(node.itemStyle?.opacity).toBeGreaterThanOrEqual(0.9)
+      // 尺寸按「有 1 条连线的正常节点」：base 14 + log2(2)*8 = 22，不再缩成孤立点小圆
+      expect(sizeOf(node)).toBe(22)
+    })
+  })
+
+  it('隐藏孤立点后过滤节点，并按更大倍率复位（充分利用画布）', async () => {
+    renderPage()
+    await screen.findByTestId('document-graph-canvas')
+    fireEvent.click(screen.getByTestId('graph-filter-hide-isolated'))
+
+    await waitFor(() => {
+      const series = lastGraphOption()
+      expect(series.data.some((item: { name?: string }) => item.name === '资料夹')).toBe(false)
+      expect(series.zoom).toBe(1.6)
+    })
+    expect(screen.getByTestId('graph-zoom-pct')).toHaveTextContent('160%')
   })
 
   it('力参数面板可调斥力并恢复默认（C9）', async () => {
@@ -696,10 +731,10 @@ describe('图谱单双向边表达（需求 0183）', () => {
     expect(lastArrowOption()?.edgeSymbolSize).toBe(0)
     expect(screen.getByTestId('graph-arrows-toggle')).toHaveAttribute('aria-label', '显示箭头')
 
-    // 重新打开后缩放：0.8^5 ≈ 33%，低于 40% 阈值自动收起箭头
+    // 重新打开后缩放：0.8^6 ≈ 33%（默认 1.25 起步），低于 40% 阈值自动收起箭头
     fireEvent.click(screen.getByTestId('graph-arrows-toggle'))
     await waitFor(() => expect(lastArrowOption()?.edgeSymbol).toEqual(['none', 'arrow']))
-    for (let i = 0; i < 5; i += 1) fireEvent.click(screen.getByTestId('graph-zoom-out'))
+    for (let i = 0; i < 6; i += 1) fireEvent.click(screen.getByTestId('graph-zoom-out'))
     await waitFor(() => expect(lastArrowOption()?.edgeSymbol).toBe('none'))
   })
 
@@ -732,7 +767,7 @@ describe('图谱视觉打磨（需求 0184 P0）', () => {
     )
   })
 
-  it('孤立点在画布上淡化并隐藏标签，侧栏清单仍保留（C3）', async () => {
+  it('孤立点在画布上淡化但保留半透明标签，侧栏清单仍保留（C3）', async () => {
     renderPage()
     expect(await screen.findByTestId('document-graph-canvas')).toBeInTheDocument()
     await waitFor(() => expect(echartsMock.init).toHaveBeenCalledTimes(1))
@@ -742,7 +777,8 @@ describe('图谱视觉打磨（需求 0184 P0）', () => {
     // 资料夹是目录节点：符号是圆角方形，尺寸写成 [宽, 高]（C9），取宽比较
     expect(sizeOf(isolated)).toBe(10)
     expect(isolated.itemStyle.opacity).toBeLessThan(0.5)
-    expect(isolated.label.show).toBe(false)
+    expect(isolated.label.show).not.toBe(false)
+    expect(isolated.label.opacity).toBe(0.35)
     expect(isolated.isolated).toBe(true)
     // 0182 C8 的孤岛清单不受影响：画布淡化不等于功能移除
     expect(screen.getByTestId('graph-isolated-list')).toHaveTextContent('资料夹')
@@ -1080,6 +1116,23 @@ describe('知识图谱功能补齐（需求 0191）', () => {
       expect(prefs.force.repulsion).toBe(220)
     })
     expect(screen.getByTestId('graph-labels-toggle')).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('C2：筛选状态写回 localStorage，并在重新挂载时恢复', async () => {
+    window.localStorage.clear()
+    const first = renderPage()
+    await screen.findByTestId('document-graph-canvas')
+    fireEvent.click(screen.getByTestId('graph-filter-hide-isolated'))
+    await waitFor(() => {
+      const raw = window.localStorage.getItem('cndb.graph.view.10')
+      expect(raw).toBeTruthy()
+      expect(JSON.parse(raw as string).filters.hideIsolated).toBe(true)
+    })
+    first.unmount()
+
+    renderPage()
+    await screen.findByTestId('document-graph-canvas')
+    expect(screen.getByTestId('graph-filter-hide-isolated')).toHaveAttribute('aria-pressed', 'true')
   })
 
   it('C2：重新挂载恢复上次的偏好（标签关闭、图例收起、力参数）', async () => {
