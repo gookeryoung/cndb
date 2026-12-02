@@ -190,6 +190,19 @@ GATE_ARGS ?=
 check-fast: env-guard ## F0 gate: static checks in one process, path aware, one line of output (budget <=2s)
 	uv run python scripts/gates.py $(GATE_ARGS)
 
+# 日常内环（<=60s）：F0 + 只跑与本次改动相关的测试。全量 pytest / 前端覆盖率 / e2e 由 CI 裁定；
+# 只有阶段收尾、发版或 CI 不可用时才跑 `make flow` / `make check`（见 AGENTS §3.2）。
+go: env-guard ## Fast loop: F0 + tests related to the change (<=60s); CI owns the full suite
+	@uv run python scripts/gates.py
+	@uv run python scripts/verify_changed.py
+
+# 提交前一次（<=2min）：F0 + 定向测试 +（动前端才）CI 的 build 尾校验与体积预算。
+# base 取未推送的提交：origin/main 不存在时退回 HEAD~1，避免空 diff 让检查静默跳过。
+PRE_PUSH_BASE ?= $(shell git rev-parse --verify -q origin/main >/dev/null && echo origin/main || echo HEAD~1)
+pre-push: env-guard ## Pre-push: F0 + targeted tests + frontend build/budget if frontend changed
+	@uv run python scripts/gates.py --build --base $(PRE_PUSH_BASE)
+	@uv run python scripts/verify_changed.py --base $(PRE_PUSH_BASE)
+
 gate-report: ## Show F0 gate timings trend (p50 / p90 over the last 30 runs)
 	uv run python scripts/gate_report.py
 
@@ -229,8 +242,9 @@ bench: env-guard ## Benchmark (10k-row import + query throughput on a temporary 
 # L1 config changes / L0 documentation changes: governance checks only (no code, no tests)
 check-docs: env-guard ## Documentation gate (use when only *.md changed)
 	uv run python scripts/gates.py --no-frontend --only-governance
-# L2 code changes: lightweight static gates + full backend suite (requirement 0181 four-level funnel, L2)
-flow: check-fast test ## L2 gate: lightweight static checks + full backend suite (budget <=3min)
+# 全量后端套件：**不再是日常内环**。CI 的 test job 每次都跑同一条命令，本地只在阶段收尾 /
+# 离线 / 需要复现 CI 全量时才跑。日常用 make go / make pre-push。
+flow: check-fast test ## Full backend suite (phase wrap-up / offline; daily loop uses make go)
 # L1 targeted verification (requirement 0181 C2): run only the tests related to the git change,
 # typically 20-40s for a single module. Shared infrastructure / too-wide hits fall back to the
 # full suite — slower is better than missing. BASE can point at a remote branch.

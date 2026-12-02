@@ -49,13 +49,13 @@
 | 级别 | 范围 | 必跑 | 跳过 |
 |---|---|---|---|
 | **L0 文档** | 仅 `*.md` | `make check-docs`（含生成物 `docs/adr/INDEX.md` / `docs/context/*.md` 的新鲜度） | 测试 / 前端门禁 |
-| **L1 配置** | `Makefile`、依赖 / lock、`scripts/`、CI、`deploy/`、前端配置 | `make check-fast`；触及测试发现 / 依赖 / 打包 / CI 行为时加 `make test` | `cov` / `frontend-coverage` / `e2e` |
-| **L2 代码** | `src/`、`tests/`、`frontend/src`、`frontend/tests`、`migrations/` 等 | `make flow`；**改动触及 `frontend/` 时加 `make check-build`**（见下方缺口说明）；阶段收尾 / 发版 / 改覆盖率口径时 `make check` | — |
+| **L1 配置** | `Makefile`、依赖 / lock、`scripts/`、CI、`deploy/`、前端配置 | `make check-fast`；触及测试发现 / 依赖 / 打包 / CI 行为时加 `make test`（或推分支让 CI 跑） | `cov` / `frontend-coverage` / `e2e` |
+| **L2 代码** | `src/`、`tests/`、`frontend/src`、`frontend/tests`、`migrations/` 等 | `make go`（F0 + 定向测试）；动 `frontend/` 时预推送前 `make pre-push`（含 build 尾校验 + 体积预算）；阶段收尾 / 发版 / 改覆盖率口径 / 离线时才 `make check` | — |
 
 - 混合改动按最高级执行；拿不准按 L2（fail-safe）。
-- 分级只约束本地内环与提交前自查；CI 始终跑全量门禁。
-- L2 执行链按 H4：`make check-fast` → `make test` → 更新文档 → `make push`；任一步失败修完重跑。
-- **为什么 L2 还要单列 `make check-build`**：CI 的 `frontend-build` job 跑的是 `pnpm build`（尾部含 `check-browser-compat --strict` + `scene-gate`）与 `pnpm bundle:budget`，这两项**此前本地没有任何 make 目标覆盖**，所以「`make check` 全绿、CI `frontend-build` 红」是必然会发生的事——2026-11-29 的教程 chunk 超限（33.70 > 33.69 KiB）、Chromium 81 兼容违规、白板子应用体积超限都属于这一类。`make check-build` 约 25s，属 F2，**不要**塞进 F0 的 `check-fast`。
+- **本地只做快反馈，CI 是唯一全量裁判**：CI 的 `changes` job 按 `backend` / `frontend` / `adr` 分流（`.github/workflows/ci.yml`），后端改动不再拉起前端 job，前端改动不再跑全量 pytest。本地重复 CI 的全量只会把反馈周期拉长数十倍。
+- L2 执行链按 H4：`make check-fast` → `make go`（定向）→ 更新文档 → `make push`；全量 `make test` / `make check` 由 CI 裁定，本地只在阶段收尾 / 离线复现时跑。
+- **CI 的 build 尾部本地也要能过**：`frontend-build` 跑 `pnpm build`（含 `check-browser-compat --strict` + `scene-gate`）与 `pnpm bundle:budget`，本地由 `make pre-push` 内的 `gates.py --build` 覆盖（动前端才触发，约 25s）。2026-11-29 的教程 chunk 超限（33.70 > 33.69 KiB）、Chromium 81 兼容违规都属于「`make check` 绿、CI 红」这一类。
 
 ### 3.3 验证漏斗与耗时预算
 
@@ -64,15 +64,16 @@
 | 级 | 命令 | 用途 | 预算 |
 |---|---|---|---|
 | **F0 静态** | `make check-fast` | 每轮改完立刻跑，红了先修 | ≤2s |
-| **F1 定向** | `make verify-changed`；`make cov-changed`；前端小改用 `make test-frontend DIR=<目录或文件>` | 按 git 变更只跑相关测试与**变更文件**的覆盖率门槛；`test-frontend` 直接把路径交给 vitest、不做 related 图计算，单目录通常几秒 | ≤60s |
-| **F2 全量** | `make flow`；前端改动加 `make check-frontend`，并加 `make check-build`（CI 的 build 尾部校验 + 体积预算，本地唯一入口） | 提交前 / 阶段收尾 | ≤3min / 单项 |
-| **F3 端到端** | `make e2e-affected` | 只跑受影响的 spec；全量 e2e 留给阶段收尾与 CI | ≤3min |
+| **F1 定向** | `make go`（=`check-fast` + `verify-changed`）；`make cov-changed`；前端小改用 `make test-frontend DIR=<目录或文件>` | 按 git 变更只跑相关测试与**变更文件**的覆盖率门槛；`test-frontend` 直接把路径交给 vitest、不做 related 图计算，单目录通常几秒 | ≤60s |
+| **F2 预推送** | `make pre-push` | F0 + 定向测试 +（动前端才）build 尾校验 + 体积预算；**不跑全量** | ≤2min |
+| **F3 收尾 / 离线** | `make flow` / `make check` / `make e2e-affected` | 阶段收尾、发版、CI 不可用时才跑；全量 pytest / 前端覆盖率 / e2e 平时由 CI 分片执行 | 按需 |
 
 - **开工先跑 `make preflight`**（≤2s）：环境 + 脏工作区 + 上一轮失败项 + F0 门禁一次给出。`PREFLIGHT FAIL` 时先修基线，不要把已有红带进新改动。
 - **F0 是一个进程**：`make check-fast` 实际执行 `scripts/gates.py`（导入治理脚本 + 直呼 ruff / pyrefly，不再每个检查单独走一次 `uv run`），成功只打一行 `GATE ok ...`，失败才把出错步骤的原输出打出来。纯后端 / 文档改动不再触发前端静态链（旧行为每次都花 4.5s）。
 - **F0 耗时自己量**：每次运行追加一行到 `.gate/timings.jsonl`，`make gate-report` 看 p50 / p90；超预算会 warn——慢下来先量再改，不要靠加规则解决。
 
-- **F1 不替代 F2**：`verify-changed` / `test-frontend` 是快速反馈，提交前仍按 3.2 跑到对应级别全绿。
+- **F1 不替代 CI 全量**：`verify-changed` / `test-frontend` 是快速反馈，提交前跑 `make pre-push` 即可；全量 pytest、前端覆盖率、build 尾部与 e2e 由 CI 裁定，只有阶段收尾 / 离线复现才在本地跑 `make flow` / `make check`。
+- **早推分支换并行反馈**：需要全量结论时先 `git push` 到功能分支让 CI 并行跑，本地继续下一件事；不要把本地阻塞在全量套件上。推送仍按 H6（未授权不直推 main/master）。
 - **F1 偏向多跑**：命中共享基础设施或筛选面过宽时自动回退全量；一个都没筛出也回退，不凭静态分析判定「无需验证」。
 - **内环禁止直接跑 F2 当反馈**（2026-12-02 实例）：改一处前端文案 / 单个组件，就去跑 `make check-frontend`（313 文件 / 约 3900 例 / 3 分钟）属于**用全量当反馈**，既超预算又把反馈周期拉长数十倍。正确顺序是 `make test-frontend DIR=<改动目录>` → 提交前一次 F2。
   - 反例：改 `pages/home/HomeLanding.tsx` 后直接 `make check-frontend`（3min）；正例：`make test-frontend DIR=src/pages/home`（**4.7s**，16 例）。
@@ -87,7 +88,7 @@
 
 1. **需求 / 方案**：S1 先落需求卡片；S2 再写 ADR，`Proposed → Accepted` 前完成人工评审。
 2. **小步实现**：S2 按 P0 → P1 → P2；每期一个内聚改动，禁止把多期混成一次提交。
-3. **内环**：每次改完跑 `make check-fast`；红了先修，不继续堆代码。
+3. **内环**：每次改完跑 `make go`（F0 + 定向测试，≤60s）；红了先修，不继续堆代码。
 4. **测试同轮**：单测 / 接口 / 迁移与备份 / 前端 / e2e 按 H12 分层补齐，不留“以后再补”。
 5. **回填**：每期完成更新 ADR `落地状态` 与 `交接`；需求变更先改 ADR 再改代码。
 6. **移除**：需求作废或被替代时，直接删除 ADR、索引行与全仓引用；不保留 Superseded / Deprecated，编号不复用（H8）。

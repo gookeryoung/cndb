@@ -17,8 +17,8 @@
 | **A 需求** | 用户口语需求 | 逐句拆 C1..Cn；粗查影响面 | 需求卡片 `docs/requirements/NNNN-*.md` | 每句有 C 编号、未决问题清零 | ✅ 需求确认 |
 | **B 方案** | 需求卡片 | 核对代码、定不变量、写决策与分期 | S2 的 ADR（Proposed） | 卡片约束逐条有落点、D 表无待定 | ✅ ADR 评审 |
 | **C 实现** | 已确认方案 | 按 P0 → P1 → P2 小步实现 | 代码 / 迁移 / 前端 | `make check-fast` | — |
-| **D 测试** | 与 C 同轮 | 分层补测试并跑覆盖率 | 单测 / 接口 / 迁移与备份 / 前端 / e2e | `make test` → `make cov` / `make frontend-coverage` / `make e2e` | — |
-| **E 集成** | C + D 全绿 | 更新文档、回填 ADR、跑全量门禁 | CHANGELOG、文档、ADR 交接 | `make check` + 双 CI | — |
+| **D 测试** | 与 C 同轮 | 分层补测试；本地跑定向验证，全量交给 CI | 单测 / 接口 / 迁移与备份 / 前端 / e2e | `make go`；动前端时 `make pre-push`；全量 pytest / 覆盖率 / e2e 由 CI 分片裁定 | — |
+| **E 集成** | C + D 全绿 | 更新文档、回填 ADR、推送后看 CI | CHANGELOG、文档、ADR 交接 | `make pre-push` + CI 全绿（阶段收尾再跑 `make check`） | — |
 | **F 发布** | E 全绿 + 人工确认 | `make push`、bump、打 tag | 包 / Release | `release.yml` | ✅ 上线 tag |
 | **G 部署** | release 成功 | 观察部署与健康 | 生产实例 | `deploy-tencent.yml` + `/health` | 失败自动回滚 |
 
@@ -45,8 +45,8 @@ S0 / S1 / S2 的裁剪规则以 AGENTS 第 3.1 节为准：S0 直接从 C 开始
 - 插件分层：`plugins/<name>/{models.py,routers/,schemas/,services/}`；动态表 DDL 走 SQLAlchemy Core。
 - 迁移：幂等 + downgrade 可还原；新表纳入 `backup_io`（H13 / H14）。
 - 前端：`frontend/src/`，API 类型与后端对齐。
-- 每改完跑 `make check-fast`（F0，≤2s，成功只输出一行）；每期完成回填 ADR 的“落地状态 / 交接”。
-- 需要更宽反馈时按验证漏斗升级：`make verify-changed` / `make cov-changed`（F1，≤60s）→ `make flow` / `make check-frontend`（F2）→ `make e2e-affected`（F3）。F1 只加速反馈，不减免 AGENTS 3.2 的必跑项。
+- 每改完跑 `make go`（F0 + 定向测试，≤60s）；每期完成回填 ADR 的“落地状态 / 交接”。
+- 需要更宽反馈时按验证漏斗升级：`make go`（F1）→ `make pre-push`（F2，≤2min，含前端 build 尾校验）→ 推送后由 CI 跑全量 pytest / 前端覆盖率 / e2e。本地只在阶段收尾 / 离线时跑 `make flow` / `make check`。
 - 上下文取用：术语只读本域分片 `docs/context/<domain>.md`（`make context-split` 生成）；找 ADR 先查 `docs/adr/INDEX.md` 或 `python scripts/adr_index.py --grep <关键词>`，再读命中的 1–2 份，不整目录遍历。
 
 ### D 测试
@@ -59,7 +59,7 @@ S0 / S1 / S2 的裁剪规则以 AGENTS 第 3.1 节为准：S0 直接从 C 开始
 
 ### E 集成
 
-- 跑 `make check`；更新 README / CONTEXT / docs / ADR 索引 / CHANGELOG。
+- 跑 `make pre-push`；推送后确认 CI 全绿；阶段收尾才跑 `make check`。更新 README / CONTEXT / docs / ADR 索引 / CHANGELOG。
 - 改了 `CONTEXT.md` 或新增 / 删除 ADR 后，先跑 `make context-split` / `make adr-index` 重生生成物，再跑 `make adr-check`（落地表、交接节、Related 与索引 Status，含两份生成物的新鲜度）。
 - 双 CI：GitHub Actions + CodeUp；ADR Landing job 无 error。
 

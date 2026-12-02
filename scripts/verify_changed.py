@@ -307,7 +307,8 @@ def main(argv: list[str]) -> int:
             return code
 
     print(
-        "\n[verify-changed] OK targeted verification is green. Phase wrap-up still requires make flow / make check (L2)."
+        "\n[verify-changed] OK targeted verification is green. CI owns the full suite; "
+        "run make flow / make check only at phase wrap-up or when reproducing CI offline."
     )
     return 0
 

@@ -16,7 +16,7 @@ description: Use when implementing a confirmed S0/S1 requirement or an Accepted 
 2. **后端**：遵循 `plugins/<name>/` 分层；动态表 DDL 走 SQLAlchemy Core；迁移幂等 + downgrade + 存量零迁移；新表纳入 `backup_io`。
 3. **前端**：`frontend/src/`，API 类型与后端对齐；样式遵守 `DESIGN_SYSTEM.md` 与 H24 / H25 / H29 / H30。
 4. **测试同轮**：单测 / 接口 / 迁移 / 备份 / 前端 / e2e 按 H12 分层补齐，不注水。
-5. **内环**：每改完跑 `make check-fast`；失败修根因后重跑。
+5. **内环**：每改完跑 `make go`（F0 + 定向测试，≤60s）；失败修根因后重跑。全量套件交给 CI，本地不预演。
 6. **回填**：每期更新 ADR 落地状态与交接；最后更新 CHANGELOG 与相关文档。
 
 ## 停止条件

@@ -23,6 +23,7 @@ Usage::
     python scripts/gates.py                 # F0: governance + ruff + pyrefly (+ frontend if changed)
     python scripts/gates.py --all           # force the frontend chain regardless of the diff
     python scripts/gates.py --no-frontend   # force-skip the frontend chain
+    python scripts/gates.py --build         # frontend: pnpm build (compat/scene-gate) + bundle budget
     python scripts/gates.py --verbose       # stream each step's output instead of capturing it
     python scripts/gates.py --timings none  # do not record timings
 
@@ -194,6 +195,24 @@ def _frontend_step(pnpm: str) -> Step:
     return Step(name="frontend", run=lambda: _run_capturing([pnpm, "check"], FRONTEND))
 
 
+def _frontend_build_step(pnpm: str) -> Step:
+    """Pre-push variant: the CI `frontend-build` tail (compat + scene-gate) plus the bundle budget.
+
+    `make check-build` was the only local entry for these two (see AGENTS §3.2); folding it into
+    `gates.py --build` removes one make target without adding a script. `pnpm build` already runs
+    check-patches / scene:build / tsc / vite / check-browser-compat --strict / scene-gate, so the
+    static chain is not repeated.
+    """
+
+    def run() -> int:
+        code = _run_capturing([pnpm, "build"], FRONTEND)
+        if code:
+            return code
+        return _run_capturing([pnpm, "bundle:budget"], FRONTEND)
+
+    return Step(name="frontend-build", run=run)
+
+
 def _pnpm() -> str | None:
     if sys.platform == "win32":
         for name in ("pnpm.cmd", "pnpm.exe", "pnpm.bat"):
@@ -276,6 +295,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--all", action="store_true", help="always run the frontend static chain")
     parser.add_argument("--no-frontend", action="store_true", help="never run the frontend static chain")
     parser.add_argument(
+        "--build",
+        action="store_true",
+        help="run the CI frontend-build tail (build + bundle budget) instead of the static chain",
+    )
+    parser.add_argument(
         "--only-governance",
         action="store_true",
         help="run gitkeep / ADR / constraints only (docs-only rounds, `make check-docs`)",
@@ -297,6 +321,8 @@ def main(argv: list[str] | None = None) -> int:
         pnpm = _pnpm()
         if pnpm is None:
             frontend.skipped_reason = "pnpm not on PATH (run `make frontend-sync`)"
+        elif args.build:
+            frontend = _frontend_build_step(pnpm)
         else:
             frontend = _frontend_step(pnpm)
     else:

@@ -17,7 +17,7 @@
 | H1 | 禁止 `--no-verify`、禁止跳过 pre-commit（prek）钩子 | 人工:提交钩子 | 全局 |
 | H2 | commit message 用 conventional commits（L0 `docs:`；L1 `chore:`/`ci:`/`build:`；L2 `feat:`/`fix:`/`refactor:`/`test:`） | 人工:提交信息 | 全局 |
 | H3 | 门禁分级 fail-safe：混合改动按最高级执行；拿不准按 L2 | 人工:提交前自查 | 全局 |
-| H4 | L2 代码改动执行链 `make check-fast` → `make test` → 文档更新 → `make push`，任一步失败修完重跑 | `make check-fast` | 全局 |
+| H4 | L2 代码改动执行链 `make check-fast` → `make go`（定向测试）→ 文档更新 → `make push`；全量 `make test` / `make check` 由 CI 裁定，本地仅在阶段收尾 / 离线复现时执行；任一步失败修完重跑 | `make check-fast` | 全局 |
 | H5 | 先方案后代码：新功能 / 行为变更按 S0/S1/S2 定级；S1 卡片确认、S2 卡片 + ADR 评审须人工拍板，AI 不得自行进入实现 | 人工:需求确认/方案评审 | 全局 |
 | H6 | 不擅自修改 git config；未获明确授权不 force push、不直推 main/master、不打 tag（tag 属上线卡点） | 人工:上线 tag | 全局 |
 | H7 | ADR `Proposed → Accepted` 前决策记录表无「待定」，卡片约束 C1..Cn 逐条有落点 | `make adr-check` | 全局 |

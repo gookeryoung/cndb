@@ -31,11 +31,14 @@ import argparse
 import json
 import subprocess  # nosec B404 - the preflight shells out to the gate script
 import sys
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPTS = ROOT / "scripts"
 LASTFAILED = ROOT / ".pytest_cache" / "v" / "cache" / "lastfailed"
+# A cache older than this is not "last round": the tree may be a different branch entirely.
+LASTFAILED_MAX_AGE_HOURS = 12
 
 sys.path.insert(0, str(SCRIPTS))
 
@@ -52,15 +55,21 @@ def dirty_files() -> list[str]:
     return [line for line in _git("status", "--porcelain").splitlines() if line.strip()]
 
 
-def last_failures() -> list[str]:
-    """Node ids recorded by the previous pytest run (empty when there was none)."""
+def last_failures() -> tuple[list[str], float | None]:
+    """Node ids recorded by the previous pytest run and when that cache was written.
+
+    ``--lf`` style caches are only edited for the tests a run actually executed, so a targeted
+    run leaves older entries behind. The caller therefore labels the list as a hint (not a
+    verdict) and drops it when the file itself is old.
+    """
     try:
+        mtime = LASTFAILED.stat().st_mtime
         data = json.loads(LASTFAILED.read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        return []
+        return [], None
     if not isinstance(data, dict):
-        return []
-    return [str(node) for node, failed in data.items() if failed]
+        return [], None
+    return [str(node) for node, failed in data.items() if failed], mtime
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -91,9 +100,16 @@ def main(argv: list[str] | None = None) -> int:
     else:
         print("PREFLIGHT dirty  clean")
 
-    failures = last_failures()
-    if failures:
-        print(f"PREFLIGHT lastfailed  {len(failures)} test(s) were red last round — know them before editing")
+    failures, failed_at = last_failures()
+    age_hours = (time.time() - failed_at) / 3600 if failed_at else None
+    if failures and age_hours is not None and age_hours > LASTFAILED_MAX_AGE_HOURS:
+        print(
+            f"PREFLIGHT lastfailed  ignored {len(failures)} entr(y) from {age_hours:.0f}h ago "
+            f"(cache older than {LASTFAILED_MAX_AGE_HOURS}h, not this round)"
+        )
+    elif failures:
+        # Targeted runs only edit the entries they executed, so this list can mix rounds.
+        print(f"PREFLIGHT lastfailed  {len(failures)} entr(y) from the last pytest cache — a hint, not a verdict")
         for node in failures[: args.max_lines]:
             print(f"  {node}")
         if len(failures) > args.max_lines:

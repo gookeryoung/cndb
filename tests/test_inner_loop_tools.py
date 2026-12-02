@@ -17,7 +17,9 @@ pure functions are tested with stubs that keep the real repository out of the as
 from __future__ import annotations
 
 import json
+import os
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -166,20 +168,40 @@ def test_preflight_reports_last_failures(monkeypatch: pytest.MonkeyPatch, tmp_pa
     cache.write_text(json.dumps({"tests/test_a.py::test_x": True, "tests/test_b.py::test_y": False}), "utf-8")
     monkeypatch.setattr(preflight, "LASTFAILED", cache)
 
-    assert preflight.last_failures() == ["tests/test_a.py::test_x"], "只报真正的失败项"
+    failures, failed_at = preflight.last_failures()
+    assert failures == ["tests/test_a.py::test_x"], "只报真正的失败项"
+    assert failed_at is not None, "缓存写入时间要带出来，供 main() 判断是否过期"
 
 
 def test_preflight_corrupt_cache_counts_as_none(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     cache = tmp_path / "lastfailed"
     cache.write_text("{oops", encoding="utf-8")
     monkeypatch.setattr(preflight, "LASTFAILED", cache)
-    assert preflight.last_failures() == []
+    assert preflight.last_failures() == ([], None)
+
+
+def test_preflight_ignores_stale_lastfailed(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """过期缓存不是「上一轮」：切过分支 / 隔天开会话时不应把旧红当成当前基线。"""
+    cache = tmp_path / "lastfailed"
+    cache.write_text(json.dumps({"tests/test_a.py::test_x": True}), encoding="utf-8")
+    stale = time.time() - (preflight.LASTFAILED_MAX_AGE_HOURS + 1) * 3600
+    os.utime(cache, (stale, stale))
+    monkeypatch.setattr(preflight, "LASTFAILED", cache)
+    monkeypatch.setattr(preflight.check_env, "probe", lambda: (True, "", "3.45"))
+    monkeypatch.setattr(preflight, "dirty_files", lambda: [])
+    monkeypatch.setattr(preflight.subprocess, "call", lambda *a, **kw: 0)
+
+    assert preflight.main([]) == 0
+    out = capsys.readouterr().out
+    assert "ignored" in out and "tests/test_a.py::test_x" not in out
 
 
 def test_preflight_fails_when_gates_fail(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(preflight.check_env, "probe", lambda: (True, "", "3.45"))
     monkeypatch.setattr(preflight, "dirty_files", lambda: [])
-    monkeypatch.setattr(preflight, "last_failures", lambda: [])
+    monkeypatch.setattr(preflight, "last_failures", lambda: ([], None))
     monkeypatch.setattr(preflight.subprocess, "call", lambda *a, **kw: 1)
 
     assert preflight.main([]) == 1, "基线红时 preflight 必须失败，否则又回到「写到一半才发现红」"
@@ -188,7 +210,7 @@ def test_preflight_fails_when_gates_fail(monkeypatch: pytest.MonkeyPatch) -> Non
 def test_preflight_passes_with_clean_baseline(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(preflight.check_env, "probe", lambda: (True, "", "3.45"))
     monkeypatch.setattr(preflight, "dirty_files", lambda: [])
-    monkeypatch.setattr(preflight, "last_failures", lambda: [])
+    monkeypatch.setattr(preflight, "last_failures", lambda: ([], None))
     monkeypatch.setattr(preflight.subprocess, "call", lambda *a, **kw: 0)
 
     assert preflight.main([]) == 0
@@ -197,7 +219,7 @@ def test_preflight_passes_with_clean_baseline(monkeypatch: pytest.MonkeyPatch) -
 def test_preflight_unhealthy_env_fails_without_running_gates(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(preflight.check_env, "probe", lambda: (False, "no deserialize", "old"))
     monkeypatch.setattr(preflight, "dirty_files", lambda: [])
-    monkeypatch.setattr(preflight, "last_failures", lambda: [])
+    monkeypatch.setattr(preflight, "last_failures", lambda: ([], None))
 
     def fail_gates(*_a, **_kw) -> int:  # pragma: no cover - 断言它没被调用
         raise AssertionError("环境不健康时不应再跑门禁")

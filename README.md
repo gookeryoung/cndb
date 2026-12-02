@@ -226,13 +226,17 @@ make seed          # 注入开发 / e2e 演示数据（重建库；已有数据�
 make dev           # 开发模式：同时启动后端 8772 + 前端 5173（Ctrl+C 一起停）
 make docker-dev    # Docker 开发模式：容器内跑同样的前后端（源码挂载 + 热重载）
 make docker-dev-down  # 停止 Docker 开发模式（保留数据卷）
-make check-fast    # 轻量静态门禁：gitkeep + ADR + ruff + pyrefly + tsc/eslint（实现期内环）
-make flow          # 代码改动门禁：check-fast + 全量后端测试
+make go            # 日常内环：F0 静态检查 + 本次改动相关的测试（≤60s）
+make pre-push      # 提交前：F0 + 定向测试 +（动前端才）build 尾校验与体积预算（≤2min）
+make check-fast    # 只跑 F0 静态门禁：gitkeep + ADR + ruff + pyrefly + tsc/eslint
+make flow          # 全量后端测试（阶段收尾 / 离线复现；日常由 CI 跑）
 make check-backend # 只跑后端门禁：cov + lint + pyrefly + gitkeep + ADR
 make check-frontend # 只跑前端门禁：vitest 覆盖率 + 补丁 + tsc + eslint
-make check         # 全套门禁：check-backend → check-frontend 串行
+make check         # 全套门禁：check-backend → check-frontend 串行（阶段收尾 / 发版）
 make push          # 推送全部 remote（含 tags）
 ```
+
+本地内环只做快反馈，全量 pytest / 前端覆盖率 / build / e2e 由 CI 分片裁定；只有阶段收尾、发版或离线复现时才在本地跑 `make flow` / `make check`。
 
 `make check` 的两个阶段**串行**执行：vitest 的 jsdom 用例与 `pytest -n 16` 同时跑会把 CPU 超卖，
 RTL 的 `findBy*` 默认 1s 等待在拥挤下会超时（表现为随机 1-2 例前端失败）。并发度可用变量覆盖：

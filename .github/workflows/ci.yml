@@ -54,46 +54,74 @@ env:
   CNDB_SOURCES: global
 
 jobs:
-  # 判定本次推送是否只有 ADR 文档 / ADR 校验脚本变化：
-  # 是 → 只跑 ADR Landing；否（含首次推送 / 手动触发）→ 跑全量门禁。
+  # 判定改动落在哪个域：backend / frontend / ADR 文档。
+  # 各 job 按域运行，不再让「只改后端」拉起 4 个 e2e 分片以外的全部前端 job，
+  # 也不再让「只改前端」跑 7458 个 pytest。首次推送 / 手动触发 / force push 一律按全量（fail-safe）。
   changes:
     name: Detect change scope
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
       code: ${{ steps.scope.outputs.code }}
+      backend: ${{ steps.scope.outputs.backend }}
+      frontend: ${{ steps.scope.outputs.frontend }}
+      adr: ${{ steps.scope.outputs.adr }}
+      runtime: ${{ steps.scope.outputs.runtime }}
     steps:
       - uses: actions/checkout@v7
         with:
           # 需要与 base commit 做 diff：PR 对比 base.sha，push 对比 before，浅克隆拿不到
           fetch-depth: 0
 
-      - name: Detect ADR-only changes
+      - name: Detect change scope
         id: scope
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
           HEAD_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
-          # 首次推送 / 手动触发 / force push（base 已不在历史）按代码改动处理（fail-safe 跑全量）
+
+          # ADR / 术语 / 生成物 / CHANGELOG / 三个 ADR 治理脚本：只影响 ADR Landing，
+          # 对代码 job 没有判别力。
+          adr_re='^(docs/adr/|docs/context/|CONTEXT\.md$|CHANGELOG\.md$|scripts/check_adr_landing\.py$|scripts/adr_index\.py$|scripts/context_split\.py$)'
+          backend_re='^(src/|tests/|migrations/|scripts/|pyproject\.toml$|pyrefly\.toml$|pytest\.ini$|ruff\.toml$|\.python-version$|uv\.lock$|Makefile$|\.pre-commit-config\.yaml$|\.github/workflows/)'
+          frontend_re='^frontend/'
+          # runtime = 真正会改变运行行为的路径；e2e 与静态产物构建只跟它走。
+          # scripts / tests / CI / Makefile 改动不需要 4 个 e2e 分片陪跑。
+          runtime_re='^(src/|migrations/|frontend/|pyproject\.toml$|uv\.lock$)'
+
+          # 首次推送 / 手动触发 / force push（base 已不在历史）按全量处理（fail-safe）
           if [ -z "${BASE_SHA}" ] || [ "${BASE_SHA}" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
-            echo "code=true" >> "$GITHUB_OUTPUT"
+            printf 'code=true\nbackend=true\nfrontend=true\nadr=true\nruntime=true\n' >> "$GITHUB_OUTPUT"
             exit 0
           fi
+
           changed="$(git diff --name-only "${BASE_SHA}" "${HEAD_SHA}")"
-          # 变更文件全部落在 ADR / CONTEXT / 生成物 / CHANGELOG / ADR 校验脚本内时，全量 job 无判别力
-          if [ -z "${changed}" ] || ! printf '%s\n' "${changed}" | grep -qvE '^(docs/adr/|docs/context/|CONTEXT\.md$|CHANGELOG\.md$|scripts/check_adr_landing\.py$|scripts/adr_index\.py$|scripts/context_split\.py$)'; then
-            echo "code=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "code=true" >> "$GITHUB_OUTPUT"
+          if [ -z "${changed}" ]; then
+            printf 'code=false\nbackend=false\nfrontend=false\nadr=false\nruntime=false\n' >> "$GITHUB_OUTPUT"
+            exit 0
           fi
+
+          # code = 有非 ADR 文档的改动（决定是否跑代码 job）
+          if printf '%s\n' "${changed}" | grep -qvE "${adr_re}"; then code=true; else code=false; fi
+          # backend = 去掉 ADR 治理脚本后仍命中后端 / 工具链路径
+          if printf '%s\n' "${changed}" | grep -vE "${adr_re}" | grep -qE "${backend_re}"; then backend=true; else backend=false; fi
+          if printf '%s\n' "${changed}" | grep -qE "${frontend_re}"; then frontend=true; else frontend=false; fi
+          if printf '%s\n' "${changed}" | grep -qE "${adr_re}"; then adr=true; else adr=false; fi
+          if printf '%s\n' "${changed}" | grep -qE "${runtime_re}"; then runtime=true; else runtime=false; fi
+
+          printf 'code=%s\nbackend=%s\nfrontend=%s\nadr=%s\nruntime=%s\n' \
+            "$code" "$backend" "$frontend" "$adr" "$runtime" >> "$GITHUB_OUTPUT"
+          echo "scope: code=$code backend=$backend frontend=$frontend adr=$adr runtime=$runtime"
 
   # 原独立 workflow adr-check.yml 的 job，合并后仅承接 ADR-only 推送；
   # 代码推送时改由 lint 顺带执行同一条命令（两者互斥，不重复起 runner）。
   adr-check:
     name: ADR Landing
     needs: changes
-    if: needs.changes.outputs.code == 'false'
+    # 任何 ADR / 术语 / 生成物 / CHANGELOG 改动都校验，不再只在「纯 ADR 推送」时运行；
+    # lint 不再重复这套检查，两者职责分开。
+    if: needs.changes.outputs.adr == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -126,7 +154,8 @@ jobs:
   lint:
     name: Lint & Typecheck
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    # 只改前端时 ruff / pyrefly 无判别力，直接跳过（治理检查由 adr-check 负责）。
+    if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -149,18 +178,8 @@ jobs:
       - name: Check .gitkeep sentinels
         run: uv run python scripts/check_gitkeep.py
 
-      # 生成物新鲜度：docs/adr/INDEX.md 与 docs/context/*.md 都是脚本生成的（需求 0207 C5 / C6）。
-      # 本地由 `make check-fast` 的 adr 步骤校验，CI 在这里显式再校一次：
-      # 别人改 CONTEXT.md / 新增 ADR 忘了重生时，失败信息要直接说“运行 make adr-index / context-split”。
-      - name: Check generated docs are up to date
-        run: |
-          uv run python scripts/adr_index.py --check
-          uv run python scripts/context_split.py --check
-
-      # ADR 落地状态表 / 交接节 / Related 链接 / CHANGELOG 关联；
-      # 与 ADR Landing job 同口径，代码推送时在这里顺带校验（复用已装好的 uv 环境）。
-      - name: Check ADR landing
-        run: uv run python scripts/check_adr_landing.py
+      # 生成物新鲜度与 ADR 落地检查统一由 adr-check job 负责：lint 只在 backend 改动时运行，
+      # 把这两步留在这里会让「后端 + ADR」推送重复跑一遍同一规则。
 
       - name: Cache ruff
         uses: actions/cache@v6
@@ -193,7 +212,7 @@ jobs:
   frontend-static:
     name: Frontend Static
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -228,7 +247,8 @@ jobs:
   frontend-build:
     name: Frontend Build
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    # 只在运行面变化时构建：e2e 复用这份静态产物，scripts / tests / CI 改动不需要。
+    if: needs.changes.outputs.runtime == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -272,7 +292,7 @@ jobs:
   frontend-test:
     name: Frontend Test shard ${{ matrix.shard }}/3
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     # worker 数与 runner 核数（4 vCPU）对齐，等价本地 make check-frontend VITEST_MAX_WORKERS=4；
@@ -330,7 +350,7 @@ jobs:
   frontend-coverage:
     name: Frontend Coverage Gate
     needs: [changes, frontend-test]
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     # listWorkflowRunArtifacts 需要 actions:read；显式声明避免仓库默认权限收紧后等片失败
@@ -423,7 +443,7 @@ jobs:
   test:
     name: Test (Python 3.12)
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
@@ -474,7 +494,7 @@ jobs:
     # 依赖 frontend-build 复用静态产物：原先 4 个分片各自 pnpm build（4×26s），
     # 而 webServer 只读 src/cndb/static，产物可直接由 artifact 灌入。
     needs: [changes, frontend-build]
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.runtime == 'true'
     strategy:
       fail-fast: false
       matrix:
