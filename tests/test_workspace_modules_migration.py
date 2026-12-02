@@ -81,6 +81,7 @@ class TestWorkspaceModulesMigration:
         _upgrade(url)
 
         modules = _modules_by_name(db_path)
+        # b6c7d8e9f0a1 的历史回填口径含 design；ADR 0211 的 drop 迁移再清洗一层
         assert modules["全开"] == ["tables", "documents", "design"]
         assert modules["仅数据"] == ["tables"]
         assert modules["仅文档"] == ["documents", "design"]
@@ -99,7 +100,6 @@ class TestWorkspaceModulesMigration:
 
         import cndb.core.events
         import cndb.plugins.accounts.models
-        import cndb.plugins.design.models
         import cndb.plugins.documents.models
         import cndb.plugins.pipeline.models
         import cndb.plugins.tables.models
@@ -125,10 +125,10 @@ class TestWorkspaceModulesMigration:
         conn = sqlite3.connect(str(db_path))
         try:
             for name, modules in (
-                ("全开", ["tables", "documents", "design"]),
-                ("表加设计", ["tables", "design"]),
+                ("全开", ["tables", "documents"]),
+                ("表加文档", ["tables", "documents"]),
                 ("仅数据", ["tables"]),
-                ("仅设计", ["design"]),
+                ("仅文档", ["documents"]),
             ):
                 conn.execute(
                     f"INSERT INTO {TABLE} (name, description, visibility, tags, allow_edit, modules, created_at, updated_at) "  # nosec B608
@@ -144,6 +144,6 @@ class TestWorkspaceModulesMigration:
         assert "workspace_type" in cols and "modules" not in cols
         types = _types_by_name(db_path)
         assert types["全开"] == "DATA_DOC"
-        assert types["表加设计"] == "DATA"  # 有损：design 信息丢失
+        assert types["表加文档"] == "DATA_DOC"
         assert types["仅数据"] == "DATA"
-        assert types["仅设计"] == "DOC"
+        assert types["仅文档"] == "DOC"
