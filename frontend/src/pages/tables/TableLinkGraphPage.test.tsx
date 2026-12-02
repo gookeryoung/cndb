@@ -512,6 +512,32 @@ describe('关联图编辑（需求 0187 P1 / ADR 0187 E1–E4）', () => {
     })
   })
 
+  it('E4′：连线中不压暗非邻接节点——候选目标必须仍然可见', async () => {
+    renderPage()
+    // 选中 2（只与 1 相连）：常态下 3 与虚拟节点应被压暗
+    await selectNode(2)
+    await waitFor(() => expect(lastGraphOption()).toBeDefined())
+    const dimmedByDefault = lastGraphOption()!.data as Array<{
+      value: number
+      itemStyle: { opacity: number }
+    }>
+    expect(dimmedByDefault.find(n => n.value === 3)?.itemStyle.opacity).toBe(0.12)
+
+    // 进入连线态后，非邻接节点必须恢复可见（否则用户看不到可选目标）
+    fireEvent.click(await screen.findByTestId('table-graph-inspector-connect'))
+    expect(await screen.findByTestId('table-graph-connect-hint')).toBeInTheDocument()
+    await waitFor(() => {
+      const series = lastGraphOption() as unknown as {
+        data: Array<{ value: number; itemStyle: { opacity: number } }>
+        links: Array<{ lineStyle: { opacity: number } }>
+      }
+      // 节点 3 是孤立表：压暗态 0.12，连线态回到孤立表自己的 0.35
+      expect(series.data.find(n => n.value === 3)?.itemStyle.opacity).not.toBe(0.12)
+      // 边 1→已删（虚拟）与选中点 2 无关：压暗态 0.06，连线态回到虚线边自己的 0.6
+      expect(series.links[1]?.lineStyle.opacity).not.toBe(0.06)
+    })
+  })
+
   it('E4：ESC 取消连线，不再进入选目标态', async () => {
     renderPage()
     await selectNode(2)

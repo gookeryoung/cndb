@@ -148,6 +148,7 @@ Related: `src/cndb/plugins/tables/services/core/link_graph.py`、`src/cndb/plugi
   5. **空白画布无提示（H30）**：补加载 / 空 / 筛选无匹配三态与出口；页根加 `cn-tgraph-page`、画布 `height:100%`（对齐 0189 C7）；图例从左上移到左下。
   6. **切页签回来图变空**：只监听 `window.resize` 漏掉容器尺寸变化；补 `ResizeObserver`，并对 0×0 容器给兜底尺寸（否则 zrender 抛 `Cannot read properties of null`，整页白屏）。
   7. **分组写路径缓存漏失效**：`groups.py` 建组 / 重排未调 `_invalidate_graph`（C6 口径）。
+- **连线压暗缺陷轮（2026-12-02，S0）**：用户报「点『从此表连线』后只看得到已连线的相关表，看不到其他表」。根因是连线态与概览图的**常驻邻接聚焦**冲突：`startConnect` 会 `setSelectedId(源表)`，于是 `buildOption` 把非邻接节点压到 `DIMMED_NODE_OPACITY = 0.12`、非邻接边压到 `DIMMED_EDGE_OPACITY = 0.06`；而连线第二步（E4）的候选目标正是**还没连过**的表 —— 压暗等于把可选范围从视野里抹掉。修法：`buildOption` 增加 `suppressDim = false` 参数，压暗判据由 `hasSelection` 改为 `dimOthers = hasSelection && !suppressDim`（节点 `isDimmed` 与边 `dimmed` 两处同步），页面在 `connectFrom != null` 时传 `true`；`connectFrom` 的 `useState` 同时上移到 option `useMemo` 之前（原先声明在其后，取不到值）。普通选中聚焦（需求 0184 C2 口径）不受影响，退出连线态压暗自动恢复。回归用例：`TableLinkGraphPage.test.tsx` 的 `E4′`（选中态断言 `0.12`，连线态断言不再是 `0.12`；去掉修复即失败）。
 - 已完成：P0（后端聚合接口 + 缓存失效点 + 前端页面 + 页签入口 + 单测）；P1（`can_edit` 判定位、两步点击连线建边、Inspector 改 / 删边、改目标表的失效预检 + `force` 清理）；缺陷修复轮（含新增 e2e）。
 - 下一步：P2（布局 / 备注持久化）需新表 + 迁移 + `backup_io`，届时按 S2 另行评审；P1 不新增写路径（D6），后续若要「拖拽连线」需先推翻 D5 并说明移动端方案。
 - 已知坑：
@@ -160,4 +161,4 @@ Related: `src/cndb/plugins/tables/services/core/link_graph.py`、`src/cndb/plugi
   - antd 6 会在两字中文按钮中间插空格（「复 位」「删 除」），前端测试用 `getByRole('button', { name })` 必须写正则 `/删\s*除/`，否则匹配不到。
   - 画布标签超 18 字符会被 `nodeLabel` 截断，e2e 按标签定位节点时要控制表名长度。
   - 改目标表的失效判定按「新目标表中不存在的行 id」计算（D7）；若新目标表**物理表尚未创建**，合法行集为空，等于全部关联失效——这是有意的保守口径。
-- 最近一次全绿：`make flow` @ `2250fb9c`（2026-11-28，7944 passed / 17 skipped）；缺陷轮 @ 2026-11-30：前端全量 4051 passed、后端 `test_tables_link_graph.py` 17 passed、e2e `table-link-graph.spec.ts` 6 passed、`make check-fast` 全绿。
+- 最近一次全绿：`make flow` @ `2250fb9c`（2026-11-28，7944 passed / 17 skipped）；缺陷轮 @ 2026-11-30：前端全量 4051 passed、后端 `test_tables_link_graph.py` 17 passed、e2e `table-link-graph.spec.ts` 6 passed、`make check-fast` 全绿；连线压暗轮 @ 2026-12-02：`make check-fast` 全绿、`make check-frontend` 328 文件 / 4185 例全绿、`make check-build` 通过、`src/pages/tables` 82 例全绿。

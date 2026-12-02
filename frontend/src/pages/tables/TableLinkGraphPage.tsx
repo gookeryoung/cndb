@@ -354,6 +354,14 @@ function buildOption(
   colors: ThemeColors,
   metrics: ThemeMetrics,
   selectedId: number | null = null,
+  /** 连线中态（ADR 0187 E4）：不做邻接压暗。
+   *
+   * 压暗把非邻接节点降到 0.12 透明度——正常选中时这是「聚焦这个节点」的表达，
+   * 但连线态的下一步是「点另一个表作为目标」，而目标恰恰是非邻接的那些表。
+   * 压暗等于把候选目标从视野里抹掉，只剩「已经连过的那几张」可见，
+   * 用户会以为图上没有别的表可选。
+   */
+  suppressDim = false,
 ): EChartsCoreOption {
   const degree = buildDegrees(nodes, edges)
   // 颜色缓存在 colorized 上：节点与边的取色必须走同一份，否则边读不到缓存
@@ -362,6 +370,8 @@ function buildOption(
 
   /** 选中态常驻邻接聚焦：单击后整张图只留「这个节点 + 它的直接邻居」，其余压暗 */
   const hasSelection = selectedId != null && nodes.some(node => node.id === selectedId)
+  /** 连线中态不压暗：候选目标是「还没连过的表」，压暗它们等于删掉可选范围 */
+  const dimOthers = hasSelection && !suppressDim
   const adjacent = new Set<number>()
   if (hasSelection) {
     adjacent.add(selectedId as number)
@@ -370,7 +380,7 @@ function buildOption(
       if (edge.target === selectedId) adjacent.add(edge.source)
     }
   }
-  const isDimmed = (id: number) => hasSelection && !adjacent.has(id)
+  const isDimmed = (id: number) => dimOthers && !adjacent.has(id)
   const adjacentEdge = (edge: LinkGraphEdge) =>
     hasSelection && (edge.source === selectedId || edge.target === selectedId)
 
@@ -465,7 +475,7 @@ function buildOption(
         }),
         links: edges.map(edge => {
           const emphasized = adjacentEdge(edge)
-          const dimmed = hasSelection && !emphasized
+          const dimmed = dimOthers && !emphasized
           const virtualTarget = edge.target < 0
           return {
             source: String(edge.source),
@@ -526,6 +536,11 @@ export default function TableLinkGraphPage() {
   const [hiddenGroups, setHiddenGroups] = useState<Set<number>>(() => new Set())
   const [selectedId, setSelectedId] = useState<number | null>(null)
   const [showLabels, setShowLabels] = useState(true)
+  /** 连线中态：E4 两步点击（点源表 → 点目标表），不做拖拽连线（D5）。
+   *
+   * 声明在 option 之前：option 要据此决定是否压暗非邻接节点（见 buildOption 的 suppressDim）。
+   */
+  const [connectFrom, setConnectFrom] = useState<LinkGraphNode | null>(null)
 
   const graphQuery = useQuery({
     queryKey: ['table-link-graph', workspaceId],
@@ -614,8 +629,9 @@ export default function TableLinkGraphPage() {
     [themeMode],
   )
   const option = useMemo(
-    () => buildOption(visible.nodes, visible.edges, colors, metrics, selectedId),
-    [visible.nodes, visible.edges, colors, metrics, selectedId],
+    // 连线中态传 suppressDim：否则刚点完「从此表连线」，图就只剩已连过的表可见
+    () => buildOption(visible.nodes, visible.edges, colors, metrics, selectedId, connectFrom != null),
+    [visible.nodes, visible.edges, colors, metrics, selectedId, connectFrom],
   )
 
   /** 图例按「当前图里出现的分组」生成（虚拟节点各自成组，见 `groupKey`） */
@@ -965,8 +981,6 @@ export default function TableLinkGraphPage() {
   // ── P1 图上编辑（ADR 0187 E1–E4）──────────────────────────────
   // 不新增写路径：建 / 改 / 删边一律走既有字段端点（D6），本页只做表单预填 + 提交。
 
-  /** 连线中态：E4 两步点击（点源表 → 点目标表），不做拖拽连线（D5） */
-  const [connectFrom, setConnectFrom] = useState<LinkGraphNode | null>(null)
   /** 连线第二步选定的目标表（弹命名表单前） */
   const [pendingTarget, setPendingTarget] = useState<LinkGraphNode | null>(null)
   /** 正在编辑的边（null = 未打开编辑弹窗） */
