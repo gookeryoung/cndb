@@ -92,7 +92,7 @@ export default function SceneTemplatePanel() {
     const summary = sceneSummary(selected.scene_json)
     const parsed = parseScene(selected.scene_json)
     // 一律走 data URL + <img>：img 上下文不执行脚本（D15），禁 dangerouslySetInnerHTML
-    return { summary, valid: parsed.ok, url: sceneSvgDataUrl(selected.scene_json, { width: 960 }) }
+    return { summary, valid: parsed.ok, url: sceneSvgDataUrl(selected.scene_json, { width: 960, background: 'transparent' }) }
   }, [selected])
 
   return (
