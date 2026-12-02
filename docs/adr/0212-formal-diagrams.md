@@ -145,7 +145,7 @@ Related: `src/cndb/plugins/documents/kinds.py`、`src/cndb/plugins/documents/mod
 
 | 期 | 状态 | 代码落点 | 测试 | 提交 |
 |---|---|---|---|---|
-| P0 | 已落地 | `docs/adr/0212-formal-diagrams.md`（第 9 节 spike 实测结论） | `docs/adr/0212-formal-diagrams.md`（同节记录的体积 / 兼容 / 离线数据） | PENDING_SHA |
+| P0 | 已落地 | `docs/adr/0212-formal-diagrams.md`（第 9 节 spike 实测结论） | `docs/adr/0212-formal-diagrams.md`（同节记录的体积 / 兼容 / 离线数据） | 00978f97 |
 | P1 | 未开始 | 计划：`src/cndb/plugins/documents/kinds.py`、`services/bpmn/`、`frontend/src/pages/documents/bpmn/` | 计划：`tests/test_documents_bpmn*.py`、`frontend/src/pages/documents/bpmn/*.test.tsx` | — |
 | P2 | 未开始 | 计划：`BpmnEditor.tsx`、`DocumentEditorPage.tsx` | 计划：编辑器 / 保存链路用例 | — |
 | P3 | 未开始 | 计划：`frontend/src/components/Document/MermaidBlock.tsx` | 计划：Mermaid 渲染与降级用例 | — |
