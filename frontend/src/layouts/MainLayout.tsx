@@ -1407,13 +1407,12 @@ export default function MainLayout() {
         <div className="cn-header-right">
           {isMobile ? searchNode : <div className="cn-header-search">{searchNode}</div>}
           {/* 大模型设置入口 —— 个人级连接与调用记录；桌面端常驻图标（帮助左侧）。
-              0190 C5：工具类按钮改为无描边（GitHub 顶栏 icon-only 本来就没有边框），
-              与管理类（管理台）区分主次。 */}
+              顶栏工具按钮与「管理台 / 用户头像」统一 1px 描边。 */}
           {!isMobile && (
             <Tooltip title="大模型设置：配置连接、查看调用记录">
               <Button
                 type="text"
-                className="cn-header-btn-ghost cn-header-tool"
+                className="cn-header-btn-outlined cn-header-tool"
                 icon={<RobotOutlined />}
                 aria-label="大模型设置"
                 data-testid="llm-settings-btn"
@@ -1426,7 +1425,7 @@ export default function MainLayout() {
             <Tooltip title="帮助文档：使用说明与操作教程">
               <Button
                 type="text"
-                className="cn-header-btn-ghost cn-header-tool"
+                className="cn-header-btn-outlined cn-header-tool"
                 icon={<QuestionCircleOutlined />}
                 aria-label="帮助文档"
                 data-testid="help-btn"

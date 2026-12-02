@@ -47,28 +47,17 @@ describe('顶栏线条契约（搜索框 / 图标按钮 / 分界线）', () => {
     expect(body).toContain('box-shadow: none')
   })
 
-  it('顶栏按钮分级：默认无描边，只有显式 cn-header-btn-outlined 才描边（0190 C5）', () => {
-    // 默认不再无差别加描边：GitHub 顶栏的 icon-only 按钮本来就没有边框，
-    // 原先每个按钮都被套上 1px 描边，一排下来像一排小方块且主次不分。
+  it('顶栏按钮统一描边：大模型 / 帮助 / 管理台 / 头像对齐（1px 中性线）', () => {
+    // 默认仍不加全局描边
     const base = ruleBody('.cn-app-header .ant-btn')
     expect(base).toContain('box-shadow: none')
     expect(base).not.toContain('border:')
 
-    // 管理类（管理台 / 头像）显式声明后才有 1px 中性线
+    // 右侧四个按钮共用 outlined：同一 1px 边框、圆角与背景
     const outlined = ruleBody('.cn-app-header .cn-header-btn-outlined')
     expect(outlined).toContain('border: 1px solid var(--cn-border)')
-    // 圆角 / 文字色由 outlined 与 ghost 的共享规则承担
-    expect(
-      ruleBody('.cn-app-header .cn-header-btn-outlined, .cn-app-header .cn-header-btn-ghost'),
-    ).toContain('border-radius: var(--cn-radius-base)')
-
-    // 工具类（大模型 / 帮助）静态完全平面：与 outlined 共享圆角 / 文字色，
-    // 自己的规则只声明 border + background，故取该选择器的全部声明块。
-    const ghostBodies = allRuleBodies('.cn-app-header .cn-header-btn-ghost')
-    expect(ghostBodies.length).toBeGreaterThan(0)
-    const ghost = ghostBodies.join(' ')
-    expect(ghost).toContain('border: 1px solid transparent')
-    expect(ghost).toContain('background: transparent')
+    expect(outlined).toContain('border-radius: var(--cn-radius-base)')
+    expect(outlined).toContain('background: var(--cn-bg-container)')
 
     // 圆形按钮保持正圆
     expect(ruleBody('.cn-app-header .ant-btn-circle')).toContain('border-radius: var(--cn-radius-pill)')
