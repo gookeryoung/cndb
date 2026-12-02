@@ -68,7 +68,7 @@ FRONTEND_DEPS := frontend/node_modules/.make-sync
         check-fast check-docs check-backend check-frontend flow verify-changed verify-changed-plan retest gate-report \
         preflight cov-changed adr-index context-split long-files changelog-add \
         e2e-affected e2e-reuse check bump pub push pack-doctor pack pack-cache-clean \n        ops ops-check ops-maintain ops-apply \
-        docker-dev docker-dev-down docker-stop docker-build docker-export dd ds ddd db de \
+        docker-dev docker-dev-fg docker-dev-logs docker-dev-down docker-stop docker-build docker-export dd df dl ds ddd db de \
         patch minor major
 
 # ── Development ───────────────────────────────────────────────────────
@@ -292,8 +292,17 @@ build: frontend-build ## Build release artifacts (frontend -> wheel + sdist)
 # Version (defaults to pyproject.toml; override with make docker-build VERSION=x.y.z)
 VERSION ?= $(shell grep -m1 -E '^version' pyproject.toml | grep -oE '[0-9]+\.[0-9]+\.[0-9]+')
 
-docker-dev dd: ## Docker dev mode: backend + frontend in containers (CNDB_SOURCES=auto defaults to cn locally; frontend 5173 / backend 8772)
+# 默认 detached：起完即返回，不用单独占一个控制台；看日志用 make dl。
+docker-dev dd: ## Docker dev mode in background (frontend 5173 / backend 8772; logs: make dl, stop: make ds/ddd)
+	bash deploy/docker-sources.sh exec docker compose -f docker-compose.dev.yml up --build -d
+	@echo "Docker dev started in background: frontend http://localhost:5173, backend http://localhost:8772"
+	@echo "logs: make dl    stop: make ds (keep volumes) / make ddd (remove containers)"
+
+docker-dev-fg df: ## Docker dev mode in foreground (logs streamed; Ctrl+C keeps containers running)
 	bash deploy/docker-sources.sh exec docker compose -f docker-compose.dev.yml up --build
+
+docker-dev-logs dl: ## Follow Docker dev logs (Ctrl+C only stops following)
+	docker compose -f docker-compose.dev.yml logs -f --tail=200
 
 docker-dev-down ddd: ## Stop Docker dev mode (removes containers and network, keeps data volumes)
 	docker compose -f docker-compose.dev.yml down

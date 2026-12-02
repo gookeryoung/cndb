@@ -15,7 +15,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Excalidraw, getSceneVersion, serializeAsJSON } from '@excalidraw/excalidraw'
+import { Excalidraw, getSceneVersion, restoreElements, serializeAsJSON } from '@excalidraw/excalidraw'
 import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types'
 import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types'
 import type { AppState, BinaryFiles } from '@excalidraw/excalidraw/types'
@@ -49,8 +49,17 @@ function parseScene(scene: string): ParsedScene {
     }
     const background = parsed.appState?.viewBackgroundColor
     const files = parsed.files
+    // 模板 / 导入的正文可能缺 versionNonce / seed / isDeleted 等引擎字段：
+    // 直接 updateScene 会出现「画布空白、元素不可拖动 / 命中」。用引擎的
+    // restoreElements 补齐并修复绑定关系，再交给画布。
+    const elements = Array.isArray(parsed.elements)
+      ? restoreElements(parsed.elements as Parameters<typeof restoreElements>[0], null, {
+          repairBindings: true,
+          refreshDimensions: true,
+        })
+      : []
     return {
-      elements: Array.isArray(parsed.elements) ? parsed.elements : [],
+      elements,
       background: typeof background === 'string' ? background : '#ffffff',
       files: files && typeof files === 'object' && !Array.isArray(files) ? files : {},
     }
