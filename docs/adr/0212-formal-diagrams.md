@@ -136,10 +136,12 @@ Related: `src/cndb/plugins/documents/kinds.py`、`src/cndb/plugins/documents/mod
 
 - JS 语法：esbuild `--target=chrome81` 对三个产物全部通过；无 `??=` / `||=` / `&&=` / `.at(`。
 - JS API 需补 3 个 polyfill：`structuredClone`（`diagram-js/lib/core/Canvas.js:1284` 的 `Canvas.prototype.viewbox()` 无 typeof 守卫直接调用，查看器一加载即触发）、`Object.hasOwn`（`domify@3.0.0/index.js:61`）、`replaceAll`（仅 mermaid）。core-js 3.51.0 实测 gzip：structuredClone 19.9 KB + hasOwn 6.5 KB + replaceAll 11.1 KB ≈ 38 KB，须与 bpmn / mermaid chunk 同批懒加载。
-- CSS：bpmn 官方 CSS 含 4 处 `:focus-visible` 与 3 处 `color-mix()`（`--lasso-fill-color` / `--search-preselected-background-color` / `--snap-line-stroke-color`，均不在 `@supports` 内）；主站 `check-browser-compat` 对两者都是 hard fail。`frontend/scene-app/postcss.chrome81.mjs` 已能降级 `:focus-visible`，但**不处理 color-mix**，需扩展后才能接入主站构建链。
+- CSS：按 `frontend/scripts/browser-compat-rules.mjs` 的 5 条规则逐条实测 bpmn 产物 CSS —— 只命中 `:focus-visible` **4 处**（源 CSS 2 处，`.djs-popup-tab` / `.djs-popup-breadcrumbs-item`，构建后因规则复制变 4 处），`:where()` / 逻辑属性 / 逻辑尺寸 / `inset` 均 0 处。
+- 另有 3 处 `color-mix(in srgb, …)`（`--lasso-fill-color` / `--search-preselected-background-color` / `--snap-line-stroke-color`，均不在 `@supports` 内），但 **color-mix 不在 `FORBIDDEN_IN_CSS` 里**，主站门禁只把它算作「源码 color-mix 需 `--cn-mix-*` 兜底」的 warn（`--strict` 时升级），扫的是 `src/**` 而非 `node_modules` 里的第三方 CSS；Chrome 81 上这三条声明被丢弃，只是选中框/预选底色/吸附线少一层淡色，不影响可用性。因此**不需要为 bpmn 扩 color-mix 降级**（原判断过重，已按实测更正）。
+- 关键结论：现有 `frontend/scene-app/postcss.chrome81.mjs` **无需修改即可让 bpmn 官方 CSS 通过门禁** —— 实测把该插件套到 bpmn 产物 CSS 上，5 条规则全部 0 命中（`:focus-visible` 4 → 0）。P1 只需把它接进主站 postcss 链（或对 bpmn 的 CSS 单独过一遍），不必新增降级规则。
 - 离线：bpmn-font 随构建落盘（选 `bpmn.css` 外链字体时只有 woff2 实际生效；`bpmn-embedded.css` 会把 CSS 撑到 136 KB gzip，不采用），bpmn-js / mermaid 无运行时外部请求 → I4 成立。
 
-**判定：有条件通过。** P1 开工前须先补齐三项前置：① `frontend/scene-app/postcss.chrome81.mjs` 增加 color-mix 降级并接入主站 postcss 链；② 三个 polyfill 进入 bpmn / mermaid 懒加载 chunk；③ mermaid 按 953 KB 单列 bundle 预算。
+**判定：有条件通过。** P1 开工前须先补齐三项前置：① 把 `frontend/scene-app/postcss.chrome81.mjs` 接进主站 postcss 链（插件本身无需改动，实测已能让 bpmn CSS 0 命中）；② 三个 polyfill（`structuredClone` / `Object.hasOwn` / `replaceAll`，合计 ≈38 KB gzip）进入 bpmn / mermaid 懒加载 chunk；③ mermaid 按 953 KB 单列 bundle 预算。
 
 ## 落地状态（随实现更新）
 
@@ -153,7 +155,7 @@ Related: `src/cndb/plugins/documents/kinds.py`、`src/cndb/plugins/documents/mod
 ## 交接（会话结束更新）
 
 - 当前阶段：Proposed（2026-12-12 立项；2026-12-03 补 P0 spike 实测结论，待人工评审后转 Accepted）
-- 下一步：P0 spike 已完成（见第 9 节，结论「有条件通过」）。转 Accepted 后按 P1 → P2 → P3 实施，P1 开工前先补第 9 节列出的三项前置（color-mix 降级 / 3 个 polyfill / mermaid 953 KB 预算）
+- 下一步：P0 spike 已完成（见第 9 节，结论「有条件通过」）。转 Accepted 后按 P1 → P2 → P3 实施，P1 开工前先补第 9 节列出的三项前置（主站接 postcss 降级链 / 3 个 polyfill / mermaid 953 KB 预算）
 - 已知坑：① bpmn-js / Mermaid 的浏览器兼容与体积必须先量，不能用「本地能跑」代替 `check-browser-compat` / `bundle:budget`；② 发布顺序必须后端先、前端后，否则旧前端会把 `bpmn` 当未知体裁只读（这是 fail-safe，不是 bug）；③ BPMN XML 绝不能解析外部实体；④ 导出 SVG 必须是白名单消毒后的产物；⑤ Mermaid 禁止 `securityLevel: 'loose'`。
 
 ## 决策记录（唯一决策台账）
