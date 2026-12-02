@@ -3,6 +3,9 @@
 遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
 ## [未发布]
+### refactor
+- **【前端 / 设计系统】抽取公共 UI 原语，页头与可选行不再各页手写（ADR 0213 P1–P4 全部落地）**：新增 `PageHead`、`SelectableListRow`、`TemplateSplit`、`TemplateGroupHeader`、`TemplateRow` 五个表现层原语与 `TemplateListBox` 的 toolbar 槽位，把白板模板 / 内容模板 / 导出模板三页（净减 61 行手写结构）与关联图、文档图谱、附件、数据分析、修改申请（列表 / 详情 / 冲突处理）、流水线（列表 / 运行详情）共 11 页的页头、双栏、分组头、可选行统一收口；DOM / testid / 键盘行为不变，既有用例零改动通过。`SelectableListRow` 补键盘守卫（行内按钮与开关的回车 / 空格不再冒泡成整行选中），`PageHead` 补 `metaTestId` / `metaTitle` / `actionsTestId` 透传槽。验证：`make check-fast` / `make check-build` 全绿，主入口 CSS 26.47 KiB（基线 28.18 / 上限 29.00），前端相关目录 2000+ 例全绿。(ADR 0213 P4)
+
 ### 移除
 - **【前端】移除新手引导（driver.js）**：删除 `OnboardingTour` / `onboardingSteps` / onboarding store 及单测、e2e `smoke/onboarding.spec.ts`、帮助页「重新播放新手引导」入口、`MainLayout` 挂载、driver.js 主题 CSS 与依赖；e2e setup / helpers / Chrome81 冒烟里的完成标记预置同步删除；`quickStart` 帮助文案去掉重放说明；ADR 0029 / 0105 口径同步为「引导已移除」。净减 608 行。
 
