@@ -194,6 +194,11 @@ export default function SceneEditor() {
     if (files.length > 0) api.addFiles(files)
     setBackground(parsed.background)
     api.updateScene({ elements: parsed.elements, appState: { viewBackgroundColor: parsed.background } })
+    // 模板 / 导入的坐标从左上角开始，默认视口会贴着左上显示。
+    // 载入后把内容居中并适配视口（空场景 no-op）。
+    if (parsed.elements.length > 0) {
+      api.scrollToContent(parsed.elements, { fitToContent: true, viewportZoomFactor: 0.85, animate: false })
+    }
     pendingSceneRef.current = null
   }, [])
 
