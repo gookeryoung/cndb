@@ -46,7 +46,7 @@ S0 / S1 / S2 的裁剪规则以 AGENTS 第 3.1 节为准：S0 直接从 C 开始
 - 迁移：幂等 + downgrade 可还原；新表纳入 `backup_io`（H13 / H14）。
 - 前端：`frontend/src/`，API 类型与后端对齐。
 - 每改完跑 `make go`（F0 + 定向测试，≤60s）；每期完成回填 ADR 的“落地状态 / 交接”。
-- 需要更宽反馈时按验证漏斗升级：`make go`（F1）→ `make pre-push`（F2，≤2min，含前端 build 尾校验）→ 推送后由 CI 跑全量 pytest / 前端覆盖率 / e2e。本地只在阶段收尾 / 离线时跑 `make flow` / `make check`。
+- 需要更宽反馈时按验证漏斗升级：`make go`（F1）→ `make pre-push`（F2，≤2min，含前端 build 尾校验）→ 推送后由 CI 跑全量 pytest / 前端覆盖率 / e2e。本地只在阶段收尾 / 离线时跑 `make flow` / `make check`。`make go` 遇到需要回退全量的改动会 exit 3 并指到 `make pre-push` / `make flow`，不会静默跑全量。
 - 上下文取用：术语只读本域分片 `docs/context/<domain>.md`（`make context-split` 生成）；找 ADR 先查 `docs/adr/INDEX.md` 或 `python scripts/adr_index.py --grep <关键词>`，再读命中的 1–2 份，不整目录遍历。
 
 ### D 测试

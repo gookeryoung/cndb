@@ -75,6 +75,7 @@
 - **F1 不替代 CI 全量**：`verify-changed` / `test-frontend` 是快速反馈，提交前跑 `make pre-push` 即可；全量 pytest、前端覆盖率、build 尾部与 e2e 由 CI 裁定，只有阶段收尾 / 离线复现才在本地跑 `make flow` / `make check`。
 - **早推分支换并行反馈**：需要全量结论时先 `git push` 到功能分支让 CI 并行跑，本地继续下一件事；不要把本地阻塞在全量套件上。推送仍按 H6（未授权不直推 main/master）。
 - **F1 偏向多跑**：命中共享基础设施或筛选面过宽时自动回退全量；一个都没筛出也回退，不凭静态分析判定「无需验证」。
+- **`make go` 不自作主张跑全量**（`verify_changed.py --strict-targeted`）：需要回退全量时直接 exit 3 并提示改用 `make pre-push`（定向 + 前端 build）或 `make flow`（全量），避免「快检」悄悄变成 3 分钟。
 - **内环禁止直接跑 F2 当反馈**（2026-12-02 实例）：改一处前端文案 / 单个组件，就去跑 `make check-frontend`（313 文件 / 约 3900 例 / 3 分钟）属于**用全量当反馈**，既超预算又把反馈周期拉长数十倍。正确顺序是 `make test-frontend DIR=<改动目录>` → 提交前一次 F2。
   - 反例：改 `pages/home/HomeLanding.tsx` 后直接 `make check-frontend`（3min）；正例：`make test-frontend DIR=src/pages/home`（**4.7s**，16 例）。
   - 注意 `scripts/verify_changed.py` 把 `frontend/src/index.css` / `frontend/src/test/*` 等列为「命中即回退全量」——这类改动**不豁免提交前的 F2**，但同样不必每轮都跑，改完仍先用 `test-frontend` 定位红点。

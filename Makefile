@@ -203,7 +203,7 @@ check-fast: env-guard ## F0 gate: static checks in one process, path aware, one 
 # 只有阶段收尾、发版或 CI 不可用时才跑 `make flow` / `make check`（见 AGENTS §3.2）。
 go: env-guard ## Fast loop: F0 + tests related to the change (<=60s); CI owns the full suite
 	@uv run python scripts/gates.py
-	@uv run python scripts/verify_changed.py
+	@uv run python scripts/verify_changed.py --strict-targeted
 
 # 提交前一次（<=2min）：F0 + 定向测试 +（动前端才）CI 的 build 尾校验与体积预算。
 # base 取未推送的提交：origin/main 不存在时退回 HEAD~1，避免空 diff 让检查静默跳过。

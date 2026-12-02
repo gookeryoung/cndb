@@ -213,3 +213,25 @@ def test_retest_corrupt_cache_is_treated_as_empty(monkeypatch: pytest.MonkeyPatc
 
     assert retest.main([]) == 0
     assert "--lf" not in seen[0]
+
+
+# ── strict-targeted: make go must not silently become the full suite ────
+
+
+def test_strict_targeted_refuses_a_full_suite_fallback(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(verify_changed, "changed_files", lambda base: ["pyproject.toml"])
+
+    assert verify_changed.main(["--strict-targeted"]) == 3
+    err = capsys.readouterr().err
+    assert "REFUSED" in err and "make pre-push" in err
+
+
+def test_strict_targeted_allows_a_docs_only_change(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(verify_changed, "changed_files", lambda base: ["AGENTS.md"])
+
+    assert verify_changed.main(["--strict-targeted"]) == 0
+    assert "nothing to run" in capsys.readouterr().out

@@ -237,6 +237,11 @@ def main(argv: list[str]) -> int:
         "--base", default="HEAD", help="base to compare against (default HEAD, includes uncommitted changes)"
     )
     parser.add_argument("--dry-run", action="store_true", help="only print the plan, execute nothing")
+    parser.add_argument(
+        "--strict-targeted",
+        action="store_true",
+        help="exit 3 instead of silently running the full suite when the change cannot be narrowed",
+    )
     args = parser.parse_args(argv)
 
     changed = changed_files(args.base)
@@ -296,6 +301,24 @@ def main(argv: list[str]) -> int:
         for name, cmd, cwd in commands:
             print(f"  [{name}] (cd {cwd.relative_to(ROOT).as_posix() or '.'}) {' '.join(cmd)}")
         return 0
+
+    # `make go` promises a fast loop. When the change touches shared infrastructure the plan
+    # degrades to the full suite — correct for correctness, wrong for the inner loop. Refuse
+    # instead of turning a "quick check" into a 3-minute run the caller did not ask for; the
+    # caller can pick `make pre-push` (targeted + build) or `make flow` (full) explicitly.
+    degraded = []
+    if backend_tests is None:
+        degraded.append(f"backend ({backend_why})")
+    if frontend_entries is None:
+        degraded.append(f"frontend ({frontend_why})")
+    if args.strict_targeted and degraded:
+        print(
+            "[verify-changed] REFUSED: this change cannot be narrowed — "
+            + "; ".join(degraded)
+            + ". Run `make pre-push` (targeted + frontend build) or `make flow` (full suite) explicitly.",
+            file=sys.stderr,
+        )
+        return 3
 
     for name, cmd, cwd in commands:
         print(f"\n[verify-changed] >> {name}: {' '.join(cmd)}", flush=True)
