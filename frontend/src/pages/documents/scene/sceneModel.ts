@@ -57,6 +57,7 @@ export interface SceneElement {
   startBinding?: { elementId?: string } | null
   endBinding?: { elementId?: string } | null
   children?: SceneElement[]
+  fileId?: string
   [key: string]: unknown
 }
 
@@ -69,11 +70,20 @@ export interface SceneAppState {
   [key: string]: unknown
 }
 
+/** 白板内嵌图片（`files[fileId]`，图片元素只带 fileId） */
+export interface SceneFile {
+  id?: string
+  mimeType?: string
+  dataURL?: string
+  created?: number
+}
+
 export interface ScenePayload {
   type?: string
   version?: number
   elements?: SceneElement[]
   appState?: SceneAppState
+  files?: Record<string, SceneFile>
   [key: string]: unknown
 }
 

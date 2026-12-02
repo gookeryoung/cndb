@@ -27,6 +27,7 @@ import { normalizeScene } from './normalize'
 interface ParsedScene {
   elements: ExcalidrawElement[]
   background: string
+  files: BinaryFiles
 }
 
 function parseScene(scene: string): ParsedScene {
@@ -34,14 +35,17 @@ function parseScene(scene: string): ParsedScene {
     const parsed = JSON.parse(scene) as {
       elements?: ExcalidrawElement[]
       appState?: { viewBackgroundColor?: unknown }
+      files?: BinaryFiles
     }
     const background = parsed.appState?.viewBackgroundColor
+    const files = parsed.files
     return {
       elements: Array.isArray(parsed.elements) ? parsed.elements : [],
       background: typeof background === 'string' ? background : '#ffffff',
+      files: files && typeof files === 'object' && !Array.isArray(files) ? files : {},
     }
   } catch {
-    return { elements: [], background: '#ffffff' }
+    return { elements: [], background: '#ffffff', files: {} }
   }
 }
 
@@ -76,6 +80,9 @@ export default function SceneEditor() {
     // 载入即视为已同步：**必须先上基线再 updateScene**。
     // updateScene 会触发 onChange，先更新就会把「刚打开白板」误报成用户改动。
     syncedVersionRef.current = getSceneVersion(parsed.elements)
+    // 图片元素只有 fileId，必须先把 files 交给引擎，否则渲染成「裂图」
+    const files = Object.values(parsed.files)
+    if (files.length > 0) api.addFiles(files)
     api.updateScene({ elements: parsed.elements, appState: { viewBackgroundColor: parsed.background } })
     pendingSceneRef.current = null
   }, [])

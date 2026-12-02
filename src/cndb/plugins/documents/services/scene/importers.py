@@ -20,6 +20,7 @@
 from __future__ import annotations
 
 import json
+import re
 from typing import Any
 
 from .limits import SCENE_VERSION
@@ -78,8 +79,39 @@ _KEPT_ELEMENT_KEYS = frozenset(
         "endArrowhead",
         "elbowed",
         "customData",
+        "fileId",
     }
 )
+
+#: 白板嵌入图片允许的内嵌格式（只收位图：SVG 可携带脚本，导入 / 预览 / 导出都不收）
+_SCENE_FILE_DATA_URL = re.compile(r"^data:(image/(?:png|jpeg|gif|webp));base64,", re.IGNORECASE)
+
+
+def _clean_files(raw: Any) -> dict[str, Any]:
+    """保留场景内嵌图片（``files``），只收 base64 位图.
+
+    Excalidraw 的图片元素只有 ``fileId``，真正的字节在顶层 ``files`` 里。早先把
+    ``files`` 整段丢弃，导入 / 编辑后图片元素无文件可读，引擎就渲染成「裂图」。
+    这里按白名单保留，非位图（含 SVG）一律丢弃；体积仍由 ``validate_scene`` 的
+    2 MiB 上限兜底。
+    """
+    if not isinstance(raw, dict):
+        return {}
+    files: dict[str, Any] = {}
+    for key, value in raw.items():
+        if not isinstance(value, dict):
+            continue
+        data_url = value.get("dataURL")
+        match = _SCENE_FILE_DATA_URL.match(data_url) if isinstance(data_url, str) else None
+        if match is None:
+            continue
+        files[str(key)] = {
+            "id": str(value.get("id") or key),
+            "mimeType": match.group(1).lower(),
+            "dataURL": data_url,
+            "created": value.get("created", 0),
+        }
+    return files
 
 
 class SceneImportError(ValueError):
@@ -146,6 +178,9 @@ def normalize_scene_payload(payload: Any) -> dict[str, Any]:
         # 只保留查看态需要的字段（引擎私有状态不进版本链，避免成为数据契约）
         "appState": {"viewBackgroundColor": str((app_state or {}).get("viewBackgroundColor") or "#ffffff")},
     }
+    files = _clean_files(payload.get("files"))
+    if files:
+        normalized["files"] = files
     if isinstance(raw_version, int) and raw_version != SCENE_VERSION:
         normalized["source_version"] = raw_version
     return normalized

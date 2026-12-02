@@ -13,6 +13,10 @@ describe('escapeXml', () => {
       '&lt;script&gt;alert(&quot;x&quot;)&amp;&apos;&lt;/script&gt;',
     )
   })
+
+  it('剔除 XML 1.0 非法控制字符（否则整份 SVG 解析失败→裂图）', () => {
+    expect(escapeXml('a\u0001b\u000bc\td')).toBe('abc\td')
+  })
 })
 
 describe('renderSceneSvg', () => {
@@ -117,5 +121,36 @@ describe('sceneSummary', () => {
 
   it('坏 JSON 返回零值', () => {
     expect(sceneSummary('{bad')).toEqual({ elements: 0, texts: 0 })
+  })
+})
+
+describe('内嵌图片与异常尺寸', () => {
+  const withFiles = (files: Record<string, unknown>) =>
+    JSON.stringify({
+      type: 'excalidraw', version: SCENE_VERSION,
+      elements: [{ id: 'img', type: 'image', x: 0, y: 0, width: 120, height: 80, fileId: 'f1' }],
+      files,
+    })
+
+  it('files 里的 base64 位图渲染为 <image>', () => {
+    const svg = renderSceneSvg(withFiles({
+      f1: { id: 'f1', mimeType: 'image/png', dataURL: 'data:image/png;base64,AAAA', created: 1 },
+    }))
+    expect(svg).toContain('<image href="data:image/png;base64,AAAA"')
+  })
+
+  it('非位图 dataURL（如 SVG）不渲染，退化为占位框', () => {
+    const svg = renderSceneSvg(withFiles({
+      f1: { id: 'f1', mimeType: 'image/svg+xml', dataURL: 'data:image/svg+xml;base64,AAAA' },
+    }))
+    expect(svg).not.toContain('<image')
+    expect(svg).toContain('stroke-dasharray="4 4"')
+  })
+
+  it('超大坐标把画布缩到 8192 以内（避免浏览器拒绝解码）', () => {
+    const svg = renderSceneSvg(scene({ id: 'far', type: 'rectangle', x: 5_000_000, y: 0, width: 10, height: 10 }))
+    const width = Number(svg.match(/width="(\d+)"/)?.[1])
+    expect(width).toBeLessThanOrEqual(8192)
+    expect(svg).toContain('scale(')
   })
 })

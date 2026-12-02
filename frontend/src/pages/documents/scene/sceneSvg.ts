@@ -15,7 +15,7 @@
  * `<img src="data:image/svg+xml,...">` 渲染（img 上下文不执行脚本，D15 双保险）。
  */
 
-import { parseScene, type SceneElement } from './sceneModel'
+import { parseScene, type SceneElement, type SceneFile } from './sceneModel'
 
 /** 只读渲染的默认视图尺寸（元素超出时按边界自动扩张） */
 export const SCENE_VIEW_PADDING = 24
@@ -40,12 +40,47 @@ const PLACEHOLDER_STROKE = '#9aa4b2'
 
 /** XML 文本转义：所有用户可控文本必经此处（防注入） */
 export function escapeXml(value: string): string {
-  return value
+  // XML 1.0 禁止 C0 控制字符（\t / \n / \r 除外）与孤立代理项。留着它们会让整份
+  // SVG 解析失败 —— 浏览器只显示裂图，且只在文本里恰好有这类字符时出现（粘贴自
+  // Office / 网页时常见），表现为「有时预览不出来」。
+  let cleaned = ''
+  for (const ch of value) {
+    const cp = ch.codePointAt(0) ?? 0
+    if (cp === 0x9 || cp === 0xa || cp === 0xd) {
+      cleaned += ch
+    } else if (cp < 0x20 || cp === 0xfffe || cp === 0xffff) {
+      // C0 控制字符 / XML 非字符：直接丢弃
+    } else if (cp >= 0xd800 && cp <= 0xdfff) {
+      cleaned += '\uFFFD' // for..of 把孤立代理项当作单码点字符
+    } else {
+      cleaned += ch
+    }
+  }
+  return cleaned
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&apos;')
+}
+
+/** 内嵌图片白名单：只收 base64 位图，SVG 可携带脚本 */
+const FILE_DATA_URL = /^data:image\/(?:png|jpeg|gif|webp);base64,/i
+
+/** 画布尺寸上限：超大坐标（元素被拖到很远）会让浏览器拒绝解码整张 SVG */
+const MAX_SVG_DIMENSION = 8192
+
+function renderImage(element: SceneElement, files?: Record<string, SceneFile>): string | null {
+  const fileId = String(element.fileId ?? '')
+  const dataURL = fileId ? files?.[fileId]?.dataURL : undefined
+  if (typeof dataURL !== 'string' || !FILE_DATA_URL.test(dataURL)) return null
+  const x = num(element.x)
+  const y = num(element.y)
+  const w = Math.max(num(element.width), 1)
+  const h = Math.max(num(element.height), 1)
+  const angle = num(element.angle)
+  const rotate = angle ? ` transform="rotate(${(angle * 180) / Math.PI} ${x + w / 2} ${y + h / 2})"` : ''
+  return `<image href="${escapeXml(dataURL)}" x="${x}" y="${y}" width="${w}" height="${h}" preserveAspectRatio="none"${rotate} />`
 }
 
 function num(value: unknown, fallback = 0): number {
@@ -112,7 +147,7 @@ function contentBounds(elements: SceneElement[]) {
 }
 
 /** 元素 → SVG 片段（未知类型给占位框，不静默消失） */
-function renderElement(element: SceneElement): string {
+function renderElement(element: SceneElement, files?: Record<string, SceneFile>): string {
   const stroke = String(element.strokeColor ?? DEFAULT_STROKE) || DEFAULT_STROKE
   const fill = String(element.backgroundColor ?? 'transparent') || 'transparent'
   const strokeWidth = Math.max(num(element.strokeWidth, 2), 0.5)
@@ -166,6 +201,11 @@ function renderElement(element: SceneElement): string {
         )}" opacity="${opacity}">${tspans}</text>`
       )
     }
+    case 'image': {
+      const image = renderImage(element, files)
+      // 文件缺失（旧数据 / 超限被丢弃）：画占位框，不静默消失
+      return image ?? `<rect x="${x}" y="${y}" width="${Math.max(w, 12)}" height="${Math.max(h, 12)}" rx="4" fill="none" stroke="${PLACEHOLDER_STROKE}" stroke-width="1" stroke-dasharray="4 4" />`
+    }
     case 'delete':
       return '' // 墓碑，不渲染
     case 'group':
@@ -201,8 +241,13 @@ export function renderSceneSvg(content: string, options: SceneSvgOptions = {}): 
 
   const bounds = contentBounds(elements)
   const padding = SCENE_VIEW_PADDING
-  const width = options.width ?? Math.max(bounds.maxX - bounds.minX + padding * 2, 320)
-  const height = options.height ?? Math.max(bounds.maxY - bounds.minY + padding * 2, 200)
+  const rawWidth = Math.max(bounds.maxX - bounds.minX + padding * 2, 320)
+  const rawHeight = Math.max(bounds.maxY - bounds.minY + padding * 2, 200)
+  // 元素被拖到极远时边界会到百万级，浏览器会拒绝解码这么大的 SVG（裂图）。
+  // 等比缩到 MAX_SVG_DIMENSION 内，正常场景 fit === 1，输出不变。
+  const fit = Math.min(1, MAX_SVG_DIMENSION / rawWidth, MAX_SVG_DIMENSION / rawHeight)
+  const width = options.width ?? Math.max(Math.round(rawWidth * fit), 320)
+  const height = options.height ?? Math.max(Math.round(rawHeight * fit), 200)
   const background = options.background ?? String(appState?.viewBackgroundColor ?? 'transparent')
 
   // 视口平移：把内容边界搬进画布（只读态不需要引擎的 zoom，但 appState.zoom 仍要认）
@@ -212,7 +257,8 @@ export function renderSceneSvg(content: string, options: SceneSvgOptions = {}): 
   const translateX = padding - bounds.minX * zoom - scrollX
   const translateY = padding - bounds.minY * zoom - scrollY
 
-  const body = elements.map(renderElement).filter(Boolean).join('\n  ')
+  const files = result.ok ? result.payload.files : undefined
+  const body = elements.map(element => renderElement(element, files)).filter(Boolean).join('\n  ')
   const bodyOrPlaceholder = result.ok
     ? body || ''
     : `<text x="${padding}" y="${padding + 20}" font-family="${FONT_STACK}" font-size="14" fill="${PLACEHOLDER_STROKE}">场景数据无法解析（${escapeXml(
@@ -229,9 +275,11 @@ export function renderSceneSvg(content: string, options: SceneSvgOptions = {}): 
     background && background !== 'transparent'
       ? `  <rect x="0" y="0" width="${width}" height="${height}" fill="${escapeXml(background)}" />`
       : '',
+    ...(fit < 1 ? [`  <g transform="scale(${fit})">`] : []),
     `  <g transform="translate(${translateX} ${translateY}) scale(${zoom})">`,
     bodyOrPlaceholder ? `  ${bodyOrPlaceholder}` : '',
     '  </g>',
+    ...(fit < 1 ? ['  </g>'] : []),
     '</svg>',
   ]
     .filter(Boolean)

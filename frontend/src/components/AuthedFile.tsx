@@ -45,7 +45,8 @@ export function AuthedImage({
       style={style}
       onMouseEnter={thumb ? () => setPreferFull(true) : undefined}
       preview={thumb ? {
-        src: fullUrl,
+        // 原图还没取回时先用缩略图，避免预览弹层拿到 undefined 显示裂图
+        src: fullUrl ?? url,
         // antd 6：Image 预览 visible/onVisibleChange 改为 open/onOpenChange
         open: previewVisible,
         onOpenChange: visible => {

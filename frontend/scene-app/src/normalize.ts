@@ -10,8 +10,8 @@
  * - `version` 固定为内部 schema 版本 1，来源版本另存 `source_version`（校验不读取）；
  * - `appState` 只保留查看态需要的 `viewBackgroundColor`：引擎私有状态（选中项、
  *   当前工具、滚动位置…）随引擎版本变化，不该成为我们的数据契约；
- * - `files` 暂不落库（图片嵌入属独立需求，见 ADR 0203 不做清单），显式丢弃而不是
- *   让它在下次加载时变成"半张图"。
+ * - `files` 只保留 base64 位图（png / jpeg / gif / webp）：图片元素只有 `fileId`，
+ *   丢掉文件后引擎会渲染成「裂图」。体积仍由服务端 `validate_scene` 的 2 MiB 上限兜底。
  */
 import { SCENE_SCHEMA_VERSION } from './protocol'
 
@@ -24,7 +24,28 @@ export interface NormalizedScene {
   source: string
   elements: unknown[]
   appState: Record<string, unknown>
+  files?: Record<string, unknown>
   source_version?: number
+}
+
+/** 白板内嵌图片：只收 base64 位图（SVG 可携带脚本，导入 / 预览都不收） */
+const FILE_DATA_URL = /^data:image\/(?:png|jpeg|gif|webp);base64,/i
+
+function cleanFiles(raw: unknown): Record<string, unknown> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {}
+  const files: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) continue
+    const entry = value as { dataURL?: unknown; id?: unknown; mimeType?: unknown; created?: unknown }
+    if (typeof entry.dataURL !== 'string' || !FILE_DATA_URL.test(entry.dataURL)) continue
+    files[key] = {
+      id: typeof entry.id === 'string' ? entry.id : key,
+      mimeType: typeof entry.mimeType === 'string' ? entry.mimeType : 'image/png',
+      dataURL: entry.dataURL,
+      created: typeof entry.created === 'number' ? entry.created : 0,
+    }
+  }
+  return files
 }
 
 /** 把引擎序列化结果归一化成内部 schema（纯函数，可单测） */
@@ -58,6 +79,8 @@ export function normalizeScene(serialized: string): string {
     elements: Array.isArray(raw.elements) ? raw.elements : [],
     appState: appState as NormalizedScene['appState'],
   }
+  const files = cleanFiles(raw.files)
+  if (Object.keys(files).length > 0) normalized.files = files
   if (typeof raw.version === 'number' && raw.version !== SCENE_SCHEMA_VERSION) {
     normalized.source_version = raw.version
   }

@@ -36,6 +36,25 @@ def _canvas(nodes: list[dict], edges: list[dict] | None = None) -> bytes:
 
 
 class TestConvertExcalidraw:
+    def test_keeps_raster_files_and_file_id(self) -> None:
+        payload = json.dumps(
+            {
+                "type": "excalidraw",
+                "version": 2,
+                "elements": [
+                    {"id": "img", "type": "image", "x": 0, "y": 0, "width": 100, "height": 60, "fileId": "f1"}
+                ],
+                "files": {
+                    "f1": {"id": "f1", "mimeType": "image/png", "dataURL": "data:image/png;base64,AAAA", "created": 1},
+                    "evil": {"id": "evil", "mimeType": "image/svg+xml", "dataURL": "data:image/svg+xml;base64,AAAA"},
+                },
+            }
+        )
+        normalized = json.loads(scene_importers.convert_excalidraw(payload))
+        assert normalized["elements"][0]["fileId"] == "f1"
+        assert normalized["files"]["f1"]["mimeType"] == "image/png"
+        assert "evil" not in normalized["files"], "SVG 可携带脚本，导入必须丢弃"
+
     def test_normalizes_and_passes_validation(self) -> None:
         raw = _excalidraw(
             {"id": "a", "type": "rectangle", "x": 0, "y": 0, "width": 10, "height": 10},

@@ -11,7 +11,7 @@
  *
  * 编辑能力属 P2b（沙箱 iframe 子应用），本组件不提供任何写入口。
  */
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Alert, Button, Empty, Segmented, Space, Tag, Tooltip } from 'antd'
 import { DownloadOutlined, ExpandOutlined } from '@ant-design/icons'
 import { parseScene, sceneErrorText, type SceneParseResult } from './sceneModel'
@@ -45,6 +45,7 @@ export default function SceneReadonlyView({
   testIdPrefix = 'scene',
 }: SceneReadonlyViewProps) {
   const [background, setBackground] = useState<BackgroundMode>('scene')
+  const [imageFailed, setImageFailed] = useState(false)
   const parsed: SceneParseResult = useMemo(() => parseScene(content), [content])
 
   const svg = useMemo(() => {
@@ -60,6 +61,9 @@ export default function SceneReadonlyView({
   }, [content, background])
 
   const elementCount = parsed.ok ? parsed.elements.filter(e => e.type !== 'delete').length : 0
+
+  // 内容或底色变化后重新允许渲染；上一次的失败不应粘住新预览
+  useEffect(() => setImageFailed(false), [dataUrl])
 
   function downloadSvg() {
     if (!svg) return
@@ -125,7 +129,22 @@ export default function SceneReadonlyView({
         </div>
       ) : (
         <div className="cn-scene-view-canvas" data-testid={`${testIdPrefix}-canvas`}>
-          <img src={dataUrl} alt={title ? `${title}（白板预览）` : '白板预览'} data-testid={`${testIdPrefix}-image`} />
+          {imageFailed ? (
+            <Alert
+              type="warning"
+              showIcon
+              data-testid={`${testIdPrefix}-image-failed`}
+              message="白板预览渲染失败"
+              description="可能是内嵌图片过大或内容含无法解析的字符；白板数据本身未丢失，可尝试切换底色或下载 SVG 查看。"
+            />
+          ) : (
+            <img
+              src={dataUrl}
+              alt={title ? `${title}（白板预览）` : '白板预览'}
+              data-testid={`${testIdPrefix}-image`}
+              onError={() => setImageFailed(true)}
+            />
+          )}
         </div>
       )}
     </div>
@@ -144,12 +163,14 @@ export function SceneThumbnail({
 }) {
   // 缩略图不展示「无法解析」说明文字：坏数据给空占位（fallback: false）
   const dataUrl = useMemo(() => sceneSvgDataUrl(content, { width, fallback: false }), [content, width])
-  if (!dataUrl) {
+  const [failed, setFailed] = useState(false)
+  useEffect(() => setFailed(false), [dataUrl])
+  if (!dataUrl || failed) {
     return <div className="cn-scene-thumb cn-scene-thumb-empty" data-testid={`${testId}-empty`} aria-hidden="true" />
   }
   return (
     <div className="cn-scene-thumb" data-testid={testId}>
-      <img src={dataUrl} alt="" aria-hidden="true" />
+      <img src={dataUrl} alt="" aria-hidden="true" onError={() => setFailed(true)} />
     </div>
   )
 }

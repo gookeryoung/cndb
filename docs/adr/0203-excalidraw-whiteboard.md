@@ -336,7 +336,6 @@ def assert_writable_content_type(content_type: str) -> None:
 - D7 spike 已执行，结论见 §6「D7 spike 实测结论」：A 路线被基线门禁硬拦，B（沙箱）成立，C（只读降级）作为引擎故障时的兜底保留。
 - 下一步（可选，均未开工）：
   1. `chrome81-smoke` 补一条白板用例（当前按 D7 要求「子应用自建门禁 + 主站构建链接入」已满足最小口径，真实 Chromium 81 冒烟仍缺白板项）；
-  2. 白板图片元素（`files`）落库：当前子应用显式丢弃 `files`，嵌入图片只在当次会话可见，见「已知坑」；
   3. 元素级摘要（C20）已由 P1 的 `diff.py` 提供，请求侧 UI 展示可继续打磨。
 - 已知坑：
   - **未知 `content_type` 必须只读兜底**（`docFormat.ts` 的 `FALLBACK`），这是本方案最高危点；发布顺序必须「后端先、前端后」。
@@ -355,7 +354,7 @@ def assert_writable_content_type(content_type: str) -> None:
   - **`/scene/**` 必须带 `Access-Control-Allow-Origin: null`**（同批修复）：`sandbox="allow-scripts"`（不给 `allow-same-origin`，D7 刻意为之）让子应用落在**不透明 origin**，其 `Origin` 是字符串 `"null"`，于是里面的 `<script>` / `<link rel=stylesheet>` 按 CORS 规则加载，响应缺 ACAO 即被浏览器拦掉。生产在 `app.py::_scene_app_cors` 补、dev 在 `vite.config.ts::sceneAppCorsPlugin` 补，**只覆盖 `/scene/` 前缀**、值写 `null` 而非 `*`（不与 H36 的 `CORS_ORIGINS` 混为一谈）。两处缺任一处都是「白板打不开」，且两条报错文案相似，排查时先看**iframe 实际 URL** 再看响应头。
   - **`app.py::_scene_app_cors` 必须无条件注册，不能放进 `if _SPA_READY:` 块**（2026-11-30 修）：该块的条件是 `src/cndb/static/{assets,index.html}` 是否存在，本机前端已 build 所以恒绿；CI 的 `Test (Python 3.12)` job 不构建前端，整块不执行 → `/scene/**` 一个 CORS 头都不带，`tests/test_scene_app_cors.py` 只在 CI 红（run 46361288586：`2 failed`）。中间件的语义与「前端是否构建」无关（404 也要带头，否则浏览器把 404 报成 CORS 错误），因此注册放在模块级；回归用例 `TestSceneAppCorsRegistration` 断言 `app.user_middleware` 里挂着它，不依赖静态文件存在。
   - **`eslint` 必须忽略 `public/scene`**：那是压缩后的引擎产物，不忽略会把上万条压缩代码报成 lint 错误。
-  - **白板图片（`files`）当前不落库**：子应用 `normalizeScene` 显式丢弃 `files`，所以粘进画布的图片只在当次会话可见（刷新后消失）。这是本期已知取舍（白板图片需先解决「附件与 `file_key` 归属」，见不做清单），不是 bug；补做时按 H8 新增需求卡片。
+  - **白板图片（`files`）随场景 JSON 落库（2026-12-12 修复）**：子应用 / 导入器只保留 `data:image/(png|jpeg|gif|webp);base64` 位图，SVG 一律丢弃（可携带脚本）；图片元素 `fileId` 同步保留，只读渲染器按 `files[fileId].dataURL` 画 `<image>`。体积仍受 2 MiB 上限约束——图片过大时保存返回 413（显式失败），不再静默丢图导致裂图。
   - **宿主侧三处状态判据必须看 ref / 净变化，不能看 state / 原始值**（2026-11-30 缺陷修复轮，四个现象同源）：白板编辑链路上「引擎是否就绪」「有没有用户改动」「落库的基准是什么」这三件事都不能用朴素写法，否则分别表现为「引擎正常却 8s 后被降级」「保存按钮永远是灰的」「切查看看不到刚画的东西」。
     - **超时兜底读 ref 不读 state**：`handleLoad` 里 `setTimeout` 的回调闭包捕获的是**挂载时**的 `engineReady`（恒 `false`），引擎握手成功后既不清定时器也不改闭包 → 必然在 8s 后自我降级。判据用 `engineReadyRef`，并在 `ready` / `error` / 卸载 / 重试四处 `clearTimeout`。任何「X 秒后检查某个 state」的兜底都要先问：这个 state 在闭包里会不会是旧值。
     - **白板的脏标记是宿主判定的唯一来源**：用户改动只存在于 iframe 内，`content` state 要等落库才更新，所以 `hasChanges = content !== latestContent` 对白板**恒为 false** —— 保存 / 提交按钮永远是灰的。`hasChanges` / `hasUnsaved` 必须并入 `sceneHasEdits`（体裁是 scene 且引擎回报 dirty）。
