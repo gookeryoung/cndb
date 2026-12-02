@@ -14,7 +14,7 @@
 # profile 选择（优先级从高到低）：
 #   1. CNDB_SOURCES=cn|global
 #   2. CNDB_SOURCES=auto（默认）：GITHUB_ACTIONS=true → global，其余 → cn
-#      本地 / CodeUp / 腾讯服务器都按 cn；GitHub Actions 按 global。
+#      本地 / 腾讯服务器都按 cn；GitHub Actions 按 global。
 #   3. 非法值直接失败，不静默回退。
 #
 # 单项覆盖（仍兼容旧变量名，优先级高于 profile）：

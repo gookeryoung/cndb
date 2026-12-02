@@ -91,9 +91,8 @@ jobs:
   #  · pypi 成功 = wheel 已在 PyPI，部署侧不必再轮询等元数据（最坏省 3 分钟）；
   #  · pack-windows / pack-linux 与本 job 无关，不会拖慢发布上机。
   #
-  # if: always() 是刻意的：本仓库同时向 CodeUp 与 GitHub 推 tag，两边都会发 PyPI，
-  # 后到的一边可能因「文件已存在」失败。此时 wheel 其实已在 PyPI 上（先到的那条
-  # 流水线发的），部署仍应继续 —— deploy job 自己会解析 PyPI 元数据，取不到才报错。
+  # if: always() 是刻意的：同 tag 重跑 / 版本已发布时 pypi job 可能失败，但 wheel 其实
+  # 已在 PyPI 上；部署仍应继续 —— deploy job 自己会解析 PyPI 元数据，取不到才报错。
   deploy-tencent:
     name: Deploy to Tencent Cloud
     needs: pypi

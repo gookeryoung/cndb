@@ -2,7 +2,7 @@
 
 Status: Implemented（静态链拆分已落地；分片方案未采用）
 Date: 2026-10-16
-Related: `frontend/vite.config.ts`、`frontend/scripts/check-coverage.mjs`、`Makefile`、`.codeup/pipelines/ci.yml`
+Related: `frontend/vite.config.ts`、`frontend/scripts/check-coverage.mjs`、`Makefile`、`.github/workflows/ci.yml`
 
 ## Context
 
@@ -37,7 +37,7 @@ vitest 自报的分段（CI，`Duration 287.88s`）：
 结论：瓶颈是**单机 4 核跑 123 个文件**，不是某一步慢。当前 job 把所有步骤串成一条流水线，
 最长的那一步决定整体时长。
 
-> 2026-10 对齐：CI 已迁至 CodeUp（`.codeup/pipelines/ci.yml`），沿用「静态链 / 覆盖率测试两 job 并行」的结论；**分片未采用**（云效普通 Command job 无法消费 ArtifactUpload 产物）。下文 GitHub 实测数据保留为当时的决策依据。
+> 2026-12 对齐：仓库只保留 GitHub Actions 一条 CI（`.github/workflows/ci.yml`），沿用「静态链 / 覆盖率测试两 job 并行」的结论；**分片未采用**。CodeUp 流水线已移除，下文实测数据保留为当时的决策依据。
 
 ## Decision
 
@@ -52,7 +52,7 @@ vitest 自报的分段（CI，`Duration 287.88s`）：
 关键点：**覆盖率门禁只在合并后的报告上执行**。单个分片只看到 1/4 源码，其
 `coverage-summary.json` 不完整，不能用于门槛判定。
 
-> 落地差异：CodeUp 版只保留 `frontend_static` + `frontend_test` 两个并行 job（`.codeup/pipelines/ci.yml`），
+> 落地差异：`frontend-static` + `frontend-test` 两条并行链（`.github/workflows/ci.yml`），
 > 第 2、3 步的分片与 blob 合并不采用；`Makefile` 的 `frontend-static` / `frontend-coverage` 与之一一对应。
 
 ## 实测依据（本机 24 核，`VITEST_MAX_WORKERS=4` 模拟 4 vCPU 单机）
@@ -79,9 +79,9 @@ vitest 自报的分段（CI，`Duration 287.88s`）：
 
 | 期 | 状态 | 代码落点 | 测试 | 提交 |
 |---|---|---|---|---|
-| P1 静态链拆分（`frontend-static` / `frontend_static`） | 已落地 | `Makefile`、`.codeup/pipelines/ci.yml` | `frontend/scripts/check-coverage.mjs` | `3a43fe72` |
+| P1 静态链拆分（`frontend-static` / `frontend-test`） | 已落地 | `Makefile`、`.github/workflows/ci.yml` | `frontend/scripts/check-coverage.mjs` | `3a43fe72` |
 
-> 原 P2「vitest 4 分片 + 覆盖率合并」已否决（云效普通 Command job 无法消费 ArtifactUpload 产物），不作为落地分期。
+> 原 P2「vitest 4 分片 + 覆盖率合并」已否决（分片固定开销不划算），不作为落地分期。
 
 ## Consequences
 
@@ -109,6 +109,6 @@ vitest 自报的分段（CI，`Duration 287.88s`）：
 
 ## 交接（会话结束更新）
 
-- 当前阶段：静态链拆分已落地（CodeUp `frontend_static` + `frontend_test` 两个并行 job）；分片与 blob 合并未采用
-- 下一步：无。分片方案已否决并在落地表移除；若平台支持消费 ArtifactUpload 产物（或迁回 GitHub Actions），另立 ADR 重启评估
-- 已知坑：覆盖率门禁只能在合并后的完整报告上执行；`--reporter=blob` 只能由 CLI 传入且需同时传 `default`；GitHub 分支保护按 job 名配置，改名需同步；CodeUp 侧覆盖率测试固定 `VITEST_MAX_WORKERS=4`（4 核配额）
+- 当前阶段：静态链拆分已落地（GitHub Actions `frontend-static` + `frontend-test` 两个并行 job）；分片与 blob 合并未采用
+- 下一步：无。分片方案已否决并在落地表移除；若后续需要分片，另立 ADR 重启评估
+- 已知坑：覆盖率门禁只能在合并后的完整报告上执行；`--reporter=blob` 只能由 CLI 传入且需同时传 `default`；GitHub 分支保护按 job 名配置，改名需同步

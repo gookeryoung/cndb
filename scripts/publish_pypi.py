@@ -2,9 +2,9 @@
 
 Why this exists
 ---------------
-This repo is pushed to **two** remotes (CodeUp + GitHub), and each runs its own release
-pipeline that publishes the same tag to PyPI. So the second one to arrive must not fail — that
-was the original reason for ``uv publish --check-url``.
+This repo is pushed to **two** remotes (CodeUp + GitHub), but only GitHub Actions runs the
+release pipeline. ``uv publish --check-url`` stays because a tag can be re-run (or a version
+already published), and that run must not fail.
 
 ``--check-url`` is not enough, though. It matches a remote file by **filename** and then
 compares digests:
@@ -14,18 +14,18 @@ compares digests:
 * remote present with a **different** digest → ``error: Local file and index file do not match``
   and a non-zero exit.
 
-That third case fired on the v0.5.9 release. The tag had been **moved** between the two
-pipeline runs (``609390c5`` → ``64d2224b``, the fspack fix), so both runs built version
-``0.5.9`` but from different sources. PyPI already held the first run's sdist, so the rerun's
---check-url hit the digest mismatch and failed the whole Release workflow — even though the
-version *was* published, which is exactly the state ``deploy-tencent`` needs.
+That third case fired on the v0.5.9 release. The tag had been **moved** between runs
+(``609390c5`` → ``64d2224b``, the fspack fix), so both runs built version ``0.5.9`` but from
+different sources. PyPI already held the first run's sdist, so the rerun's ``--check-url`` hit
+the digest mismatch and failed the whole Release workflow — even though the version *was*
+published, which is exactly the state ``deploy-tencent`` needs.
 
 What "correct" looks like
 -------------------------
 For a **release** the question is never "are the bytes identical"; it is "does this
 version+filename exist on the index?". If it does, the release is already published and the
 job should succeed. If the remote bytes differ from ours we cannot tell from inside CI
-whether that is (a) the other pipeline having published a slightly different build, or (b) an
+whether that is (a) an earlier run having published a slightly different build, or (b) an
 actual mistake — so we do **not** silently pass: we report the mismatch loudly (a warning
 annotation plus a summary line) and continue, because blocking the whole release on it would
 re-break the exact scenario this fixes.
@@ -39,8 +39,8 @@ Usage::
 Exit codes: ``0`` published or already published, ``1`` a file could not be uploaded, ``2`` a
 genuine upload error from ``uv publish`` that is not a duplicate/mismatch.
 
-Environment: ``UV_PUBLISH_*`` is honoured by ``uv publish`` itself (OIDC on GitHub, a token
-on CodeUp), so this script never handles credentials.
+Environment: ``UV_PUBLISH_*`` is honoured by ``uv publish`` itself (OIDC on GitHub, or a
+token when running locally), so this script never handles credentials.
 """
 
 from __future__ import annotations

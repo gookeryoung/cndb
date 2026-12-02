@@ -94,7 +94,7 @@ OFFLINE="${OFFLINE:-0}"
 OFFLINE_DIR="${OFFLINE_DIR:-$ROOT_DIR}"
 
 # ── 构建源（唯一解析入口；离线模式只 docker load，不解析/不联网）────────────────
-# 服务器 / CodeUp 默认 cn；GitHub Actions 自动 global；单项覆盖优先于 profile。
+# 服务器默认 cn；GitHub Actions 自动 global；单项覆盖优先于 profile。
 # OFFLINE=1 不解析：nginx 镜像名必须沿用交付包里已 docker load 的名字（见 .env）。
 if [[ "$OFFLINE" != "1" ]]; then
   EXPLICIT_BASE_IMAGE="${BUILD_BASE_IMAGE:-${CNDB_PYTHON_IMAGE:-}}"

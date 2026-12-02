@@ -263,7 +263,7 @@ make check-frontend VITEST_MAX_WORKERS=2
 共用同一 profile：
 
 ```bash
-# 本机 / CodeUp / 腾讯服务器：默认 cn（无需额外配置）
+# 本机 / 腾讯服务器：默认 cn（无需额外配置）
 #   ｜基础镜像 docker.m.daocloud.io ｜apt 腾讯云 ｜pip+uv 腾讯云 PyPI ｜pnpm npmmirror ｜
 make docker-dev
 
@@ -281,8 +281,8 @@ CNDB_NPM_REGISTRY=https://registry.npmjs.org/ \
 make docker-dev
 ```
 
-GitHub workflow（CI / Release）已置 `CNDB_SOURCES=global`；腾讯部署 workflow 与 CodeUp
-流水线给 TAT 命令显式写 `CNDB_SOURCES=cn`，不会把 runner 的海外源带到服务器。
+GitHub workflow（CI / Release）已置 `CNDB_SOURCES=global`；腾讯部署 workflow 给 TAT 命令显式写
+`CNDB_SOURCES=cn`，不会把 runner 的海外源带到服务器。
 基础镜像构建失败时会用官方源整体重试一次，日志会打印实际 profile。
 
 WSL2 等环境下 Docker 会把宿主解析器（如 `10.255.255.254`）拷进容器，该地址在容器网络内
