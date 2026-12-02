@@ -2,12 +2,8 @@
  * 页面骨架复用内容模板同款的 cn-page-head + TemplateListBox / SectionBox；
  * 这里只保留白板清单行与预览图的差异样式。只用 --cn-* token。 */
 
-/* 清单行 / 分组 / 选中态直接复用内容模板的 cn-qc-row / cn-doc-tpl-group 原语，
- * 这里只补清单顶部的搜索框留白。 */
-.cn-scene-tpl-search {
-  padding: var(--cn-space-sm) var(--cn-space-lg);
-  border-bottom: 1px solid var(--cn-border);
-}
+/* 搜索框留白改由公共 `.cn-doc-tpl-toolbar` 槽位提供（ADR 0213 P2），
+ * 本页 CSS 只保留右侧详情的排版差异。 */
 
 .cn-scene-tpl-detail-body {
   padding: var(--cn-space-md);
