@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from cndb.core.errors import ConflictError, NotFoundError
 from cndb.plugins.documents.kinds import (
+    KIND_BPMN,
     KIND_SCENE,
     KIND_TEXT,
     assert_writable_content_type,
@@ -24,6 +25,7 @@ from cndb.plugins.documents.models import (
     Document,
     DocumentVersion,
 )
+from cndb.plugins.documents.services import bpmn as _bpmn
 from cndb.plugins.documents.services import parse
 from cndb.plugins.documents.services import scene as _scene
 
@@ -77,6 +79,10 @@ def create_document(
     # 放在建行之前：坏数据不留任何痕迹（不产生文档行 / 版本 / 原件）。
     if kind == KIND_SCENE:
         _scene.ensure_scene(content)
+    # ADR 0212 D5：正式流程图（BPMN 2.0 XML）同样在建行之前做权威校验，
+    # 坏 XML / 外部实体 / 超体积一律 400，不留文档行与版本。
+    elif kind == KIND_BPMN:
+        _bpmn.validate_diagram(content)
     doc = Document(
         workspace_id=workspace_id,
         parent_id=parent_id,
@@ -87,7 +93,7 @@ def create_document(
         sort_order=sort_order,
         # 文件夹没有导出物：忽略绑定（ADR 0177 边界 1）；
         # 场景（白板）不走 docx / pdf 渲染，绑排版模板无意义（ADR 0203 §4 边界 3）
-        export_template_ref=None if (is_folder or kind == KIND_SCENE) else export_template_ref,
+        export_template_ref=(None if (is_folder or kind in (KIND_SCENE, KIND_BPMN)) else export_template_ref),
         asset_file_key=asset_file_key,
         asset_mime=asset_mime if asset else "",
         created_by_id=user.id,
@@ -194,8 +200,11 @@ def update_content(
         raise ConflictError("文件夹没有内容")
     ensure_text_document(doc)
     # ADR 0203 C4：场景保存同样过权威校验（在乐观锁与版本写入之前）
-    if kind_of(doc.content_type, doc.is_folder) == KIND_SCENE:
+    current_kind = kind_of(doc.content_type, doc.is_folder)
+    if current_kind == KIND_SCENE:
         _scene.ensure_scene(content)
+    elif current_kind == KIND_BPMN:
+        _bpmn.validate_diagram(content)
 
     if base_updated_at is not None and _pkg._normalize_ts(base_updated_at) != _pkg._normalize_ts(
         doc.updated_at.isoformat() if doc.updated_at else ""

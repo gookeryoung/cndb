@@ -35,7 +35,7 @@ from sqlalchemy.orm import Session
 
 from cndb.core.errors import BadRequestError
 from cndb.plugins.accounts.models import User
-from cndb.plugins.documents.kinds import scene_excluded_types
+from cndb.plugins.documents.kinds import excluded_types
 from cndb.plugins.documents.models import (
     CHANGE_TYPE_MOVE_REPAIR,
     Document,
@@ -337,7 +337,7 @@ def diagnose_move_references(
                 Document.is_deleted == False,  # noqa: E712
                 Document.is_folder == False,  # noqa: E712
                 # ADR 0203 I4：场景（白板）不进双链扫描，跨区引用修复同样跳过
-                Document.content_type.not_in(scene_excluded_types()),
+                Document.content_type.not_in(excluded_types()),
             )
         ).all()
         moved_id_set = {doc.id for doc in moved_docs}

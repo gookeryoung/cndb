@@ -6,7 +6,7 @@ import logging
 
 from sqlalchemy.orm import Session
 
-from cndb.plugins.documents.kinds import KIND_SCENE, kind_of
+from cndb.plugins.documents.kinds import KIND_BPMN, KIND_SCENE, kind_of
 from cndb.plugins.documents.models import (
     Document,
 )
@@ -41,8 +41,15 @@ def sync_fts(db: Session, doc: Document, content: str) -> None:
 
 
 def _indexed_text(doc: Document, content: str) -> str:
-    """检索用的正文字符串：文本体裁用原文，场景体裁只取文本卡片."""
-    if kind_of(doc.content_type, doc.is_folder) != KIND_SCENE:
+    """检索用的正文字符串：文本体裁用原文，场景体裁只取文本卡片.
+
+    正式流程图（ADR 0212 I3）不进全文索引原文——BPMN XML 检索出来既不可读也
+    不可定位，与场景同理只按标题进检索，因此这里返回空串。
+    """
+    kind = kind_of(doc.content_type, doc.is_folder)
+    if kind == KIND_BPMN:
+        return ""
+    if kind != KIND_SCENE:
         return content
     return scene_index_text(content)
 

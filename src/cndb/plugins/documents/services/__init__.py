@@ -8,6 +8,7 @@ from cndb.plugins import documents as _documents_pkg
 
 from . import (
     ai,
+    bpmn,
     change_requests,
     charts,
     content,
@@ -34,6 +35,7 @@ kinds = _documents_pkg.kinds
 
 __all__ = [
     "ai",
+    "bpmn",
     "change_requests",
     "charts",
     "content",

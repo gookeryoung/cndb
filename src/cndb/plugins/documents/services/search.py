@@ -25,7 +25,7 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from cndb.core.errors import BadRequestError
-from cndb.plugins.documents.kinds import KIND_SCENE, kind_of
+from cndb.plugins.documents.kinds import KIND_BPMN, KIND_SCENE, kind_of
 from cndb.plugins.documents.models import DOC_STATUS_PUBLISHED
 
 # FTS5 中作为运算符的裸词：仅在两侧确有词条时才保留为布尔语法（否则按字面词处理，
@@ -652,8 +652,12 @@ def rebuild_fts_index(db: Session) -> int:
         content = load_content(v, doc)
         # ADR 0203 C6：场景（白板）重建索引时同样只索引文本卡片，
         # 否则重建会把整段场景 JSON 灌回索引（与 sync_fts 口径保持一致）。
-        if kind_of(doc.content_type, doc.is_folder) == KIND_SCENE:
+        kind = kind_of(doc.content_type, doc.is_folder)
+        if kind == KIND_SCENE:
             content = scene_index_text(content)
+        elif kind == KIND_BPMN:
+            # ADR 0212 I3：正式流程图只按标题进检索，不把 BPMN XML 灌回索引。
+            content = ""
         params_list.append(
             {
                 "id": doc.id,

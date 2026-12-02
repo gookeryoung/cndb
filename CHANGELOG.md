@@ -3,6 +3,9 @@
 遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
 ## [未发布]
+### 新功能
+- 正式流程图体裁：后端校验、只读查看与导出（ADR 0212 P1）
+
 
 ## 历史版本
 

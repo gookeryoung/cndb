@@ -23,7 +23,7 @@ if TYPE_CHECKING:
     from cndb.plugins.accounts.models import User
 
 
-from cndb.plugins.documents.kinds import KIND_TEXT, kind_of, scene_excluded_types
+from cndb.plugins.documents.kinds import KIND_TEXT, excluded_types, kind_of
 from cndb.plugins.documents.services import content as _pkg
 
 # 固定全名而非 __name__：拆包后日志分类必须仍是 …services.content（ADR 0180 D7）
@@ -98,7 +98,7 @@ def build_link_graph(
         Document.workspace_id == workspace_id,
         Document.is_deleted == False,  # noqa: E712
         # ADR 0203 I4：场景（白板）不进知识图谱——既不建节点也不建边。
-        Document.content_type.not_in(scene_excluded_types()),
+        Document.content_type.not_in(excluded_types()),
         # 文件夹不是文档：既不能作为节点，也不能作为 [[双链]] 目标。
         Document.is_folder == False,  # noqa: E712
     ]

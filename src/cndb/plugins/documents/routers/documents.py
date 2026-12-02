@@ -888,6 +888,11 @@ def export_document(
 
     ADR 0203 C14：场景（白板）无法表达为线性文本，``md`` / ``docx`` / ``pdf``
     一律 400 ``scene_not_exportable``；白板导出走 ``png`` / ``svg`` / ``scene``。
+
+    ADR 0212 D7：正式流程图（BPMN）同理——``md`` / ``docx`` / ``pdf`` 返回 400
+    ``diagram_not_exportable``；服务端只出 ``xml``（标准交换格式，外部工具可直接
+    打开）。``svg`` / ``png`` 由浏览器侧查看器渲染后直接下载，走本端点只会得到
+    同一个 400 与「请在查看器中导出」的提示，不臆造服务端渲染能力。
     """
     _require_member(db, workspace_id, current_user)
     normalized = services.export.normalize_format(fmt)
@@ -896,23 +901,53 @@ def export_document(
     )
     # 场景格式不在通用 ``normalize_format`` 白名单内（那是文本导出口径），单独放行
     scene_format = services.scene_export.normalize_scene_format(fmt)
-    if normalized is None and scene_format is None:
+    # ADR 0212 D7：流程图格式同理单列（``xml`` 与文本 ``md`` 同形，靠体裁分派）
+    diagram_format = services.bpmn.normalize_diagram_format(fmt)
+    if normalized is None and scene_format is None and diagram_format is None:
         raise BadRequestError(
             f"不支持的导出格式: {fmt}，可选 "
             f"{'/'.join(services.export.SUPPORTED_FORMATS)} / {'/'.join(services.scene_export.SUPPORTED_SCENE_FORMATS)}"
+            f" / {'/'.join(services.bpmn.SUPPORTED_DIAGRAM_FORMATS)}"
         )
     doc = services.visibility.get_visible_document_or_404(db, workspace_id, doc_id, current_user)
     if doc.is_folder:
         raise BadRequestError("文件夹不支持导出")
+    kind = services.kinds.kind_of(doc.content_type, doc.is_folder)
+    # ADR 0212 D7：正式流程图只出 BPMN XML；文本三格式与浏览器侧格式显式拒绝。
+    # 注意 ``svg`` / ``png`` 与白板口径同名，因此**先按体裁分派**再判格式，
+    # 否则白板的 svg 会被流程图的「非流程图不能用 xml」分支抢走。
+    if kind == services.kinds.KIND_BPMN:
+        if normalized is not None:
+            raise BadRequestError(
+                "流程图（BPMN）文档不支持导出为 Markdown / Word / PDF；请导出 BPMN XML，或在查看器中导出 SVG / PNG",
+                code="diagram_not_exportable",
+            )
+        if diagram_format is None or diagram_format not in services.bpmn.SUPPORTED_DIAGRAM_FORMATS:
+            raise BadRequestError(
+                "流程图（BPMN）文档只支持导出 BPMN XML；SVG / PNG 请在查看器中导出",
+                code="diagram_not_exportable",
+            )
+        return _export_diagram(db, doc, diagram_format)
     # ADR 0203 C14 / I4：白板不进文本导出路径
     if scene_kind == services.kinds.KIND_SCENE:
+        if diagram_format is not None:
+            raise BadRequestError(
+                f"该文档不是流程图，不能导出为 {diagram_format}；可选 "
+                f"{'/'.join(services.scene_export.SUPPORTED_SCENE_FORMATS)}",
+                code="diagram_not_applicable",
+            )
         if scene_format is None:
             raise BadRequestError(
                 "白板（场景）文档不支持导出为 Markdown / Word / PDF；请导出 PNG / SVG / 场景 JSON",
                 code="scene_not_exportable",
             )
         return _export_scene(db, doc, scene_format, current_user)
-    # 反过来：文本体裁不支持场景格式（避免「导出 PNG 得到空文件」这类误解）
+    # 反过来：文本体裁不支持流程图 / 场景格式（避免「导出空文件」这类误解）
+    if diagram_format is not None:
+        raise BadRequestError(
+            f"该文档不是流程图，不能导出为 {diagram_format}；可选 {'/'.join(services.export.SUPPORTED_FORMATS)}",
+            code="diagram_not_applicable",
+        )
     if scene_format is not None:
         raise BadRequestError(
             f"该文档不是白板，不能导出为 {scene_format}；可选 {'/'.join(services.export.SUPPORTED_FORMATS)}",
@@ -1003,6 +1038,30 @@ def _export_scene(db: Session, doc: Document, fmt: str, current_user: User) -> S
         io.BytesIO(payload),
         media_type=services.scene_export.export_content_type(fmt),
         headers={"Content-Disposition": f"attachment; filename=\"scene.{ext}\"; filename*=UTF-8''{quoted}"},
+    )
+
+
+def _export_diagram(db: Session, doc: Document, fmt: str) -> StreamingResponse:
+    """正式流程图导出（ADR 0212 D7）：只出 BPMN XML.
+
+    与 :func:`_export_scene` 同口径：导出**最新版本**正文，不是个人草稿。
+    XML 已过写入时校验，正常不会失败；``ValueError`` 转 400 而不是 500 兜住
+    早期未校验的历史数据。
+    """
+    version = services.content.latest_version(db, doc.id)
+    content = services.content.load_content(version, doc) if version else ""
+    try:
+        payload = services.bpmn.export_diagram(content, fmt)
+    except ValueError as exc:
+        raise BadRequestError(f"流程图内容无法导出：{exc}", code="diagram_invalid") from exc
+
+    filename = services.bpmn.export_filename(doc.title, fmt)
+    quoted = quote(filename)
+    ext = services.bpmn.export_extension(fmt)
+    return StreamingResponse(
+        io.BytesIO(payload),
+        media_type=services.bpmn.export_content_type(fmt),
+        headers={"Content-Disposition": f"attachment; filename=\"diagram.{ext}\"; filename*=UTF-8''{quoted}"},
     )
 
 

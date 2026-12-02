@@ -19,7 +19,7 @@ if TYPE_CHECKING:
     from cndb.plugins.accounts.models import User
 
 
-from cndb.plugins.documents.kinds import KIND_TEXT, kind_of, scene_excluded_types
+from cndb.plugins.documents.kinds import KIND_TEXT, excluded_types, kind_of
 from cndb.plugins.documents.services import content as _pkg
 
 from . import access
@@ -71,7 +71,7 @@ def find_backlinks(
             Document.is_folder == False,  # noqa: E712
             # ADR 0203 I4：场景（白板）不进文本管线——否则场景 JSON 里的字面量
             # 会产生假反链。判定唯一入口 kinds.kind_of。
-            Document.content_type.not_in(scene_excluded_types()),
+            Document.content_type.not_in(excluded_types()),
             *visibility_filters,
         )
         .order_by(Document.sort_order, Document.id)

@@ -6,6 +6,8 @@
 - I2 写入口白名单：未知体裁一律拒绝，白名单内容不变量；
 - I4 白板不进文本管线：场景文档不产 TOC / 摘要 / 双链 / 图谱边，
   FTS 只索引文本卡片，导出明确 400；
+- ADR 0212：正式流程图（bpmn）与白板同口径——独立 kind、写入口白名单、
+  不进双链 / 图谱 / 全文索引原文；
 - C16 不丢能力：``ASSET_CONTENT_TYPES`` 与既有 ``content_type`` 取值不变。
 """
 
@@ -19,6 +21,7 @@ from cndb.core.errors import BadRequestError, ConflictError
 from cndb.plugins.documents import kinds
 from cndb.plugins.documents.models import (
     ASSET_CONTENT_TYPES,
+    CONTENT_TYPE_BPMN,
     CONTENT_TYPE_FOLDER,
     CONTENT_TYPE_MARKDOWN,
     CONTENT_TYPE_SCENE,
@@ -37,6 +40,10 @@ class TestKindOf:
 
     def test_scene_for_scene(self) -> None:
         assert kinds.kind_of(CONTENT_TYPE_SCENE) == kinds.KIND_SCENE
+
+    def test_bpmn_for_bpmn(self) -> None:  # ADR 0212
+        assert kinds.kind_of(CONTENT_TYPE_BPMN) == kinds.KIND_BPMN
+        assert kinds.kind_of("  BPMN ") == kinds.KIND_BPMN
 
     @pytest.mark.parametrize("content_type", ASSET_CONTENT_TYPES)
     def test_asset_for_each_asset_type(self, content_type: str) -> None:
@@ -59,6 +66,7 @@ class TestKindOf:
     def test_text_content_type_helpers(self) -> None:
         assert kinds.is_text_writable(CONTENT_TYPE_MARKDOWN) is True
         assert kinds.is_text_writable(CONTENT_TYPE_SCENE) is False
+        assert kinds.is_text_writable(CONTENT_TYPE_BPMN) is False
         assert kinds.is_text_writable(None) is False
 
 
@@ -67,11 +75,16 @@ class TestKindOf:
 
 class TestWritableWhitelist:
     def test_whitelist_members(self) -> None:
-        assert kinds.WRITABLE_CONTENT_TYPES == (CONTENT_TYPE_MARKDOWN, CONTENT_TYPE_SCENE)
+        assert kinds.WRITABLE_CONTENT_TYPES == (
+            CONTENT_TYPE_MARKDOWN,
+            CONTENT_TYPE_SCENE,
+            CONTENT_TYPE_BPMN,
+        )
 
     def test_accepts_markdown_and_scene(self) -> None:
         assert kinds.assert_writable_content_type("markdown") == "markdown"
         assert kinds.assert_writable_content_type("SCENE") == "scene"
+        assert kinds.assert_writable_content_type("BPMN") == "bpmn"
 
     @pytest.mark.parametrize("content_type", ["pdf", "image", "folder", "", "unknown"])
     def test_rejects_non_writable(self, content_type: str) -> None:
@@ -96,8 +109,8 @@ class TestNoCapabilityLoss:
         assert CONTENT_TYPE_MARKDOWN == "markdown"
         assert CONTENT_TYPE_FOLDER == "folder"
 
-    def test_scene_excluded_types(self) -> None:
-        assert kinds.scene_excluded_types() == (CONTENT_TYPE_SCENE,)
+    def test_excluded_types(self) -> None:
+        assert kinds.excluded_types() == (CONTENT_TYPE_SCENE, CONTENT_TYPE_BPMN)
 
 
 # ── I4：检索只索引文本卡片 ────────────────────────────────────────
@@ -146,10 +159,16 @@ class TestSceneIndexText:
             content_type = CONTENT_TYPE_MARKDOWN
             is_folder = False
 
+        class _BpmnDoc:
+            content_type = CONTENT_TYPE_BPMN
+            is_folder = False
+
         payload = _scene({"type": "text", "text": "白板文案"})
         assert fts._indexed_text(_Doc(), payload) == "白板文案"
         # 文本体裁原样索引
         assert fts._indexed_text(_TextDoc(), "普通正文") == "普通正文"
+        # ADR 0212 I3：流程图正文是 XML，原样灌进索引既不可读也不可定位
+        assert fts._indexed_text(_BpmnDoc(), "<definitions/>") == ""
 
 
 # ── I4：公开面再导出 ──────────────────────────────────────────────

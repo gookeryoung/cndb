@@ -11,15 +11,16 @@
   一律经 :func:`kind_of` 取体裁，**禁止**再写裸 ``content_type == "…"`` 分支；
 - 写路径另用 :func:`assert_writable_content_type` 白名单（I2：未知体裁不写）。
 
-四类 kind 与既有能力矩阵（ADR 0203 §2）：
+五类 kind 与能力矩阵（ADR 0203 §2，bpmn 见 ADR 0212）：
 
 ===========  ==============  ============  ==================  ==========
 kind         正文可写       版本链        进双链 / 知识图谱   导出格式
 ===========  ==============  ============  ==================  ==========
 ``text``     是（Markdown）  是            是                  md / docx / pdf
 ``scene``    是（场景 JSON）  是            否                  png / svg / scene
+``bpmn``     是（BPMN XML）   是            否                  xml（svg/png 在浏览器侧）
 ``asset``    否（只读原件）   否            否                  原件字节
-``folder``   否（无正文）    否            否                  无
+``folder``   否（无正文）     否            否                  无
 ===========  ==============  ============  ==================  ==========
 """
 
@@ -28,17 +29,24 @@ from __future__ import annotations
 from cndb.core.errors import BadRequestError
 from cndb.plugins.documents.models import (
     ASSET_CONTENT_TYPES,
+    CONTENT_TYPE_BPMN,
     CONTENT_TYPE_MARKDOWN,
     CONTENT_TYPE_SCENE,
 )
 
 KIND_TEXT = "text"
 KIND_SCENE = "scene"
+#: 正式流程图（ADR 0212）：BPMN 2.0 XML，与白板同为「有正文、可重建、不进文本管线」。
+KIND_BPMN = "bpmn"
 KIND_ASSET = "asset"
 KIND_FOLDER = "folder"
 
 #: 允许走写路径的 content_type（I2：白名单，缺省与历史数据都是 markdown）
-WRITABLE_CONTENT_TYPES: tuple[str, ...] = (CONTENT_TYPE_MARKDOWN, CONTENT_TYPE_SCENE)
+WRITABLE_CONTENT_TYPES: tuple[str, ...] = (
+    CONTENT_TYPE_MARKDOWN,
+    CONTENT_TYPE_SCENE,
+    CONTENT_TYPE_BPMN,
+)
 
 
 def normalize_content_type(content_type: str | None) -> str:
@@ -58,13 +66,15 @@ def kind_of(content_type: str | None, is_folder: bool = False) -> str:
     key = normalize_content_type(content_type)
     if key == CONTENT_TYPE_SCENE:
         return KIND_SCENE
+    if key == CONTENT_TYPE_BPMN:
+        return KIND_BPMN
     if key in ASSET_CONTENT_TYPES:
         return KIND_ASSET
     return KIND_TEXT
 
 
 def is_text_writable(content_type: str | None) -> bool:
-    """该 ``content_type`` 是否允许经 Markdown 写路径落库（不含 scene / asset / folder）."""
+    """该 ``content_type`` 是否允许经 Markdown 写路径落库（不含 scene / bpmn / asset / folder）."""
     return normalize_content_type(content_type) == CONTENT_TYPE_MARKDOWN
 
 
@@ -80,24 +90,29 @@ def assert_writable_content_type(content_type: str | None) -> str:
     return key
 
 
-def scene_excluded_types() -> tuple[str, ...]:
+def excluded_types() -> tuple[str, ...]:
     """不参与文本管线（双链 / 图谱 / 摘要 / TOC / 全文索引原文）的 ``content_type``.
 
-    用于 SQL 过滤：``Document.content_type.not_in(scene_excluded_types())``。
-    目前只有场景（原件族本就无正文，由 ``is_folder`` + ``asset_file_key`` 天然排除）。
+    用于 SQL 过滤：``Document.content_type.not_in(excluded_types())``。
+    目前是场景与正式流程图（原件族本就无正文，由 ``is_folder`` + ``asset_file_key``
+    天然排除）。
+
+    为什么不按 kind 拆成两个函数：``scene`` 与 ``bpmn`` 的排除口径完全一致
+    （ADR 0212 I3），分开维护只会让新增体裁时漏改一处。
     """
-    return (CONTENT_TYPE_SCENE,)
+    return (CONTENT_TYPE_SCENE, CONTENT_TYPE_BPMN)
 
 
 __all__ = [
     "KIND_ASSET",
+    "KIND_BPMN",
     "KIND_FOLDER",
     "KIND_SCENE",
     "KIND_TEXT",
     "WRITABLE_CONTENT_TYPES",
     "assert_writable_content_type",
+    "excluded_types",
     "is_text_writable",
     "kind_of",
     "normalize_content_type",
-    "scene_excluded_types",
 ]
