@@ -168,3 +168,34 @@ describe('SVG well-formedness（箭头/线不能有重复 fill）', () => {
     }
   })
 })
+
+describe('深色底反色', () => {
+  const darkScene = JSON.stringify({
+    type: 'excalidraw', version: SCENE_VERSION,
+    elements: [
+      { id: 'r', type: 'rectangle', x: 0, y: 0, width: 80, height: 40, strokeColor: '#1e1e1e', backgroundColor: '#ffffff' },
+      { id: 't', type: 'text', x: 0, y: 50, text: '文字', strokeColor: '#1e1e1e' },
+      { id: 'n', type: 'rectangle', x: 0, y: 90, width: 20, height: 20, strokeColor: '#1e1e1e', backgroundColor: 'transparent' },
+    ],
+  })
+
+  it('显式深色底：黑线 / 黑字变浅，白底填充变深', () => {
+    const svg = renderSceneSvg(darkScene, { background: '#1e1e1e', invertColors: true })
+    expect(svg).not.toMatch(/stroke="#1e1e1e"/)
+    // 背景矩形仍是深色；元素填充已反色（浅色底 → 深色），不应再有第二个 #1e1e1e 填充
+    expect(svg.match(/fill="#1e1e1e"/g)?.length).toBe(1)
+    expect(svg).toMatch(/stroke="#[c-f][0-9a-f]{5}"/)
+  })
+
+  it('深色背景自动反色；浅色背景保持原色', () => {
+    const dark = renderSceneSvg(darkScene, { background: '#1e1e1e' })
+    const light = renderSceneSvg(darkScene, { background: '#ffffff' })
+    expect(dark).not.toMatch(/stroke="#1e1e1e"/)
+    expect(light).toMatch(/stroke="#1e1e1e"/)
+  })
+
+  it('透明保持透明，不被反色成实色', () => {
+    const svg = renderSceneSvg(darkScene, { background: '#1e1e1e', invertColors: true })
+    expect(svg).toContain('fill="transparent"')
+  })
+})

@@ -32,6 +32,8 @@ export interface SceneSvgOptions {
   background?: string
   /** 是否在无法渲染时返回占位说明（缺省 true） */
   fallback?: boolean
+  /** 深色底时反转元素明度（黑线 → 浅色，浅色填充 → 深色）；缺省按背景亮度自动判断 */
+  invertColors?: boolean
 }
 
 const FONT_STACK = "'Helvetica Neue', Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', sans-serif"
@@ -148,9 +150,74 @@ function contentBounds(elements: SceneElement[]) {
 }
 
 /** 元素 → SVG 片段（未知类型给占位框，不静默消失） */
-function renderElement(element: SceneElement, files?: Record<string, SceneFile>): string {
-  const stroke = String(element.strokeColor ?? DEFAULT_STROKE) || DEFAULT_STROKE
-  const fill = String(element.backgroundColor ?? 'transparent') || 'transparent'
+
+/** 解析常见颜色写法（#rgb / #rrggbb / rgb() / rgba()）；无法解析返回 null */
+function parseColor(value: string): [number, number, number] | null {
+  const text = value.trim().toLowerCase()
+  if (!text || text === 'transparent' || text === 'none' || text.startsWith('url(')) return null
+  if (text === 'black') return [0, 0, 0]
+  if (text === 'white') return [255, 255, 255]
+  const hex = text.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/)
+  if (hex) {
+    const raw = hex[1]
+    const full = raw.length === 3 ? raw.split('').map(ch => ch + ch).join('') : raw
+    return [parseInt(full.slice(0, 2), 16), parseInt(full.slice(2, 4), 16), parseInt(full.slice(4, 6), 16)]
+  }
+  const rgb = text.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/)
+  if (rgb) return [Number(rgb[1]), Number(rgb[2]), Number(rgb[3])]
+  return null
+}
+
+function luminance([r, g, b]: [number, number, number]): number {
+  return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255
+}
+
+/** 只翻转 HSL 的明度（保留色相 / 饱和度），避免纯 RGB 反相把蓝色变黄色 */
+function invertColor(value: string): string {
+  const rgb = parseColor(value)
+  if (!rgb) return value
+  const [r, g, b] = rgb.map(channel => channel / 255)
+  const max = Math.max(r, g, b)
+  const min = Math.min(r, g, b)
+  const l = (max + min) / 2
+  if (max === min) {
+    const v = Math.round((1 - l) * 255)
+    return `#${v.toString(16).padStart(2, '0').repeat(3)}`
+  }
+  const d = max - min
+  const s = l > 0.5 ? d / (2 - max - min) : d / (max + min)
+  const hue = (() => {
+    if (max === r) return ((g - b) / d + (g < b ? 6 : 0)) / 6
+    if (max === g) return ((b - r) / d + 2) / 6
+    return ((r - g) / d + 4) / 6
+  })()
+  const target = 1 - l
+  const q = target < 0.5 ? target * (1 + s) : target + s - target * s
+  const p = 2 * target - q
+  const channel = (t: number) => {
+    let v = t
+    if (v < 0) v += 1
+    if (v > 1) v -= 1
+    if (v < 1 / 6) return p + (q - p) * 6 * v
+    if (v < 1 / 2) return q
+    if (v < 2 / 3) return p + (q - p) * (2 / 3 - v) * 6
+    return p
+  }
+  const to = (v: number) => Math.round(Math.min(1, Math.max(0, v)) * 255).toString(16).padStart(2, '0')
+  return `#${to(channel(hue + 1 / 3))}${to(channel(hue))}${to(channel(hue - 1 / 3))}`
+}
+
+/** 背景是否偏暗（决定是否自动反色） */
+function isDarkBackground(value: string): boolean {
+  const rgb = parseColor(value)
+  return rgb ? luminance(rgb) < 0.45 : false
+}
+
+function renderElement(element: SceneElement, files?: Record<string, SceneFile>, invert = false): string {
+  const rawStroke = String(element.strokeColor ?? DEFAULT_STROKE) || DEFAULT_STROKE
+  const rawFill = String(element.backgroundColor ?? 'transparent') || 'transparent'
+  const stroke = invert ? invertColor(rawStroke) : rawStroke
+  const fill = invert ? invertColor(rawFill) : rawFill
   const strokeWidth = Math.max(num(element.strokeWidth, 2), 0.5)
   const opacity = clamp01(num(element.opacity, 100) / 100)
   // 形状：描边 + 填充 + 透明度
@@ -202,7 +269,7 @@ function renderElement(element: SceneElement, files?: Record<string, SceneFile>)
         .join('')
       return (
         `<text font-family="${FONT_STACK}" font-size="${fontSize}" fill="${escapeXml(
-          String(element.strokeColor ?? DEFAULT_TEXT) || DEFAULT_TEXT,
+          invert ? invertColor(String(element.strokeColor ?? DEFAULT_TEXT) || DEFAULT_TEXT) : String(element.strokeColor ?? DEFAULT_TEXT) || DEFAULT_TEXT,
         )}" opacity="${opacity}">${tspans}</text>`
       )
     }
@@ -263,7 +330,8 @@ export function renderSceneSvg(content: string, options: SceneSvgOptions = {}): 
   const translateY = padding - bounds.minY * zoom - scrollY
 
   const files = result.ok ? result.payload.files : undefined
-  const body = elements.map(element => renderElement(element, files)).filter(Boolean).join('\n  ')
+  const invert = options.invertColors ?? isDarkBackground(background)
+  const body = elements.map(element => renderElement(element, files, invert)).filter(Boolean).join('\n  ')
   const bodyOrPlaceholder = result.ok
     ? body || ''
     : `<text x="${padding}" y="${padding + 20}" font-family="${FONT_STACK}" font-size="14" fill="${PLACEHOLDER_STROKE}">场景数据无法解析（${escapeXml(

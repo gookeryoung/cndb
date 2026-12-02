@@ -74,6 +74,8 @@ export default function SceneReadonlyView({
   const svg = useMemo(() => {
     const options: SceneSvgOptions = {}
     if (background !== 'scene') options.background = BACKGROUND_BY_MODE[background]
+    // 深色底必须反色，否则默认 #1e1e1e 的线条 / 文本直接融进背景看不见
+    if (background === 'dark') options.invertColors = true
     return renderSceneSvg(content, options)
   }, [content, background])
 
