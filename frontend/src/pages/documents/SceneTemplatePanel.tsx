@@ -220,7 +220,7 @@ export default function SceneTemplatePanel() {
             extra={
               selected ? (
                 <Space size={SPACE.sm}>
-                  <Tag>{selected.ref}</Tag>
+                  <Tag data-testid="scene-tpl-ref">内置 · {selected.name}</Tag>
                   <Button
                     size="small"
                     type="primary"

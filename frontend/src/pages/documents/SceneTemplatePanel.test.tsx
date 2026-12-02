@@ -94,6 +94,9 @@ describe('SceneTemplatePanel', () => {
     await screen.findByTestId('scene-tpl-name')
     expect(screen.getByTestId('scene-tpl-name')).toHaveTextContent('流程图')
     expect(screen.getByTestId('scene-tpl-meta')).toHaveTextContent('2 个元素')
+    // 内部 ref（builtin:flowchart）不直接暴露给用户
+    expect(screen.getByTestId('scene-tpl-ref')).toHaveTextContent('内置 · 流程图')
+    expect(screen.getByTestId('scene-tpl-ref')).not.toHaveTextContent('builtin:')
     const img = screen.getByTestId('scene-tpl-preview').querySelector('img') as HTMLImageElement
     expect(img.src.startsWith('data:image/svg+xml')).toBe(true)
   })
