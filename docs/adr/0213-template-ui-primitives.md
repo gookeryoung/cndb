@@ -1,6 +1,6 @@
 # ADR 0213: 文档模板页公共 UI 原语抽取（页头 / 双栏 / 分组 / 可选行）
 
-Status: Proposed（待评审）
+Status: Implemented（2026-12-03 立项并分四期落地；P0–P4 全部完成，按 README 口径「全期落地即 Implemented」回填）
 Date: 2026-12-03
 Related: `frontend/src/pages/documents/ContentTemplatePanel.tsx`、`frontend/src/pages/documents/ExportTemplatePanel.tsx`、`frontend/src/pages/documents/SceneTemplatePanel.tsx`、`frontend/src/pages/documents/DocumentTemplatesPage.tsx`、`frontend/src/components/SectionBox.tsx`、`frontend/src/components/CnListMeta.tsx`、`frontend/src/components/Template/TemplateListBox.tsx`、`frontend/src/index.css`
 需求卡片: 无卡片（需求直接立项；后续补卡片时按模板迁回）。需求原句与 C1..C5 见下方「口径」。
@@ -268,7 +268,7 @@ toolbar?: ReactNode   // 搜索框 / 筛选条，渲染在清单顶部
 
 ## 交接（会话结束更新）
 
-- 当前阶段：Proposed（2026-12-03 立项；P0–P4 已落地，待人工评审后转 Accepted / Implemented）
+- 当前阶段：Implemented（2026-12-03 立项；P0–P4 全部落地，按 `docs/adr/README.md` 的「分期全部落地一律置 Implemented」口径回填）
 - 已完成：P1 五个公共原语 + 契约测试；P2 白板模板试点迁移；P3 内容模板 / 导出模板两页迁移（净减 61 行手写结构）；P4 第一批把 8 处页头与流水线三处可选行收口（DOM / testid / 键盘行为不变，既有用例零改动通过）
 - 下一步（可选）：① `ChangeRequestsPage.tsx` 左侧工作表清单用的是 `<button role="option">`，`SelectableListRow` 渲染的是 `<div>`，要迁移需先给组件加 `as` 开关并保住 `.cn-cr-side-item` 的按钮复位样式；② `DocumentsPage.tsx` 的行是 `is-selected` + 内联 `cursor`，与 `cn-qc-row` 口径不同（另有长按多选 / 悬停预取），是否纳入需先定范围；③ 全仓 `cn-page-head` 手写点已清零（只剩 `PipelineRunDetail.tsx` 注释里的一处描述）；④ 文档列表行**明确不迁入**：该行的选中态是 `cn-list-item.is-selected`（与文件夹卡片共用一条选择器），行高由 Listy 容器提供、自身不带 `cn-qc-row` 的 padding 与相邻分隔线，套上原语会同时改变行距与选中底色来源，收益不抵风险；⑤ 修改申请侧栏行已通过 `as="button"` 迁入，`cn-cr-side-item` 的按钮复位样式继续生效
 - 已知坑：① 既有测试大量依赖 `data-testid` 与 `cn-qc-row--active`，迁移时只能透传、不能改名；② 内容模板自定义行有拖拽排序，替换外壳时必须保留 `draggable` / 抓手 / `data-drag-over`；③ `PageHead` 不要把返回按钮 / Tab / 自定义布局一次吃进来；④ P3 两个大面板按页提交，避免一次 diff 覆盖 2000+ 行；⑤ 组件若被非模板页引用，注意 Vite 分包与 `index.css` 体积，跑 `make check-build` 对比基线；⑥ `SelectableListRow` 的键盘处理必须带 `event.target !== event.currentTarget` 守卫，否则行内按钮 / 开关的回车会顺带上抛成整行选中。
