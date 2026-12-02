@@ -131,13 +131,21 @@ body,
 }
 
 .cn-scene-help-popover {
-  width: 320px;
+  width: 380px;
+  max-height: min(70vh, 520px);
+  overflow: auto;
 }
 
-.cn-scene-help-list {
+/* 复用引擎 HelpDialog 的 island / shortcut / keycap 类，保持与原帮助弹窗同风格 */
+.cn-scene-help-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.75rem;
+  margin-bottom: 0.5rem;
+}
+
+.cn-scene-help-grid .HelpDialog__island h4 {
   margin: 0 0 0.5rem;
-  padding-inline-start: 1rem;
-  line-height: 1.7;
 }
 
 .cn-scene-help-close {

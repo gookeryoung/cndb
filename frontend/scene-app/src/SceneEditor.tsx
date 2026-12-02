@@ -313,17 +313,72 @@ export default function SceneEditor() {
               </button>
               {openMenu === 'help' && (
                 <div className="cn-scene-popover cn-scene-help-popover" role="dialog" aria-label="白板操作帮助" data-testid="scene-help-menu">
-                  <div className="cn-scene-popover-title">白板操作</div>
-                  <ul className="cn-scene-help-list">
-                    <li>从左侧工具栏选图形（矩形 / 椭圆 / 菱形 / 箭头 / 线 / 自由绘制 / 文本 / 图片），拖到画布绘制。</li>
-                    <li>双击图形或文本进入文字编辑；选中后拖动、缩放、旋转。</li>
-                    <li>箭头连接：拖动图形边缘的连接点，吸附到另一个图形即自动绑定。</li>
-                    <li>Shift 点选或拖框可多选；Delete / Backspace 删除选中元素。</li>
-                    <li>Ctrl/⌘ + Z 撤销，Ctrl/⌘ + Shift + Z 重做。</li>
-                    <li>Ctrl/⌘ + 滚轮缩放；按住空格拖动平移画布。</li>
-                    <li>粘贴或拖入图片文件即可插入图片（随白板一起保存）。</li>
-                    <li>背景 / 主题在右下角切换；保存 / 提交在页面顶部完成。</li>
-                  </ul>
+                  <div className="cn-scene-help-grid">
+                    <section className="HelpDialog__island">
+                      <h4>常用操作</h4>
+                      <div className="HelpDialog__island-content">
+                        {[
+                          { label: '撤销', keys: ['Ctrl/⌘', 'Z'] },
+                          { label: '重做', keys: ['Ctrl/⌘', 'Shift', 'Z'] },
+                          { label: '删除选中元素', keys: ['Delete'] },
+                          { label: '多选', keys: ['Shift', '点击 / 拖框'] },
+                          { label: '全选', keys: ['Ctrl/⌘', 'A'] },
+                          { label: '复制 / 粘贴', keys: ['Ctrl/⌘', 'C / V'] },
+                        ].map(item => (
+                          <div key={item.label} className="HelpDialog__shortcut">
+                            <span>{item.label}</span>
+                            <span className="HelpDialog__key-container">
+                              {item.keys.map(key => <span key={key} className="HelpDialog__key">{key}</span>)}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </section>
+                    <section className="HelpDialog__island">
+                      <h4>工具</h4>
+                      <div className="HelpDialog__island-content">
+                        {[
+                          { label: '选择', keys: ['V'] },
+                          { label: '矩形', keys: ['R'] },
+                          { label: '椭圆', keys: ['O'] },
+                          { label: '菱形', keys: ['D'] },
+                          { label: '箭头', keys: ['A'] },
+                          { label: '线条', keys: ['L'] },
+                          { label: '自由绘制', keys: ['P'] },
+                          { label: '文本', keys: ['T'] },
+                          { label: '橡皮擦', keys: ['E'] },
+                        ].map(item => (
+                          <div key={item.label} className="HelpDialog__shortcut">
+                            <span>{item.label}</span>
+                            <span className="HelpDialog__key-container">
+                              {item.keys.map(key => <span key={key} className="HelpDialog__key">{key}</span>)}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </section>
+                    <section className="HelpDialog__island">
+                      <h4>操作</h4>
+                      <div className="HelpDialog__island-content">
+                        {[
+                          { label: '编辑文字', keys: ['双击元素'] },
+                          { label: '连接图形', keys: ['拖边缘连接点'] },
+                          { label: '缩放画布', keys: ['Ctrl/⌘', '滚轮'] },
+                          { label: '平移画布', keys: ['空格', '拖拽'] },
+                          { label: '插入图片', keys: ['粘贴 / 拖入'] },
+                          { label: '背景 / 主题', keys: ['右下角'] },
+                          { label: '打开 / 关闭帮助', keys: ['?'] },
+                        ].map(item => (
+                          <div key={item.label} className="HelpDialog__shortcut">
+                            <span>{item.label}</span>
+                            <span className="HelpDialog__key-container">
+                              {item.keys.map(key => <span key={key} className="HelpDialog__key">{key}</span>)}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </section>
+                  </div>
                   <button type="button" className="cn-scene-help-close" onClick={() => setOpenMenu(null)}>关闭</button>
                 </div>
               )}
