@@ -1023,22 +1023,6 @@ export default function DocumentsPage() {
     { key: 'trash', icon: <DeleteOutlined />, label: '回收站', onClick: () => setTrashOpen(true) },
   ]
 
-  /** 桌面「更多」：导入 / 导出收进下拉，给工具栏让出横向空间（需求 0162 C3） */
-  const desktopMoreMenu: MenuProps['items'] = [
-    {
-      key: 'import',
-      icon: <ImportOutlined />,
-      label: <span data-testid="doc-file-import">导入</span>,
-      onClick: () => setFileImportOpen(true),
-    },
-    {
-      key: 'export',
-      icon: <ExportOutlined />,
-      label: <span data-testid="doc-vault-export">导出</span>,
-      onClick: () => setExportOpen(true),
-    },
-  ]
-
   /** 移动端筛选按钮：标签 / 状态是低频筛选，收起后用计数徽标 + aria-label 保留「已应用」感知 */
   const activeFilterCount = (tagFilter !== undefined ? 1 : 0) + (statusFilter ? 1 : 0)
   const mobileFilterLabel = activeFilterCount > 0 ? `筛选（已应用 ${activeFilterCount} 项）` : '筛选'
@@ -1537,7 +1521,6 @@ export default function DocumentsPage() {
                       setTemplatePickerOpen(true)
                     },
                   },
-                  { key: 'folder', icon: <FolderAddOutlined />, label: '新建文件夹', onClick: () => openCreate('folder') },
                 ],
               }}
               trigger={['click']}
@@ -1545,9 +1528,27 @@ export default function DocumentsPage() {
             >
               <Button type="primary" icon={<FileAddOutlined />} data-testid="doc-create-menu">新建</Button>
             </Dropdown>
-            <Dropdown menu={{ items: desktopMoreMenu }} trigger={['click']} placement="bottomRight">
-              <Button icon={<MoreOutlined />} aria-label="更多文档操作" data-testid="doc-toolbar-more-desktop" />
-            </Dropdown>
+            <Button
+              icon={<FolderAddOutlined />}
+              data-testid="doc-create-folder"
+              onClick={() => openCreate('folder')}
+            >
+              新建文件夹
+            </Button>
+            <Button
+              icon={<ImportOutlined />}
+              data-testid="doc-file-import"
+              onClick={() => setFileImportOpen(true)}
+            >
+              导入
+            </Button>
+            <Button
+              icon={<ExportOutlined />}
+              data-testid="doc-vault-export"
+              onClick={() => setExportOpen(true)}
+            >
+              导出
+            </Button>
           </div>
         </div>
       )}

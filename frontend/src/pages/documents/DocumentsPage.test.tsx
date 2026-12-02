@@ -1196,7 +1196,6 @@ describe('DocumentsPage 文档导出（需求 0088：只用压缩包）', () => 
     renderPage()
     await enterSeries()
 
-    fireEvent.click(await screen.findByTestId('doc-toolbar-more-desktop'))
     fireEvent.click(await screen.findByTestId('doc-vault-export'))
     await screen.findByTestId('doc-export-style')
     // 需求 0088：默认选中「压缩文档」；两种方式都是 .zip
@@ -1216,7 +1215,6 @@ describe('DocumentsPage 文档导出（需求 0088：只用压缩包）', () => 
     renderPage()
     await enterSeries()
 
-    fireEvent.click(await screen.findByTestId('doc-toolbar-more-desktop'))
     fireEvent.click(await screen.findByTestId('doc-vault-export'))
     fireEvent.click(await screen.findByText('Obsidian 库（.zip）'))
     fireEvent.click(screen.getByTestId('doc-export-confirm'))

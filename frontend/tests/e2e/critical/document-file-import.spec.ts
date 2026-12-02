@@ -31,14 +31,12 @@ test.beforeAll(async ({ request }: { request: APIRequestContext }) => {
 
 async function openDocuments(page: Page) {
   await page.goto(`/w/${wid}/documents`);
-  // 需求 0162 起「导入」收进桌面工具栏「更多」下拉，菜单项不在 DOM 里常驻；
-  // 先等工具栏就绪，再按入口路径打开（直接断言菜单项会因未展开菜单而恒失败）
-  await expect(page.getByTestId("doc-toolbar-more-desktop")).toBeVisible({ timeout: 20_000 });
+  // 导入 / 导出现在是桌面工具栏常驻按钮（与新建、新建文件夹同行）
+  await expect(page.getByTestId("doc-file-import")).toBeVisible({ timeout: 20_000 });
 }
 
-/** 打开导入弹窗：桌面「更多 → 导入」 */
+/** 打开导入弹窗：桌面工具栏「导入」按钮 */
 async function openImportModal(page: Page) {
-  await page.getByTestId("doc-toolbar-more-desktop").click();
   await page.getByTestId("doc-file-import").click();
   // antd Modal 的 data-testid 落在无布局的 .ant-modal-root 包裹层上，恒判 hidden；
   // 断言弹窗内控件可见才是"弹窗已打开"的可靠证据（同 documents-visibility 用例口径）

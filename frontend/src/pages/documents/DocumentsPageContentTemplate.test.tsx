@@ -166,8 +166,7 @@ describe('从内容模板新建文档（需求 0169 C4）', () => {
     renderPage()
 
     // 先进入「新建文件夹」弹窗再取消（createType 会残留 folder）
-    fireEvent.click(await screen.findByTestId('doc-create-menu'))
-    fireEvent.click(await screen.findByText('新建文件夹'))
+    fireEvent.click(await screen.findByTestId('doc-create-folder'))
     expect(await screen.findByPlaceholderText('文件夹名称')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /^取\s*消$/ }))
 
