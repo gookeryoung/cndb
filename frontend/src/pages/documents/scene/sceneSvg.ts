@@ -11,8 +11,9 @@
  * 覆盖的元素类型是「只读态够用」的子集：矩形 / 椭圆 / 菱形 / 箭头 / 线 /
  * 自由绘制 / 文本。未知类型画成虚线占位框（不静默消失，用户能看出「这里有东西」）。
  *
- * 安全：文本一律经 `escapeXml` 转义；输出只含白名单标签与属性，可直接作为
- * `<img src="data:image/svg+xml,...">` 渲染（img 上下文不执行脚本，D15 双保险）。
+ * 安全：文本一律经 `escapeXml` 转义；输出只含白名单标签与属性，可作为
+ * `<img>` 的 Blob URL 渲染（img 上下文不执行脚本，D15 双保险）。
+ * `sceneSvgDataUrl` 仅供小体积场景（内置模板预览）使用；含内嵌图片的正文必须走 Blob。
  */
 
 import { parseScene, type SceneElement, type SceneFile } from './sceneModel'

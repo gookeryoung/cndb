@@ -440,8 +440,10 @@ export default function DocumentEditorPage() {
     setServerDraft(draft)
     setWriteMode(doc.write_mode === 'change_request' ? 'change_request' : 'direct')
     baseVersionRef.current = draft?.base_version_number ?? doc.version_number ?? 0
-    // 默认模式：有草稿或未发布文档 → 编辑；已发布/归档且无草稿 → 查看
-    const defaultEdit = !!draft || (!doc.is_folder && doc.status === 'draft')
+    // 默认模式：有服务端草稿 → 继续编辑；从未提交过的新文档（版本号 1）→ 编辑；
+    // 已提交过的未发布文档（版本号 ≥2）→ 查看，否则用户提交后每次点开都被拉回编辑态。
+    const hasSubmittedVersion = (doc.version_number ?? 0) > 1
+    const defaultEdit = !!draft || (!doc.is_folder && doc.status === 'draft' && !hasSubmittedVersion)
     setViewMode(defaultEdit ? 'edit' : 'view')
   }, [docQuery.data])
 

@@ -14,8 +14,8 @@ describe('SceneReadonlyView', () => {
     expect(screen.getByTestId('scene-badge')).toHaveTextContent('白板')
     expect(screen.getByTestId('scene-meta')).toHaveTextContent('1 个元素')
     const img = screen.getByTestId('scene-image') as HTMLImageElement
-    // 必须是 data URL 的 <img>（img 上下文不执行脚本，D15）
-    expect(img.src.startsWith('data:image/svg+xml')).toBe(true)
+    // 必须是 object URL 的 <img>（img 上下文不执行脚本，D15；大 SVG 不能走 data URL）
+    expect(img.src.startsWith('blob:')).toBe(true)
     expect(img.getAttribute('alt')).toContain('我的白板')
   })
 
@@ -49,7 +49,8 @@ describe('SceneReadonlyView', () => {
     render(<SceneReadonlyView content={scene({ id: 'a', type: 'rect', width: 10, height: 10 })} title="导出白板" />)
     fireEvent.click(screen.getByTestId('scene-download'))
 
-    expect(createObjectURL).toHaveBeenCalledTimes(1)
+    // 1 次给预览 <img>，1 次给下载
+    expect(createObjectURL.mock.calls.length).toBeGreaterThanOrEqual(2)
     expect(clickSpy).toHaveBeenCalledTimes(1)
     clickSpy.mockRestore()
   })
@@ -64,7 +65,7 @@ describe('SceneThumbnail', () => {
   it('有内容时出图', () => {
     render(<SceneThumbnail content={scene({ id: 'a', type: 'rect', width: 10, height: 10 })} />)
     const img = screen.getByTestId('scene-thumb').querySelector('img') as HTMLImageElement
-    expect(img.src.startsWith('data:image/svg+xml')).toBe(true)
+    expect(img.src.startsWith('blob:')).toBe(true)
   })
 
   it('坏数据时给空占位（不抛错）', () => {

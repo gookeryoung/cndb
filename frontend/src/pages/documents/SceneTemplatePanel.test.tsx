@@ -137,7 +137,8 @@ describe('SceneTemplatePanel', () => {
     renderPanel()
     await screen.findByTestId('scene-tpl-export')
     fireEvent.click(screen.getByTestId('scene-tpl-export'))
-    expect(createObjectURL).toHaveBeenCalledTimes(1)
+    // 预览（Blob URL）+ 导出各一次，不能按固定 1 次断言
+    expect(createObjectURL.mock.calls.length).toBeGreaterThanOrEqual(2)
     expect(clickSpy).toHaveBeenCalledTimes(1)
     clickSpy.mockRestore()
   })

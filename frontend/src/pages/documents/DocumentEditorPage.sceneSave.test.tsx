@@ -72,7 +72,7 @@ const EDITED = JSON.stringify({
 })
 
 /** 让文档查询返回一份白板文档（草稿态 → 默认进编辑态） */
-function useSceneDocument(content = SCENE) {
+function useSceneDocument(content = SCENE, versionNumber = 1) {
   server.use(
     http.get('/api/v1/workspaces/:wid/documents/:docId/content', () =>
       HttpResponse.json({
@@ -82,7 +82,7 @@ function useSceneDocument(content = SCENE) {
         kind: 'scene',
         status: 'draft',
         is_folder: false,
-        version_number: 1,
+        version_number: versionNumber,
         content,
         draft: null,
         write_mode: 'direct',
@@ -193,5 +193,16 @@ describe('切查看：保存失败 / 保存中不展示旧正文', () => {
     await screen.findByText(/场景体积超过上限/)
     expect(screen.getByTestId('scene-edit-stub')).toBeInTheDocument()
     expect(screen.queryByTestId('scene-meta')).not.toBeInTheDocument()
+  })
+})
+
+describe('默认模式：提交过的文档不再每次点开都进编辑', () => {
+  it('未发布但已有提交版本（version_number > 1）默认查看', async () => {
+    resetEngine()
+    useSceneDocument(SCENE, 2)
+    renderEditor()
+
+    expect(await screen.findByTestId('scene-meta')).toBeInTheDocument()
+    expect(screen.queryByTestId('scene-edit-stub')).not.toBeInTheDocument()
   })
 })

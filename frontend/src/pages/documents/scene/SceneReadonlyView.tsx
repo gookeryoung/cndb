@@ -2,7 +2,8 @@
  * 场景（白板）只读视图（ADR 0203 P2a）。
  *
  * 只读态不需要交互引擎：把场景 JSON 渲染成一份静态 SVG（`sceneSvg.ts`），
- * 以 `<img src="data:image/svg+xml,...">` 展示。这样：
+ * 转成 Blob object URL 交给 `<img>`（内嵌图片后 SVG 很大，data URL 会超浏览器
+ * URL 长度上限 → 查看态裂图；Blob URL 不受限且同样不执行脚本）。这样：
  *
  * - **零引擎依赖**：引擎未加载 / 加载失败 / Chrome 81 不支持时，白板照样能看
  *   （D7 的 C 路线兜底，也是 P2a 能独立成立的原因）；
@@ -15,7 +16,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Alert, Button, Empty, Segmented, Space, Tag, Tooltip } from 'antd'
 import { DownloadOutlined, ExpandOutlined } from '@ant-design/icons'
 import { parseScene, sceneErrorText, type SceneParseResult } from './sceneModel'
-import { renderSceneSvg, sceneSvgDataUrl, type SceneSvgOptions } from './sceneSvg'
+import { renderSceneSvg, type SceneSvgOptions } from './sceneSvg'
 // 本文件样式随所属 lazy chunk 加载（docs/DESIGN_SYSTEM.md §1.1）：.cn-scene-* 只有这里用
 import './SceneReadonlyView.css'
 
@@ -31,6 +32,28 @@ export interface SceneReadonlyViewProps {
 }
 
 type BackgroundMode = 'scene' | 'light' | 'dark'
+
+/**
+ * SVG 字符串 → object URL。
+ *
+ * 不能再用 ``data:image/svg+xml,<encodeURIComponent(svg)>``：白板的 ``files`` 是
+ * base64 图片，编码后整条 URL 轻松超过 Chromium 的 URL 长度上限，``<img>`` 直接
+ * 解码失败（编辑态正常、查看态报「渲染失败」，手动刷新也救不回来）。Blob URL
+ * 没有长度限制，且同样走 ``<img>`` 上下文（不执行脚本，D15 口径不变）。
+ */
+function useSvgObjectUrl(svg: string | undefined): string | undefined {
+  const [url, setUrl] = useState<string | undefined>(undefined)
+  useEffect(() => {
+    if (!svg) {
+      setUrl(undefined)
+      return
+    }
+    const next = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }))
+    setUrl(next)
+    return () => URL.revokeObjectURL(next)
+  }, [svg])
+  return url
+}
 
 const BACKGROUND_BY_MODE: Record<BackgroundMode, string> = {
   scene: '',
@@ -54,11 +77,7 @@ export default function SceneReadonlyView({
     return renderSceneSvg(content, options)
   }, [content, background])
 
-  const dataUrl = useMemo(() => {
-    const options: SceneSvgOptions = {}
-    if (background !== 'scene') options.background = BACKGROUND_BY_MODE[background]
-    return sceneSvgDataUrl(content, options)
-  }, [content, background])
+  const imageUrl = useSvgObjectUrl(svg)
 
   const elementCount = parsed.ok ? parsed.elements.filter(e => e.type !== 'delete').length : 0
   // 图片元素只有 fileId，字节在 payload.files 里。文件缺失时（旧数据 / 刚保存尚未落库 /
@@ -72,7 +91,7 @@ export default function SceneReadonlyView({
     : 0
 
   // 内容或底色变化后重新允许渲染；上一次的失败不应粘住新预览
-  useEffect(() => setImageFailed(false), [dataUrl])
+  useEffect(() => setImageFailed(false), [imageUrl])
 
   function downloadSvg() {
     if (!svg) return
@@ -147,7 +166,7 @@ export default function SceneReadonlyView({
         </div>
       ) : (
         <div className="cn-scene-view-canvas" data-testid={`${testIdPrefix}-canvas`}>
-          {imageFailed ? (
+          {imageFailed || !imageUrl ? (
             <Alert
               type="warning"
               showIcon
@@ -157,7 +176,7 @@ export default function SceneReadonlyView({
             />
           ) : (
             <img
-              src={dataUrl}
+              src={imageUrl}
               alt={title ? `${title}（白板预览）` : '白板预览'}
               data-testid={`${testIdPrefix}-image`}
               onError={() => setImageFailed(true)}
@@ -180,15 +199,16 @@ export function SceneThumbnail({
   testId?: string
 }) {
   // 缩略图不展示「无法解析」说明文字：坏数据给空占位（fallback: false）
-  const dataUrl = useMemo(() => sceneSvgDataUrl(content, { width, fallback: false }), [content, width])
+  const svg = useMemo(() => renderSceneSvg(content, { width, fallback: false }), [content, width])
+  const imageUrl = useSvgObjectUrl(svg)
   const [failed, setFailed] = useState(false)
-  useEffect(() => setFailed(false), [dataUrl])
-  if (!dataUrl || failed) {
+  useEffect(() => setFailed(false), [imageUrl])
+  if (!imageUrl || failed) {
     return <div className="cn-scene-thumb cn-scene-thumb-empty" data-testid={`${testId}-empty`} aria-hidden="true" />
   }
   return (
     <div className="cn-scene-thumb" data-testid={testId}>
-      <img src={dataUrl} alt="" aria-hidden="true" onError={() => setFailed(true)} />
+      <img src={imageUrl} alt="" aria-hidden="true" onError={() => setFailed(true)} />
     </div>
   )
 }
