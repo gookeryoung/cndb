@@ -4,6 +4,7 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import SceneReadonlyView, { SceneThumbnail } from './SceneReadonlyView'
 import { SCENE_VERSION } from './sceneModel'
+import { renderSceneSvg } from './sceneSvg'
 
 const scene = (...elements: unknown[]) =>
   JSON.stringify({ type: 'excalidraw', version: SCENE_VERSION, elements })
@@ -93,5 +94,31 @@ describe('内嵌图片缺失提示', () => {
     })
     render(<SceneReadonlyView content={content} />)
     expect(screen.queryByTestId('scene-missing-images')).not.toBeInTheDocument()
+  })
+})
+
+describe('预览 SVG 的 XML 合法性', () => {
+  const parse = (svg: string) => new DOMParser().parseFromString(svg, 'image/svg+xml')
+
+  it.each([
+    ['arrow', { id: 'a', type: 'arrow', x: 0, y: 0, points: [[0, 0], [100, 50]] }],
+    ['line', { id: 'l', type: 'line', x: 0, y: 0, points: [[0, 0], [50, 0]] }],
+    ['freedraw', { id: 'f', type: 'freedraw', x: 0, y: 0, points: [[0, 0], [1, 2]] }],
+  ])('%s 不会产生重复 fill（重复属性会让整张预览裂图）', (_name, element) => {
+    const svg = renderSceneSvg(scene(element))
+    expect(parse(svg).querySelector('parsererror')).toBeNull()
+  })
+
+  it('箭头 / 文本 / 图片混合场景整体是合法 XML', () => {
+    const payload = JSON.stringify({
+      type: 'excalidraw', version: SCENE_VERSION,
+      elements: [
+        { id: 'a', type: 'arrow', x: 0, y: 0, points: [[0, 0], [100, 50]] },
+        { id: 't', type: 'text', x: 0, y: 0, text: 'a & <b> 😀' },
+        { id: 'i', type: 'image', x: 0, y: 0, width: 80, height: 60, fileId: 'f1' },
+      ],
+      files: { f1: { id: 'f1', mimeType: 'image/png', dataURL: 'data:image/png;base64,AAAA' } },
+    })
+    expect(parse(renderSceneSvg(payload)).querySelector('parsererror')).toBeNull()
   })
 })

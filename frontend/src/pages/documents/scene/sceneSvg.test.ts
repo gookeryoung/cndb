@@ -154,3 +154,17 @@ describe('内嵌图片与异常尺寸', () => {
     expect(svg).toContain('scale(')
   })
 })
+
+describe('SVG well-formedness（箭头/线不能有重复 fill）', () => {
+  it.each([
+    ['arrow', { id: 'a', type: 'arrow', x: 0, y: 0, points: [[0, 0], [100, 50]] }],
+    ['line', { id: 'l', type: 'line', x: 0, y: 0, points: [[0, 0], [50, 0]] }],
+    ['freedraw', { id: 'f', type: 'freedraw', x: 0, y: 0, points: [[0, 0], [1, 2]] }],
+  ])('%s 的 path 只带一个 fill 属性', (_name, element) => {
+    const svg = renderSceneSvg(scene(element))
+    for (const tag of svg.match(/<path[^>]*>/g) ?? []) {
+      // 重复 fill 会让整份 SVG 变成非法 XML（浏览器裂图的根因）
+      expect(tag.match(/\bfill=/g)?.length ?? 0).toBe(1)
+    }
+  })
+})

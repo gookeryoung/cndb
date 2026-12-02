@@ -153,7 +153,11 @@ function renderElement(element: SceneElement, files?: Record<string, SceneFile>)
   const fill = String(element.backgroundColor ?? 'transparent') || 'transparent'
   const strokeWidth = Math.max(num(element.strokeWidth, 2), 0.5)
   const opacity = clamp01(num(element.opacity, 100) / 100)
+  // 形状：描边 + 填充 + 透明度
   const common = `stroke="${escapeXml(stroke)}" stroke-width="${strokeWidth}" fill="${escapeXml(fill)}" opacity="${opacity}"`
+  // 线 / 箭头 / 自由绘制：不能带 fill（否则与模板里的 fill="none" 重复，整份 SVG
+  // 变成非法 XML，查看态直接裂图；2026-12-12 定位到含箭头的白板必现）
+  const strokeOnly = `stroke="${escapeXml(stroke)}" stroke-width="${strokeWidth}" opacity="${opacity}"`
 
   const x = num(element.x)
   const y = num(element.y)
@@ -178,13 +182,13 @@ function renderElement(element: SceneElement, files?: Record<string, SceneFile>)
         .map((p, i) => `${i === 0 ? 'M' : 'L'}${x + num(p[0])} ${y + num(p[1])}`)
         .join(' ')
       const marker = element.type === 'arrow' ? ' marker-end="url(#cn-scene-arrow)"' : ''
-      return `<path d="${d}" fill="none" ${common}${marker} />`
+      return `<path d="${d}" fill="none" ${strokeOnly}${marker} />`
     }
     case 'freedraw': {
       const points = Array.isArray(element.points) ? element.points : []
       if (points.length === 0) return ''
       const d = points.map((p, i) => `${i === 0 ? 'M' : 'L'}${x + num(p[0])} ${y + num(p[1])}`).join(' ')
-      return `<path d="${d}" fill="none" ${common} stroke-linecap="round" stroke-linejoin="round" />`
+      return `<path d="${d}" fill="none" ${strokeOnly} stroke-linecap="round" stroke-linejoin="round" />`
     }
     case 'text': {
       const text = String(element.text ?? '')

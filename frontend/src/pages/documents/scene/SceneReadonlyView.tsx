@@ -166,14 +166,18 @@ export default function SceneReadonlyView({
         </div>
       ) : (
         <div className="cn-scene-view-canvas" data-testid={`${testIdPrefix}-canvas`}>
-          {imageFailed || !imageUrl ? (
+          {imageFailed ? (
             <Alert
               type="warning"
               showIcon
               data-testid={`${testIdPrefix}-image-failed`}
               message="白板预览渲染失败"
-              description="可能是内嵌图片过大或内容含无法解析的字符；白板数据本身未丢失，可尝试切换底色或下载 SVG 查看。"
+              description="白板数据本身未丢失：可点右上角下载 SVG 查看；若仍失败请反馈这份白板。"
             />
+          ) : !imageUrl ? (
+            <span className="cn-scene-view-loading" data-testid={`${testIdPrefix}-image-loading`}>
+              正在生成预览…
+            </span>
           ) : (
             <img
               src={imageUrl}
