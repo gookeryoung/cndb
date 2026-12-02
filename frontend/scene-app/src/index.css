@@ -130,22 +130,54 @@ body,
   background: var(--color-surface-primary-container);
 }
 
-.cn-scene-help-popover {
-  width: 380px;
-  max-height: min(70vh, 520px);
-  overflow: auto;
+/* 帮助：居中对话框（覆盖画布），比挂在小按钮旁的浮层更不容易被裁切 */
+.cn-scene-help-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgb(0 0 0 / 40%);
 }
 
-/* 复用引擎 HelpDialog 的 island / shortcut / keycap 类，保持与原帮助弹窗同风格 */
+.cn-scene-help-dialog {
+  width: min(760px, 100%);
+  max-height: min(82vh, 600px);
+  overflow: auto;
+  padding: 16px;
+  border: 1px solid var(--dialog-border-color, var(--default-border-color));
+  border-radius: var(--border-radius-lg);
+  background: var(--island-bg-color);
+  color: var(--color-on-surface);
+  box-shadow: var(--shadow-island);
+}
+
+.cn-scene-help-dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.cn-scene-help-dialog-head h3 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
 .cn-scene-help-grid {
   display: grid;
-  grid-template-columns: 1fr;
-  gap: 0.75rem;
-  margin-bottom: 0.5rem;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
 }
 
-.cn-scene-help-grid .HelpDialog__island h4 {
-  margin: 0 0 0.5rem;
+@media (max-width: 720px) {
+  .cn-scene-help-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 .cn-scene-help-close {
