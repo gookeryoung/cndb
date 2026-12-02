@@ -34,12 +34,10 @@ import {
 import {
   CopyOutlined,
   DeleteOutlined,
-  DownOutlined,
   DownloadOutlined,
   FileTextOutlined,
   HolderOutlined,
   PlusOutlined,
-  RightOutlined,
   SaveOutlined,
   SnippetsOutlined,
   UnorderedListOutlined,
@@ -48,11 +46,14 @@ import {
 
 import { BUILTIN_TEMPLATE_LABELS, contentTemplateApi, exportTemplateApi } from '@/api'
 import type { BuiltinContentTemplate, ContentTemplateItem, ContentTemplateList } from '@/api'
-import CnListMeta from '@/components/CnListMeta'
 import MarkdownLiveEditor, { type MarkdownEditorMode } from '@/components/Document/MarkdownLiveEditor'
 import MarkdownPreview from '@/components/Document/MarkdownPreview'
+import PageHead from '@/components/PageHead'
 import SectionBox from '@/components/SectionBox'
+import TemplateGroupHeader from '@/components/Template/TemplateGroupHeader'
 import TemplateListBox from '@/components/Template/TemplateListBox'
+import TemplateRow from '@/components/Template/TemplateRow'
+import TemplateSplit from '@/components/Template/TemplateSplit'
 import {
   contentTemplateFileName,
   contentTemplateFileText,
@@ -468,70 +469,52 @@ export default function ContentTemplatePanel() {
     setCollapsed(groups => ({ ...groups, [key]: !groups[key] }))
 
   const groupHeader = (key: string, label: string, count: number, testId: string) => (
-    <button
-      type="button"
-      className="cn-doc-tpl-group"
-      aria-expanded={!collapsed[key]}
-      data-testid={testId}
-      onClick={() => toggleGroup(key)}
-    >
-      <span className="cn-doc-tpl-group-title">
-        {collapsed[key] ? <RightOutlined /> : <DownOutlined />}
-        {label}
-      </span>
-      <span>{count}</span>
-    </button>
+    <TemplateGroupHeader
+      label={label}
+      count={count}
+      collapsed={!!collapsed[key]}
+      onToggle={() => toggleGroup(key)}
+      testId={testId}
+    />
   )
 
   const builtinRowNode = (template: BuiltinContentTemplate) => {
     const active = template.ref === selectedRef
     return (
-      <div
+      <TemplateRow
         key={template.ref}
-        role="button"
-        tabIndex={0}
-        data-testid={`content-template-builtin-${template.key}`}
-        className={['cn-qc-row', 'cn-qc-row--selectable', active ? 'cn-qc-row--active' : '']
-          .filter(Boolean)
-          .join(' ')}
+        active={active}
+        icon={template.icon || <FileTextOutlined />}
+        title={template.name}
+        tags={<Tag>内置</Tag>}
+        description={template.description || `${template.content_markdown.length} 字符`}
+        testId={`content-template-builtin-${template.key}`}
         onClick={() => select(template.ref)}
-        onKeyDown={e => {
-          if (e.key === 'Enter' || e.key === ' ') select(template.ref)
-        }}
-      >
-        <CnListMeta
-          avatar={template.icon || <FileTextOutlined />}
-          title={
-            <span className="cn-doc-tpl-row-title">
-              <Text strong={active}>{template.name}</Text>
-              <Tag>内置</Tag>
-            </span>
-          }
-          description={template.description || `${template.content_markdown.length} 字符`}
-        />
-      </div>
+      />
     )
   }
 
   const customRowNode = (item: ContentTemplateItem, index: number) => {
     const active = customRef(item.id) === selectedRef
     return (
-      <div
+      <TemplateRow
         key={item.id}
-        role="button"
-        tabIndex={0}
+        active={active}
         draggable
-        data-testid={`content-template-row-${item.id}`}
-        data-drag-over={dropIndex === index ? 'true' : undefined}
-        className={[
-          'cn-qc-row cn-qc-row--selectable cn-qc-row--draggable',
-          active ? 'cn-qc-row--active' : '',
-          dropIndex === index && dragIndex !== index ? 'cn-qc-row--drop' : '',
-        ].filter(Boolean).join(' ')}
-        onClick={() => select(customRef(item.id))}
-        onKeyDown={e => {
-          if (e.key === 'Enter' || e.key === ' ') select(customRef(item.id))
-        }}
+        // 抓手必须排在内容之前（TemplateRow 的 prefix 槽位），拖拽生命周期仍由本页持有
+        prefix={
+          <span className="cn-qc-row-handle" aria-hidden data-testid={`content-template-handle-${item.id}`}>
+            <HolderOutlined />
+          </span>
+        }
+        icon={<FileTextOutlined />}
+        title={item.name}
+        description={item.description || `${item.content_markdown.length} 字符`}
+        testId={`content-template-row-${item.id}`}
+        className={['cn-qc-row--draggable', dropIndex === index && dragIndex !== index ? 'cn-qc-row--drop' : '']
+          .filter(Boolean)
+          .join(' ')}
+        dataAttrs={{ 'data-drag-over': dropIndex === index ? 'true' : undefined }}
         onDragStart={() => setDragIndex(index)}
         onDragEnd={() => {
           setDragIndex(null)
@@ -546,16 +529,8 @@ export default function ContentTemplatePanel() {
           e.preventDefault()
           onDropRow(index)
         }}
-      >
-        <span className="cn-qc-row-handle" aria-hidden data-testid={`content-template-handle-${item.id}`}>
-          <HolderOutlined />
-        </span>
-        <CnListMeta
-          avatar={<FileTextOutlined />}
-          title={item.name}
-          description={item.description || `${item.content_markdown.length} 字符`}
-        />
-      </div>
+        onClick={() => select(customRef(item.id))}
+      />
     )
   }
 
@@ -622,58 +597,56 @@ export default function ContentTemplatePanel() {
       data-testid="document-content-templates-page"
       data-ready={listsReady ? 'true' : 'false'}
     >
-      <header className="cn-page-head">
-        <div className="cn-page-head-main">
-          <span className="cn-page-head-icon" aria-hidden><SnippetsOutlined /></span>
-          <div className="cn-page-head-text">
-            <h1 className="cn-page-head-title">内容模板</h1>
-            <div className="cn-page-head-sub">「从模板新建」套用的 Markdown 正文骨架；与「导出模板」（Word / PDF 排版）互不影响</div>
-          </div>
-        </div>
-        <div className="cn-page-head-actions">
-          <input
-            ref={importInputRef}
-            type="file"
-            accept=".json,application/json"
-            style={{ display: 'none' }}
-            data-testid="content-template-import-input"
-            onChange={e => {
-              const file = e.target.files?.[0]
-              if (file) void importFromFile(file)
-            }}
-          />
-          <Button
-            icon={<UploadOutlined />}
-            data-testid="content-template-import"
-            loading={importing}
-            onClick={() => importInputRef.current?.click()}
-          >
-            导入
-          </Button>
-          <Tooltip title="把本工作区全部自定义内容模板导出为一个 JSON 文件">
+      <PageHead
+        icon={<SnippetsOutlined />}
+        title="内容模板"
+        subtitle="「从模板新建」套用的 Markdown 正文骨架；与「导出模板」（Word / PDF 排版）互不影响"
+        actions={
+          <>
+            <input
+              ref={importInputRef}
+              type="file"
+              accept=".json,application/json"
+              style={{ display: 'none' }}
+              data-testid="content-template-import-input"
+              onChange={e => {
+                const file = e.target.files?.[0]
+                if (file) void importFromFile(file)
+              }}
+            />
             <Button
-              icon={<DownloadOutlined />}
-              data-testid="content-template-export-all"
-              disabled={items.length === 0}
-              onClick={exportAll}
+              icon={<UploadOutlined />}
+              data-testid="content-template-import"
+              loading={importing}
+              onClick={() => importInputRef.current?.click()}
             >
-              导出全部
+              导入
             </Button>
-          </Tooltip>
-          <Button
-            type="primary"
-            icon={<PlusOutlined />}
-            data-testid="content-template-create"
-            loading={createMut.isPending}
-            onClick={() => createMut.mutate()}
-          >
-            新建模板
-          </Button>
-        </div>
-      </header>
+            <Tooltip title="把本工作区全部自定义内容模板导出为一个 JSON 文件">
+              <Button
+                icon={<DownloadOutlined />}
+                data-testid="content-template-export-all"
+                disabled={items.length === 0}
+                onClick={exportAll}
+              >
+                导出全部
+              </Button>
+            </Tooltip>
+            <Button
+              type="primary"
+              icon={<PlusOutlined />}
+              data-testid="content-template-create"
+              loading={createMut.isPending}
+              onClick={() => createMut.mutate()}
+            >
+              新建模板
+            </Button>
+          </>
+        }
+      />
 
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: SPACE.md, alignItems: 'flex-start' }}>
-        <div style={{ flex: '1 1 260px', minWidth: 0 }}>
+      <TemplateSplit
+        sidebar={
           <TemplateListBox
             icon={<UnorderedListOutlined />}
             count={totalCount}
@@ -699,19 +672,13 @@ export default function ContentTemplatePanel() {
             {!collapsed.builtin &&
               builtinCategories.map(category => (
                 <div key={category.key} data-testid={`content-template-category-${category.key}`}>
-                  <button
-                    type="button"
-                    className="cn-doc-tpl-group"
-                    aria-expanded={!collapsed[category.key]}
-                    data-testid={`content-template-category-toggle-${category.key}`}
-                    onClick={() => toggleGroup(category.key)}
-                  >
-                    <span className="cn-doc-tpl-group-title">
-                      {collapsed[category.key] ? <RightOutlined /> : <DownOutlined />}
-                      {category.name}
-                    </span>
-                    <span>{category.templates.length}</span>
-                  </button>
+                  <TemplateGroupHeader
+                    label={category.name}
+                    count={category.templates.length}
+                    collapsed={!!collapsed[category.key]}
+                    onToggle={() => toggleGroup(category.key)}
+                    testId={`content-template-category-toggle-${category.key}`}
+                  />
                   {!collapsed[category.key] && category.templates.map(builtinRowNode)}
                 </div>
               ))}
@@ -725,9 +692,8 @@ export default function ContentTemplatePanel() {
                 items.map(customRowNode)
               ))}
           </TemplateListBox>
-        </div>
-
-        <div style={{ flex: '2 1 480px', minWidth: 0 }}>
+        }
+        detail={
           <SectionBox
             title={
               selectedCustom != null
@@ -915,8 +881,8 @@ export default function ContentTemplatePanel() {
               </Space>
             )}
           </SectionBox>
-        </div>
-      </div>
+        }
+      />
 
       <Modal
         open={pendingSwitch != null}

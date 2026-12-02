@@ -23,15 +23,18 @@ import {
   Segmented, Select, Space, Switch, Tag, Tooltip, Typography,
 } from 'antd'
 import {
-  CopyOutlined, DeleteOutlined, DownloadOutlined, DownOutlined, EyeInvisibleOutlined, EyeOutlined,
-  FilePdfOutlined, FileTextOutlined, FileWordOutlined, PlusOutlined, RightOutlined, SaveOutlined,
+  CopyOutlined, DeleteOutlined, DownloadOutlined, EyeInvisibleOutlined, EyeOutlined,
+  FilePdfOutlined, FileTextOutlined, FileWordOutlined, PlusOutlined, SaveOutlined,
   SnippetsOutlined, StarOutlined, UnorderedListOutlined, UploadOutlined,
 } from '@ant-design/icons'
 import { workspaceApi, exportTemplateApi } from '@/api'
 import type { ExportTemplateConfig, ExportTemplateItem } from '@/api'
-import CnListMeta from '@/components/CnListMeta'
+import PageHead from '@/components/PageHead'
 import SectionBox from '@/components/SectionBox'
+import TemplateGroupHeader from '@/components/Template/TemplateGroupHeader'
 import TemplateListBox from '@/components/Template/TemplateListBox'
+import TemplateRow from '@/components/Template/TemplateRow'
+import TemplateSplit from '@/components/Template/TemplateSplit'
 import { SPACE } from '@/theme/tokens'
 import {
   parseTemplateFile,
@@ -468,69 +471,64 @@ export default function ExportTemplatePanel() {
   }
 
   const pageHead = (
-    <header className="cn-page-head">
-      <div className="cn-page-head-main">
-        <span className="cn-page-head-icon" aria-hidden>
-          <SnippetsOutlined />
+    <PageHead
+      icon={<SnippetsOutlined />}
+      title="导出模板"
+      meta={
+        <span
+          title="左侧模板清单、右侧排版配置（预览可收起）；一份模板同时作用于 Word 与 PDF。内置模板只读，可另存为自定义或导出 JSON；未指定模板时按「工作区默认 → 研究报告」导出。"
+        >
+          左侧模板清单（分组可折叠）、右侧排版配置（预览可收起）；一份模板同时作用于 Word 与 PDF。
+          内置模板只读，可另存为自定义或导出 JSON；未指定模板时按「工作区默认 → 研究报告」导出。
         </span>
-        <div className="cn-page-head-text">
-          <h1 className="cn-page-head-title">导出模板</h1>
-          <div className="cn-page-head-sub">
-            <span
-              className="cn-page-head-meta"
-              title="左侧模板清单、右侧排版配置（预览可收起）；一份模板同时作用于 Word 与 PDF。内置模板只读，可另存为自定义或导出 JSON；未指定模板时按「工作区默认 → 研究报告」导出。"
-            >
-              左侧模板清单（分组可折叠）、右侧排版配置（预览可收起）；一份模板同时作用于 Word 与 PDF。
-              内置模板只读，可另存为自定义或导出 JSON；未指定模板时按「工作区默认 → 研究报告」导出。
+      }
+      actions={
+        <>
+          <input
+            ref={importInputRef}
+            type="file"
+            accept=".json,application/json"
+            hidden
+            data-testid="template-import-input"
+            onChange={event => {
+              const file = event.target.files?.[0]
+              event.target.value = ''
+              if (file) void importTemplates(file)
+            }}
+          />
+          <Tooltip title={canEdit ? '从模板文件（JSON）导入，可一次导入多个' : '仅工作区所有者 / 编辑者可以导入模板'}>
+            <span>
+              <Button
+                icon={<UploadOutlined />}
+                data-testid="template-import-btn"
+                loading={importing}
+                disabled={!canEdit}
+                onClick={() => importInputRef.current?.click()}
+              >
+                导入
+              </Button>
             </span>
-          </div>
-        </div>
-      </div>
-      <div className="cn-page-head-actions">
-        <input
-          ref={importInputRef}
-          type="file"
-          accept=".json,application/json"
-          hidden
-          data-testid="template-import-input"
-          onChange={event => {
-            const file = event.target.files?.[0]
-            event.target.value = ''
-            if (file) void importTemplates(file)
-          }}
-        />
-        <Tooltip title={canEdit ? '从模板文件（JSON）导入，可一次导入多个' : '仅工作区所有者 / 编辑者可以导入模板'}>
-          <span>
-            <Button
-              icon={<UploadOutlined />}
-              data-testid="template-import-btn"
-              loading={importing}
-              disabled={!canEdit}
-              onClick={() => importInputRef.current?.click()}
-            >
-              导入
-            </Button>
-          </span>
-        </Tooltip>
-        <Tooltip title={canEdit ? '从内置预设新建一份自定义模板' : '仅工作区所有者 / 编辑者可以新建模板'}>
-          <span>
-            <Button
-              type="primary"
-              icon={<PlusOutlined />}
-              data-testid="template-create-btn"
-              disabled={!canEdit}
-              onClick={() => {
-                setCreateName('')
-                setCreatePreset('research')
-                setCreateOpen(true)
-              }}
-            >
-              新建模板
-            </Button>
-          </span>
-        </Tooltip>
-      </div>
-    </header>
+          </Tooltip>
+          <Tooltip title={canEdit ? '从内置预设新建一份自定义模板' : '仅工作区所有者 / 编辑者可以新建模板'}>
+            <span>
+              <Button
+                type="primary"
+                icon={<PlusOutlined />}
+                data-testid="template-create-btn"
+                disabled={!canEdit}
+                onClick={() => {
+                  setCreateName('')
+                  setCreatePreset('research')
+                  setCreateOpen(true)
+                }}
+              >
+                新建模板
+              </Button>
+            </span>
+          </Tooltip>
+        </>
+      }
+    />
   )
 
   if (!hasWorkspace) {
@@ -564,36 +562,23 @@ export default function ExportTemplatePanel() {
     const active = item.ref === selectedRef
     const isDefault = item.is_default || (!item.is_default && item.ref === defaultRef && item.source === 'custom')
     return (
-      <div
+      <TemplateRow
         key={item.ref}
-        role="button"
-        tabIndex={0}
-        data-testid={`template-item-${item.ref}`}
-        className={['cn-list-item', 'cn-qc-row', 'cn-qc-row--selectable', active ? 'cn-qc-row--active' : '']
-          .filter(Boolean)
-          .join(' ')}
+        active={active}
+        // 排序 / 选中态沿用既有 class：cn-list-item 提供行内外边距，行选中仍是 cn-qc-row--active
+        className="cn-list-item"
+        icon={<FileTextOutlined style={{ color: active ? 'var(--cn-brand-color)' : 'var(--cn-text-muted)' }} />}
+        title={item.name}
+        tags={
+          <>
+            {isDefault && <Tag color="blue">默认</Tag>}
+            {item.source === 'custom' && <Tag>自定义</Tag>}
+          </>
+        }
+        description={<span title={templateSummary(item.config)}>{templateSummary(item.config)}</span>}
+        testId={`template-item-${item.ref}`}
         onClick={() => selectTemplate(item.ref)}
-        onKeyDown={event => {
-          if (event.key === 'Enter' || event.key === ' ') {
-            event.preventDefault()
-            selectTemplate(item.ref)
-          }
-        }}
-      >
-        <div className="cn-list-item-main">
-          <CnListMeta
-            avatar={<FileTextOutlined style={{ color: active ? 'var(--cn-brand-color)' : 'var(--cn-text-muted)' }} />}
-            title={
-              <span className="cn-doc-tpl-row-title">
-                <Text strong={active}>{item.name}</Text>
-                {isDefault && <Tag color="blue">默认</Tag>}
-                {item.source === 'custom' && <Tag>自定义</Tag>}
-              </span>
-            }
-            description={<span title={templateSummary(item.config)}>{templateSummary(item.config)}</span>}
-          />
-        </div>
-      </div>
+      />
     )
   }
 
@@ -1258,21 +1243,17 @@ export default function ExportTemplatePanel() {
     <>
       {pageHead}
 
-      <div className="cn-doc-tpl-split" data-testid="template-panel">
+      <TemplateSplit
+        testId="template-panel"
+        sidebar={
         <TemplateListBox icon={<UnorderedListOutlined />} count={items.length} testId="template-list">
-          <button
-            type="button"
-            className="cn-doc-tpl-group"
-            aria-expanded={!collapsedGroups.custom}
-            data-testid="template-group-custom"
-            onClick={() => setCollapsedGroups(groups => ({ ...groups, custom: !groups.custom }))}
-          >
-            <span className="cn-doc-tpl-group-title">
-              {collapsedGroups.custom ? <RightOutlined /> : <DownOutlined />}
-              自定义模板
-            </span>
-            <span>{customs.length}</span>
-          </button>
+          <TemplateGroupHeader
+            label="自定义模板"
+            count={customs.length}
+            collapsed={collapsedGroups.custom}
+            onToggle={() => setCollapsedGroups(groups => ({ ...groups, custom: !groups.custom }))}
+            testId="template-group-custom"
+          />
           {!collapsedGroups.custom && (
             customs.length === 0 ? (
               <div className="cn-doc-tpl-empty">
@@ -1282,23 +1263,18 @@ export default function ExportTemplatePanel() {
               customs.map(rowNode)
             )
           )}
-          <button
-            type="button"
-            className="cn-doc-tpl-group"
-            aria-expanded={!collapsedGroups.builtin}
-            data-testid="template-group-builtin"
-            onClick={() => setCollapsedGroups(groups => ({ ...groups, builtin: !groups.builtin }))}
-          >
-            <span className="cn-doc-tpl-group-title">
-              {collapsedGroups.builtin ? <RightOutlined /> : <DownOutlined />}
-              内置模板
-            </span>
-            <span>{builtins.length}</span>
-          </button>
+          <TemplateGroupHeader
+            label="内置模板"
+            count={builtins.length}
+            collapsed={collapsedGroups.builtin}
+            onToggle={() => setCollapsedGroups(groups => ({ ...groups, builtin: !groups.builtin }))}
+            testId="template-group-builtin"
+          />
           {!collapsedGroups.builtin && builtins.map(rowNode)}
         </TemplateListBox>
-
-        {draft ? (
+        }
+        detail={
+        draft ? (
           <div
             className={[
               'cn-doc-tpl-detail-area',
@@ -1361,7 +1337,7 @@ export default function ExportTemplatePanel() {
             <Empty description="选择一个模板开始配置" />
           </SectionBox>
         )}
-      </div>
+      />
 
       <Modal
         title="新建模板"
