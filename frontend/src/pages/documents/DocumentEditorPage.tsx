@@ -2178,6 +2178,7 @@ export default function DocumentEditorPage() {
                       onChange={setContent}
                       onPasteImages={handlePasteImages}
                       onShortcut={applyEditorShortcut}
+                      wikilinkTargets={treeQuery.data ?? []}
                     />
                   </Suspense>
                   <div className="cn-doc-stats" data-testid="doc-stats">{formatStatsLabel(stats)}</div>
@@ -2217,6 +2218,7 @@ export default function DocumentEditorPage() {
                     onChange={setContent}
                     onPasteImages={handlePasteImages}
                     onShortcut={applyEditorShortcut}
+                    wikilinkTargets={treeQuery.data ?? []}
                   />
                 </Suspense>
                 <div className="cn-doc-stats" data-testid="doc-stats">{formatStatsLabel(stats)}</div>

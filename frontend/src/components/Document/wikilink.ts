@@ -83,3 +83,43 @@ export function parseWikilinkHref(href: string): string | null {
     return null
   }
 }
+
+// ── `[[` 补全候选（编辑器用；纯函数便于单测） ─────────────────────
+//
+// 只列「可被引用的文档」：文件夹不是文档，不能作为双链目标
+// （与后端 /links、/backlinks、知识图谱的 is_folder 过滤同口径）。
+
+export interface WikilinkTarget {
+  id: number | string
+  title: string
+  is_folder?: boolean
+}
+
+export interface WikilinkOption {
+  label: string
+  apply: string
+  type: 'text'
+}
+
+export function buildWikilinkOptions(
+  targets: readonly WikilinkTarget[],
+  typed: string,
+): WikilinkOption[] {
+  const needle = typed.trim().toLocaleLowerCase()
+  const seen = new Set<string>()
+  const options: WikilinkOption[] = []
+  for (const target of targets) {
+    const title = target.title?.trim()
+    if (!title || target.is_folder || seen.has(title)) continue
+    seen.add(title)
+    // 替换从 `[[` 起的整段，Accept 后直接得到完整双链
+    options.push({ label: title, apply: `[[${title}]]`, type: 'text' })
+  }
+  options.sort((a, b) => {
+    const aPrefix = needle && a.label.toLocaleLowerCase().startsWith(needle) ? 0 : 1
+    const bPrefix = needle && b.label.toLocaleLowerCase().startsWith(needle) ? 0 : 1
+    if (aPrefix !== bPrefix) return aPrefix - bPrefix
+    return a.label.localeCompare(b.label, 'zh-CN')
+  })
+  return options
+}

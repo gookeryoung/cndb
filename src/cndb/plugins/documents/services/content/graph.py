@@ -99,6 +99,8 @@ def build_link_graph(
         Document.is_deleted == False,  # noqa: E712
         # ADR 0203 I4：场景（白板）不进知识图谱——既不建节点也不建边。
         Document.content_type.not_in(scene_excluded_types()),
+        # 文件夹不是文档：既不能作为节点，也不能作为 [[双链]] 目标。
+        Document.is_folder == False,  # noqa: E712
     ]
     if not admin:
         filters.append(visibility.visible_condition(db, workspace_id, user, is_admin=False))
@@ -124,6 +126,7 @@ def build_link_graph(
             select(Document.title).where(
                 Document.workspace_id == workspace_id,
                 Document.is_deleted == False,  # noqa: E712
+                Document.is_folder == False,  # noqa: E712
             )
         )
         .scalars()
@@ -132,6 +135,18 @@ def build_link_graph(
     # 只取可见文档标题（与上面的 all_titles 区分）：判断「窗口外」时不能用
     # all_titles，否则会把「不可见」也算成「被截断」，泄漏他人草稿的存在性。
     visible_titles = all_titles if admin else set(db.execute(select(Document.title).where(*filters)).scalars().all())
+    # 文件夹标题单独记一份：`[[文件夹]]` 不建边、不建断链节点（文件夹不是可引用文档）。
+    folder_titles = set(
+        db.execute(
+            select(Document.title).where(
+                Document.workspace_id == workspace_id,
+                Document.is_deleted == False,  # noqa: E712
+                Document.is_folder == True,  # noqa: E712
+            )
+        )
+        .scalars()
+        .all()
+    )
 
     nodes: list[dict[str, Any]] = [
         {
@@ -190,6 +205,8 @@ def build_link_graph(
             target_title = link["target"]
             if not target_title:
                 continue  # [[#锚点]] 无目标标题，不构成跨文档边
+            if target_title in folder_titles:
+                continue  # 文件夹不可引用：不画边，也不生成断链节点
             target_id = title_index.get(target_title)
             if target_id is None and target_title in all_titles:
                 # 两种情况都落在这里：文档存在于窗口外（被 max_nodes 截断），

@@ -25,6 +25,7 @@ import {
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
 import { syntaxTree } from '@codemirror/language'
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
+import { autocompletion, type CompletionContext, type CompletionResult } from '@codemirror/autocomplete'
 import { Input } from 'antd'
 import type { TextAreaRef } from 'antd/es/input/TextArea'
 
@@ -32,6 +33,7 @@ import { loadFileObjectUrl } from '@/hooks/useFileObjectUrl'
 import { highlightCode } from './codeHighlight'
 import { continueMarkupSingleLine } from './markdownEnter'
 import { parseImageRef } from './imageRef'
+import { buildWikilinkOptions, type WikilinkTarget } from './wikilink'
 import { parseMdTable, type MdTable, type MdTableAlign } from './mdTable'
 import { parseTableRef } from './tableRef'
 import { subscribeRefNames, tableRefBadge } from './tableRefNames'
@@ -64,6 +66,8 @@ interface MarkdownLiveEditorProps {
   onPasteImages?: (files: File[]) => void
   /** Ctrl/Cmd+F/H/B/I/K */
   onShortcut?: (action: MarkdownEditorShortcut) => void
+  /** `[[` 双链候选（当前工作区文档；文件夹由候选构造层排除） */
+  wikilinkTargets?: readonly WikilinkTarget[]
   style?: CSSProperties
   /** React 19 ref-as-prop：暴露 getSelection / setSelection / focus / revealOffset */
   ref?: Ref<MarkdownEditorHandle>
@@ -675,7 +679,19 @@ const editorTheme = EditorView.theme({
 
 const EDITOR_STYLE: CSSProperties = { flex: 1, minHeight: 0, overflow: 'hidden' }
 
-function MarkdownLiveEditor({ value, mode, workspaceId, placeholder, onChange, onPasteImages, onShortcut, style, ref }: MarkdownLiveEditorProps) {
+function MarkdownLiveEditor({ value, mode, workspaceId, placeholder, onChange, onPasteImages, onShortcut, wikilinkTargets, style, ref }: MarkdownLiveEditorProps) {
+  const wikilinkTargetsRef = useRef<readonly WikilinkTarget[]>(wikilinkTargets ?? [])
+  wikilinkTargetsRef.current = wikilinkTargets ?? []
+
+  /** `[[` 触发补全：从 `[[` 起替换为完整 `[[标题]]` */
+  const wikilinkSource = (context: CompletionContext): CompletionResult | null => {
+    const match = context.matchBefore(/\[\[[^[\]\n]*$/)
+    if (!match) return null
+    const typed = match.text.slice(2)
+    const options = buildWikilinkOptions(wikilinkTargetsRef.current, typed)
+    if (options.length === 0) return null
+    return { from: match.from, options, filter: false }
+  }
   const hostRef = useRef<HTMLDivElement>(null)
   const viewRef = useRef<EditorView | null>(null)
   const taRef = useRef<TextAreaRef>(null)
@@ -759,6 +775,7 @@ function MarkdownLiveEditor({ value, mode, workspaceId, placeholder, onChange, o
         imageContext.of(workspaceId),
         tableRefContext.of(workspaceId),
         cmPlaceholder(placeholder ?? ''),
+        autocompletion({ override: [wikilinkSource] }),
         EditorView.updateListener.of(update => {
           if (update.docChanged) onChangeRef.current(update.state.doc.toString())
         }),

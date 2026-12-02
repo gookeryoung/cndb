@@ -281,13 +281,12 @@ class TestLinkGraph:
         second = client.get(API.format(wid=wid) + "/links/graph", headers=auth_headers).json()
         assert next(n for n in second["nodes"] if n["id"] == a["id"])["tag"] == "失效标签"
 
-    def test_folder_node_marked(self, client, auth_headers):
-        """文件夹也是节点（链接目标可为文件夹），前端据此跳目录列表而非编辑器."""
+    def test_folder_is_not_a_graph_node(self, client, auth_headers):
+        """文件夹不是可引用文档：不进节点，[[文件夹]] 按断链处理."""
         wid = _ws(client, auth_headers, "图谱文件夹")
         _create(client, wid, auth_headers, "资料夹", is_folder=True)
-        _create(client, wid, auth_headers, "正文文档", "[[资料夹]]")
+        doc = _create(client, wid, auth_headers, "正文文档", "[[资料夹]]")
         _reset_cache()
         payload = client.get(API.format(wid=wid) + "/links/graph", headers=auth_headers).json()
-        folder = next(node for node in payload["nodes"] if node["title"] == "资料夹")
-        assert folder["is_folder"] is True
-        assert folder["content_type"] == "folder"
+        assert all(node["title"] != "资料夹" for node in payload["nodes"])
+        assert all(edge["source"] != doc["id"] for edge in payload["edges"])

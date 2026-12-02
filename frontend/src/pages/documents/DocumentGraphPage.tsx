@@ -130,7 +130,6 @@ type ColorBy = 'type' | 'tag' | 'folder'
 const COLOR_BY_OPTIONS: { value: ColorBy; label: string }[] = [
   { value: 'type', label: '按类型' },
   { value: 'tag', label: '按标签' },
-  { value: 'folder', label: '按文件夹' },
 ]
 
 /** 色板（0191 C7）：tag / folder 维度的固定 8 色，中间明度色，浅色深色主题都可读。
