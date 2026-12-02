@@ -116,19 +116,44 @@ Related: `src/cndb/plugins/documents/kinds.py`、`src/cndb/plugins/documents/mod
 **前端**：体裁分派、只读渲染、编辑保存、Mermaid 渲染、失败降级。
 **门禁**：`make check-build`（Chrome 81 + bundle budget）、`make test`、相关 e2e。
 
+## 9. P0 技术 spike 结论（2026-12-03 实测）
+
+环境：node v25.2.1 / pnpm 12.18.0 / vite 7 / bpmn-js 18.33.1 / mermaid 11.17.2；构建参数 `target: 'chrome81'`、`cssTarget: 'chrome81'`。
+
+**体积**（app 模式，含 CSS 与字体资源）：
+
+| 产物 | raw | gzip -9 |
+|---|---|---|
+| bpmn NavigatedViewer（只读查看器） | 199.70 KB | 58.16 KB |
+| bpmn Modeler（编辑器） | 582.72 KB | 169.94 KB |
+| bpmn CSS（diagram-js + bpmn-js + bpmn.css） | 32.85 KB | 6.33 KB |
+| bpmn-font woff2 | 13.20 KB | — |
+| mermaid 全部 chunk（57 个） | 3365 KB | 953 KB |
+
+查看器 58 KB gzip、编辑器 170 KB gzip，与现有 DocumentEditorPage（预算 150 KB）/ CodeMirror（预算 132 KB）同量级，作为独立 lazy chunk 可接受。**Mermaid 不能按「按图类型懒加载」估算**：`mermaid.core` / `flowDiagram` / `sequenceDiagram` 任一入口的静态闭包都是全部 57 个 chunk / 952.5 KB gzip，必须按 953 KB 单列预算。
+
+**Chrome 81**：
+
+- JS 语法：esbuild `--target=chrome81` 对三个产物全部通过；无 `??=` / `||=` / `&&=` / `.at(`。
+- JS API 需补 3 个 polyfill：`structuredClone`（`diagram-js/lib/core/Canvas.js:1284` 的 `Canvas.prototype.viewbox()` 无 typeof 守卫直接调用，查看器一加载即触发）、`Object.hasOwn`（`domify@3.0.0/index.js:61`）、`replaceAll`（仅 mermaid）。core-js 3.51.0 实测 gzip：structuredClone 19.9 KB + hasOwn 6.5 KB + replaceAll 11.1 KB ≈ 38 KB，须与 bpmn / mermaid chunk 同批懒加载。
+- CSS：bpmn 官方 CSS 含 4 处 `:focus-visible` 与 3 处 `color-mix()`（`--lasso-fill-color` / `--search-preselected-background-color` / `--snap-line-stroke-color`，均不在 `@supports` 内）；主站 `check-browser-compat` 对两者都是 hard fail。`frontend/scene-app/postcss.chrome81.mjs` 已能降级 `:focus-visible`，但**不处理 color-mix**，需扩展后才能接入主站构建链。
+- 离线：bpmn-font 随构建落盘（选 `bpmn.css` 外链字体时只有 woff2 实际生效；`bpmn-embedded.css` 会把 CSS 撑到 136 KB gzip，不采用），bpmn-js / mermaid 无运行时外部请求 → I4 成立。
+
+**判定：有条件通过。** P1 开工前须先补齐三项前置：① `frontend/scene-app/postcss.chrome81.mjs` 增加 color-mix 降级并接入主站 postcss 链；② 三个 polyfill 进入 bpmn / mermaid 懒加载 chunk；③ mermaid 按 953 KB 单列 bundle 预算。
+
 ## 落地状态（随实现更新）
 
 | 期 | 状态 | 代码落点 | 测试 | 提交 |
 |---|---|---|---|---|
-| P0 | 未开始 | 计划：`frontend/package.json`、`frontend/scripts/` | spike 记录附本 ADR | — |
+| P0 | 已落地 | `docs/adr/0212-formal-diagrams.md`（第 9 节 spike 实测结论） | `docs/adr/0212-formal-diagrams.md`（同节记录的体积 / 兼容 / 离线数据） | PENDING_SHA |
 | P1 | 未开始 | 计划：`src/cndb/plugins/documents/kinds.py`、`services/bpmn/`、`frontend/src/pages/documents/bpmn/` | 计划：`tests/test_documents_bpmn*.py`、`frontend/src/pages/documents/bpmn/*.test.tsx` | — |
 | P2 | 未开始 | 计划：`BpmnEditor.tsx`、`DocumentEditorPage.tsx` | 计划：编辑器 / 保存链路用例 | — |
 | P3 | 未开始 | 计划：`frontend/src/components/Document/MermaidBlock.tsx` | 计划：Mermaid 渲染与降级用例 | — |
 
 ## 交接（会话结束更新）
 
-- 当前阶段：Proposed（2026-12-12 立项；待人工评审后转 Accepted）
-- 下一步：先做 P0 spike（Chrome 81 / 体积 / 离线资源），通过后按 P1 → P2 → P3 实施
+- 当前阶段：Proposed（2026-12-12 立项；2026-12-03 补 P0 spike 实测结论，待人工评审后转 Accepted）
+- 下一步：P0 spike 已完成（见第 9 节，结论「有条件通过」）。转 Accepted 后按 P1 → P2 → P3 实施，P1 开工前先补第 9 节列出的三项前置（color-mix 降级 / 3 个 polyfill / mermaid 953 KB 预算）
 - 已知坑：① bpmn-js / Mermaid 的浏览器兼容与体积必须先量，不能用「本地能跑」代替 `check-browser-compat` / `bundle:budget`；② 发布顺序必须后端先、前端后，否则旧前端会把 `bpmn` 当未知体裁只读（这是 fail-safe，不是 bug）；③ BPMN XML 绝不能解析外部实体；④ 导出 SVG 必须是白名单消毒后的产物；⑤ Mermaid 禁止 `securityLevel: 'loose'`。
 
 ## 决策记录（唯一决策台账）
@@ -142,5 +167,5 @@ Related: `src/cndb/plugins/documents/kinds.py`、`src/cndb/plugins/documents/mod
 | D5 | 校验位置 | 服务端权威 + 前端即时提示 | 与 scene D4 同口径；坏数据不进版本链 | 只做前端校验：可绕过 | `services/bpmn/validate.py`（计划） |
 | D6 | XML 安全 | 禁 DOCTYPE / ENTITY，限 2 MiB | 防 XXE / 实体膨胀 | 允许 DTD：无业务必要、风险高 | `services/bpmn/limits.py`（计划） |
 | D7 | 导出格式 | xml / svg / png；md / docx / pdf 400 | 正式图不是线性文本；SVG 白名单消毒后返回 | 转 PNG 再嵌 Word：丢失语义且实现重 | `routers/documents.py`（计划） |
-| D8 | 体积与兼容 | 编辑器 / 查看器 / Mermaid 各自 lazy chunk；P0 先量 | H31 首屏体积 + Chrome 81 基线 | 静态引入：首屏回退，CI 必红 | `frontend/src/pages/documents/bpmn/`（计划） |
+| D8 | 体积与兼容 | 编辑器 / 查看器 / Mermaid 各自 lazy chunk；P0 实测：查看器 58 KB gzip、编辑器 170 KB gzip、Mermaid 953 KB gzip（单图类型不降体积，须单列预算） | H31 首屏体积 + Chrome 81 基线；数据见第 9 节 | 静态引入：首屏回退，CI 必红；按图类型懒加载估算 Mermaid：实测静态闭包即全量 952.5 KB | `frontend/src/pages/documents/bpmn/`（计划） |
 | D9 | 部署形态 | 纯前端依赖，无新服务 | 离线包 / 容器 / Windows 一致；不引 JRE / 外部渲染 | Sidecar 渲染服务：运维与安全面变大 | `frontend/package.json`（计划） |
