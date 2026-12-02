@@ -6,7 +6,7 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { act, screen, waitFor, fireEvent, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
-import { Routes, Route, useLocation } from 'react-router-dom'
+import { Routes, Route, useLocation, useParams, Navigate } from 'react-router-dom'
 import MainLayout, { clampSiderWidth } from './MainLayout'
 import { renderProviders } from '@/test/render-providers'
 import { mockDocuments, mockTeam, mockUser, mockWorkspace, server } from '@/test/msw'
@@ -89,12 +89,6 @@ function TableSettingsStub() {
     return <div data-testid="table-settings-stub">{loc.pathname}</div>
 }
 
-/** 设计列表路由桩（ADR 0080：仅勾选设计的工作区落地段）；展示 search 供大纲定位断言 */
-function DesignsStub() {
-    const loc = useLocation()
-    return <div data-testid="designs-page-stub">{loc.pathname}{loc.search}</div>
-}
-
 /** 文档路由桩 —— 展示当前 pathname + query 供断言（?parent= 落在 search 上） */
 function DocumentsStub() {
     const loc = useLocation()
@@ -119,6 +113,20 @@ function WsSectionStub() {
     return <div data-testid="ws-section-stub">{loc.pathname}</div>
 }
 
+/** 工作区根桩：production 由 App.tsx 的 WorkspaceLanding 按 `workspaceLandingSegment` 落段
+ * （落段口径本身在 `workspaceModules.test.ts` 钉住）；本文件用到根路由的用例只有
+ * 「仅勾选文档的工作区」，故直接落到 /documents。 */
+function WorkspaceRootStub() {
+    const { wid } = useParams<{ wid: string }>()
+    return <Navigate to={`/w/${wid}/documents`} replace />
+}
+
+/** 已移除模块的旧深链（App.tsx 用 `<Navigate to=".." />` 回工作区根，测试桩显式拼绝对路径） */
+function RemovedModuleRedirect() {
+    const { wid } = useParams<{ wid: string }>()
+    return <Navigate to={`/w/${wid}`} replace />
+}
+
 /** 按真实路由结构渲染 MainLayout，初始落在指定路径（默认第一个工作区的表列表页） */
 function renderLayout(authUser: UserResponse, route = '/w/10/tables') {
     return renderProviders(
@@ -134,8 +142,6 @@ function renderLayout(authUser: UserResponse, route = '/w/10/tables') {
                 <Route path="w/:wid/tables/graph" element={<TableGraphStub />} />
                 <Route path="w/:wid/tables/:tid/change-requests" element={<ChangeRequestsStub />} />
                 <Route path="w/:wid/tables/:tid/settings" element={<TableSettingsStub />} />
-                <Route path="w/:wid/design" element={<DesignsStub />} />
-                <Route path="w/:wid/design/:designId" element={<DesignsStub />} />
                 <Route path="w/:wid/documents" element={<DocumentsStub />} />
                 <Route path="w/:wid/documents/:docId" element={<DocumentsStub />} />
                 <Route path="w/:wid/documents/change-requests" element={<DocumentsStub />} />
@@ -148,6 +154,11 @@ function renderLayout(authUser: UserResponse, route = '/w/10/tables') {
                 <Route path="w/:wid/analytics" element={<WsSectionStub />} />
                 <Route path="w/:wid/datasource" element={<WsSectionStub />} />
                 <Route path="w/:wid/pipelines" element={<WsSectionStub />} />
+                {/* 工作区根：旧深链被 App.tsx 的 Navigate 回这里后，再由落地段接力（I6） */}
+                <Route path="w/:wid" element={<WorkspaceRootStub />} />
+                {/* 设计模块已随 ADR 0211 移除：旧深链由 App.tsx 的 Navigate 回工作区根（I6） */}
+                <Route path="w/:wid/design" element={<RemovedModuleRedirect />} />
+                <Route path="w/:wid/design/*" element={<RemovedModuleRedirect />} />
                 <Route path="w" element={<HomeStub />} />
                 <Route path="teams" element={<TeamStub />} />
                 <Route path="teams/:tid" element={<TeamStub />} />
@@ -259,39 +270,13 @@ describe('MainLayout 顶部导航', () => {
         expect(screen.getByTestId('ws-nav-documents')).toHaveAttribute('aria-current', 'page')
     })
 
-    it('顶栏一级导航「设计」带设计数徽标，点击导航到设计模块', async () => {
-        server.use(http.get('/api/v1/workspaces/:wid/designs', () =>
-            HttpResponse.json([
-                { id: 20, workspace_id: 10, title: '四轮小车', kind: 'assembly' },
-                { id: 21, workspace_id: 10, title: '法兰板', kind: 'part' },
-            ])))
-        renderLayout(mockUser)
-
-        await waitFor(() => {
-            expect(screen.getByTestId('tables-page-stub')).toBeVisible()
-        })
-
-        // 徽标显示设计数（与数据表 / 文档同口径，0 也显示）
-        const designNav = screen.getByTestId('ws-nav-design')
-        await waitFor(() => {
-            expect(designNav).toHaveTextContent('2')
-        })
-
-        // 点击导航到 /w/10/design 且激活态随路由切换
-        fireEvent.click(designNav)
-        await waitFor(() => {
-            expect(screen.getByTestId('designs-page-stub')).toHaveTextContent('/w/10/design')
-        })
-        expect(screen.getByTestId('ws-nav-design')).toHaveAttribute('aria-current', 'page')
-    })
-
     it('顶栏一级导航各项均带图标，直观区分入口类型', async () => {
         renderLayout(mockUser)
 
         await waitFor(() => {
             expect(screen.getByTestId('tables-page-stub')).toBeVisible()
         })
-        const navIds = ['ws-nav-tables', 'ws-nav-documents', 'ws-nav-design', 'ws-nav-stats', 'ws-nav-settings']
+        const navIds = ['ws-nav-tables', 'ws-nav-documents', 'ws-nav-stats', 'ws-nav-settings']
         for (const id of navIds) {
             expect(screen.getByTestId(id).querySelector('.anticon')).not.toBeNull()
         }
@@ -508,7 +493,7 @@ describe('MainLayout 顶栏导航重构（需求 0081）', () => {
         expect(document.querySelector('.cn-ws-tabs .ant-tabs')).toBeNull()
     })
 
-    it('切到文档/设计模块时页签行隐藏数据分析、数据同步与质量检查', async () => {
+    it('切到文档模块时页签行隐藏数据分析、数据同步与质量检查', async () => {
         // 数据分析 / 数据同步为数据表派生二级功能，仅数据表上下文显示
         const { unmount } = renderLayout(mockUser, '/w/10/documents')
         await waitFor(() => expect(screen.getByTestId('documents-page-stub')).toBeVisible())
@@ -521,23 +506,6 @@ describe('MainLayout 顶栏导航重构（需求 0081）', () => {
         expect(document.querySelector('.cn-ws-tabs .ant-tabs')).toBeNull()
         expect(screen.getByTestId('document-tab-pipelines')).toBeVisible()
         unmount()
-
-        // 设计段同样收敛：质量检查为数据表域入口，设计模块不再渲染（2026-11-02 用户口径）
-        renderLayout(mockUser, '/w/10/design')
-        await waitFor(() => expect(screen.getByTestId('designs-page-stub')).toBeVisible())
-        expect(screen.queryByRole('tab', { name: /数据分析/ })).toBeNull()
-        expect(screen.queryByRole('tab', { name: /数据同步/ })).toBeNull()
-        expect(screen.queryByRole('tab', { name: /质量检查/ })).toBeNull()
-        // 设计区二级页签（0083 C1）：唯一入口「设计结构」，落在模块根页时激活
-        expect(screen.getByTestId('design-crumb')).toBeVisible()
-        expect(screen.getByTestId('design-tab-structure')).toHaveAttribute('aria-selected', 'true')
-    })
-
-    it('设计编辑器页仍选中「设计结构」子页（ADR 0109 D1）', async () => {
-        renderLayout(mockUser, '/w/10/design/20')
-        await waitFor(() => expect(screen.getByTestId('designs-page-stub')).toHaveTextContent('/w/10/design/20'))
-        expect(screen.getByTestId('design-crumb')).toBeVisible()
-        expect(screen.getByTestId('design-tab-structure')).toHaveAttribute('aria-selected', 'true')
     })
 
     it('主页（/w）顶栏渲染全局搜索：进入工作区前也可搜索（C3）', async () => {
@@ -563,7 +531,6 @@ describe('MainLayout 顶栏导航重构（需求 0081）', () => {
         expect(screen.queryByTestId('ws-module-nav')).toBeNull()
         expect(screen.getByRole('tab', { name: /数据表/ })).toBeInTheDocument()
         expect(screen.getByRole('tab', { name: /文档/ })).toBeInTheDocument()
-        expect(screen.getByRole('tab', { name: /设计/ })).toBeInTheDocument()
         expect(screen.getByRole('tab', { name: /工作区设置/ })).toBeInTheDocument()
         expect(screen.getByRole('tab', { name: /数据分析/ })).toBeInTheDocument()
         // 数据列表仅桌面端渲染：移动端页签行一级模块「数据表」已承载入口，不重复出现
@@ -1099,7 +1066,7 @@ function useWorkspaceModules(modules: WorkspaceModule[]) {
 function useSwitchTarget(targetModules: WorkspaceModule[]) {
     server.use(
         http.get('/api/v1/workspaces', () => HttpResponse.json([
-            { ...mockWorkspace, id: 10, name: '测试工作区', modules: ['tables', 'documents', 'design'] },
+            { ...mockWorkspace, id: 10, name: '测试工作区', modules: ['tables', 'documents'] },
             { ...mockWorkspace, id: 20, name: '目标工作区', modules: targetModules },
         ])),
     )
@@ -1121,13 +1088,12 @@ function useLandingOrderPref(landingOrder: WorkspaceModule[]) {
 }
 
 describe('MainLayout 工作区模块门控', () => {
-    it('仅勾选数据表的工作区不显示「文档/设计」一级导航，数据分析与数据同步随表开放', async () => {
+    it('仅勾选数据表的工作区不显示「文档」一级导航，数据分析与数据同步随表开放', async () => {
         useWorkspaceModules(['tables'])
         renderLayout(mockUser)
 
         await waitFor(() => expect(screen.getByTestId('tables-page-stub')).toBeVisible())
         await waitFor(() => expect(screen.queryByTestId('ws-nav-documents')).toBeNull())
-        expect(screen.queryByTestId('ws-nav-design')).toBeNull()
         expect(screen.getByTestId('ws-nav-tables')).toBeInTheDocument()
         expect(screen.getByRole('tab', { name: /数据分析/ })).toBeInTheDocument()
         expect(screen.getByRole('tab', { name: /数据同步/ })).toBeInTheDocument()
@@ -1151,18 +1117,6 @@ describe('MainLayout 工作区模块门控', () => {
         expect(screen.queryByTestId('sider-tables')).toBeNull()
     })
 
-    it('仅勾选设计的工作区落地 /design，页签行不渲染质量检查', async () => {
-        useWorkspaceModules(['design'])
-        renderLayout(mockUser, '/w/10/design')
-
-        await waitFor(() => expect(screen.getByTestId('designs-page-stub')).toBeVisible())
-        await waitFor(() => expect(screen.queryByTestId('ws-nav-tables')).toBeNull())
-        expect(screen.getByTestId('ws-nav-design')).toBeInTheDocument()
-        // 设计模块不承载质量检查入口（2026-11-02 用户口径）
-        expect(screen.queryByRole('tab', { name: /质量检查/ })).toBeNull()
-        expect(screen.getByTestId('design-tab-structure')).toHaveAttribute('aria-selected', 'true')
-    })
-
     it('仅勾选文档的工作区访问数据表/数据分析路径自动重定向到文档页', async () => {
         useWorkspaceModules(['documents'])
         renderLayout(mockUser, '/w/10/tables')
@@ -1173,9 +1127,8 @@ describe('MainLayout 工作区模块门控', () => {
         expect(screen.queryByTestId('tables-page-stub')).toBeNull()
     })
 
-    it('落在未启用模块时按用户偏好顺序回落（文档优先 → 文档页）', async () => {
-        useWorkspaceModules(['tables', 'documents'])
-        useLandingOrderPref(['documents', 'tables', 'design'])
+    it('仅勾选文档的工作区落在已移除的设计路径时回落到文档页（ADR 0211 I6）', async () => {
+        useWorkspaceModules(['documents'])
         renderLayout(mockUser, '/w/10/design')
 
         await waitFor(() => {
@@ -1183,9 +1136,21 @@ describe('MainLayout 工作区模块门控', () => {
         })
     })
 
-    it('默认顺序不受影响：无偏好时仍回落到数据表页', async () => {
-        useWorkspaceModules(['tables', 'documents'])
-        renderLayout(mockUser, '/w/10/design')
+    it('落在未启用模块时按用户偏好顺序回落（文档优先 → 文档页）', async () => {
+        // 仅勾选文档：访问数据表段属于「未启用模块」，按偏好顺序落到文档页
+        useWorkspaceModules(['documents'])
+        useLandingOrderPref(['documents', 'tables'])
+        renderLayout(mockUser, '/w/10/tables')
+
+        await waitFor(() => {
+            expect(screen.getByTestId('documents-page-stub')).toHaveTextContent('/w/10/documents')
+        })
+    })
+
+    it('默认顺序不受影响：无偏好时回落到第一个启用模块', async () => {
+        // 仅勾选数据表：访问文档段未启用 → 回落到唯一启用模块（数据表）
+        useWorkspaceModules(['tables'])
+        renderLayout(mockUser, '/w/10/documents')
 
         await waitFor(() => {
             expect(screen.getByTestId('tables-page-stub')).toBeVisible()
@@ -1241,7 +1206,7 @@ describe('MainLayout 工作区切换', () => {
     })
 
     it('工作区设置段切换工作区：停留目标工作区的设置页', async () => {
-        useSwitchTarget(['design'])
+        useSwitchTarget(['documents'])
         renderLayout(mockUser, '/w/10/settings')
 
         await waitFor(() => {
@@ -1255,26 +1220,11 @@ describe('MainLayout 工作区切换', () => {
     })
 
     it('目标工作区未开放当前模块时，落到它有的第一个一级模块默认页', async () => {
-        useSwitchTarget(['design'])
+        useSwitchTarget(['tables'])
         renderLayout(mockUser, '/w/10/documents')
 
         await waitFor(() => {
             expect(screen.getByTestId('documents-page-stub')).toHaveTextContent('/w/10/documents')
-        })
-        await switchToTargetWorkspace()
-
-        await waitFor(() => {
-            expect(screen.getByTestId('designs-page-stub')).toHaveTextContent('/w/20/design')
-        })
-        expect(screen.getByTestId('ws-nav-design')).toHaveAttribute('aria-current', 'page')
-    })
-
-    it('未开放当前模块且目标有多个模块时，按 数据表 → 文档 → 设计 取第一个可用模块', async () => {
-        useSwitchTarget(['tables', 'documents'])
-        renderLayout(mockUser, '/w/10/design')
-
-        await waitFor(() => {
-            expect(screen.getByTestId('designs-page-stub')).toHaveTextContent('/w/10/design')
         })
         await switchToTargetWorkspace()
 
@@ -1284,9 +1234,10 @@ describe('MainLayout 工作区切换', () => {
         expect(screen.getByTestId('ws-nav-tables')).toHaveAttribute('aria-current', 'page')
     })
 
-    it('回落时按用户偏好顺序取首个已启用模块（设计优先 → /design）', async () => {
-        useSwitchTarget(['documents', 'design'])
-        useLandingOrderPref(['design', 'documents', 'tables'])
+    it('回落时按用户偏好顺序取首个已启用模块（文档优先 → /documents）', async () => {
+        // 目标工作区只有文档：当前停在数据表 → 无表可停，按偏好顺序落到文档
+        useSwitchTarget(['documents'])
+        useLandingOrderPref(['documents', 'tables'])
         renderLayout(mockUser, '/w/10/tables')
 
         await waitFor(() => {
@@ -1295,9 +1246,9 @@ describe('MainLayout 工作区切换', () => {
         await switchToTargetWorkspace()
 
         await waitFor(() => {
-            expect(screen.getByTestId('designs-page-stub')).toHaveTextContent('/w/20/design')
+            expect(screen.getByTestId('documents-page-stub')).toHaveTextContent('/w/20/documents')
         })
-        expect(screen.getByTestId('ws-nav-design')).toHaveAttribute('aria-current', 'page')
+        expect(screen.getByTestId('ws-nav-documents')).toHaveAttribute('aria-current', 'page')
     })
 })
 
@@ -1500,7 +1451,6 @@ describe('MainLayout 侧边栏随功能段切换（需求 0065）', () => {
         it.each([
             ['/w/10/tables', 'sider-tables', '数据表'],
             ['/w/10/documents', 'sider-documents', '文档'],
-            ['/w/10/design', 'sider-designs', '设计'],
         ])('%s：60px 图标条里保留模块名，不渲染标题行其余控件', async (path, testId, label) => {
             localStorage.setItem('cndb_sider_collapsed', 'true')
             renderLayout(mockUser, path)
@@ -1511,11 +1461,10 @@ describe('MainLayout 侧边栏随功能段切换（需求 0065）', () => {
             expect(caption).toHaveTextContent(label)
             // 折叠态不再把「标签 + 图标按钮」挤在同一行（那正是文字被压坏的原因）
             expect(nav.querySelector('.cn-doc-nav-head')).toBeNull()
-            expect(nav.querySelector('.cn-design-nav-caption')).toBeNull()
             expect(screen.queryByTestId('doc-nav-create')).toBeNull()
         })
 
-        it('展开态恢复完整标题行：数据表带计数、文档带新建入口、设计带计数', async () => {
+        it('展开态恢复完整标题行：数据表带计数、文档带新建入口', async () => {
             renderLayout(mockUser, '/w/10/tables')
             const tables = await screen.findByTestId('sider-tables')
             expect(tables.querySelector('.cn-sider-caption')).toHaveTextContent(/数据表 \(\d+\)/)
@@ -1640,66 +1589,6 @@ describe('MainLayout 侧边栏随功能段切换（需求 0065）', () => {
     })
 })
 
-// ─────────────── 设计段侧栏（ADR 0084 D4 / D5） ───────────────
-
-/** 设计列表 fixture：侧栏装配树的根节点（大纲按设计懒加载） */
-const mockDesignList = [
-    {
-        id: 20,
-        workspace_id: 10,
-        title: '四轮小车',
-        description: '三级装配示例',
-        version_count: 2,
-        created_at: '2026-01-01T00:00:00Z',
-        updated_at: '2026-01-02T00:00:00Z',
-    },
-]
-
-/** 装配大纲 fixture：系统 → 组件 → 零件 + 系统直属零件（ADR 0084 §9） */
-const mockDesignOutline = {
-    design_id: 20,
-    version_number: 2,
-    source: 'compiled' as const,
-    outline: {
-        children: [{
-            kind: 'system',
-            name: 'rover',
-            line: 27,
-            col: 1,
-            children: [
-                {
-                    kind: 'assembly',
-                    name: 'chassis',
-                    line: 28,
-                    col: 3,
-                    children: [{ kind: 'part', primitive: 'box', line: 22, col: 5 }],
-                },
-                { kind: 'part', primitive: 'sphere', line: 34, col: 3 },
-            ],
-        }],
-    },
-}
-
-function useDesignSidebar() {
-    server.use(
-        http.get('/api/v1/workspaces/:wid/designs', () => HttpResponse.json(mockDesignList)),
-        http.get('/api/v1/workspaces/:wid/designs/:designId/outline', () => HttpResponse.json(mockDesignOutline)),
-    )
-}
-
-/** 点击树节点展开箭头（antd 展开动画窗口约 600ms 会吞下一次点击，先等待） */
-async function expandDesignNode(testId: string) {
-    await new Promise(resolve => setTimeout(resolve, 600))
-    const switcher = screen.getByTestId(testId)
-        .closest('.ant-tree-treenode')
-        ?.querySelector('.ant-tree-switcher')
-    expect(switcher).toBeTruthy()
-    fireEvent.click(switcher as Element)
-    await waitFor(() => {
-        expect(screen.getByTestId(testId).closest('.ant-tree-treenode')?.getAttribute('aria-expanded')).toBe('true')
-    })
-}
-
 describe('MainLayout 工作区设置段侧栏（2026-11-08 用户口径）', () => {
     it('从文档模块进入工作区设置：侧栏切换为设置分项，不再保留文档树', async () => {
         renderLayout(mockUser, '/w/10/documents')
@@ -1711,20 +1600,6 @@ describe('MainLayout 工作区设置段侧栏（2026-11-08 用户口径）', () 
         })
         expect(screen.getByTestId('sider-settings')).toBeVisible()
         expect(screen.queryByTestId('sider-documents')).toBeNull()
-        expect(screen.queryByTestId('sider-tables')).toBeNull()
-    })
-
-    it('从设计编辑器进入工作区设置：侧栏切换为设置分项，不再保留装配结构树', async () => {
-        useDesignSidebar()
-        renderLayout(mockUser, '/w/10/design/20')
-
-        await waitFor(() => expect(screen.getByTestId('sider-designs')).toBeVisible())
-        fireEvent.click(screen.getByTestId('ws-nav-settings'))
-        await waitFor(() => {
-            expect(screen.getByTestId('settings-page-stub')).toHaveTextContent('/w/10/settings')
-        })
-        expect(screen.getByTestId('sider-settings')).toBeVisible()
-        expect(screen.queryByTestId('sider-designs')).toBeNull()
         expect(screen.queryByTestId('sider-tables')).toBeNull()
     })
 
@@ -1749,72 +1624,6 @@ describe('MainLayout 工作区设置段侧栏（2026-11-08 用户口径）', () 
         })
         const selected = screen.getByTestId('sider-settings').querySelector('.ant-menu-item-selected')
         expect(selected).toHaveTextContent('权限管理')
-    })
-})
-
-describe('MainLayout 设计段侧栏（ADR 0084 / 0109 D4 / D8）', () => {
-    it('设计根页同样渲染侧栏，且为产品列表态', async () => {
-        useDesignSidebar()
-        renderLayout(mockUser, '/w/10/design')
-
-        await waitFor(() => expect(screen.getByTestId('designs-page-stub')).toBeVisible())
-        // 根页与编辑器共用同一侧栏（D8）：根页落在产品列表态（D4）
-        expect(await screen.findByTestId('sider-designs')).toBeVisible()
-        expect(await screen.findByTestId('design-products-panel')).toBeVisible()
-        expect(await screen.findByTestId('design-row-20')).toBeVisible()
-        expect(screen.queryByTestId('design-outline-panel')).toBeNull()
-        expect(screen.queryByTestId('sider-tables')).toBeNull()
-        expect(screen.queryByTestId('sider-documents')).toBeNull()
-    })
-
-    it('设计编辑器页：自动展开当前设计并加载大纲，选中态高亮', async () => {
-        useDesignSidebar()
-        renderLayout(mockUser, '/w/10/design/20')
-
-        // 进入编辑器即见装配结构（C1）：设计根自动展开并加载系统级节点
-        await waitFor(() => expect(screen.getByTestId('design-outline-node-design-20-0')).toBeVisible())
-        expect(screen.getByTestId('design-outline-node-design-20-0')).toHaveTextContent('rover')
-        expect(screen.getByTestId('design-outline-node-design-20-0')).toHaveTextContent('系统 · 第 27 行 · 2 个零件')
-        // 当前设计高亮（侧栏树 selectedKeys 由编辑器路由驱动）
-        expect(screen.getByTestId('design-node-20').closest('.ant-tree-treenode'))
-            .toHaveClass('ant-tree-treenode-selected')
-        expect(screen.queryByTestId('sider-tables')).toBeNull()
-    })
-
-    it('展开系统后点击零件节点定位编辑器源行（?line=）', async () => {
-        useDesignSidebar()
-        renderLayout(mockUser, '/w/10/design/20')
-
-        await waitFor(() => expect(screen.getByTestId('design-outline-node-design-20-0')).toBeVisible())
-        await expandDesignNode('design-outline-node-design-20-0')
-        fireEvent.click(await screen.findByText('球体'))
-        await waitFor(() => {
-            expect(screen.getByTestId('designs-page-stub')).toHaveTextContent('/w/10/design/20?line=34')
-        })
-    })
-
-    it('移动端设计段：抽屉导航显示装配结构而非表列表，点击节点后收起', async () => {
-        responsiveState = {
-            deviceType: 'mobile', isMobile: true, isTablet: false, isDesktop: false,
-            width: 375, height: 667,
-        }
-        useDesignSidebar()
-        renderLayout(mockUser, '/w/10/design/20')
-
-        fireEvent.click(screen.getByTestId('mobile-nav-btn'))
-        await waitFor(() => expect(screen.getByTestId('sider-designs')).toBeVisible())
-        expect(screen.queryByText('数据表 (')).toBeNull()
-
-        // 展开系统 → 点击零件 → 导航并自动收起抽屉
-        await waitFor(() => expect(screen.getByTestId('design-outline-node-design-20-0')).toBeVisible())
-        await expandDesignNode('design-outline-node-design-20-0')
-        fireEvent.click(await screen.findByText('球体'))
-        await waitFor(() => expect(document.querySelector('.ant-drawer-open')).toBeNull())
-
-        responsiveState = {
-            deviceType: 'desktop', isMobile: false, isTablet: false, isDesktop: true,
-            width: 1280, height: 800,
-        }
     })
 })
 

@@ -47,9 +47,6 @@ const AnalyticsPage = lazy(() => import('@/pages/analytics/AnalyticsPage'))
 const DatasourcePage = lazy(() => import('@/pages/datasource/DatasourcePage'))
 const PipelinesPage = lazy(() => import('@/pages/pipelines/PipelinesPage'))
 const PipelineRunDetail = lazy(() => import('@/pages/pipelines/PipelineRunDetail'))
-const DesignsPage = lazy(() => import('@/pages/design/DesignsPage'))
-const DesignEditorPage = lazy(() => import('@/pages/design/DesignEditorPage'))
-const LibraryModulePage = lazy(() => import('@/pages/design/LibraryModulePage'))
 const PublicSharePage = lazy(() => import('@/pages/public/PublicSharePage'))
 const HelpDocsPage = lazy(() => import('@/pages/help/HelpDocsPage'))
 
@@ -71,7 +68,7 @@ function PageFallback() {
  *
  * 复用 MainLayout 已缓存的 workspaces 与 preferences（同一 queryKey），不额外发请求；
  * 两条查询就绪后再跳转，避免「先落默认段再被纠正」的双跳闪烁。
- * 偏好未设置 / 非法时退回默认顺序 tables → documents → design（ADR 0080 D9，存量行为不变）。
+ * 偏好未设置 / 非法时退回默认顺序 tables → documents（ADR 0080 D9，存量行为不变）。
  */
 function WorkspaceLanding() {
   const { wid } = useParams<{ wid: string }>()
@@ -88,6 +85,12 @@ function WorkspaceLanding() {
       replace
     />
   )
+}
+
+/** 已移除模块（设计，ADR 0211）的旧深链：回到该工作区，再由 WorkspaceLanding 落到落地段。 */
+function RemovedModuleRedirect() {
+  const { wid } = useParams<{ wid: string }>()
+  return <Navigate to={wid ? `/w/${wid}` : '/w'} replace />
 }
 
 function AuthenticatedApp() {
@@ -129,16 +132,10 @@ function AuthenticatedApp() {
           <Route path="w/:wid/pipelines/:rid" element={
             <Suspense fallback={<PageFallback />}><PipelineRunDetail domain="table" /></Suspense>
           } />
-          {/* 设计模块（ADR 0079）：列表 + DSL 编辑器（3D 实时预览） */}
-          <Route path="w/:wid/design" element={
-            <Suspense fallback={<PageFallback />}><DesignsPage /></Suspense>
-          } />
-          <Route path="w/:wid/design/library/:moduleId" element={
-            <Suspense fallback={<PageFallback />}><LibraryModulePage /></Suspense>
-          } />
-          <Route path="w/:wid/design/:designId" element={
-            <Suspense fallback={<PageFallback />}><DesignEditorPage /></Suspense>
-          } />
+          {/* 设计模块已随 ADR 0211 移除：旧深链 / 书签回落到工作区落地页，不白屏。
+              目标必须显式拼 `/w/:wid`（相对 `..` 会从路由段一路退到 `/`，实测落到 /home） */}
+          <Route path="w/:wid/design/*" element={<RemovedModuleRedirect />} />
+          <Route path="w/:wid/design" element={<RemovedModuleRedirect />} />
           <Route path="w/:wid/stats" element={
             <Suspense fallback={<PageFallback />}><WorkspaceStatsPage /></Suspense>
           } />

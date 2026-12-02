@@ -30,7 +30,7 @@ function setupWorkspaceDetailHandler(overrides: Record<string, unknown> = {}) {
         allow_edit: true, created_by_id: 1, created_at: '', updated_at: '',
         owner: { id: 1, username: 'alice', nickname: null },
         table_count: 3, member_count: 5, view_count: 4, total_rows: 120,
-        document_count: 8, design_count: 2,
+        document_count: 8,
         storage_bytes: 1024 * 1024, storage_quota_bytes: 2 * 1024 * 1024,
         current_user_role: 'owner',
         ...overrides,
@@ -44,21 +44,21 @@ const CONTRIBUTION_ITEMS = [
     user_id: 1, username: 'alice', nickname: 'Alice', role: 'owner',
     is_member: true, is_former_editor: false,
     rows_created: 5, rows_updated: 2, documents_created: 1, documents_edited: 3,
-    designs_created: 0, designs_edited: 0, total: 11,
+    total: 11,
     last_active_at: '2026-01-05T10:00:00',
   },
   {
     user_id: 2, username: 'bob', nickname: 'Bob', role: 'viewer',
     is_member: true, is_former_editor: true,
     rows_created: 0, rows_updated: 2, documents_created: 1, documents_edited: 0,
-    designs_created: 1, designs_edited: 0, total: 4,
+    total: 4,
     last_active_at: '2026-01-04T09:00:00',
   },
   {
     user_id: 3, username: 'carol', nickname: 'Carol', role: null,
     is_member: false, is_former_editor: true,
     rows_created: 0, rows_updated: 0, documents_created: 0, documents_edited: 0,
-    designs_created: 1, designs_edited: 1, total: 2,
+    total: 2,
     last_active_at: '2026-01-03T09:00:00',
   },
 ]
@@ -108,14 +108,12 @@ describe('WorkspaceStatsPage 工作区统计页', () => {
     expect(stats.getByText('视图')).toBeInTheDocument()
     expect(stats.getByText('数据行')).toBeInTheDocument()
     expect(stats.getByText('文档')).toBeInTheDocument()
-    expect(stats.getByText('设计')).toBeInTheDocument()
     expect(stats.getByText('成员')).toBeInTheDocument()
 
     const cardText = (label: string) =>
       stats.getByText(label).parentElement?.parentElement?.textContent ?? ''
     expect(cardText('数据表')).toContain('3')
     expect(cardText('文档')).toContain('8')
-    expect(cardText('设计')).toContain('2')
     expect(cardText('成员')).toContain('5')
 
     expect(screen.getByText('存储用量')).toBeInTheDocument()

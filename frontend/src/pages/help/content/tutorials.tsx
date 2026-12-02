@@ -1,8 +1,7 @@
 /** 帮助文档 · 教程&最佳实践（ADR 0036 / 需求卡片 0109 按主题细拆）.
  *
  * 主题按「对象 / 任务族」切：视图类型、字段类型、导入导出、权限与角色、文档、
- * 数据分析、搜索与收藏、视图配置实践、质量检查与流水线、规则驱动的自动获取、
- * 结构设计（DSL）。事实与代码保持一致（视图 10 种模式、字段类型由
+ * 数据分析、搜索与收藏、视图配置实践、质量检查与流水线、规则驱动的自动获取。事实与代码保持一致（视图 10 种模式、字段类型由
  * 注册表生成图示、workspace 三角色、视图可见性三档、检查动作注册表、采集四段规则）。
  *
  * **为什么一个主题一个文件**（0109）：本模块此前是单文件 123 KB 源码，构建成一个
@@ -31,7 +30,6 @@ export type TutorialTopicKey =
     | 'record-lifecycle'
     | 'table-organization'
     | 'quality-checks'
-    | 'design-dsl'
 
 export const TUTORIAL_TOPIC_LOADERS: Record<TutorialTopicKey, () => Promise<{ default: HelpTopic }>> = {
     'view-types': () => import('./tutorials/view-types'),
@@ -47,7 +45,6 @@ export const TUTORIAL_TOPIC_LOADERS: Record<TutorialTopicKey, () => Promise<{ de
     'record-lifecycle': () => import('./tutorials/record-lifecycle'),
     'table-organization': () => import('./tutorials/table-organization'),
     'quality-checks': () => import('./tutorials/quality-checks'),
-    'design-dsl': () => import('./tutorials/design-dsl'),
 }
 
 /** 侧栏顺序（与 `helpNav.tsx` 的 `HELP_SECTIONS` 中 tutorials 的 topics 顺序一致）。 */
@@ -65,7 +62,6 @@ export const TUTORIAL_TOPIC_KEYS: TutorialTopicKey[] = [
     'record-lifecycle',
     'table-organization',
     'quality-checks',
-    'design-dsl',
 ]
 
 /** 单篇加载（`HelpDocsPage` 按当前主题取用；未知 key 由调用方回落到首个主题）。 */

@@ -11,13 +11,13 @@ import {
   DatabaseOutlined,
   FolderOutlined, FolderOpenOutlined,
   PullRequestOutlined, BarChartOutlined, CloudDownloadOutlined,
-  SafetyCertificateOutlined, ToolOutlined,
+  SafetyCertificateOutlined,
   RobotOutlined, SnippetsOutlined, FolderFilled, FileTextOutlined, SortAscendingOutlined, PaperClipOutlined,
   MenuUnfoldOutlined, MenuFoldOutlined, FileAddOutlined,
   LockOutlined, ApartmentOutlined, HolderOutlined, HomeOutlined, HighlightOutlined,
 } from '@ant-design/icons'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { designsApi, systemApi, tableApi, tableGroupApi, teamApi, workspaceApi } from '@/api'
+import { systemApi, tableApi, tableGroupApi, teamApi, workspaceApi } from '@/api'
 import type { TableGroup, TableSummary, Team, Workspace } from '@/api'
 import { useTableHoverPrefetch } from '@/pages/workspace/tablePrefetch'
 import { documentsApi } from '@/api/documents'
@@ -57,8 +57,6 @@ import { WEIGHT } from '@/theme/tokens'
 
 // 主页导航 rail：只在无工作区上下文（主页 / 团队页）出现，lazy 化避免计入应用外壳体积
 const HomeNav = lazy(() => import('@/components/HomeNav'))
-// 设计结构导航：仅「设计」段侧栏需要（产品列表 ↔ 结构树），lazy 化把它从应用外壳 chunk 拆出
-const DesignStructureNav = lazy(() => import('@/pages/design/DesignStructureNav'))
 // Modal 组件 lazy import：点击打开时才加载
 const SettingsModal = lazy(() => import('@/pages/settings/SettingsModal'))
 // 关于系统弹窗 lazy import：点击打开时才加载
@@ -110,13 +108,6 @@ const DOCUMENT_SUBPAGES = [
   { key: 'attachments', label: '附件', icon: <PaperClipOutlined />, to: 'attachments' },
   { key: 'change-requests', label: '修改申请', icon: <PullRequestOutlined />, to: 'change-requests' },
   { key: 'issues', label: '问题清单', icon: <ExclamationCircleOutlined />, to: 'issues' },
-] as const
-
-/** 设计区二级页定义 —— 与文档区同形（cn-table-crumb + cn-table-tab）。
- * 0083：仅「设计结构」一项，`to: ''` 即模块根页（/w/:wid/design）作为默认页；
- * 编辑器页（/w/:wid/design/:id）显示页签但无子页激活。设计区不引入双轨修改申请（ADR 0079 D6）。 */
-const DESIGN_SUBPAGES = [
-  { key: 'structure', label: '设计结构', icon: <ApartmentOutlined />, to: '' },
 ] as const
 
 /** 文档树节点 → antd Tree 节点：文件夹/文档区分图标，原始节点挂在 docNode 供点击导航. */
@@ -319,9 +310,9 @@ export default function MainLayout() {
   })
 
   const currentWs = workspaces.find(w => String(w.id) === wid)
-  /** 当前工作区按勾选模块开放的功能（模块缺失/非法时按默认全三模块兜底） */
+  /** 当前工作区按勾选模块开放的功能（模块缺失/非法时按默认全模块兜底） */
   const wsFeatures = workspaceModulesFeatures(currentWs?.modules)
-  /** 进入工作区的默认落地页优先级（需求 0161；缺省等价 tables → documents → design） */
+  /** 进入工作区的默认落地页优先级（需求 0161；缺省等价 tables → documents） */
   const landingOrder = useLandingOrder()
   /** 偏好未就绪时不得先按默认序重定向（否则会落到错误段且不再纠正，需求 0161 C3） */
   const { isPending: landingPrefsPending } = usePreferences()
@@ -349,18 +340,8 @@ export default function MainLayout() {
     staleTime: 60_000,
   })
 
-  // 设计数徽标：设计列表端点无分页，与设计管理页共用 ['designs', wid] 缓存，新建 / 删除后自动刷新
-  const { data: designs = [], isSuccess: designsReady } = useQuery({
-    queryKey: ['designs', wid],
-    queryFn: () => (wid ? designsApi.list(wid) : Promise.resolve([])),
-    enabled: !!wid && wsFeatures.design,
-    staleTime: 60_000,
-  })
-
   // 文档侧栏的文档树：与文档管理页同源 tree 端点（共享 react-query 缓存），全量文档+文件夹
   const inDocumentsContext = !!wid && location.startsWith(`/w/${wid}/documents`)
-  // 设计模块上下文：页签行不再渲染工作区级质量检查（2026-11-02 用户口径）
-  const inDesignContext = !!wid && location.startsWith(`/w/${wid}/design`)
   const { data: docsTreeData, isSuccess: docsTreeReady } = useQuery({
     // 注意 key 用数字 wid：文档页 invalidateQueries 按 ['documents', <number>] 前缀失效，
     // 字符串 wid 与数字 workspaceId 严格不等会导致前缀匹配不上、侧边栏不随页面变更刷新
@@ -409,7 +390,7 @@ export default function MainLayout() {
   // 路径 → 侧栏联动（需求 0202 C7）：面包屑悬停的层级，对应节点加高亮类
   const hoveredPathKey = useHoveredPathKey()
   // 侧栏 reveal（需求 0202 C6）：当前文档 / 目录变化时把树里的目标行滚进可视区。
-  // 与设计结构树（DesignStructureNav）已有的 scrollTo 口径对齐 —— 深链进入后
+  // 与大纲树已有的 scrollTo 口径对齐 —— 深链进入后
   // 选中节点可能落在滚动区外，侧栏就看不到「我在哪」。expand 交给 autoExpanded，
   // 这里只负责滚动，且用 block:'nearest' 避免把已可见行也顶到顶部。
   const docTreeRef = useRef<HTMLDivElement | null>(null)
@@ -456,9 +437,7 @@ export default function MainLayout() {
     ? 'tables'
     : location.includes('/documents')
       ? 'documents'
-      : location.includes('/design')
-        ? 'design'
-        : location.includes(`/w/${wid}/tables/graph`)
+      : location.includes(`/w/${wid}/tables/graph`)
           ? 'table-graph'
           : location.includes(`/w/${wid}/tables/change-requests`)
             ? 'change-requests'
@@ -477,7 +456,7 @@ export default function MainLayout() {
               : 'tables'
 
   /** 数据表派生二级功能（数据分析 / 数据同步）的显示窗口：仅在数据表模块上下文
-   * （表列表、表级页、分析段、同步段、质量检查段）显示；切到文档 / 设计 / 工作区设置一级模块时隐藏，
+   * （表列表、表级页、分析段、同步段、质量检查段）显示；切到文档 / 工作区设置一级模块时隐藏，
    * 避免与当前模块无关的入口干扰导航。工作区级质量检查页（/pipelines）属数据表域：
    * 落在该页时窗口保持开启（与数据分析行为一致），页签行不消失。 */
   const tablesDerivedActive =
@@ -491,16 +470,15 @@ export default function MainLayout() {
    * 「工作区设置」恒显，保持不变。 */
   const currentNavSegment: WorkspaceNavSegment =
     activeWsTab === 'documents' ? 'documents'
-      : activeWsTab === 'design' ? 'design'
-        : activeWsTab === 'stats' ? 'stats'
-          : activeWsTab === 'settings' ? 'settings'
-            : 'tables'
+      : activeWsTab === 'stats' ? 'stats'
+        : activeWsTab === 'settings' ? 'settings'
+          : 'tables'
 
-  /** 顶栏一级模块导航（需求 0081 C4）：数据表 → 文档 → 设计 → 项目 → 统计 → 工作区设置.
+  /** 顶栏一级模块导航（需求 0081 C4）：数据表 → 文档 → 统计 → 工作区设置.
    *
-   * 前三项按勾选模块门控（ADR 0080 口径），「统计」「工作区设置」恒显；
+   * 模块项按勾选模块门控（ADR 0080 口径），「统计」「工作区设置」恒显；
    * 统计放在工作区设置左侧（GitHub Insights 同形）。
-   * 数据表 / 文档 / 设计带数量徽标（仅数据就绪后渲染，0 也显示）；
+   * 数据表 / 文档带数量徽标（仅数据就绪后渲染，0 也显示）；
    * key 即路由段（/w/:wid/{key}），激活态由 activeWsTab 驱动。
    * 仅桌面端渲染：移动端顶栏放不下，一级模块维持页签行承载（C5）。
    */
@@ -517,12 +495,6 @@ export default function MainLayout() {
       label: '文档',
       count: docsReady && docCount ? docCount.total : undefined,
     }] : []),
-    ...(wsFeatures.design ? [{
-      key: 'design',
-      icon: <ToolOutlined />,
-      label: '设计',
-      count: designsReady ? designs.length : undefined,
-    }] : []),
     { key: 'stats', icon: <BarChartOutlined />, label: '统计', count: undefined },
     { key: 'settings', icon: <SettingOutlined />, label: '工作区设置', count: undefined },
   ] as const
@@ -531,10 +503,10 @@ export default function MainLayout() {
    *
    * 顺序：数据列表 → 数据分析 → 数据同步 → 质量检查 → 修改申请 → 问题清单（2026-11-03 用户口径）。
    * 数据分析 / 数据同步随数据表开放，且仅在数据表模块上下文显示
-   * （切到文档 / 设计 / 工作区设置时隐藏，tablesDerivedActive 收敛）；
+   * （切到文档 / 工作区设置时隐藏，tablesDerivedActive 收敛）；
    * 工作区级质量检查（/pipelines）为数据表域入口，恒显（ADR 0080），
-   * 但文档 / 设计 / 工作区设置模块上下文除外：文档区胶囊页签已承载文档质量检查（/documents/pipelines），
-   * 页签行再渲染一份属冗余；设计模块按 2026-11-02 用户口径不承载质量检查入口；
+   * 但文档 / 工作区设置模块上下文除外：文档区胶囊页签已承载文档质量检查（/documents/pipelines），
+   * 页签行再渲染一份属冗余；
    * 工作区设置按 2026-11-08 用户口径不显示质量检查，页签行整体收敛为空。
    * 一级模块已上移顶栏（C4），
    * 仅移动端仍在页签行全量渲染（顶栏空间不足，移动端形态维持现状）。
@@ -578,10 +550,10 @@ export default function MainLayout() {
       ),
     }] : []),
     // 质量检查 / 修改申请 / 问题清单（2026-11-03 用户口径）：排在数据分析、数据同步之后。
-    // 质量检查在文档 / 设计 / 工作区设置上下文不显示——文档区胶囊页签已有入口，
-    // 设计模块不承载该入口，设置页只保留设置分项（2026-11-08 用户口径）；
+    // 质量检查在文档 / 工作区设置上下文不显示——文档区胶囊页签已有入口，
+    // 设置页只保留设置分项（2026-11-08 用户口径）；
     // 修改申请 / 问题清单参考文档模块上移到数据表一级模块层级，跨可读表聚合，表级子页只保留「数据表设置」。
-    ...(wsFeatures.quality && !inDocumentsContext && !inDesignContext && activeWsTab !== 'settings' ? [{
+    ...(wsFeatures.quality && !inDocumentsContext && activeWsTab !== 'settings' ? [{
       key: 'pipelines',
       label: (
         <span>
@@ -647,36 +619,23 @@ export default function MainLayout() {
             : ''
   const activeDocumentSubpage = DOCUMENT_SUBPAGES.find(p => p.key === activeDocumentTab)
 
-  // 设计区二级页激活态（0083 C1 / ADR 0109 D1）：设计模块收敛为单一工作台后，
-  // 「设计结构」在整个设计上下文（根页 / 编辑器页）保持激活，不再出现「进了设计却没有选中子页」。
-  const inDesignModuleContext = !!wid
-    && (location === `/w/${wid}/design` || location.startsWith(`/w/${wid}/design/`))
-  const activeDesignSubpage = inDesignModuleContext
-    ? DESIGN_SUBPAGES.find(p => p.key === 'structure')
-    : undefined
-
   // ── 侧边栏形态：按当前功能段切换（需求 0065）──
-  // documents → 文档侧栏（文档树）；design → 设计侧栏（装配结构树，ADR 0084 D4）；
+  // documents → 文档侧栏（文档树）；
   // settings → 设置分项侧栏（与个人设置同形：侧栏列分项，内容区渲染选中分项）；
   // stats → 统计分项侧栏（「概览 / 贡献统计」，与工作区设置同形）；
   // 其余（数据表 / 分析 / 同步）→ 数据表导航始终展开，不再自动折叠。
   // 2026-11-08 用户口径：工作区设置不再沿用来源模块侧栏，
   // 侧栏固定为「常规设置 / 权限管理」，分项由 ?section= 驱动。
-  // 2026-11-06 用户口径（ADR 0109 D8）：设计模块收敛为单一工作台，根页 /w/:wid/design
-  // 与编辑器页 /w/:wid/design/:id 都渲染同一设计侧栏（产品列表 ↔ 结构树两态）；
-  // 根页只负责默认选中最近更新的产品并跳转，不再隐藏侧栏。
   // 无工作区上下文（主页 /w、团队页 /teams*）不渲染工作区级侧栏（需求 0157），
   // 改为渲染「主页导航 rail」（需求 0160 C1）：侧栏位置复用但换 Scope ——
   // 内容是工作区 / 团队 / 收藏视图入口，不是空的工作区级导航；
   // 进入 /w/:wid/* 后同一位置换回工作区侧栏，同一时刻只有一条侧栏。
   // 管理台 /admin 有自己的侧栏；/help 由页面自带两级侧栏（下方渲染条件排除）。
-  type SiderMode = 'documents' | 'design' | 'tables' | 'settings' | 'stats' | 'admin' | 'home' | 'hidden'
-  const moduleSiderMode: 'documents' | 'design' | null =
+  type SiderMode = 'documents' | 'tables' | 'settings' | 'stats' | 'admin' | 'home' | 'hidden'
+  const moduleSiderMode: 'documents' | null =
     inDocumentsContext && wsFeatures.documents
       ? 'documents'
-      : inDesignContext && wsFeatures.design
-        ? 'design'
-        : null
+      : null
   const siderMode: SiderMode =
     inAdminConsole
       ? 'admin'
@@ -713,13 +672,11 @@ export default function MainLayout() {
     const inDocuments = location.startsWith(`/w/${wid}/documents`)
     const inAnalytics = location.startsWith(`/w/${wid}/analytics`)
     const inDatasource = location.startsWith(`/w/${wid}/datasource`)
-    const inDesign = location.startsWith(`/w/${wid}/design`)
     if (
       (!feat.tables && inTables) ||
       (!feat.documents && inDocuments) ||
       (!feat.analytics && inAnalytics) ||
-      (!feat.datasource && inDatasource) ||
-      (!feat.design && inDesign)
+      (!feat.datasource && inDatasource)
     ) {
       navigate(`/w/${wid}/${workspaceLandingSegment(currentWs.modules, landingOrder)}`, { replace: true })
     }
@@ -949,7 +906,7 @@ export default function MainLayout() {
         </div>
         {/* 模块标签（需求 0190 C7 续修）：展开态带计数，折叠态（60px）只留「数据表」
             —— 原先折叠态整行 `display: none`，图标条上一个文字都不留；
-            且与文档 / 设计侧栏共用 `.cn-sider-caption` 同一把尺。 */}
+            且与文档侧栏共用 `.cn-sider-caption` 同一把尺。 */}
         <div className="cn-sider-caption" data-testid="sider-caption">
           {collapsed ? '数据表' : `数据表 (${orderedTables.length})`}
         </div>
@@ -1096,23 +1053,6 @@ export default function MainLayout() {
           </>
         )}
       </div>
-    )
-  }
-
-  /** 设计导航内容 —— 设计段下 Sider 与移动端抽屉共用（ADR 0109 D8）.
-   * 单侧栏两态：产品列表（搜索 / 筛选 / 新建 / 改名 / 删除）↔ 当前产品结构树；
-   * 点产品进编辑器、点大纲节点带 ?line= 定位（ADR 0083 D7）；侧栏只读（0084 D6）。 */
-  const renderDesignNav = (mobile: boolean, collapsed = false) => {
-    if (!wid) return null
-    return (
-      <Suspense fallback={null}>
-        <DesignStructureNav
-          workspaceId={wid}
-          mobile={mobile}
-          collapsed={collapsed}
-          onNavigate={() => setMobileNavOpen(false)}
-        />
-      </Suspense>
     )
   }
 
@@ -1426,7 +1366,7 @@ export default function MainLayout() {
             />
           </div>
 
-          {/* 一级模块导航（需求 0081 C4 / 0190 C3）—— 数据表 / 文档 / 设计 / 统计 / 工作区设置；
+          {/* 一级模块导航（需求 0081 C4 / 0190 C3）—— 数据表 / 文档 / 统计 / 工作区设置；
               仅桌面端渲染（移动端一级模块维持在下方页签行，C5）。
               激活态由路由段驱动：表级子页（/tables/:tid/settings 等）一律落在「数据表」。
               激活形状由底部 2px 墨条改为胶囊底（C3）：三层导航不再靠「线宽 2px vs 3px」区分，
@@ -1526,8 +1466,7 @@ export default function MainLayout() {
       <Layout style={{ flex: 1, minHeight: 0, position: 'relative' }}>
         {/* 移动端不渲染常驻 Sider，改用下方抽屉导航；桌面端行为不变。
             帮助文档（/help）不渲染：导航由帮助页自带的两级侧栏承担，内容区拿整幅宽度。
-            侧栏形态随功能段切换（需求 0065 / ADR 0084 / ADR 0109 D8）：文档段=文档导航，
-            设计段（根页 + 编辑器页）=产品列表 / 结构树两态侧栏，
+            侧栏形态随功能段切换（需求 0065）：文档段=文档导航，
             工作区设置段=设置分项侧栏，统计段=统计分项侧栏，
             管理台（/admin）=管理台分项侧栏（与设置 / 统计同形）；
             数据表 / 分析 / 同步段=表导航保持展开，无 tables 能力的类型不渲染侧栏 */}
@@ -1551,9 +1490,7 @@ export default function MainLayout() {
                 ? <Suspense fallback={null}><HomeNav /></Suspense>
                 : siderMode === 'documents'
                 ? renderDocumentNav(false, collapsed)
-                : siderMode === 'design'
-                  ? renderDesignNav(false, collapsed)
-                  : siderMode === 'settings'
+                : siderMode === 'settings'
                     ? renderSettingsNav(false, collapsed)
                     : siderMode === 'stats'
                       ? renderStatsNav(false, collapsed)
@@ -1620,30 +1557,6 @@ export default function MainLayout() {
                   </nav>
                 </div>
               )}
-              {inDesignContext && (
-                <div className="cn-table-crumb" data-testid="design-crumb">
-                  {/* 设计区子页页签 —— 形式与文档区一致，作用域为工作区下全部设计（0083 C1） */}
-                  <nav className="cn-table-tabs" aria-label="设计页面切换">
-                    {DESIGN_SUBPAGES.map(p => {
-                      const active = activeDesignSubpage?.key === p.key
-                      return (
-                        <button
-                          key={p.key}
-                          type="button"
-                          role="tab"
-                          aria-selected={active}
-                          data-testid={`design-tab-${p.key}`}
-                          className={active ? 'cn-table-tab cn-table-tab-active' : 'cn-table-tab'}
-                          onClick={() => navigate(`/w/${wid}/design${p.to ? `/${p.to}` : ''}`)}
-                        >
-                          {p.icon}
-                          {p.label}
-                        </button>
-                      )
-                    })}
-                  </nav>
-                </div>
-              )}
             </div>
           )}
           <Content
@@ -1686,9 +1599,7 @@ export default function MainLayout() {
             ? null
             : siderMode === 'documents'
             ? renderDocumentNav(true)
-            : siderMode === 'design'
-              ? renderDesignNav(true)
-              : siderMode === 'settings'
+            : siderMode === 'settings'
                 ? renderSettingsNav(true)
                 : siderMode === 'stats'
                   ? renderStatsNav(true)

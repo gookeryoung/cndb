@@ -47,7 +47,6 @@ function renderWorkspaceList(initialRoute = '/w') {
             <Route path="/w/:wid/tables" element={<LocationProbe />} />
             <Route path="/w/:wid/tables/:tid" element={<LocationProbe />} />
             <Route path="/w/:wid/documents" element={<LocationProbe />} />
-            <Route path="/w/:wid/design" element={<LocationProbe />} />
             <Route path="/teams" element={<LocationProbe />} />
             <Route path="/teams/:tid" element={<LocationProbe />} />
           </Routes>
@@ -121,7 +120,6 @@ function makeWs(
     table_count?: number
     member_count?: number
     document_count?: number
-    design_count?: number
   },
 ): Workspace {
   return {
@@ -368,11 +366,11 @@ describe('WorkspaceList 可折叠行列表', () => {
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/w/10/tables/101'))
   })
 
-  it('展开详情显示文档 / 设计统计与入口（需求 0093）', async () => {
+  it('展开详情显示文档统计与入口（需求 0093）', async () => {
     server.use(
       http.get('/api/v1/workspaces', () =>
         HttpResponse.json([
-          makeWs({ id: 10, name: '测试工作区', document_count: 5, design_count: 2 }),
+          makeWs({ id: 10, name: '测试工作区', document_count: 5 }),
         ])),
     )
     renderWorkspaceList()
@@ -383,8 +381,6 @@ describe('WorkspaceList 可折叠行列表', () => {
     const docs = await screen.findByTestId('workspace-detail-documents-10')
     expect(docs).toHaveTextContent('文档')
     expect(docs).toHaveTextContent('共 5 篇')
-    const design = screen.getByTestId('workspace-detail-design-10')
-    expect(design).toHaveTextContent('共 2 个')
 
     // 入口直达对应模块页
     await user.click(within(docs).getByTestId('workspace-detail-documents-open-10'))
@@ -406,9 +402,8 @@ describe('WorkspaceList 可折叠行列表', () => {
     const user = userEvent.setup()
     await user.click(await screen.findByTestId('workspace-expand-10'))
     await screen.findByTestId('workspace-detail-10')
-    // 文档模块启用：展示文档统计区块（无文档时给空态），设计模块未启用则不渲染
+    // 文档模块启用：展示文档统计区块（无文档时给空态）
     expect(screen.getByTestId('workspace-detail-documents-10')).toHaveTextContent('还没有文档')
-    expect(screen.queryByTestId('workspace-detail-design-10')).not.toBeInTheDocument()
 
     expect(tableRequests).toBe(0)
     expect(screen.queryByTestId('workspace-detail-table-100')).not.toBeInTheDocument()
@@ -564,7 +559,7 @@ describe('WorkspaceList 移动端适配', () => {
     server.use(
       http.get('/api/v1/workspaces', () =>
         HttpResponse.json([makeWs({
-          id: 10, name: '产品研发工作区', modules: ['tables', 'documents', 'design'],
+          id: 10, name: '产品研发工作区', modules: ['tables', 'documents'],
           current_user_role: 'owner',
         })])),
     )
@@ -572,10 +567,10 @@ describe('WorkspaceList 移动端适配', () => {
     renderWorkspaceList()
 
     const row = await screen.findByTestId('workspace-row-10')
-    // 名称与角色徽标可见，模块徽标（数据表/文档/设计）不渲染
+    // 名称与角色徽标可见，模块徽标（数据表/文档）不渲染
     expect(within(row).getByText('产品研发工作区')).toBeInTheDocument()
     expect(within(row).getByText('所有者')).toBeInTheDocument()
-    for (const label of ['数据表', '文档', '设计']) {
+    for (const label of ['数据表', '文档']) {
       expect(within(row).queryByText(label)).not.toBeInTheDocument()
     }
   })
@@ -584,7 +579,7 @@ describe('WorkspaceList 移动端适配', () => {
     server.use(
       http.get('/api/v1/workspaces', () =>
         HttpResponse.json([makeWs({
-          id: 10, name: '产品研发工作区', modules: ['tables', 'documents', 'design'],
+          id: 10, name: '产品研发工作区', modules: ['tables', 'documents'],
         })])),
     )
     setViewportWidth(1280)
@@ -594,7 +589,6 @@ describe('WorkspaceList 移动端适配', () => {
     expect(within(row).getByText('产品研发工作区')).toBeInTheDocument()
     expect(within(row).getByText('数据表')).toBeInTheDocument()
     expect(within(row).getByText('文档')).toBeInTheDocument()
-    expect(within(row).getByText('设计')).toBeInTheDocument()
   })
 })
 
@@ -627,7 +621,7 @@ describe('WorkspaceList 功能模块选型', () => {
           visibility: body.visibility ?? 'member',
           tags: body.tags ?? [],
           allow_edit: body.allow_edit ?? true,
-          modules: body.modules ?? ['tables', 'documents', 'design'],
+          modules: body.modules ?? ['tables', 'documents'],
           created_by_id: 1,
           created_at: '',
           updated_at: '',
@@ -636,36 +630,34 @@ describe('WorkspaceList 功能模块选型', () => {
     )
   })
 
-  it('创建弹窗提供功能模块卡片勾选，默认三模块全选', async () => {
+  it('创建弹窗提供功能模块卡片勾选，默认全部模块全选', async () => {
     renderWorkspaceList()
     fireEvent.click(await screen.findByTestId('create-workspace-btn'))
     const modal = await screen.findByTestId('create-workspace-modal')
 
     expect(within(modal).getByText('功能模块')).toBeInTheDocument()
-    for (const m of ['tables', 'documents', 'design']) {
+    for (const m of ['tables', 'documents']) {
       expect(within(modal).getByTestId(`module-card-${m}`)).toHaveAttribute('data-checked', 'true')
     }
-    // 设计模块带 beta 徽标，其它模块不带
-    expect(within(modal).getByTestId('module-badge-design')).toHaveTextContent('beta')
+    // 已无 beta 模块：所有模块都不带徽标
     expect(within(modal).queryByTestId('module-badge-tables')).toBeNull()
     expect(within(modal).queryByTestId('module-badge-documents')).toBeNull()
   })
 
-  it('取消勾选数据表与文档（仅留设计）后创建，落地到设计页 /w/42/design', async () => {
+  it('仅留文档后创建，落地到文档页 /w/42/documents', async () => {
     const user = userEvent.setup()
     renderWorkspaceList()
     fireEvent.click(await screen.findByTestId('create-workspace-btn'))
     const modal = await screen.findByTestId('create-workspace-modal')
 
-    fireEvent.change(screen.getByLabelText('工作区名称'), { target: { value: '设计区' } })
+    fireEvent.change(screen.getByLabelText('工作区名称'), { target: { value: '文档区' } })
     await user.click(within(modal).getByTestId('module-card-tables'))
-    await user.click(within(modal).getByTestId('module-card-documents'))
 
     const okBtn = document.querySelector('.ant-modal-footer .ant-btn-primary') as HTMLElement
     fireEvent.click(okBtn)
 
     await waitFor(() => {
-      expect(screen.getByTestId('location')).toHaveTextContent('/w/42/design')
+      expect(screen.getByTestId('location')).toHaveTextContent('/w/42/documents')
     }, { timeout: 3000 })
   })
 
@@ -675,12 +667,11 @@ describe('WorkspaceList 功能模块选型', () => {
     fireEvent.click(await screen.findByTestId('create-workspace-btn'))
     const modal = await screen.findByTestId('create-workspace-modal')
 
-    // 依次取消两张卡后仅剩 design，再点 design 应无效果
+    // 取消数据表后仅剩文档，再点文档应无效果
     await user.click(within(modal).getByTestId('module-card-tables'))
     await user.click(within(modal).getByTestId('module-card-documents'))
-    await user.click(within(modal).getByTestId('module-card-design'))
 
-    expect(within(modal).getByTestId('module-card-design')).toHaveAttribute('data-checked', 'true')
+    expect(within(modal).getByTestId('module-card-documents')).toHaveAttribute('data-checked', 'true')
   })
 
   it('仅勾选文档的工作区卡片点击进入文档页而非数据表', async () => {
@@ -703,7 +694,7 @@ describe('WorkspaceList 功能模块选型', () => {
         HttpResponse.json([makeWs({ id: 10, name: '全模块区' })])),
       http.get('/api/v1/accounts/preferences', () => HttpResponse.json({
         active_views: {}, workspace_order: [], favorite_view_ids: [],
-        landing_order: ['documents', 'tables', 'design'],
+        landing_order: ['documents', 'tables'],
       })),
     )
     renderWorkspaceList()
@@ -720,7 +711,7 @@ describe('WorkspaceList 功能模块选型', () => {
         HttpResponse.json([makeWs({ id: 10, name: '纯数据区', modules: ['tables'] })])),
       http.get('/api/v1/accounts/preferences', () => HttpResponse.json({
         active_views: {}, workspace_order: [], favorite_view_ids: [],
-        landing_order: ['documents', 'tables', 'design'],
+        landing_order: ['documents', 'tables'],
       })),
     )
     renderWorkspaceList()

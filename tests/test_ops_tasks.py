@@ -303,15 +303,6 @@ class TestRepairFilesHash:
         assert payload["scanned"] == 1
 
 
-class TestRepairDesignParts:
-    def test_refactor_runs_in_dry_run(self, ops_db):
-        from cndb.cli.ops.tasks.repair import repair_design_parts
-
-        payload = repair_design_parts(_ctx(ops_db, stage="repair", write=False))
-        assert payload["dry_run"] is True
-        assert "重构" in payload["summary"]
-
-
 # ══════════════════════════════════════════════════════════════
 # views（孤儿视图：需要 --workspace）
 # ══════════════════════════════════════════════════════════════

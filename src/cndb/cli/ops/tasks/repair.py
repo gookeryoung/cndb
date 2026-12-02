@@ -149,30 +149,7 @@ def repair_files_hash(ctx: TaskContext) -> dict[str, Any]:
     }
 
 
-@register(
-    "design.parts",
-    "repair",
-    "旧设计批量重构为分文件库（拆分顶层 module，会改写用户内容）",
-    opt_in=True,
-    scope=("workspace",),
-)
-def repair_design_parts(ctx: TaskContext) -> dict[str, Any]:
-    from cndb.plugins.design.services.refactor import run_refactor
-
-    workspace_id, _ = ctx.scope()
-    report = run_refactor(ctx.db, workspace_id=workspace_id, dry_run=not ctx.write)
-    payload = report.to_dict()
-    return {
-        **payload,
-        "failures": len(payload["failed"]),
-        "summary": (
-            f"重构 {len(payload['refactored'])} 篇，跳过 {len(payload['skipped'])}，失败 {len(payload['failed'])}"
-        ),
-    }
-
-
 __all__ = [
-    "repair_design_parts",
     "repair_documents_fts",
     "repair_files_hash",
     "repair_tables_doctor",

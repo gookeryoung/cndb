@@ -513,7 +513,7 @@ describe('SettingsModal 移动端适配', () => {
 
 describe('SettingsModal 默认页', () => {
   /** 命中落地顺序用例的偏好读写（msw 默认 GET 恒返回默认序，这里改成有状态） */
-  function useLandingOrderHandlers(initial: string[] = ['tables', 'documents', 'design']) {
+  function useLandingOrderHandlers(initial: string[] = ['tables', 'documents']) {
     let stored = [...initial]
     server.use(
       http.get('/api/v1/accounts/preferences', () =>
@@ -529,18 +529,17 @@ describe('SettingsModal 默认页', () => {
     return () => stored
   }
 
-  it('默认顺序时展示「数据表 → 文档 → 设计」，首/末位按钮禁用且恢复默认置灰', async () => {
+  it('默认顺序时展示「数据表 → 文档」，首/末位按钮禁用且恢复默认置灰', async () => {
     useLandingOrderHandlers()
     renderProviders(<SettingsModal open initialTab="landing" onClose={() => { }} />)
 
     await waitFor(() => expect(screen.getByTestId('landing-order-tables')).toHaveTextContent('1. 数据表'))
     expect(screen.getByTestId('landing-order-documents')).toHaveTextContent('2. 文档')
-    expect(screen.getByTestId('landing-order-design')).toHaveTextContent('3. 设计')
     expect(screen.getByTestId('landing-order-preview')).toHaveTextContent(
-      '进入工作区时优先打开：数据表 → 文档 → 设计',
+      '进入工作区时优先打开：数据表 → 文档',
     )
     expect(screen.getByTestId('landing-order-up-tables')).toBeDisabled()
-    expect(screen.getByTestId('landing-order-down-design')).toBeDisabled()
+    expect(screen.getByTestId('landing-order-down-documents')).toBeDisabled()
     expect(screen.getByTestId('landing-order-reset')).toBeDisabled()
   })
 
@@ -554,23 +553,23 @@ describe('SettingsModal 默认页', () => {
     await waitFor(() => expect(screen.getByTestId('landing-order-documents')).toHaveTextContent('1. 文档'))
     expect(screen.getByTestId('landing-order-tables')).toHaveTextContent('2. 数据表')
     expect(screen.getByTestId('landing-order-preview')).toHaveTextContent(
-      '进入工作区时优先打开：文档 → 数据表 → 设计',
+      '进入工作区时优先打开：文档 → 数据表',
     )
-    await waitFor(() => expect(readStored()).toEqual(['documents', 'tables', 'design']))
+    await waitFor(() => expect(readStored()).toEqual(['documents', 'tables']))
 
     // 再把文档下移 → 数据表重新排到首位
     fireEvent.click(screen.getByTestId('landing-order-down-documents'))
     await waitFor(() => expect(screen.getByTestId('landing-order-tables')).toHaveTextContent('1. 数据表'))
-    await waitFor(() => expect(readStored()).toEqual(['tables', 'documents', 'design']))
+    await waitFor(() => expect(readStored()).toEqual(['tables', 'documents']))
   })
 
-  it('恢复默认把顺序写回 数据表 → 文档 → 设计', async () => {
-    const readStored = useLandingOrderHandlers(['design', 'documents', 'tables'])
+  it('恢复默认把顺序写回 数据表 → 文档', async () => {
+    const readStored = useLandingOrderHandlers(['documents', 'tables'])
     renderProviders(<SettingsModal open initialTab="landing" onClose={() => { }} />)
 
-    await waitFor(() => expect(screen.getByTestId('landing-order-design')).toHaveTextContent('1. 设计'))
+    await waitFor(() => expect(screen.getByTestId('landing-order-documents')).toHaveTextContent('1. 文档'))
     fireEvent.click(screen.getByTestId('landing-order-reset'))
     await waitFor(() => expect(screen.getByTestId('landing-order-tables')).toHaveTextContent('1. 数据表'))
-    await waitFor(() => expect(readStored()).toEqual(['tables', 'documents', 'design']))
+    await waitFor(() => expect(readStored()).toEqual(['tables', 'documents']))
   })
 })

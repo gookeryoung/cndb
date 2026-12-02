@@ -8,13 +8,12 @@
 
 | 分片 | 术语数 | 文件 |
 |---|---|---|
-| design | 15 | [design.md](design.md) |
 | help | 4 | [help.md](help.md) |
 | pipeline | 6 | [pipeline.md](pipeline.md) |
 | analytics | 22 | [analytics.md](analytics.md) |
 | accounts | 2 | [accounts.md](accounts.md) |
-| documents | 33 | [documents.md](documents.md) |
+| documents | 36 | [documents.md](documents.md) |
 | tables-data | 16 | [tables-data.md](tables-data.md) |
 | workspace-team | 16 | [workspace-team.md](workspace-team.md) |
 | platform | 13 | [platform.md](platform.md) |
-| **合计** | **127** | [../../CONTEXT.md](../../CONTEXT.md) |
+| **合计** | **115** | [../../CONTEXT.md](../../CONTEXT.md) |

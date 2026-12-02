@@ -177,8 +177,6 @@ export function ContributionBreakdown({
     { key: 'rows_updated', label: '数据行更新', color: '#57ab5a', enabled: features.tables, value: sum(item => item.rows_updated) },
     { key: 'documents_created', label: '文档新建', color: '#3b82f6', enabled: features.documents, value: sum(item => item.documents_created) },
     { key: 'documents_edited', label: '文档保存', color: '#79b8ff', enabled: features.documents, value: sum(item => item.documents_edited) },
-    { key: 'designs_created', label: '设计新建', color: '#a371f7', enabled: features.design, value: sum(item => item.designs_created) },
-    { key: 'designs_edited', label: '设计保存', color: '#d2a8ff', enabled: features.design, value: sum(item => item.designs_edited) },
   ]
   const visible = categories.filter(category => category.enabled)
   const grandTotal = visible.reduce((total, category) => total + category.value, 0)

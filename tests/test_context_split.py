@@ -64,7 +64,6 @@ def test_domain_classification_uses_the_term_cell_only() -> None:
         ("文档模板（Document Template）", "documents"),
         ("团队（Team）", "workspace-team"),
         ("流水线 DSL（Pipeline DSL）", "pipeline"),
-        ("设计 IR（编译快照）", "design"),
         ("自助改密（Password Change）", "accounts"),
     ],
 )
@@ -82,7 +81,7 @@ def test_build_produces_a_readme_and_one_file_per_non_empty_domain(context_file:
     names = {path.name for path in files}
 
     assert "README.md" in names
-    assert "documents.md" in names and "design.md" in names
+    assert "documents.md" in names
     assert all(name.endswith(".md") for name in names)
 
 

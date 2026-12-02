@@ -197,7 +197,7 @@ def _list_workspaces_uncached(
             .all()
         )
     }
-    # 文档 / 设计计数（需求 0093）：分组 COUNT，文件夹 / 回收站 / 软删不计入
+    # 文档计数（需求 0093）：分组 COUNT，文件夹 / 回收站 / 软删不计入
     content_counts = compute_content_counts(db, ws_ids)
     # 团队简要信息（ADR 0153）：列表按团队分组展示，一次批量取
     team_ids = {ws.team_id for ws, _ in rows if ws.team_id}
@@ -216,7 +216,6 @@ def _list_workspaces_uncached(
         d["member_count"] = member_counts.get(ws.id, 0)
         counts = content_counts.get(ws.id) or {}
         d["document_count"] = counts.get("document_count", 0)
-        d["design_count"] = counts.get("design_count", 0)
         d["current_user_role"] = member.role.value if member.role else None
         result.append(WorkspaceWithPinnedResponse.model_validate(d))
     return result
@@ -269,7 +268,7 @@ def get_workspace(
     """获取工作区详情（成员，或仅管理面的团队 owner / admin），附带拥有者信息和统计.
 
     ADR 0161 D6 延伸：有管理面无数据面的团队管理员也需要读到工作区配置才能进入设置页；
-    此时数据类统计（表 / 行 / 文档 / 设计 / 存储）一律归零，只保留成员数与拥有者信息。
+    此时数据类统计（表 / 行 / 文档 / 存储）一律归零，只保留成员数与拥有者信息。
     """
     from cndb.plugins.workspaces.services.stats_cache import compute_content_stats, get_workspace_stats
     from cndb.plugins.workspaces.services.storage_snapshot import snapshot_used_bytes
@@ -288,12 +287,12 @@ def get_workspace(
             .count()
         )
         stats = {"table_count": 0, "member_count": member_count, "view_count": 0, "total_rows": 0}
-        content_stats = {"document_count": 0, "design_count": 0}
+        content_stats = {"document_count": 0}
         storage_bytes = 0
     else:
         # 统计（table/member/view/total_rows）：UNION ALL + 30s 缓存，见 ADR 0046 D5
         stats = get_workspace_stats(db, workspace_id)
-        # 文档 / 设计计数实时计算（写路径无统一缓存事件，避免设置页显示旧值）
+        # 文档计数实时计算（写路径无统一缓存事件，避免设置页显示旧值）
         content_stats = compute_content_stats(db, workspace_id)
         # 读用量快照（ADR 0024），缺失时懒计算一次并落库
         storage_bytes = snapshot_used_bytes(db, workspace_id, lazy=True) or 0
@@ -325,7 +324,6 @@ def get_workspace(
             "view_count": stats["view_count"],
             "total_rows": stats["total_rows"],
             "document_count": content_stats["document_count"],
-            "design_count": content_stats["design_count"],
             "storage_bytes": storage_bytes,
             "current_user_role": current_role.value if current_role else None,
         }

@@ -45,6 +45,7 @@ from cndb.plugins.pipeline.services.checks.registry import (
     CHECK_DOMAINS,
     assert_steps_in_enabled_modules,
     domain_of,
+    is_removed_domain,
     iter_check_specs,
     module_of_domain,
     prefix_of,
@@ -76,13 +77,15 @@ def _require(db: Session, workspace_id: int, user: User, role: WorkspaceRole) ->
 def _enabled_modules(db: Session, workspace_id: int) -> list[str]:
     """工作区已启用模块集合（工作区不存在时回退全模块，权限层会先 404）."""
     ws = db.get(Workspace, workspace_id)
-    return list(ws.modules) if ws is not None else ["tables", "documents", "design"]
+    return list(ws.modules) if ws is not None else ["tables", "documents"]
 
 
 def _normalize_domain(domain: str | None) -> str | None:
     """校验 ``domain`` 查询参数（None = 不过滤；未注册域 400）."""
     if domain is None:
         return None
+    if is_removed_domain(domain):
+        raise BadRequestError(f"检查域 {domain} 已随模块移除（ADR 0211），可用：{', '.join(CHECK_DOMAINS)}")
     if module_of_domain(domain) is None:
         raise BadRequestError(f"未知检查域：{domain}（可用：{', '.join(CHECK_DOMAINS)}）")
     return domain

@@ -2,7 +2,7 @@
 
 Status: Implemented（2026-11-06 用户评审通过，进入实现）
 Date: 2026-11-06
-Related: `src/cndb/plugins/pipeline/models.py`、`src/cndb/plugins/pipeline/routers/workflows.py`、`src/cndb/plugins/pipeline/schemas.py`、`src/cndb/core/textdiff.py`、`src/cndb/plugins/workspaces/services/workspace_backup.py`、`src/cndb/plugins/workspaces/services/backup_io.py`、`src/cndb/plugins/workspaces/services/workspace_restore.py`、`frontend/src/pages/pipelines/PipelinesPage.tsx`、`frontend/src/api/pipelines.ts`、`frontend/src/components/DiffView/DocumentDiffView.tsx`、`docs/adr/0076-pipeline-check-dsl.md`、`docs/adr/0113-design-version-history-and-diff.md`
+Related: `src/cndb/plugins/pipeline/models.py`、`src/cndb/plugins/pipeline/routers/workflows.py`、`src/cndb/plugins/pipeline/schemas.py`、`src/cndb/core/textdiff.py`、`src/cndb/plugins/workspaces/services/workspace_backup.py`、`src/cndb/plugins/workspaces/services/backup_io.py`、`src/cndb/plugins/workspaces/services/workspace_restore.py`、`frontend/src/pages/pipelines/PipelinesPage.tsx`、`frontend/src/api/pipelines.ts`、`frontend/src/components/DiffView/DocumentDiffView.tsx`、`docs/adr/0076-pipeline-check-dsl.md`
 需求卡片: `docs/requirements/0114-pipeline-rule-version-history.md`（需求原文与约束编号的唯一副本）
 
 ## 口径（需求 → 设计落点）

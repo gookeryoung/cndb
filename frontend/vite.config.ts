@@ -250,8 +250,7 @@ export default defineConfig(({ mode }) => ({
   esbuild: {
     target: BROWSER_BASELINE,
   },
-  // 设计求值 Worker 用 ESM 格式（需求 0195）：manifold-3d 的 glue 会 import `node:module`
-  // 并被拆成共享 chunk，而 rollup 的 worker 默认 iife 输出不支持 code-splitting。
+  // Worker 输出用 ESM 格式：需 code-splitting 的 worker 无法走 rollup 默认的 iife；
   // ESM worker 在 Chrome 80+ 支持（基线为 81），与 `new Worker(..., { type: 'module' })` 一致。
   worker: {
     format: 'es',

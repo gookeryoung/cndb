@@ -98,11 +98,10 @@ class TestRegistry:
 
         default_names = {task.name for stage in registry.STAGE_ORDER for task in registry.tasks_for(stage)}
         assert "datasource.run" not in default_names
-        assert "design.parts" not in default_names
         assert "llm.connection" not in default_names
         # 但显式点名可以选到
-        chosen = {task.name for task in registry.select("repair", ["design.parts"])}
-        assert chosen == {"design.parts"}
+        chosen = {task.name for task in registry.select("repair", ["files.hash"])}
+        assert chosen == {"files.hash"}
 
     def test_select_returns_all_when_no_pattern(self) -> None:
         from cndb.cli.ops import registry

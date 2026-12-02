@@ -8,10 +8,8 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 import logging
-from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -171,7 +169,6 @@ def import_backup_into_workspace(
     imported_templates = 0
     imported_content_templates = 0
     imported_pipelines = 0
-    imported_designs = 0
     errors: list[str] = []
 
     # v4 跨表引用重映射的收集器（v1-v3 备份无 id 信息，保持原样跳过重映射）：
@@ -565,10 +562,8 @@ def import_backup_into_workspace(
         imported_pipelines += pipeline_imported
         errors.extend(pipeline_errors)
 
-        # ── v11（ADR 0079）：结构设计（原文 + 版本原文；旧备份无该键按空处理） ──
-        design_imported, design_errors = _import_designs(workspace_id, json_data, current_user, db)
-        imported_designs += design_imported
-        errors.extend(design_errors)
+        # ── 结构设计已随 ADR 0211 移除：旧备份的 designs[] / library_refs[] 跳过并提示 ──
+        errors.extend(_design_removal_notice(json_data))
 
         # ── v9（ADR 0075）：版本历史/草稿/置顶/分享/议题/修改申请/会话密钥/游标/附件 ──
         v9_errors = _import_v9_extras(
@@ -602,7 +597,6 @@ def import_backup_into_workspace(
         imported_templates=imported_templates,
         imported_content_templates=imported_content_templates,
         imported_pipelines=imported_pipelines,
-        imported_designs=imported_designs,
         errors=errors,
     )
 
@@ -1398,302 +1392,22 @@ def _import_pipelines(
     return imported, errors
 
 
-def _import_designs(
-    workspace_id: int,
-    json_data: dict[str, Any],
-    current_user: User,
-    db: Session,
-) -> tuple[int, list[str]]:
-    """还原设计文件库（v14，ADR 0079 D9 / 0086 D11 / 0118 D9），返回 (成功数, 错误明细).
+def _design_removal_notice(json_data: dict[str, Any]) -> list[str]:
+    """旧备份里的设计数据：跳过并给出可见提示（ADR 0211 D5 / §4.1）.
 
-    - 两阶段注入（与种子同口径）：先建全部文件行（kind / file_key / folder），
-      再按工作区身份编译 ``use`` 引用——装配依赖的零件行先于编译存在；
-    - 备份携带的 ``library_refs[]`` 先写工作区级 ``design_library_vendor``
-      （幂等 upsert），库解析优先级为「当前环境同自然键且哈希一致的模块版本
-      → vendor 快照 → 缺失诊断」（ADR 0118 §9）；
-    - 同名设计已存在则跳过（与表 / 文档 / 流水线的幂等口径一致）；
-    - 不导入 ``compiled`` 快照，按 ``content`` + resolver 重新编译（唯一入口）；
-    - 版本行按备份携带的 ``version_number`` / ``content`` / ``comment`` /
-      ``dependencies`` 重建，逐版按快照闭包编译；单条非法跳过并记错误，
-      不阻断整体导入。
+    版本号不升，导入端只读不写这两个键；不静默丢弃，也不因未知键失败。
     """
-    from cndb.plugins.design.models import DesignDesign, DesignDesignVersion, DesignLibraryVendor
-    from cndb.plugins.design.services.dsl.compile import compile_design
-    from cndb.plugins.design.services.dsl.nodes import FileSource, LibrarySource
-    from cndb.plugins.design.services.files import build_library_resolver, direct_library_refs
-    from cndb.plugins.design.services.keys import generate_file_key
-
-    # ── 阶段零：内置模块快照写 vendor（幂等 upsert；v13 及更旧备份无此段，行为不变）──
-    vendor_map: dict[tuple[str, int], DesignLibraryVendor] = {}
-    expected_hash: dict[tuple[str, int], str] = {}
-    for ref in json_data.get("library_refs") or []:
-        if not isinstance(ref, dict):
-            continue
-        module_key = str(ref.get("module_key") or "").strip()
-        content_hash = str(ref.get("content_hash") or "")
-        try:
-            version_number = int(ref.get("version_number") or 0)
-        except (TypeError, ValueError):
-            continue
-        if not module_key or version_number <= 0 or not content_hash:
-            continue
-        expected_hash[(module_key, version_number)] = content_hash
-        vendor = (
-            db.query(DesignLibraryVendor)
-            .filter(
-                DesignLibraryVendor.workspace_id == workspace_id,
-                DesignLibraryVendor.module_key == module_key,
-                DesignLibraryVendor.version_number == version_number,
-                DesignLibraryVendor.content_hash == content_hash,
-            )
-            .first()
-        )
-        if vendor is None:
-            vendor = DesignLibraryVendor(
-                workspace_id=workspace_id,
-                module_key=module_key,
-                version_number=version_number,
-                content_hash=content_hash,
-                bundle_hash=str(ref.get("bundle_hash") or ""),
-                content=str(ref.get("content") or ""),
-                files=list(ref.get("files") or []),
-                params=list(ref.get("params") or []),
-            )
-            db.add(vendor)
-            db.flush()
-        vendor_map[(module_key, version_number)] = vendor
-
-    # 库解析优先级（ADR 0118 §9）：环境模块（哈希一致）→ vendor 快照 → 缺失诊断。
-    # granted_keys 放行全部备份引用：恢复语义等同「既有引用」，不受可见性 / 归档拦截。
-    env_library = (
-        build_library_resolver(db, workspace_id, granted_keys=frozenset(expected_hash)) if expected_hash else None
-    )
-
-    def _library_resolve(module_key: str, version_number: int) -> LibrarySource | None:
-        want_hash = expected_hash.get((module_key, version_number))
-        if env_library is not None:
-            source = env_library(module_key, version_number)
-            if source is not None and source.content_hash == want_hash:
-                return source
-        vendor = vendor_map.get((module_key, version_number))
-        if vendor is None or vendor.content_hash != want_hash:
-            return None
-        files = tuple(
-            FileSource(
-                file_id=0,
-                file_key=str(f.get("file_key") or ""),
-                kind=str(f.get("kind") or "part"),
-                content=str(f.get("content") or ""),
-                version_number=version_number,
-                content_hash=str(f.get("content_hash") or ""),
-                source="library",
-                module_version_id=0,
-            )
-            for f in (vendor.files or [])
-            if isinstance(f, dict)
-        )
-        return LibrarySource(
-            module_id=0,
-            module_version_id=0,
-            module_key=module_key,
-            version_number=version_number,
-            content=vendor.content,
-            content_hash=vendor.content_hash,
-            bundle_hash=vendor.bundle_hash,
-            files=files,
-            params=tuple(p for p in (vendor.params or []) if isinstance(p, dict)),
-        )
-
-    items = [item for item in (json_data.get("designs") or []) if isinstance(item, dict)]
-    if not items:
-        return 0, []
-
-    errors: list[str] = []
-    imported = 0
-
-    # ── 阶段一：建文件行（拿 id 与 file_key），暂不编译 ──
-    created: dict[str, dict[str, Any]] = {}  # file_key → {design, content, versions}
-    for item in items:
-        title = (item.get("title") or "").strip()
-        content = str(item.get("content") or "")
-        if not title:
-            continue
-        exists = (
-            db.query(DesignDesign)
-            .filter(DesignDesign.workspace_id == workspace_id, DesignDesign.title == title)
-            .first()
-        )
-        if exists is not None:
-            continue
-        design = DesignDesign(
-            workspace_id=workspace_id,
-            title=title,
-            kind=str(item.get("kind") or "assembly"),
-            folder=str(item.get("folder") or ""),
-            file_key=generate_file_key(db, workspace_id, title, preferred=str(item.get("file_key") or "")),
-            content=content,
-            description=str(item.get("description") or ""),
-            is_deleted=bool(item.get("is_deleted", False)),
-            created_by_id=current_user.id,
-            updated_by_id=current_user.id,
-        )
-        db.add(design)
-        db.flush()
-        created[design.file_key] = {"design": design, "content": content, "versions": item.get("versions") or []}
-        imported += 1
-
-    def _resolve(key: str) -> FileSource | None:
-        entry = created.get(key)
-        if entry is None:
-            return None
-        design = entry["design"]
-        numbers = [int(v.get("version_number") or 0) for v in entry["versions"] if isinstance(v, dict)]
-        return FileSource(
-            file_id=design.id,
-            file_key=design.file_key,
-            kind=design.kind,
-            content=entry["content"],
-            version_number=max(numbers) if numbers else 1,
-            content_hash=hashlib.sha256(entry["content"].encode("utf-8")).hexdigest(),
-        )
-
-    def _resolve_pinned(pinned: dict[str, int]) -> Callable[[str], FileSource | None]:
-        def resolve(key: str) -> FileSource | None:
-            entry = created.get(key)
-            if entry is None:
-                return None
-            want = pinned.get(key)
-            match = next(
-                (v for v in entry["versions"] if isinstance(v, dict) and int(v.get("version_number") or 0) == want),
-                None,
-            )
-            content = str(match.get("content") or "") if match is not None else entry["content"]
-            design = entry["design"]
-            return FileSource(
-                file_id=design.id,
-                file_key=design.file_key,
-                kind=design.kind,
-                content=content,
-                version_number=want or 1,
-                content_hash=hashlib.sha256(content.encode("utf-8")).hexdigest(),
-            )
-
-        return resolve
-
-    # ── 阶段二：按文件身份编译落 compiled / 依赖闭包 / 版本行 ──
-    for entry in list(created.values()):
-        design: DesignDesign = entry["design"]
-        versions = entry["versions"]
-        result = compile_design(
-            design.content,
-            file_kind=design.kind,
-            file_id=design.id,
-            resolver=_resolve,
-            library_resolver=_library_resolve if expected_hash else None,
-        )
-        if not result.ok:
-            # 阶段一为解析引用预建的行回滚删除（旧口径：非法 DSL 零残留、计失败）
-            db.delete(design)
-            created_key = next((k for k, v in created.items() if v["design"] is design), None)
-            if created_key is not None:
-                del created[created_key]
-            imported -= 1
-            errors.append(f"设计 {design.title} 跳过（DSL 非法）: " + "；".join(d.message for d in result.diagnostics))
-            continue
-        deps = [
-            {
-                "source": d.source,
-                "file_key": d.file_key,
-                "version_number": d.version_number,
-                "content_hash": d.content_hash,
-                **(
-                    {"module_id": d.module_id, "module_version_id": d.module_version_id, "bundle_hash": d.bundle_hash}
-                    if d.source == "library"
-                    else {"file_id": d.file_id}
-                ),
-            }
-            for d in result.dependencies
-        ]
-        design.compiled = result.ir or {}
-        design.dependencies = deps
-        restored_versions = 0
-        for v in versions:
-            if not isinstance(v, dict):
-                continue
-            snapshot = {
-                str(dep["file_key"]): int(dep["version_number"])
-                for dep in (v.get("dependencies") or [])
-                if isinstance(dep, dict) and dep.get("file_key") and dep.get("source") != "library"
-            }
-            version_result = compile_design(
-                str(v.get("content") or ""),
-                file_kind=design.kind,
-                file_id=design.id,
-                resolver=_resolve_pinned(snapshot) if snapshot else _resolve,
-                library_resolver=_library_resolve if expected_hash else None,
-            )
-            if not version_result.ok or version_result.ir is None:
-                errors.append(f"设计 {design.title} 的 v{v.get('version_number')} 版本跳过（DSL 非法）")
-                continue
-            version_deps = [
-                {
-                    "source": d.source,
-                    "file_key": d.file_key,
-                    "version_number": d.version_number,
-                    "content_hash": d.content_hash,
-                    **(
-                        {
-                            "module_id": d.module_id,
-                            "module_version_id": d.module_version_id,
-                            "bundle_hash": d.bundle_hash,
-                        }
-                        if d.source == "library"
-                        else {"file_id": d.file_id}
-                    ),
-                }
-                for d in version_result.dependencies
-            ]
-            db.add(
-                DesignDesignVersion(
-                    design_id=design.id,
-                    workspace_id=workspace_id,
-                    version_number=int(v.get("version_number") or 0),
-                    change_type=str(v.get("change_type") or "manual"),
-                    content=str(v.get("content") or ""),
-                    compiled=version_result.ir,
-                    dependencies=version_deps,
-                    comment=str(v.get("comment") or ""),
-                    created_by_id=current_user.id,
-                )
-            )
-            restored_versions += 1
-        if restored_versions == 0:
-            # 备份未携带版本（或全部非法）：按当前原文补 v1，保证「创建即 v1」口径
-            db.add(
-                DesignDesignVersion(
-                    design_id=design.id,
-                    workspace_id=workspace_id,
-                    version_number=1,
-                    content=design.content,
-                    compiled=result.ir,
-                    dependencies=deps,
-                    comment="",
-                    created_by_id=current_user.id,
-                )
-            )
-        # 直接引用索引（导入后删除阻断立即可用；lib: 引用能解析到模块行时落 design_libraryref）
-        from cndb.plugins.design.services.files import direct_use_keys, sync_refs
-
-        sync_refs(db, design, direct_use_keys(design.content), direct_library_refs(design.content))
-    if imported:
-        db.commit()
-    return imported, errors
+    designs = json_data.get("designs")
+    design_count = len(designs) if isinstance(designs, list) else 0
+    if design_count == 0:
+        return []
+    return [f"已移除设计模块，跳过 {design_count} 份结构设计（含复用模块快照）"]
 
 
 __all__ = [
     "_coerce_row_value_types",
+    "_design_removal_notice",
     "_import_charts",
-    "_import_designs",
     "_import_pipelines",
     "_import_sync_jobs",
     "import_backup_into_workspace",

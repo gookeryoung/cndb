@@ -223,7 +223,6 @@ class TestArchiveStructure:
             "datasource_sessions",
             "file_owners",
             "pipelines",
-            "designs",
             "include_secrets",
         ):
             assert key not in backup, key

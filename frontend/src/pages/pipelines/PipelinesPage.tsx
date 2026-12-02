@@ -487,8 +487,7 @@ export default function PipelinesPage({ domain = 'table' }: { domain?: PipelineC
         </div>
       </header>
 
-      {/* 检查动作目录为空：当前域没有可用检查动作（如仅勾「设计」，
-          design 域动作尚未提供），给出明确提示而非静默空态（ADR 0080 边界 #1） */}
+      {/* 检查动作目录为空：当前域没有可用检查动作，给出明确提示而非静默空态（ADR 0080 边界 #1） */}
       {!isLoading && checks.length === 0 && (
         <Alert
           type="info"

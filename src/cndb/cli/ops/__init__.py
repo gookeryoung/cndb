@@ -1,7 +1,7 @@
 """``cndb ops`` —— 运维命令的统一入口（需求 0205 / S1）.
 
 **为什么合并**：此前 10 个顶层命令承载 14 项运维能力（``docs`` / ``files`` / ``views`` /
-``tables`` / ``lookup`` / ``llm`` / ``link`` / ``pipeline`` / ``design-refactor`` / ``sync``），
+``tables`` / ``lookup`` / ``llm`` / ``link`` / ``pipeline`` / ``refactor`` / ``sync``），
 各写一套 argparse、一套 ``_get_session``、一套 ``--apply`` vs ``--dry-run`` vs ``--fix``
 口径，加一项能力就要动入口 + 文档 + cron。现在收敛为**动词做阶段、域做任务**：
 

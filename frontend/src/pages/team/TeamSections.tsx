@@ -26,7 +26,6 @@ const { Text, Title } = Typography
 const MODULE_LABEL: Record<string, string> = {
   tables: '数据表',
   documents: '文档',
-  design: '设计',
 }
 
 export interface TeamPageSectionProps {

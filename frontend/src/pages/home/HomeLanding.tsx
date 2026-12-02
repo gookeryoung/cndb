@@ -305,7 +305,7 @@ export default function HomeLanding() {
             count={recentlyUpdated.length}
             moreLabel="全部工作区"
             testid="home-landing-updated"
-            hint="按工作区最后更新时间排序（数据 / 文档 / 设计的任何改动都会更新它）"
+            hint="按工作区最后更新时间排序（数据表 / 文档的任何改动都会更新它）"
             onMore={() => navigate('/w')}
           >
             {recentlyUpdated.length === 0 ? (

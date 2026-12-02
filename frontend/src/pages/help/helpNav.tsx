@@ -101,7 +101,6 @@ export const HELP_SECTIONS: HelpSectionMeta[] = [
             { key: 'record-lifecycle', label: '记录生命周期与回滚' },
             { key: 'table-organization', label: '表组织与批量操作' },
             { key: 'quality-checks', label: '质量检查与流水线' },
-            { key: 'design-dsl', label: '结构设计（DSL）' },
         ],
     },
     {
@@ -111,7 +110,6 @@ export const HELP_SECTIONS: HelpSectionMeta[] = [
         topics: [
             { key: 'sales', label: '某企业销售管理' },
             { key: 'research', label: '科研项目管理' },
-            { key: 'mechanical', label: '机械设计示例' },
         ],
     },
     {

@@ -1,7 +1,7 @@
 /** 工作区备份对话框 — 全量归档备份（tar.gz；恢复入口已移入「导入工作区」，仅保留备份）.
  *
  * 归档包含工作区全部内容（表 / 数据 / 视图 / 文档及版本历史 / 草稿 / 回收站 / 议题 /
- * 附件 / 设计 / 采集策略等）；恢复或导入统一走工作区列表页的「导入工作区」：
+ * 附件 / 采集策略等）；恢复或导入统一走工作区列表页的「导入工作区」：
  * 导入为新工作区（推荐），或当同名工作区已存在且当前用户为 owner 时覆盖恢复。
  */
 
@@ -67,7 +67,7 @@ export default function WorkspaceBackupDialog({ open, wid, workspaceName, onClos
           type="info"
           showIcon
           title={`将备份整个工作区「${workspaceName || ''}」的完整数据`}
-          description="备份格式为全量归档（.tar.gz），包含：数据表结构与数据、字段 / 视图 / 表权限配置，文档（含标签、版本历史、草稿、回收站）、置顶 / 分享 / 议题、数据源会话与同步游标、设计文件与采集策略、附件与外存正文。"
+          description="备份格式为全量归档（.tar.gz），包含：数据表结构与数据、字段 / 视图 / 表权限配置，文档（含标签、版本历史、草稿、回收站）、置顶 / 分享 / 议题、数据源会话与同步游标、采集策略、附件与外存正文。"
           style={{ marginBottom: 12 }}
         />
         <Space style={{ width: '100%', justifyContent: 'space-between', marginBottom: 8 }}>

@@ -7,7 +7,7 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 
 WS = "/api/v1/workspaces"
-ALL = ["tables", "documents", "design"]
+ALL = ["tables", "documents"]
 
 
 def _new_workspace(
@@ -34,7 +34,7 @@ class TestBackupV12Modules:
     def test_v12_exports_modules_and_roundtrip(
         self, client: TestClient, auth_headers: dict[str, str], tmp_path: Path
     ) -> None:
-        ws = _new_workspace(client, auth_headers, "模块备份", ["tables", "design"])
+        ws = _new_workspace(client, auth_headers, "模块备份", ["tables", "documents"])
         raw = _export_archive(client, auth_headers, ws["id"])
         archive_file = tmp_path / "ws.tar.gz"
         archive_file.write_bytes(raw)
@@ -44,7 +44,7 @@ class TestBackupV12Modules:
         archive = parse_workspace_archive(archive_file)
         try:
             assert archive.backup["version"] == "17"
-            assert archive.backup["workspace"]["modules"] == ["tables", "design"]
+            assert archive.backup["workspace"]["modules"] == ["tables", "documents"]
             assert "workspace_type" not in archive.backup["workspace"]
         finally:
             archive.cleanup()
@@ -56,7 +56,7 @@ class TestBackupV12Modules:
             )
         assert r.status_code == 201, r.text
         body = r.json()
-        assert body["workspace"]["modules"] == ["tables", "design"]
+        assert body["workspace"]["modules"] == ["tables", "documents"]
         assert body["errors"] == []
 
     def test_restore_restores_modules(self, client: TestClient, auth_headers: dict[str, str], tmp_path: Path) -> None:
@@ -90,7 +90,7 @@ class TestLegacyBackupImport:
         r = client.post(f"{WS}/import", json={"json_data": data}, headers=auth_headers)
         assert r.status_code == 201, r.text
         body = r.json()
-        assert body["workspace"]["modules"] == ["documents", "design"]
+        assert body["workspace"]["modules"] == ["documents"]
         assert body["errors"] == []
 
     def test_unknown_workspace_type_falls_back_with_error(

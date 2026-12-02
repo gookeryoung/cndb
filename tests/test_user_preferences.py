@@ -46,7 +46,7 @@ class TestUserPreferencesDefault:
             "active_views": {},
             "workspace_order": [],
             "favorite_views": [],
-            "landing_order": ["tables", "documents", "design"],
+            "landing_order": ["tables", "documents"],
         }
 
 
@@ -62,7 +62,7 @@ class TestPreferencesAPI:
             "active_views": {},
             "workspace_order": [],
             "favorite_view_ids": [],
-            "landing_order": ["tables", "documents", "design"],
+            "landing_order": ["tables", "documents"],
         }
 
     def test_get_preferences_no_auth(self, client):
@@ -522,7 +522,7 @@ class TestLandingOrderNormalize:
         """缺失 / 非数组 / 空数组 → 默认顺序（存量行为不变）."""
         from cndb.plugins.accounts.services.preferences import normalize_landing_order
 
-        default = ["tables", "documents", "design"]
+        default = ["tables", "documents"]
         assert normalize_landing_order(None) == default
         assert normalize_landing_order([]) == default
         assert normalize_landing_order("tables") == default
@@ -535,16 +535,14 @@ class TestLandingOrderNormalize:
         assert normalize_landing_order(["documents", "documents", "bogus"]) == [
             "documents",
             "tables",
-            "design",
         ]
-        assert normalize_landing_order(["design", "tables", "documents"]) == [
-            "design",
-            "tables",
+        # 存量偏好残留 design（ADR 0211 D6）：读路径丢弃未知项，不报错
+        assert normalize_landing_order(["design", "documents", "tables"]) == [
             "documents",
+            "tables",
         ]
         assert normalize_landing_order(["documents", "design", "tables", "tables"]) == [
             "documents",
-            "design",
             "tables",
         ]
 
@@ -554,14 +552,14 @@ class TestLandingOrderAPI:
         """PUT 后 GET 返回同一全序."""
         r = client.put(
             "/api/v1/accounts/preferences/landing-order",
-            json={"landing_order": ["documents", "tables", "design"]},
+            json={"landing_order": ["documents", "tables"]},
             headers=auth_headers,
         )
         assert r.status_code == 200
-        assert r.json()["landing_order"] == ["documents", "tables", "design"]
+        assert r.json()["landing_order"] == ["documents", "tables"]
 
         r = client.get("/api/v1/accounts/preferences", headers=auth_headers)
-        assert r.json()["landing_order"] == ["documents", "tables", "design"]
+        assert r.json()["landing_order"] == ["documents", "tables"]
 
     def test_unknown_and_duplicates_silently_normalized(self, client, auth_headers):
         """未知模块 / 重复项静默丢弃，缺失项补尾；不返回 422."""
@@ -571,13 +569,13 @@ class TestLandingOrderAPI:
             headers=auth_headers,
         )
         assert r.status_code == 200
-        assert r.json()["landing_order"] == ["documents", "tables", "design"]
+        assert r.json()["landing_order"] == ["documents", "tables"]
 
     def test_empty_restores_default(self, client, auth_headers):
         """空数组 = 恢复默认顺序."""
         client.put(
             "/api/v1/accounts/preferences/landing-order",
-            json={"landing_order": ["design", "documents", "tables"]},
+            json={"landing_order": ["documents", "tables"]},
             headers=auth_headers,
         )
         r = client.put(
@@ -586,11 +584,10 @@ class TestLandingOrderAPI:
             headers=auth_headers,
         )
         assert r.status_code == 200
-        assert r.json()["landing_order"] == ["tables", "documents", "design"]
+        assert r.json()["landing_order"] == ["tables", "documents"]
         assert client.get("/api/v1/accounts/preferences", headers=auth_headers).json()["landing_order"] == [
             "tables",
             "documents",
-            "design",
         ]
 
     def test_does_not_touch_other_preference_keys(self, client, db, auth_headers):
@@ -615,7 +612,7 @@ class TestLandingOrderAPI:
 
         client.put(
             "/api/v1/accounts/preferences/landing-order",
-            json={"landing_order": ["documents", "tables", "design"]},
+            json={"landing_order": ["documents", "tables"]},
             headers=auth_headers,
         )
 
@@ -623,7 +620,7 @@ class TestLandingOrderAPI:
         assert body["active_views"] == {str(dt.id): dv.id}
         assert body["workspace_order"] == [ws.id]
         assert body["favorite_view_ids"] == [dv.id]
-        assert body["landing_order"] == ["documents", "tables", "design"]
+        assert body["landing_order"] == ["documents", "tables"]
 
     def test_isolated_per_user(self, client, db, auth_headers):
         """A 的顺序不影响 B."""
@@ -635,13 +632,12 @@ class TestLandingOrderAPI:
 
         client.put(
             "/api/v1/accounts/preferences/landing-order",
-            json={"landing_order": ["design", "documents", "tables"]},
+            json={"landing_order": ["documents", "tables"]},
             headers=auth_headers,
         )
         assert client.get("/api/v1/accounts/preferences", headers=hb).json()["landing_order"] == [
             "tables",
             "documents",
-            "design",
         ]
 
     def test_requires_auth(self, client):

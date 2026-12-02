@@ -42,7 +42,20 @@ _ARCHIVES = sorted(BACKUP_DIR.glob("cndb-backup-*.tar.gz"))
 # 该表按迁移链被丢弃（reports_template 于 c2d3e4f5a6b7 删除；
 # documents_permission / accounts_notification 于 2c3d4e5f6a70 删除），
 # 因此行数一致性校验只覆盖当前 schema 仍存在的表。
-_DROPPED_TABLES = {"reports_template", "documents_permission", "accounts_notification"}
+_DROPPED_TABLES = {
+    "reports_template",
+    "documents_permission",
+    "accounts_notification",
+    # ADR 0211：设计模块的 8 张表由 drop 迁移删除
+    "design_design",
+    "design_designversion",
+    "design_designdraft",
+    "design_designref",
+    "design_library_module",
+    "design_library_version",
+    "design_libraryref",
+    "design_library_vendor",
+}
 pytestmark = pytest.mark.skipif(not _ARCHIVES, reason="examples/backups 下无历史备份归档")
 
 

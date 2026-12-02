@@ -25,7 +25,7 @@ test.beforeAll(async ({ request }: { request: APIRequestContext }) => {
   token = await getAdminToken(request);
   const created = await apiCall(request, token, "post", "/workspaces", {
     name: `权限门控回归 ${stamp}`,
-    modules: ["tables", "documents", "design"],
+    modules: ["tables", "documents"],
   });
   expect(created.status, JSON.stringify(created.body)).toBe(201);
   wid = (created.body as { id: number }).id;

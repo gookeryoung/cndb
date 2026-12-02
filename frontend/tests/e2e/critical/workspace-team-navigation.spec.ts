@@ -37,7 +37,7 @@ test.beforeAll(async ({ request }: { request: APIRequestContext }) => {
   const ws = await apiCall(request, token, "post", "/workspaces", {
     name: WS_NAME,
     description: "需求 0157 e2e",
-    modules: ["tables", "documents", "design"],
+    modules: ["tables", "documents"],
     team_id: teamId,
   });
   expect(ws.status, JSON.stringify(ws.body)).toBe(201);

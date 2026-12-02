@@ -190,10 +190,9 @@ class TestTwoPlaneSeparation:
         assert body["current_user_role"] is None
         assert body["table_count"] == 0
         assert body["document_count"] == 0
-        assert body["design_count"] == 0
         assert body["total_rows"] == 0
         assert client.get(f"{WORKSPACES}/{env.ws.id}/members", headers=auth).status_code == 200
-        for path in ("tables", "documents", "designs", "search?q=x"):
+        for path in ("tables", "documents", "search?q=x"):
             assert client.get(f"{WORKSPACES}/{env.ws.id}/{path}", headers=auth).status_code in (403, 404)
         # ADR 0161 D6：有管理面无数据面时能力位端点返回 200，便于前端渲染管理入口
         r = client.get(f"{WORKSPACES}/{env.ws.id}/capabilities", headers=auth)

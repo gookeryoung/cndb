@@ -1,10 +1,10 @@
-"""工作区全量备份 v11（ADR 0079 D9）：设计定义与版本随备份导出导入、旧备份兼容.
+"""工作区全量备份：旧备份里已移除的设计数据（ADR 0211 D5 / C4）.
 
 覆盖：
-- 归档结构：``designs[]`` 携带原文 / 描述 / 软删标记 + 版本原文，``compiled`` 不导出；
-- 覆盖恢复往返：设计 + 版本（编号 / 原文 / 备注）还原，IR 由导入端重编译；
-- 旧备份兼容：v10（无 ``designs`` 键）导入正常且 ``imported_designs == 0``；
-- 导入细节：坏 DSL 跳过并记错误、同名幂等、无版本时补 v1。
+- 新导出不再写 ``designs[]`` / ``library_refs[]``，版本号不变；
+- 旧备份（v11 / v13 / v14 口径）含 ``designs[]`` / ``library_refs[]`` 时导入成功：
+  跳过设计数据、在 ``errors`` 里给出可见提示，其它数据（表 / 文档 / 流水线）不受影响；
+- 不含两键的旧备份导入时提示为空。
 """
 
 from __future__ import annotations
@@ -16,10 +16,6 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 
 WS = "/api/v1/workspaces"
-DESIGNS = "/api/v1/workspaces/{wid}/designs"
-
-GOOD_CONTENT = "param w = 80\nbox(size = [w, 40, 12])\n"
-V2_CONTENT = "box(size = [10, 10, 10])\n"
 
 
 def _new_workspace(client: TestClient, headers: dict[str, str], name: str) -> int:
@@ -28,34 +24,23 @@ def _new_workspace(client: TestClient, headers: dict[str, str], name: str) -> in
     return r.json()["id"]
 
 
-def _seed_design(client: TestClient, headers: dict[str, str], wid: int) -> dict:
-    """建一个两版本的设计（v1 = GOOD_CONTENT，v2 = 简化单盒），返回 v1 详情."""
-    r = client.post(
-        DESIGNS.format(wid=wid),
-        json={"title": "法兰板", "content": GOOD_CONTENT, "description": "试验夹具"},
-        headers=headers,
-    )
-    assert r.status_code == 201, r.text
-    created = r.json()
-    r = client.put(
-        f"{DESIGNS.format(wid=wid)}/{created['id']}/content",
-        json={"content": V2_CONTENT, "comment": "简化"},
-        headers=headers,
-    )
-    assert r.status_code == 200, r.text
-    return created
-
-
 def _export_archive(client: TestClient, headers: dict[str, str], wid: int) -> bytes:
     r = client.get(f"{WS}/{wid}/export/archive", headers=headers)
     assert r.status_code == 200, r.text
     return r.content
 
 
-class TestArchiveStructure:
-    def test_designs_exported_with_versions_no_compiled(self, client, auth_headers, db, tmp_path: Path):
-        wid = _new_workspace(client, auth_headers, "设计备份结构")
-        _seed_design(client, auth_headers, wid)
+def _read_backup(raw: bytes) -> dict:
+    import tarfile
+
+    with tarfile.open(fileobj=io.BytesIO(raw), mode="r:gz") as tar:
+        member = next(m for m in tar.getmembers() if m.name.endswith("backup.json"))
+        return json.loads(tar.extractfile(member).read().decode())
+
+
+class TestExportNoDesignKeys:
+    def test_new_export_has_no_design_keys(self, client, auth_headers, db, tmp_path: Path):
+        wid = _new_workspace(client, auth_headers, "设计键下线")
 
         raw = _export_archive(client, auth_headers, wid)
         archive_file = tmp_path / "d.tar.gz"
@@ -65,266 +50,95 @@ class TestArchiveStructure:
         archive = parse_workspace_archive(archive_file)
         try:
             backup = archive.backup
-            assert backup["version"] == "17"
-            assert archive.manifest["stats"]["designs"] == 1
-            designs = backup["designs"]
-            assert len(designs) == 1
-            item = designs[0]
-            assert item["title"] == "法兰板"
-            assert item["description"] == "试验夹具"
-            assert item["is_deleted"] is False
-            assert item["content"] == V2_CONTENT, "本体原文为最新版"
-            assert "compiled" not in item, "compiled 快照不导出（导入端重编译）"
-            assert [v["version_number"] for v in item["versions"]] == [1, 2]
-            assert item["versions"][0]["content"] == GOOD_CONTENT
-            assert item["versions"][1]["comment"] == "简化"
-            assert all("compiled" not in v for v in item["versions"])
-        finally:
-            archive.cleanup()
-
-    def test_soft_deleted_design_exported(self, client, auth_headers, db, tmp_path: Path):
-        wid = _new_workspace(client, auth_headers, "设计软删备份")
-        created = _seed_design(client, auth_headers, wid)
-        r = client.delete(f"{DESIGNS.format(wid=wid)}/{created['id']}", headers=auth_headers)
-        assert r.status_code == 204, r.text
-
-        raw = _export_archive(client, auth_headers, wid)
-        archive_file = tmp_path / "s.tar.gz"
-        archive_file.write_bytes(raw)
-        from cndb.plugins.workspaces.services.workspace_backup import parse_workspace_archive
-
-        archive = parse_workspace_archive(archive_file)
-        try:
-            assert archive.backup["designs"][0]["is_deleted"] is True
+            assert "designs" not in backup
+            assert "library_refs" not in backup
+            assert backup["version"] == "17", "版本号不变，旧程序按缺键容忍"
+            assert "designs" not in archive.manifest["stats"]
+            assert "library_refs" not in archive.manifest["stats"]
         finally:
             archive.cleanup()
 
 
-class TestRestoreRoundtrip:
-    def test_full_roundtrip_restores_design_and_versions(self, client, auth_headers, db, tmp_path: Path):
-        from cndb.plugins.design.models import DesignDesign, DesignDesignVersion
+class TestLegacyBackupWithDesigns:
+    def test_legacy_designs_skipped_with_notice(self, client, auth_headers, db):
+        """旧备份含 designs[]：导入成功、跳过并给提示，其余内容照常导入."""
+        source = _new_workspace(client, auth_headers, "旧备份源")
+        raw = _export_archive(client, auth_headers, source)
+        backup = _read_backup(raw)
+        # 伪造 v11 / v13 / v14 口径：旧备份带 designs[] 与 library_refs[]
+        backup["designs"] = [
+            {"title": "法兰板", "content": "box(size = [10, 10, 10])", "versions": []},
+            {"title": "四轮小车", "content": "box(size = [1, 1, 1])", "versions": []},
+        ]
+        backup["library_refs"] = [{"module_key": "m-1", "version_number": 1, "content_hash": "x"}]
+        backup["version"] = "14"
 
-        wid = _new_workspace(client, auth_headers, "设计往返源")
-        _seed_design(client, auth_headers, wid)
-        raw = _export_archive(client, auth_headers, wid)
-
-        # 覆盖恢复到同一工作区（clear + import）
-        r = client.post(
-            f"{WS}/{wid}/restore",
-            files={"file": ("backup.tar.gz", io.BytesIO(raw), "application/gzip")},
-            headers=auth_headers,
-        )
+        target = _new_workspace(client, auth_headers, "旧备份目标")
+        r = client.post(f"{WS}/{target}/import", json={"json_data": backup}, headers=auth_headers)
         assert r.status_code == 200, r.text
         body = r.json()
-        assert body["imported_designs"] == 1
-        assert body["errors"] == [], body["errors"]
+        assert body["errors"], "被跳过的设计必须在导入结果里可见"
+        assert any("已移除设计模块" in msg and "2 份" in msg for msg in body["errors"]), body["errors"]
+        # 设计相关字段不再出现在导入结果里
+        assert "imported_designs" not in body
 
-        design = db.query(DesignDesign).filter(DesignDesign.workspace_id == wid).one()
-        assert design.title == "法兰板"
-        assert design.description == "试验夹具"
-        assert design.content == V2_CONTENT
-        assert design.compiled["nodes"] == [{"op": "box", "size": [10, 10, 10]}], "IR 由导入端重编译产出"
-        versions = (
-            db.query(DesignDesignVersion)
-            .filter(DesignDesignVersion.design_id == design.id)
-            .order_by(DesignDesignVersion.version_number)
-            .all()
-        )
-        assert [v.version_number for v in versions] == [1, 2]
-        assert versions[0].content == GOOD_CONTENT
-        assert versions[1].comment == "简化"
-        assert all(v.compiled.get("nodes") for v in versions), "版本 IR 同样重编译"
-
-        # 恢复后的设计可直接经 API 读写（路由层仍按工作区权限放行）
-        r = client.get(f"{DESIGNS.format(wid=wid)}/{design.id}/versions", headers=auth_headers)
-        assert r.status_code == 200
-        assert [i["version_number"] for i in r.json()] == [2, 1]
-
-    def test_restore_clears_existing_designs_first(self, client, auth_headers, db):
-        from cndb.plugins.design.models import DesignDesign
-
-        wid = _new_workspace(client, auth_headers, "设计清空恢复")
-        _seed_design(client, auth_headers, wid)
-        raw = _export_archive(client, auth_headers, wid)
-        # 导出后再建一个只存在于当前库的设计，恢复后应消失（覆盖恢复 = 清空 + 重建）
-        r = client.post(
-            DESIGNS.format(wid=wid),
-            json={"title": "将被清空", "content": "box(size = [1, 1, 1])"},
-            headers=auth_headers,
-        )
-        assert r.status_code == 201, r.text
-
-        r = client.post(
-            f"{WS}/{wid}/restore",
-            files={"file": ("backup.tar.gz", io.BytesIO(raw), "application/gzip")},
-            headers=auth_headers,
-        )
-        assert r.status_code == 200, r.text
-        titles = {d.title for d in db.query(DesignDesign).filter(DesignDesign.workspace_id == wid).all()}
-        assert titles == {"法兰板"}, "导出后才创建的设计随覆盖恢复被清空"
-
-    def test_v10_backup_without_designs_imports_ok(self, client, auth_headers, db):
-        """旧备份兼容（ADR 0079 D9）：v10 备份无 designs 键，导入不受影响."""
-        from cndb.plugins.design.models import DesignDesign
-
-        source = _new_workspace(client, auth_headers, "v10 旧备份源")
-        _seed_design(client, auth_headers, source)
+    def test_legacy_backup_without_designs_has_no_notice(self, client, auth_headers, db):
+        source = _new_workspace(client, auth_headers, "无设计旧备份源")
         raw = _export_archive(client, auth_headers, source)
-
-        # 构造 v10 旧备份：剥掉 designs 键、版本号回写 10
-        import tarfile
-
-        with tarfile.open(fileobj=io.BytesIO(raw), mode="r:gz") as tar:
-            member = next(m for m in tar.getmembers() if m.name.endswith("backup.json"))
-            backup = json.loads(tar.extractfile(member).read().decode())
+        backup = _read_backup(raw)
         backup.pop("designs", None)
+        backup.pop("library_refs", None)
         backup["version"] = "10"
 
-        # 导入到全新工作区（导入不清空目标区，正好验证 v10 白名单与 designs 缺省）
-        target = _new_workspace(client, auth_headers, "v10 导入目标")
-        r = client.post(
-            f"{WS}/{target}/import",
-            json={"json_data": backup},
-            headers=auth_headers,
-        )
+        target = _new_workspace(client, auth_headers, "无设计旧备份目标")
+        r = client.post(f"{WS}/{target}/import", json={"json_data": backup}, headers=auth_headers)
         assert r.status_code == 200, r.text
+        assert r.json()["errors"] == []
+
+    def test_legacy_modules_with_design_imports_without_error(self, client, auth_headers, db):
+        """旧备份 workspace.modules 含 design：导入不 400，工作区模块仍合法（ADR 0211 D6）."""
+        source = _new_workspace(client, auth_headers, "模块清洗源")
+        raw = _export_archive(client, auth_headers, source)
+        backup = _read_backup(raw)
+        backup["workspace"]["modules"] = ["documents", "design"]
+        backup["version"] = "17"
+
+        target = _new_workspace(client, auth_headers, "模块清洗目标")
+        r = client.post(f"{WS}/{target}/import", json={"json_data": backup}, headers=auth_headers)
+        assert r.status_code == 200, r.text
+        detail = client.get(f"{WS}/{target}", headers=auth_headers)
+        assert detail.status_code == 200, detail.text
+        assert detail.json()["modules"] == ["tables", "documents"], "目标工作区模块不受备份影响且不含 design"
+
+    def test_legacy_archive_modules_with_design_cleaned(self, client, auth_headers, db, tmp_path: Path):
+        """归档导入新建工作区：modules 里的 design 被丢弃（读路径容缺）."""
+        source = _new_workspace(client, auth_headers, "归档模块源")
+        raw = _export_archive(client, auth_headers, source)
+        backup = _read_backup(raw)
+        backup["workspace"]["modules"] = ["documents", "design"]
+        backup["version"] = "17"
+
+        import tarfile
+
+        archive_file = tmp_path / "legacy_modules.tar.gz"
+        with tarfile.open(fileobj=io.BytesIO(raw), mode="r:gz") as src:
+            members = src.getmembers()
+            contents = {m.name: (src.extractfile(m).read() if m.isfile() else None) for m in members}
+        with tarfile.open(archive_file, mode="w:gz") as dst:
+            for member in members:
+                payload = contents[member.name]
+                if member.name.endswith("backup.json"):
+                    payload = json.dumps(backup, ensure_ascii=False).encode("utf-8")
+                    member.size = len(payload)
+                dst.addfile(member, io.BytesIO(payload) if payload is not None else None)
+
+        with archive_file.open("rb") as fh:
+            r = client.post(
+                f"{WS}/import/archive",
+                files={"file": ("legacy_modules.tar.gz", fh, "application/gzip")},
+                headers=auth_headers,
+            )
+        assert r.status_code == 201, r.text
         body = r.json()
-        assert body["imported_designs"] == 0
-        assert body["errors"] == []
-        assert db.query(DesignDesign).filter(DesignDesign.workspace_id == target).count() == 0
-
-
-class TestDesignImportDetails:
-    """v11 设计导入的细节：坏 DSL 跳过、同名幂等、无版本补 v1、非法版本隔离."""
-
-    def test_invalid_dsl_skipped_and_idempotent(self, client, auth_headers, db):
-        from cndb.plugins.accounts.models import User
-        from cndb.plugins.design.models import DesignDesign
-        from cndb.plugins.workspaces.services.backup_io import _import_designs
-
-        wid = _new_workspace(client, auth_headers, "设计导入细节")
-        user = db.query(User).first()
-        payload = {
-            "designs": [
-                {"title": "坏设计", "content": "box(size = [1, 2, -3])"},
-                "not-a-dict",
-                {
-                    "title": "法兰板",
-                    "content": GOOD_CONTENT,
-                    "versions": [{"version_number": 1, "content": GOOD_CONTENT, "comment": ""}],
-                },
-            ]
-        }
-        imported, errors = _import_designs(wid, payload, user, db)
-        assert imported == 1
-        assert len(errors) == 1 and "DSL 非法" in errors[0]
-        assert (
-            db.query(DesignDesign).filter(DesignDesign.workspace_id == wid, DesignDesign.title == "法兰板").count() == 1
-        )
-
-        # 同名再导入：幂等跳过（坏 DSL 仍会重复报错——它每次都编译失败，不属幂等分支）
-        again, _ = _import_designs(wid, payload, user, db)
-        assert again == 0
-        assert (
-            db.query(DesignDesign).filter(DesignDesign.workspace_id == wid, DesignDesign.title == "法兰板").count() == 1
-        )
-
-    def test_no_versions_falls_back_to_v1(self, client, auth_headers, db):
-        from cndb.plugins.accounts.models import User
-        from cndb.plugins.design.models import DesignDesign, DesignDesignVersion
-        from cndb.plugins.workspaces.services.backup_io import _import_designs
-
-        wid = _new_workspace(client, auth_headers, "设计无版本")
-        user = db.query(User).first()
-        imported, errors = _import_designs(
-            wid,
-            {"designs": [{"title": "直连导入", "content": GOOD_CONTENT}]},
-            user,
-            db,
-        )
-        assert imported == 1
-        assert errors == []
-        versions = (
-            db.query(DesignDesignVersion)
-            .join(DesignDesign, DesignDesign.id == DesignDesignVersion.design_id)
-            .filter(DesignDesignVersion.workspace_id == wid)
-            .all()
-        )
-        assert [v.version_number for v in versions] == [1], "无版本备份按当前原文补 v1"
-
-    def test_versions_without_change_type_default_manual(self, client, auth_headers, db):
-        """旧备份缺 change_type：按 manual 还原（ADR 0113 C10 / I6）."""
-        from cndb.plugins.accounts.models import User
-        from cndb.plugins.design.models import DesignDesign, DesignDesignVersion
-        from cndb.plugins.workspaces.services.backup_io import _import_designs
-
-        wid = _new_workspace(client, auth_headers, "旧备份版本类型")
-        user = db.query(User).first()
-        imported, errors = _import_designs(
-            wid,
-            {
-                "designs": [
-                    {
-                        "title": "旧备份设计",
-                        "content": GOOD_CONTENT,
-                        "versions": [{"version_number": 1, "content": GOOD_CONTENT, "comment": "旧版本"}],
-                    }
-                ]
-            },
-            user,
-            db,
-        )
-        assert imported == 1
-        assert errors == []
-        version = (
-            db.query(DesignDesignVersion)
-            .join(DesignDesign, DesignDesign.id == DesignDesignVersion.design_id)
-            .filter(DesignDesignVersion.workspace_id == wid)
-            .one()
-        )
-        assert version.change_type == "manual"
-
-    def test_bad_version_isolated(self, client, auth_headers, db):
-        """某版本 DSL 非法只跳过该版本，不阻断设计本体与其它版本."""
-        from cndb.plugins.accounts.models import User
-        from cndb.plugins.design.models import DesignDesignVersion
-        from cndb.plugins.workspaces.services.backup_io import _import_designs
-
-        wid = _new_workspace(client, auth_headers, "设计坏版本")
-        user = db.query(User).first()
-        imported, errors = _import_designs(
-            wid,
-            {
-                "designs": [
-                    {
-                        "title": "法兰板",
-                        "content": GOOD_CONTENT,
-                        "versions": [
-                            {"version_number": 1, "content": GOOD_CONTENT, "comment": ""},
-                            {"version_number": 2, "content": "box(size = [0, 0, 0])", "comment": "坏版"},
-                            {"version_number": 3, "content": V2_CONTENT, "comment": "好版"},
-                        ],
-                    }
-                ]
-            },
-            user,
-            db,
-        )
-        assert imported == 1
-        assert len(errors) == 1 and "v2 版本跳过" in errors[0]
-        numbers = [
-            v.version_number
-            for v in db.query(DesignDesignVersion)
-            .filter(DesignDesignVersion.workspace_id == wid)
-            .order_by(DesignDesignVersion.version_number)
-            .all()
-        ]
-        assert numbers == [1, 3]
-
-    def test_empty_payload(self, client, auth_headers, db):
-        from cndb.plugins.accounts.models import User
-        from cndb.plugins.workspaces.services.backup_io import _import_designs
-
-        wid = _new_workspace(client, auth_headers, "设计空载荷")
-        user = db.query(User).first()
-        assert _import_designs(wid, {}, user, db) == (0, [])
+        assert body["workspace"]["modules"] == ["documents"]
+        assert any("已移除模块" in msg for msg in body["errors"]), body["errors"]

@@ -84,9 +84,8 @@ class WorkspaceWithPinnedResponse(WorkspaceResponse):
     pinned: bool = False
     table_count: int = 0
     member_count: int = 0
-    # 文档 / 设计计数（需求 0093；展开详情页展示）
+    # 文档计数（需求 0093；展开详情页展示；ADR 0211 移除 design_count）
     document_count: int = 0
-    design_count: int = 0
     current_user_role: WorkspaceRole | None = None
 
 
@@ -101,9 +100,8 @@ class WorkspaceDetailResponse(WorkspaceResponse):
     member_count: int = 0
     view_count: int = 0
     total_rows: int = 0
-    # 文档 / 设计计数（需求 0093）：文件夹与回收站内容不计入
+    # 文档计数（需求 0093）：文件夹与回收站内容不计入（ADR 0211 移除 design_count）
     document_count: int = 0
-    design_count: int = 0
     # 已用存储空间（字节）：附件 + 文档外存内容
     storage_bytes: int = 0
     # 当前请求用户在该工作区的角色（null 表示非成员）
@@ -128,8 +126,6 @@ class WorkspaceContributionItem(BaseModel):
     rows_updated: int = 0
     documents_created: int = 0
     documents_edited: int = 0
-    designs_created: int = 0
-    designs_edited: int = 0
     total: int = 0
     last_active_at: datetime | None = None
 
@@ -437,8 +433,6 @@ class WorkspaceImportResponse(BaseModel):
     """成功导入的文档图表实例数（v8 起；旧版备份无 charts 键时为 0）。"""
     imported_pipelines: int = 0
     """成功导入的流水线定义数（v10 起；旧版备份无 pipelines 键时为 0）。"""
-    imported_designs: int = 0
-    """成功导入的结构设计数（v11 起；旧版备份无 designs 键时为 0）。"""
     imported_templates: int = 0
     """成功导入的文档导出模板数（v17 起；旧版备份无 templates 键时为 0）。"""
     imported_content_templates: int = 0

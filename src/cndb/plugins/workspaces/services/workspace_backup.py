@@ -5,19 +5,11 @@ v16 在 v15 基础上把表行数据从 ``backup.json`` 外置为按表 NDJSON �
 大表导出不再把整包行数据拼成一份巨型 JSON 字符串，恢复时按表逐块读取。
 ``backup.json`` 其余键与 v15 完全一致；≤v15 旧归档的内联 ``rows`` 仍可导入。
 
-v14 在 v13 基础上新增顶层 ``library_refs[]``（复用模块已锁定快照，ADR 0118 D9）：
-扫描 designs 依赖快照中 ``source=library`` 条目，按自然键去重后内置
-``{module_key, version_number, content_hash, bundle_hash, content, files, params}``；
-模块本体不导出，导入端写 ``design_library_vendor`` 供离线编译。
-
-v13 在 v12 基础上扩展 designs 文件身份 / 依赖闭包（ADR 0086 D11）。
-
-v12 在 v11 基础上把 workspace 元数据的 ``workspace_type`` 替换为 ``modules``
+v12 把 workspace 元数据的 ``workspace_type`` 替换为 ``modules``
 （功能模块集合，ADR 0080 D7）；导入端对 ≤v11 备份按旧枚举映射回填。
 
-v11 在 v10 基础上新增顶层 ``designs[]``（结构设计：title / content /
-description / is_deleted + versions[] 版本原文），``compiled`` 快照不导出，
-导入端按 ``content`` 重编译（对齐 pipelines 口径，ADR 0079 D9）。
+v11 / v13 / v14 曾新增顶层 ``designs[]`` 与 ``library_refs[]``；设计模块已随
+ADR 0211 移除，导出不再写这两个键、导入跳过并提示（版本号不变，旧程序按缺键容忍）。
 
 v10 在 v9 基础上新增顶层 ``pipelines[]``（流水线定义：name / content / enabled），
 运行与发现物属流水、不进备份（ADR 0076 D12）。
@@ -721,87 +713,7 @@ def _build_backup(
         for wf in workflow_rows
     ]
 
-    # ── 结构设计（v11，ADR 0079 D9）：DSL 原文 + 版本原文；compiled 不导出 ──
-    from cndb.plugins.design.models import DesignDesign, DesignDesignVersion
-
-    designs_data: list[dict[str, Any]] = []
-    design_rows = (
-        db.query(DesignDesign).filter(DesignDesign.workspace_id == workspace_id).order_by(DesignDesign.id).all()
-    )
-    version_rows = (
-        db.query(DesignDesignVersion)
-        .filter(DesignDesignVersion.workspace_id == workspace_id)
-        .order_by(DesignDesignVersion.design_id, DesignDesignVersion.version_number)
-        .all()
-    )
-    versions_by_design: dict[int, list[dict[str, Any]]] = {}
-    for v in version_rows:
-        versions_by_design.setdefault(v.design_id, []).append(
-            {
-                "version_number": v.version_number,
-                "change_type": v.change_type,
-                "content": v.content,
-                "comment": v.comment,
-                "dependencies": list(v.dependencies or []),
-            }
-        )
-    for d in design_rows:
-        designs_data.append(
-            {
-                "title": d.title,
-                "content": d.content,
-                "description": d.description,
-                "is_deleted": d.is_deleted,
-                # v13（ADR 0086 D11）：文件身份与依赖闭包；compiled 仍不导出
-                "kind": d.kind,
-                "file_key": d.file_key,
-                "folder": d.folder,
-                "dependencies": list(d.dependencies or []),
-                "versions": versions_by_design.get(d.id, []),
-            }
-        )
-
-    # ── 复用模块快照（v14，ADR 0118 D9/C9）：内置已锁定 lib: 引用，模块本体不导出 ──
-    from cndb.plugins.design.models import DesignLibraryModule, DesignLibraryVersion
-
-    seen_library_refs: set[tuple[str, int, str]] = set()
-    library_refs_data: list[dict[str, Any]] = []
-    for dep_entries in [list(d.dependencies or []) for d in design_rows] + [
-        list(v.get("dependencies") or []) for vs in versions_by_design.values() for v in vs
-    ]:
-        for dep in dep_entries:
-            if not isinstance(dep, dict) or dep.get("source") != "library":
-                continue
-            module_key = str(dep.get("module_key") or dep.get("file_key") or "")
-            version_number = int(dep.get("version_number") or 0)
-            content_hash = str(dep.get("content_hash") or "")
-            dedupe = (module_key, version_number, content_hash)
-            if not module_key or version_number <= 0 or dedupe in seen_library_refs:
-                continue
-            seen_library_refs.add(dedupe)
-            row = (
-                db.query(DesignLibraryVersion)
-                .join(DesignLibraryModule, DesignLibraryModule.id == DesignLibraryVersion.module_id)
-                .filter(
-                    DesignLibraryModule.module_key == module_key,
-                    DesignLibraryVersion.version_number == version_number,
-                )
-                .first()
-            )
-            if row is None:
-                # 源环境模块版本已缺失：无法内置快照，导入端按缺失诊断
-                continue
-            library_refs_data.append(
-                {
-                    "module_key": module_key,
-                    "version_number": version_number,
-                    "content_hash": row.content_hash,
-                    "bundle_hash": row.bundle_hash,
-                    "content": row.content,
-                    "files": list(row.files or []),
-                    "params": list(row.params or []),
-                }
-            )
+    # ── 结构设计已随 ADR 0211 移除：不再导出 designs[] / library_refs[] ──
 
     backup = {
         "version": CHUNKED_BACKUP_VERSION if rows_dir is not None else BACKUP_VERSION,
@@ -821,8 +733,6 @@ def _build_backup(
         "templates": templates_data,
         "content_templates": content_templates_data,
         "pipelines": pipelines_data,
-        "designs": designs_data,
-        "library_refs": library_refs_data,
         "include_secrets": include_secrets,
     }
     return backup, files
@@ -843,8 +753,6 @@ def downsample_v8(backup_v9: dict[str, Any]) -> dict[str, Any]:
         "datasource_sessions",
         "file_owners",
         "pipelines",
-        "designs",
-        "library_refs",
         "include_secrets",
     ):
         data.pop(key, None)
@@ -908,8 +816,6 @@ def build_manifest(
             "content_templates": len(backup.get("content_templates", [])),
             "sync_jobs": len(backup.get("sync_jobs", [])),
             "pipelines": len(backup.get("pipelines", [])),
-            "designs": len(backup.get("designs", [])),
-            "library_refs": len(backup.get("library_refs", [])),
             "files": file_count,
         },
     }

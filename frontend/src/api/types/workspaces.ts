@@ -7,7 +7,7 @@ export interface Workspace {
   id: ID; name: string; description?: string; default_role?: string
   pinned?: boolean; created_at?: string; updated_at?: string
   visibility?: WorkspaceVisibility; tags?: string[]; allow_edit?: boolean
-  /** 启用的功能模块集合（ADR 0080；缺失时前端按全三模块兜底） */
+  /** 启用的功能模块集合（ADR 0080；缺失时前端按全部模块兜底） */
   modules?: WorkspaceModule[]
   /** 存储配额（字节），默认 100MB；由系统管理员在管理台「空间分配」调整 */
   storage_quota_bytes?: number
@@ -22,8 +22,6 @@ export interface WorkspaceDetail extends Workspace {
   view_count?: number; total_rows?: number
   /** 文档数（不含文件夹与回收站内容） */
   document_count?: number
-  /** 设计文件数（不含已软删） */
-  design_count?: number
   /** 已用存储空间（字节）：附件 + 文档（外存文件/内联正文）+ 数据表记录 */
   storage_bytes?: number
   owner?: { id: ID; username: string; nickname?: string } | null
@@ -32,7 +30,7 @@ export interface WorkspaceDetail extends Workspace {
 export interface WorkspaceCreate {
   name: string; description?: string; default_role?: string
   visibility?: WorkspaceVisibility; tags?: string[]; allow_edit?: boolean
-  /** 功能模块集合，默认全三模块（ADR 0080 D8） */
+  /** 功能模块集合，默认全部模块（ADR 0080 D8） */
   modules?: WorkspaceModule[]
   /** 挂到指定团队（ADR 0153）：缺省 / null = 个人工作区 */
   team_id?: number | null
@@ -97,8 +95,6 @@ export interface WorkspaceContributionItem {
   rows_updated: number
   documents_created: number
   documents_edited: number
-  designs_created: number
-  designs_edited: number
   total: number
   last_active_at?: string | null
 }

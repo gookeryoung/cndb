@@ -4,7 +4,8 @@
 
 - 数据行新建 / 更新（``tables_auditlog.action = create / update``，需 ``actor_id``）
 - 文档新建（``documents_document.created_by_id``）与保存（版本号 > 1）
-- 设计新建（``design_design.created_by_id``）与保存（版本号 > 1）
+
+（ADR 0211 移除设计模块后，`designs_created` / `designs_edited` 不再计入。）
 
 「曾为编辑者」不依赖成员角色历史表：当前不是 ``owner / editor``（或已移出工作区）
 但存在上述活动的人，即视为曾为编辑者并纳入结果。历史数据行审计因未记录
@@ -24,7 +25,6 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from cndb.plugins.accounts.models import User
-from cndb.plugins.design.models import DesignDesign, DesignDesignVersion
 from cndb.plugins.documents.models import Document, DocumentVersion
 from cndb.plugins.tables.models import AuditLog, DataTable
 from cndb.plugins.tables.services.core.audit import ACTION_CREATE, ACTION_UPDATE
@@ -49,20 +49,11 @@ class ContributionBucket:
     rows_updated: int = 0
     documents_created: int = 0
     documents_edited: int = 0
-    designs_created: int = 0
-    designs_edited: int = 0
     last_active_at: dt.datetime | None = field(default=None)
 
     @property
     def total(self) -> int:
-        return (
-            self.rows_created
-            + self.rows_updated
-            + self.documents_created
-            + self.documents_edited
-            + self.designs_created
-            + self.designs_edited
-        )
+        return self.rows_created + self.rows_updated + self.documents_created + self.documents_edited
 
     def touch(self, at: dt.datetime | None) -> None:
         """更新最近活动时间（None 忽略）."""
@@ -197,55 +188,6 @@ def compute_workspace_contributions(db: Session, workspace_id: int) -> dict[str,
         bucket.touch(last_at)
         _record_daily(daily, int(user_id), day, int(count), timeline_start, timeline_end)
 
-    # ⑤ 设计新建
-    design_created_day = func.date(DesignDesign.created_at)
-    design_created = (
-        db.query(
-            DesignDesign.created_by_id,
-            design_created_day,
-            func.count(DesignDesign.id),
-            func.max(DesignDesign.created_at),
-        )
-        .filter(
-            DesignDesign.workspace_id == workspace_id,
-            DesignDesign.created_by_id.is_not(None),
-        )
-        .group_by(DesignDesign.created_by_id, design_created_day)
-        .all()
-    )
-    for user_id, day, count, last_at in design_created:
-        if user_id is None:  # pragma: no cover - SQL 已过滤
-            continue
-        bucket = _bucket(buckets, int(user_id))
-        bucket.designs_created += int(count)
-        bucket.touch(last_at)
-        _record_daily(daily, int(user_id), day, int(count), timeline_start, timeline_end)
-
-    # ⑥ 设计保存：版本号 > 1，首次落库不算「保存」
-    design_edited_day = func.date(DesignDesignVersion.created_at)
-    design_edited = (
-        db.query(
-            DesignDesignVersion.created_by_id,
-            design_edited_day,
-            func.count(DesignDesignVersion.id),
-            func.max(DesignDesignVersion.created_at),
-        )
-        .filter(
-            DesignDesignVersion.workspace_id == workspace_id,
-            DesignDesignVersion.version_number > 1,
-            DesignDesignVersion.created_by_id.is_not(None),
-        )
-        .group_by(DesignDesignVersion.created_by_id, design_edited_day)
-        .all()
-    )
-    for user_id, day, count, last_at in design_edited:
-        if user_id is None:  # pragma: no cover - SQL 已过滤
-            continue
-        bucket = _bucket(buckets, int(user_id))
-        bucket.designs_edited += int(count)
-        bucket.touch(last_at)
-        _record_daily(daily, int(user_id), day, int(count), timeline_start, timeline_end)
-
     # 当前成员角色：owner / editor 即使 0 贡献也纳入；viewer 仅在已有活动时纳入
     member_rows = (
         db.query(WorkspaceMember.user_id, WorkspaceMember.role)
@@ -285,8 +227,6 @@ def compute_workspace_contributions(db: Session, workspace_id: int) -> dict[str,
                 "rows_updated": bucket.rows_updated,
                 "documents_created": bucket.documents_created,
                 "documents_edited": bucket.documents_edited,
-                "designs_created": bucket.designs_created,
-                "designs_edited": bucket.designs_edited,
                 "total": total,
                 "last_active_at": bucket.last_active_at,
             }

@@ -49,12 +49,6 @@ function prefetchAuthedShell(): void {
     else load(() => import('@/pages/workspace/TablesList'))
   } else if (section === 'documents') {
     load(() => import('@/pages/documents/DocumentsPage'))
-  } else if (section === 'design') {
-    load(() =>
-      segments[3]
-        ? import('@/pages/design/DesignEditorPage')
-        : import('@/pages/design/DesignsPage'),
-    )
   } else if (section === 'analytics') {
     load(() => import('@/pages/analytics/AnalyticsPage'))
   } else if (section === 'datasource') {

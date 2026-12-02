@@ -490,16 +490,15 @@ class TestWorkspaceDetailWithStats:
         assert isinstance(data["view_count"], int)
         assert isinstance(data["total_rows"], int)
         assert isinstance(data["document_count"], int)
-        assert isinstance(data["design_count"], int)
-        # 新工作区 0 表 0 文档 0 设计 1 成员
+        # ADR 0211：design_count 已随设计模块移除，响应里不再返回
+        assert "design_count" not in data
+        # 新工作区 0 表 0 文档 1 成员
         assert data["table_count"] == 0
         assert data["document_count"] == 0
-        assert data["design_count"] == 0
         assert data["member_count"] == 1
 
-    def test_detail_counts_documents_and_designs(self, client, db, owner_user, member_user):
-        """需求 0093：详情统计包含文档 / 设计（文件夹与回收站 / 软删不计入）."""
-        from cndb.plugins.design.models import DesignDesign
+    def test_detail_counts_documents(self, client, db, owner_user, member_user):
+        """需求 0093：详情统计包含文档（文件夹与回收站不计入）."""
         from cndb.plugins.documents.models import Document
 
         token = _login_token(client, "owner", "passw0rd")
@@ -522,33 +521,16 @@ class TestWorkspaceDetailWithStats:
                 doc("文档二"),
                 doc("文件夹", is_folder=True),
                 doc("回收站文档", is_deleted=True),
-                DesignDesign(
-                    workspace_id=ws_id,
-                    title="零件A",
-                    file_key="part-a",
-                    kind="part",
-                    content="param size = 10\n",
-                    created_by_id=owner_user.id,
-                ),
-                DesignDesign(
-                    workspace_id=ws_id,
-                    title="已删设计",
-                    file_key="part-b",
-                    kind="part",
-                    is_deleted=True,
-                    created_by_id=owner_user.id,
-                ),
             ]
         )
         db.commit()
 
         data = client.get(f"/api/v1/workspaces/{ws_id}", headers=_headers(token)).json()
         assert data["document_count"] == 2
-        assert data["design_count"] == 1
+        assert "design_count" not in data
 
     def test_list_workspaces_includes_stats(self, client, db, owner_user):
-        """列表接口附带 table_count / member_count / document_count / design_count."""
-        from cndb.plugins.design.models import DesignDesign
+        """列表接口附带 table_count / member_count / document_count."""
         from cndb.plugins.documents.models import Document
 
         token = _login_token(client, "owner", "passw0rd")
@@ -573,14 +555,6 @@ class TestWorkspaceDetailWithStats:
                     status="published",
                     created_by_id=owner_user.id,
                 ),
-                DesignDesign(
-                    workspace_id=ws_id,
-                    title="零件",
-                    file_key="part-x",
-                    kind="part",
-                    content="param a = 1\n",
-                    created_by_id=owner_user.id,
-                ),
             ]
         )
         db.commit()
@@ -591,9 +565,9 @@ class TestWorkspaceDetailWithStats:
         item = next(it for it in items if it["id"] == ws_id)
         assert isinstance(item["table_count"], int)
         assert isinstance(item["member_count"], int)
-        # 需求 0093：列表也带文档 / 设计计数（展开详情页展示）；文件夹不计入
+        # 需求 0093：列表也带文档计数（展开详情页展示）；文件夹不计入
         assert item["document_count"] == 1
-        assert item["design_count"] == 1
+        assert "design_count" not in item
 
     def _create_ws(self, client, owner_token: str) -> int:
         r = client.post("/api/v1/workspaces", json={"name": "WS"}, headers=_headers(owner_token))

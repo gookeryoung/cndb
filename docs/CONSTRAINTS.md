@@ -43,6 +43,9 @@
 |---|---|---|---|
 | H13 | 迁移幂等 + downgrade 可还原 + 存量零迁移 | `make test` | 全局 |
 | H14 | 新表须纳入 `backup_io`，旧备份按缺省还原 | `make test` | 全局 |
+| H73 | 移除模块的存量数据可读：`workspaces.modules` 含已移除模块（当前为 `design`）时必须能被读路径丢弃并回退到非空合法集合（仅 `design` → `documents`），工作区可打开、设置可保存；写路径仍严格拒绝未知模块 | `make test` | ADR 0211 I1 |
+| H74 | 旧备份必可导入：备份中出现已移除模块的数据键（当前为 `designs` / `library_refs`）时导入不得失败，须跳过并在导入结果中给出可见提示；新备份不写这些键且版本号不变（旧程序按缺键容忍） | `make test` | ADR 0211 I2 |
+| H75 | 移除表的迁移可回退：drop 迁移的 `downgrade` 必须重建原表结构（空表、数据不承诺恢复），upgrade / downgrade 均可重复执行 | `make test` | ADR 0211 I5 |
 | H47 | 行删除永不物理丢失：单行 / 批量 / 治理合并的删除一律软删（原地 `_trashed` + `_trashed_at` 标记），物理删除只经回收站 purge 或保留期任务，且必须显式传行 id | `make test` | ADR 0139 I1 |
 | H48 | 带基准的直编冲突不得静默覆盖：请求带 `If-Match` 时行版本不一致必须 409（`code=record_stale`）且不落库；所有改变行可见数据的写路径都要让行版本 `_rev` 单调递增 | `make test` | ADR 0140 I1 |
 
@@ -68,7 +71,6 @@
 | H17 | 无泄露：读范围外的行不可见（列表不含）；越界单行读写按 404 处理，不做存在性提示 | `make test` | ADR 0004 I6 |
 | H18 | 权限规则变更后清记录缓存，防收紧后泄漏 | `make test` | ADR 0004 |
 | H19 | 原件族文档只读：`content_type` 属原件族（pdf / image / xlsx / pptx 等）不参与 Markdown 写路径，保存 / 提交 / 回滚一律 409 | `make test` | ADR 0025 I2 |
-| H20 | 设计装配版本可复现：每个版本保存依赖闭包快照，历史回看按快照编译、缺依赖显式报错；编译预算按闭包累计有界 | `make test` | ADR 0086 I4/I5 |
 | H33 | 文档可见性收口：草稿 / 归档仅创建者与工作区 `OWNER` / 超管可见，不可见即 404；列表 / 目录树 / 检索 / 详情 / 版本 / 差异 / 导出等全部读路径统一按同一可见性过滤 | `make test` | 全局 |
 | H34 | 仅已发布文档可创建分享；草稿 / 归档或取消发布后分享链接一律失效（404） | `make test` | 全局 |
 | H35 | 文档写路径 409 口径：内容未修改不可提交（`no_changes`）、直编基准过期（`stale_version`）、带未提交草稿发布（`uncommitted_draft`）均返回 409 | `make test` | 全局 |
@@ -89,7 +91,7 @@
 | H61 | 复合数据源（union / join）逐输入同权：每个输入都经 `resolve_link` / 表 `READ` + 行级 + 字段隐藏；任一输入失效或不可读 → **整体 fail-closed**（404/403），禁止返回部分结果或静默补空 | `make test` | ADR 0159 L1/L2 |
 | H62 | 跨工作区关联只允许 `left` / `inner` 且由左表驱动：右表未匹配行与不可见行不得影响结果行数或数值（行存在性不外泄） | `make test` | ADR 0159 L3 |
 | H63 | 复合数据源的列名与列序固化进模板配置（`config.source.columns`），保存 / 执行 / 导出三处一致；join 冲突列按 `left.` / `right.` 消歧 | `make test` | ADR 0159 L4 |
-| H64 | 工作区数据面单一判定：表 / 文档 / 设计 / 文件 / 议题 / 修改申请 / 分析 / 数据源 / 搜索等资源级读写门槛一律以 `resolve_capabilities` 的 `data_role` 为最终结论，禁止以原始 `WorkspaceMember.role` 直接放行 | `make test` | ADR 0161 I1 |
+| H64 | 工作区数据面单一判定：表 / 文档 / 文件 / 议题 / 修改申请 / 分析 / 数据源 / 搜索等资源级读写门槛一律以 `resolve_capabilities` 的 `data_role` 为最终结论，禁止以原始 `WorkspaceMember.role` 直接放行 | `make test` | ADR 0161 I1 |
 | H65 | 管理面天花板：`MANAGE_MEMBERS` / `EDIT_SETTINGS` 不得授予、转让或移除工作区 owner，不得放宽数据暴露（`visibility` / `allow_edit`）或变更团队归属；这些动作仅工作区 owner（`TRANSFER_OWNERSHIP` / `WIDEN_ACCESS` / `DELETE_WORKSPACE`）可执行 | `make test` | ADR 0161 I2 |
 | H66 | 私有工作区数据面恒为空：`visibility=private` 时非 owner 的 `data_role` 固定为 `None`，显式成员角色、`team_grant`、`public`、策略默认均不得放宽；资源层同样按此返回 404/403 | `make test` | ADR 0161 I3 |
 | H67 | 管理动作不得自授权：任何管理面操作不得使操作者本人获得其此前不具备的数据面权限（含把自己加入所辖工作区、放宽可见性后按团队成员身份取数） | `make test` | ADR 0161 I4 |
@@ -121,5 +123,6 @@
 | H42 | 同上 | 2026-11-09 |
 | H43 | 同上 | 2026-11-09 |
 | H44 | 同上 | 2026-11-09 |
+| H20 | 随设计模块移除（ADR 0211，人工确认）：装配版本可复现口径不再适用 | 2026-12-02 |
 
 > 当前无缺口；删除条目时在此记一行（编号 / 原因 / 日期），编号不复用。

@@ -97,8 +97,6 @@ def _minimal_backup(rows_file: str | None) -> dict:
         "file_owners": [],
         "charts": [],
         "pipelines": [],
-        "designs": [],
-        "library_refs": [],
         "include_secrets": False,
     }
 

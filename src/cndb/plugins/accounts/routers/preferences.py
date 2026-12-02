@@ -55,7 +55,7 @@ class PreferencesResponse(BaseModel):
     favorite_view_ids: list[int] = Field(default_factory=list, description="收藏视图 id，顺序即「我的视图」展示顺序")
     landing_order: list[str] = Field(
         default_factory=list,
-        description="进入工作区时的默认落地页优先级（tables / documents / design 的完整排列）",
+        description="进入工作区时的默认落地页优先级（tables / documents 的完整排列）",
     )
 
 

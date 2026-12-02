@@ -16,7 +16,6 @@ export const workspaceApi = {
             table_count?: number
             member_count?: number
             document_count?: number
-            design_count?: number
           }
         >
       >('/v1/workspaces')

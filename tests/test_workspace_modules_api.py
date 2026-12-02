@@ -28,12 +28,12 @@ def _new_workspace(
 
 class TestWorkspaceModulesCrud:
     def test_create_with_modules_normalized(self, client: TestClient, auth_headers: dict[str, str]) -> None:
-        ws = _new_workspace(client, auth_headers, "乱序模块", ["design", "tables", "design"])
-        assert ws["modules"] == ["tables", "design"]
+        ws = _new_workspace(client, auth_headers, "乱序模块", ["documents", "tables", "documents"])
+        assert ws["modules"] == ["tables", "documents"]
 
     def test_create_default_all_modules(self, client: TestClient, auth_headers: dict[str, str]) -> None:
         ws = _new_workspace(client, auth_headers, "默认全选")
-        assert ws["modules"] == ["tables", "documents", "design"]
+        assert ws["modules"] == ["tables", "documents"]
 
     def test_create_empty_modules_422(self, client: TestClient, auth_headers: dict[str, str]) -> None:
         r = client.post(WS, json={"name": "空集", "modules": []}, headers=auth_headers)
@@ -43,11 +43,16 @@ class TestWorkspaceModulesCrud:
         r = client.post(WS, json={"name": "非法", "modules": ["tables", "data"]}, headers=auth_headers)
         assert r.status_code == 422, r.text
 
+    def test_create_removed_design_module_422(self, client: TestClient, auth_headers: dict[str, str]) -> None:
+        """design 已随 ADR 0211 移除：写路径严格拒绝（D6）."""
+        r = client.post(WS, json={"name": "已移除模块", "modules": ["tables", "design"]}, headers=auth_headers)
+        assert r.status_code == 422, r.text
+
     def test_update_modules(self, client: TestClient, auth_headers: dict[str, str]) -> None:
-        ws = _new_workspace(client, auth_headers, "待更新")
-        r = client.patch(f"{WS}/{ws['id']}", json={"modules": ["design"]}, headers=auth_headers)
+        ws = _new_workspace(client, auth_headers, "待更新", ["tables", "documents"])
+        r = client.patch(f"{WS}/{ws['id']}", json={"modules": ["documents"]}, headers=auth_headers)
         assert r.status_code == 200, r.text
-        assert r.json()["modules"] == ["design"]
+        assert r.json()["modules"] == ["documents"]
 
     def test_update_empty_modules_422(self, client: TestClient, auth_headers: dict[str, str]) -> None:
         ws = _new_workspace(client, auth_headers, "更新空集")
@@ -74,11 +79,12 @@ class TestChecksCatalogFilter:
         assert uses
         assert all(u.startswith("document/") for u in uses)
 
-    def test_design_only_workspace_gets_empty_catalog(self, client: TestClient, auth_headers: dict[str, str]) -> None:
-        ws = _new_workspace(client, auth_headers, "仅设计", ["design"])
-        r = client.get(f"{WS}/{ws['id']}/pipelines/checks", headers=auth_headers)
-        assert r.status_code == 200, r.text
-        assert r.json() == []
+    def test_design_domain_query_rejected(self, client: TestClient, auth_headers: dict[str, str]) -> None:
+        """design 域已随 ADR 0211 移除：`?domain=design` 返回 400（D8）."""
+        ws = _new_workspace(client, auth_headers, "已移除域", ["tables"])
+        r = client.get(f"{WS}/{ws['id']}/pipelines?domain=design", headers=auth_headers)
+        assert r.status_code == 400, r.text
+        assert "design" in r.json()["detail"]
 
 
 class TestDslDomainGate:

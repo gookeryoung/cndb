@@ -159,9 +159,9 @@ class TestModulesWhitelist:
 
     def test_extra_module_rejected(self):
         with pytest.raises(HTTPException) as exc:
-            ensure_modules_allowed({"allowed_modules": ["tables"]}, ["tables", "design"])
+            ensure_modules_allowed({"allowed_modules": ["tables"]}, ["tables", "documents"])
         assert exc.value.status_code == 400
-        assert "design" in exc.value.detail
+        assert "documents" in exc.value.detail
 
 
 class TestSameTeam:

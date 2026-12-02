@@ -173,36 +173,6 @@ export type {
   PipelineWorkflow,
   PipelineWorkflowPayload,
 } from './pipelines'
-export { designLibraryApi, designsApi } from './design'
-export type {
-  DesignBooleanNode,
-  DesignDependencyItem,
-  DesignDependenciesResponse,
-  DesignDetail,
-  DesignDiagnostic,
-  DesignDraftPayload,
-  DesignIR,
-  DesignIRConstraint,
-  DesignIRNode,
-  DesignIRParam,
-  DesignIRResponse,
-  DesignLibraryDependencyItem,
-  DesignListItem,
-  DesignOutline,
-  DesignOutlineNode,
-  DesignOutlineResult,
-  DesignPreviewResult,
-  DesignPrimitiveNode,
-  DesignTransform,
-  DesignTransformKind,
-  DesignVersionDetail,
-  DesignVersionItem,
-  LibraryModuleDetail,
-  LibraryModuleItem,
-  LibraryParam,
-  LibraryVersionDetail,
-  LibraryVersionItem,
-} from './design'
 export { searchApi } from './search'
 export type {
   WorkspaceSearchParams,

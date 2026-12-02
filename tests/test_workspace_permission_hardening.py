@@ -367,14 +367,13 @@ class TestUnifiedDataRole:
 
 
 class TestResourceLayerPrivate:
-    """P1：private 工作区在资源层同样不生效（表 / 文档 / 设计 / 搜索）."""
+    """P1：private 工作区在资源层同样不生效（表 / 文档 / 搜索）."""
 
     @staticmethod
     def _endpoints(ws_id: int) -> list[str]:
         return [
             f"{WORKSPACES}/{ws_id}/tables",
             f"{WORKSPACES}/{ws_id}/documents",
-            f"{WORKSPACES}/{ws_id}/designs",
             f"{WORKSPACES}/{ws_id}/search?q=x",
             f"{WORKSPACES}/{ws_id}/document-issues",
             f"{WORKSPACES}/{ws_id}/document-change-requests",
@@ -416,7 +415,6 @@ class TestResourceLayerTeamAccess:
         return [
             f"{WORKSPACES}/{ws_id}/tables",
             f"{WORKSPACES}/{ws_id}/documents",
-            f"{WORKSPACES}/{ws_id}/designs",
             f"{WORKSPACES}/{ws_id}/search?q=x",
         ]
 

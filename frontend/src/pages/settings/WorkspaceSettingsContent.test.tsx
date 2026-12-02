@@ -150,7 +150,7 @@ function renderContent(
         allow_edit: true, created_by_id: 1, created_at: '2026-01-01T00:00:00Z', updated_at: '',
         owner: { id: 1, username: 'alice', nickname: null },
         table_count: 3, member_count: 2, view_count: 2, total_rows: 120,
-        document_count: 8, design_count: 2,
+        document_count: 8,
         current_user_role: role === 'team_admin' ? null : role,
         ...detailOverrides,
       })),

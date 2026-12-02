@@ -114,7 +114,7 @@ export function defaultWorkspaceRoleLabel(team: Team): string {
 export function allowedModulesLabel(team: Team): string {
   const allowed = team.policy?.allowed_modules
   if (!allowed || allowed.length === 0) return '不限（按工作区设置）'
-  const LABEL: Record<string, string> = { tables: '数据表', documents: '文档', design: '设计' }
+  const LABEL: Record<string, string> = { tables: '数据表', documents: '文档' }
   return allowed.map(m => LABEL[m] ?? m).join(' · ')
 }
 

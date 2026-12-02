@@ -5,7 +5,6 @@ from __future__ import annotations
 import datetime as dt
 
 from cndb.plugins.accounts.models import User
-from cndb.plugins.design.models import DesignDesign, DesignDesignVersion
 from cndb.plugins.documents.models import Document, DocumentVersion
 from cndb.plugins.tables.models import AuditLog, DataTable
 from cndb.plugins.workspaces.models import Workspace, WorkspaceMember, WorkspaceRole
@@ -90,42 +89,6 @@ def _add_doc(db, ws: Workspace, author: User, edits: list[tuple[User, dt.datetim
     return doc
 
 
-def _add_design(db, ws: Workspace, author: User, edits: list[tuple[User, dt.datetime]]) -> DesignDesign:
-    design = DesignDesign(
-        workspace_id=ws.id,
-        title=f"设计-{author.id}",
-        file_key=f"k-{ws.id}-{author.id}",
-        content="root=1;",
-        created_by_id=author.id,
-        created_at=dt.datetime(2026, 1, 2, 8, 0),
-    )
-    db.add(design)
-    db.flush()
-    db.add(
-        DesignDesignVersion(
-            design_id=design.id,
-            workspace_id=ws.id,
-            version_number=1,
-            content="root=1;",
-            created_by_id=author.id,
-            created_at=dt.datetime(2026, 1, 2, 8, 0),
-        )
-    )
-    for number, (editor, at) in enumerate(edits, start=2):
-        db.add(
-            DesignDesignVersion(
-                design_id=design.id,
-                workspace_id=ws.id,
-                version_number=number,
-                content="root=1;",
-                created_by_id=editor.id,
-                created_at=at,
-            )
-        )
-    db.commit()
-    return design
-
-
 def _seed(db, client) -> tuple[Workspace, dict[str, User]]:
     owner = _user(db, "contrib-owner")
     editor = _user(db, "contrib-editor")
@@ -166,7 +129,6 @@ def _seed(db, client) -> tuple[Workspace, dict[str, User]]:
     _add_audit(db, trashed, "create", owner, morning)  # 回收站表：不计入
 
     _add_doc(db, ws, former, [(editor, dt.datetime(2026, 1, 4, 9, 0)), (owner, dt.datetime(2026, 1, 4, 10, 0))])
-    _add_design(db, ws, removed, [(removed, dt.datetime(2026, 1, 5, 9, 0)), (editor, dt.datetime(2026, 1, 5, 10, 0))])
     db.commit()
     return ws, {
         "owner": owner,
@@ -199,12 +161,12 @@ class TestWorkspaceContributions:
         assert owner["documents_edited"] == 1
         assert owner["total"] == 4
 
-        # editor：1 行新建 + 1 次文档保存 + 1 次设计保存
+        # editor：1 行新建 + 1 次文档保存
         editor = items[users["editor"].id]
         assert editor["rows_created"] == 1
         assert editor["documents_edited"] == 1
-        assert editor["designs_edited"] == 1
-        assert editor["total"] == 3
+        assert "designs_edited" not in editor, "ADR 0211 移除设计模块后字段不再返回"
+        assert editor["total"] == 2
         assert editor["is_former_editor"] is False
 
         # 当前 editor 即使 0 贡献也展示
@@ -222,14 +184,8 @@ class TestWorkspaceContributions:
         assert former["documents_created"] == 1
         assert former["total"] == 3
 
-        # 已移出：仍展示并标记曾为编辑者
-        removed = items[users["removed"].id]
-        assert removed["role"] is None
-        assert removed["is_member"] is False
-        assert removed["is_former_editor"] is True
-        assert removed["designs_created"] == 1
-        assert removed["designs_edited"] == 1
-        assert removed["total"] == 2
+        # 已移出且无直接写活动（其设计活动已随 ADR 0211 移除）：不出现
+        assert users["removed"].id not in items
 
         # 非成员且无活动：不出现
         assert users["outsider"].id not in items
@@ -237,7 +193,6 @@ class TestWorkspaceContributions:
         # 合计降序；最近活动时间取自各活动源
         totals = [item["total"] for item in payload["items"]]
         assert totals == sorted(totals, reverse=True)
-        assert removed["last_active_at"].startswith("2026-01-05T09:00")
 
         # 近 12 个月按天时序：同日多项活动合并计数
         assert payload["timeline_start"] <= "2026-01-01" <= payload["timeline_end"]
@@ -246,8 +201,6 @@ class TestWorkspaceContributions:
         assert daily[("2026-01-01", users["editor"].id)] == 1
         assert daily[("2026-01-03", users["former"].id)] == 2
         assert daily[("2026-01-04", users["editor"].id)] == 1
-        assert daily[("2026-01-05", users["removed"].id)] == 1
-        assert daily[("2026-01-05", users["editor"].id)] == 1
         # 回收站表 / 无 actor 的审计不进入时序
         assert all(entry["user_id"] in {user.id for user in users.values()} for entry in payload["daily"])
 

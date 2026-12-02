@@ -1,12 +1,12 @@
 /** 工作区功能模块卡片式选型（ADR 0080 D8）—— 创建弹窗与工作区设置共用.
  *
- * 三张整卡可点击切换：图标 + 名称 + 说明；选中态品牌色描边。
+ * 每张整卡可点击切换：图标 + 名称 + 说明；选中态品牌色描边（ADR 0211 移除 design 后为两张）。
  * 至少保留一个模块：最后一个选中项不可取消（点击无效并给 Tooltip 提示）。
  * 作为 antd Form 受控组件使用（Form.Item name 提供 value/onChange）。
  */
 
 import { Space, Tag, Tooltip, Typography } from 'antd'
-import { DatabaseOutlined, FileTextOutlined, ToolOutlined, CheckCircleFilled } from '@ant-design/icons'
+import { DatabaseOutlined, FileTextOutlined, CheckCircleFilled } from '@ant-design/icons'
 import {
   WORKSPACE_MODULES, WORKSPACE_MODULE_BADGE, WORKSPACE_MODULE_LABEL, WORKSPACE_MODULE_HINT,
 } from '@/utils/workspaceModules'
@@ -18,14 +18,12 @@ const { Text } = Typography
 const MODULE_ICON: Record<WorkspaceModule, React.ReactNode> = {
   tables: <DatabaseOutlined />,
   documents: <FileTextOutlined />,
-  design: <ToolOutlined />,
 }
 
 /** 模块选中态描边色（与页签语义色一致） */
 const MODULE_COLOR: Record<WorkspaceModule, string> = {
   tables: '#1677ff',
   documents: '#d48806',
-  design: '#722ed1',
 }
 
 interface Props {
@@ -90,7 +88,7 @@ export default function ModuleCheckCards({ value, onChange, disabled }: Props) {
                   {MODULE_ICON[m]}
                 </span>
                 <Text strong>{WORKSPACE_MODULE_LABEL[m]}</Text>
-                {/* 成熟度徽标（需求：新建工作区给设计模块加 beta 提示）：未登记徽标的模块不渲染 */}
+                {/* 成熟度徽标：未登记徽标的模块不渲染（当前所有模块均已稳定） */}
                 {WORKSPACE_MODULE_BADGE[m] && (
                   <Tooltip title="该模块仍在演进：能力与导入 / 导出文件格式可能调整">
                     <Tag

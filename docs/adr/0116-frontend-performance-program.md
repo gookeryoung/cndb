@@ -40,7 +40,7 @@ Related: `frontend/src/main.tsx`、`frontend/src/components/ProtectedRoute.tsx`�
 | 6 | 首帧 store 未归属当前表，先按空筛选请求行 | `frontend/src/pages/grid/GridPage.tsx:198-201`、`frontend/src/pages/grid/useGridData.ts:24-51` | 默认视图带筛选时产生两次行请求，并可能先闪现未筛选列表 | 确认 C8 |
 | 7 | 体积门禁仅覆盖 11 个条目 | `frontend/scripts/bundle-budget.json` | 文档页、CodeMirror、CSS、字体可无声膨胀 | 确认 C2 |
 | 8 | LCP 固定 5000ms；本机基线 ~1500ms，CI 3500–4800ms | `frontend/tests/e2e/perf/grid-lcp.spec.ts:19-21` | 阈值过松，真实回归难以触发；且缺少交互指标 | 确认 C10 |
-| 9 | 设计装配已有 longtask 门禁，表格无 INP / longtask | `frontend/tests/e2e/perf/design-assembly-open.spec.ts` | 表格筛选、翻页、开详情缺基线 | 确认 C1 / C10 |
+| 9 | 设计装配已有 longtask 门禁，表格无 INP / longtask | `frontend/tests/e2e/perf/journeys.spec.ts` | 表格筛选、翻页、开详情缺基线 | 确认 C1 / C10 |
 
 **核心缺陷（需求要补的）**：首屏把「认证 → shell chunk → 页面数据」串行化，文档查看把编辑态重依赖静态带入，而现有门禁只覆盖少数 chunk 与一个宽松 LCP，无法阻止真实回归。
 
@@ -166,7 +166,7 @@ Related: `frontend/src/main.tsx`、`frontend/src/components/ProtectedRoute.tsx`�
 
 | 期 | 状态 | 代码落点 | 测试 | 提交 |
 |---|---|---|---|---|
-| P0 | 已落地 | `frontend/scripts/bundle-budget.mjs`（entryCss / fonts〔仅首屏入口 CSS 引用的 woff2〕 / moduleMarker 三种 resolve）、`frontend/scripts/bundle-budget.json`（9 个新条目）、`frontend/tests/e2e/perf/journeys.spec.ts`、`frontend/tests/e2e/perf/baselines.json` | `frontend/tests/e2e/perf/journeys.spec.ts`、`frontend/tests/e2e/perf/design-assembly-open.spec.ts` | `204f60ec` |
+| P0 | 已落地 | `frontend/scripts/bundle-budget.mjs`（entryCss / fonts〔仅首屏入口 CSS 引用的 woff2〕 / moduleMarker 三种 resolve）、`frontend/scripts/bundle-budget.json`（9 个新条目）、`frontend/tests/e2e/perf/journeys.spec.ts`、`frontend/tests/e2e/perf/baselines.json` | `frontend/tests/e2e/perf/journeys.spec.ts`、`frontend/tests/e2e/perf/journeys.spec.ts` | `204f60ec` |
 | P1 | 已落地 | `frontend/src/main.tsx`（认证并行预取 + 7 字重）、`frontend/src/api/client.ts`（axios 按需加载）、`frontend/patches/@rc-component__form@1.8.6.patch`（barrel 摇树）、`frontend/scripts/check-patches.mjs`（补丁形态守门） | `frontend/src/theme/fontAssets.test.ts`、`frontend/src/api/client.test.ts`；入口实测 198 KiB / 字体 142 KiB | `204f60ec` |
 | P2 | 已落地 | `frontend/src/pages/documents/DocumentEditorPage.tsx`（编辑器 / 图表弹窗 lazy + 编辑入口 hover 预取） | `frontend/tests/e2e/perf/document-open.spec.ts`；文档页实测 29 KiB | `204f60ec` |
 | P3 | 已落地 | `frontend/src/pages/workspace/tablePrefetch.ts`、`frontend/src/pages/grid/gridViewSeed.ts`、`frontend/src/pages/grid/gridViewParams.ts`、`frontend/src/store/gridView.ts`、`frontend/src/pages/grid/GridPage.tsx`、`frontend/src/pages/grid/useGridData.ts`、`frontend/src/api/hooks.ts`、`frontend/src/utils/webVitals.ts`、`frontend/tests/e2e/perf/grid-lcp.spec.ts`（LCP 阈值改为 min(基线中位数×1.1, 4500ms)）、`frontend/scripts/perf-baseline.mjs`（门禁指标白名单 GATED_METRICS）、`frontend/tests/e2e/perf/baselines.json`（local / ci 两段基线均已回填） | `frontend/src/pages/workspace/tablePrefetch.test.ts`、`frontend/src/pages/grid/gridViewSeed.test.ts`、`frontend/src/pages/grid/gridViewParams.test.ts`、`frontend/src/store/gridView.test.ts`、`frontend/src/utils/webVitals.test.ts`、`frontend/tests/e2e/perf/grid-prefetch.spec.ts`、`frontend/tests/e2e/perf/grid-lcp.spec.ts`、`frontend/tests/e2e/perf/journeys.spec.ts` | `204f60ec` |

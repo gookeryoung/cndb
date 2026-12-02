@@ -16,7 +16,7 @@ import {
   DownloadOutlined, SettingOutlined, GlobalOutlined, LockOutlined,
   SafetyCertificateOutlined, UploadOutlined, InboxOutlined, FileTextOutlined,
   FolderOpenOutlined, DatabaseOutlined, LoginOutlined, ArrowRightOutlined, HolderOutlined,
-  ToolOutlined, WarningOutlined, ApartmentOutlined, UserOutlined,
+  WarningOutlined, ApartmentOutlined, UserOutlined,
 } from '@ant-design/icons'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
@@ -55,7 +55,7 @@ const { Title, Text } = Typography
 /** 工作区列表页携带统计信息的工作区视图模型 */
 type WSWithStats = Workspace & {
   table_count?: number; member_count?: number;
-  document_count?: number; design_count?: number;
+  document_count?: number;
   current_user_role?: WorkspaceRole | null;
 }
 
@@ -76,14 +76,13 @@ const ROLE_BADGE_COLOR: Record<WorkspaceRole, string> = {
 
 /** 功能模块徽标配色：标识勾选的功能范围（非权限），与公开性色系区分 */
 const MODULE_TAG_COLOR: Record<WorkspaceModule, string> = {
-  tables: 'geekblue', documents: 'orange', design: 'purple',
+  tables: 'geekblue', documents: 'orange',
 }
 
-/** 行首图标：按首个勾选模块区分数据 / 文档 / 设计语义 */
+/** 行首图标：按首个勾选模块区分数据 / 文档语义 */
 const MODULE_ICON: Record<WorkspaceModule, React.ReactNode> = {
   tables: <DatabaseOutlined />,
   documents: <FileTextOutlined />,
-  design: <ToolOutlined />,
 }
 
 /** 展开后速览的数据表数量上限（超出走「查看全部」，避免展开区无限长） */
@@ -879,31 +878,6 @@ function WorkspaceRowDetail({
             </div>
           ) : (
             <Text type="secondary" style={{ fontSize: 'var(--cn-text-xs)' }}>还没有文档</Text>
-          )}
-        </div>
-      )}
-
-      {features.design && (
-        <div className="cn-ws-detail-section" data-testid={`workspace-detail-design-${ws.id}`}>
-          <div className="cn-ws-detail-section-head">
-            <span>设计</span>
-            <span className="cn-ws-detail-section-count">共 {ws.design_count ?? 0} 个</span>
-          </div>
-          {(ws.design_count ?? 0) > 0 ? (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <Text type="secondary" style={{ fontSize: 'var(--cn-text-xs)' }}>进入设计区查看零件 / 装配文件</Text>
-              <Button
-                type="link"
-                size="small"
-                style={{ padding: 0, height: 'auto' }}
-                data-testid={`workspace-detail-design-open-${ws.id}`}
-                onClick={() => navigate(`/w/${ws.id}/design`)}
-              >
-                查看 <ArrowRightOutlined />
-              </Button>
-            </div>
-          ) : (
-            <Text type="secondary" style={{ fontSize: 'var(--cn-text-xs)' }}>还没有设计</Text>
           )}
         </div>
       )}

@@ -21,7 +21,8 @@
     "2026-11-29 需求 0195：manifold-3d WASM 首次纳入预算（懒加载，不进主入口）",
     "2026-11-29 [set-budget] 需求 0195：manifold-3d WASM（542 KB 原始 / ~202 KB gzip）首次纳入预算，仅在设计编辑器 lazy chunk 加载；上限按 +10% 余量",
     "2026-11-29 feat(0203): P2b 白板编辑态接入文档页——文档页新增场景保存链路（向引擎索取正文）、白板三态导出菜单与未保存提示；引擎本身在 dist/scene 独立构建，未进主站 chunk（净增 6.4 KiB 全为宿主逻辑）",
-    "2026-11-29 perf(help): 需求 0109 教程正文按 L2 主题细拆（单段 33.70 KiB 触达上限 → 14 个主题 chunk，最大 9.51 KiB）；预算条目由 1 条改为 14 条，各按实测收口"
+    "2026-11-29 perf(help): 需求 0109 教程正文按 L2 主题细拆（单段 33.70 KiB 触达上限 → 14 个主题 chunk，最大 9.51 KiB）；预算条目由 1 条改为 14 条，各按实测收口",
+    "2026-12-02 feat(0211): 移除设计模块（结构 DSL / 3D 预览）—— 删除 DesignEditorPage / StructureNav / 教程 DSL / manifold WASM 预算条目，依赖与 chunk 一并下线"
   ],
   "chunks": [
     {
@@ -95,17 +96,6 @@
       },
       "baseline": 9735,
       "budget": 11195,
-      "reason": "perf(help): 需求 0109 按 L2 主题细拆 tutorials chunk —— 原单段 chunk 33.70 KiB 触达上限，打开任意一篇教程都要下载全部 14 篇；拆后一主题一 chunk，各条目按实测 gzip 收口并留约 15% 余量。resolve 用 moduleMarker 而非 assetPattern：`analytics-*` / `documents-*` 等名字与其它页面 chunk 撞名",
-      "updatedAt": "2026-11-29",
-      "commit": ""
-    },
-    {
-      "name": "HelpTutorialDesignDsl（教程·结构设计 DSL）",
-      "resolve": {
-        "moduleMarker": "help/content/tutorials/design-dsl"
-      },
-      "baseline": 9219,
-      "budget": 10602,
       "reason": "perf(help): 需求 0109 按 L2 主题细拆 tutorials chunk —— 原单段 chunk 33.70 KiB 触达上限，打开任意一篇教程都要下载全部 14 篇；拆后一主题一 chunk，各条目按实测 gzip 收口并留约 15% 余量。resolve 用 moduleMarker 而非 assetPattern：`analytics-*` / `documents-*` 等名字与其它页面 chunk 撞名",
       "updatedAt": "2026-11-29",
       "commit": ""
@@ -349,17 +339,6 @@
       "commit": ""
     },
     {
-      "name": "DesignEditorPage（设计编辑器页）",
-      "resolve": {
-        "moduleMarker": "src/pages/design/DesignEditorPage.tsx"
-      },
-      "baseline": 12828,
-      "budget": 14112,
-      "reason": "perf(bundle): designCompletion 拆出按需 chunk 后按实测收口基线（14.50→12.53 KiB）",
-      "updatedAt": "2026-11-25",
-      "commit": "157642aa"
-    },
-    {
       "name": "AnalyticsPage（分析页）",
       "resolve": {
         "moduleMarker": "src/pages/analytics/AnalyticsPage.tsx"
@@ -369,17 +348,6 @@
       "reason": "perf(bundle): AnalyticsResultView / AnalyticsManagerDrawer 拆出按需 chunk 后按实测收口基线（22.74→19.84 KiB）",
       "updatedAt": "2026-11-25",
       "commit": "157642aa"
-    },
-    {
-      "name": "设计求值内核（manifold WASM，懒加载）",
-      "resolve": {
-        "assetPattern": "^manifold-.*\\.wasm$"
-      },
-      "baseline": 206547,
-      "budget": 227000,
-      "reason": "需求 0195：manifold-3d WASM（542 KB 原始 / ~202 KB gzip）首次纳入预算，仅在设计编辑器 lazy chunk 加载；上限按 +10% 余量",
-      "updatedAt": "2026-11-29",
-      "commit": "6c033f56"
     }
   ]
 }

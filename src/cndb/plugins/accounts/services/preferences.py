@@ -110,7 +110,7 @@ def read_ordered_ids(user: User, key: str) -> list[int]:
 def normalize_landing_order(raw: Any) -> list[str]:
     """归一下落地页顺序：去重、丢未知项、缺失项按默认序补到尾部.
 
-    结果恒为 ``DEFAULT_LANDING_ORDER`` 的完整排列（三模块），使「首个可用模块」
+    结果恒为 ``DEFAULT_LANDING_ORDER`` 的完整排列（全部模块），使「首个可用模块」
     永远唯一确定；空值 / 非法值回退默认顺序（存量行为零变化）。
     """
     items: list[Any] = list(raw) if isinstance(raw, (list, tuple)) else []

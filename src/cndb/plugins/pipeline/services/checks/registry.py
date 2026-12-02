@@ -33,11 +33,24 @@ _STATE = {"loaded": False}
 _DOMAIN_BY_PREFIX: dict[str, str] = {
     "table": "tables",
     "document": "documents",
-    "design": "design",
 }
 
 #: 合法检查域短名（与 ``uses:`` 前缀一致，供 ``domain`` 查询参数校验）
 CHECK_DOMAINS: tuple[str, ...] = tuple(_DOMAIN_BY_PREFIX)
+
+#: 已移除模块的域前缀 → 模块中文名（ADR 0211 D8）：历史 ``design/*`` 规则不静默
+#: 过滤，读 / 运行时报「所属模块已移除」，避免用户误以为规则还在跑。
+REMOVED_DOMAIN_PREFIXES: dict[str, str] = {"design": "设计"}
+
+
+def removed_domain_of(uses: str) -> str | None:
+    """动作名 → 已移除模块的中文名（未命中返回 None）."""
+    return REMOVED_DOMAIN_PREFIXES.get(uses.split("/", 1)[0])
+
+
+def is_removed_domain(domain: str) -> bool:
+    """域短名是否属于已移除模块."""
+    return domain in REMOVED_DOMAIN_PREFIXES
 
 
 def domain_of(uses: str) -> str:
@@ -48,6 +61,9 @@ def domain_of(uses: str) -> str:
     """
     domain = _DOMAIN_BY_PREFIX.get(uses.split("/", 1)[0])
     if domain is None:
+        removed = removed_domain_of(uses)
+        if removed is not None:
+            raise CheckError(f"检查动作 {uses} 所属的「{removed}」模块已移除（ADR 0211），请修改或删除该规则")
         raise CheckError(f"未知检查动作域：{uses}")
     return domain
 
@@ -257,12 +273,14 @@ __all__ = [
     "coerce_params",
     "domain_of",
     "get_check",
+    "is_removed_domain",
     "iter_check_names",
     "iter_check_specs",
     "load_builtins",
     "module_of_domain",
     "prefix_of",
     "register_check",
+    "removed_domain_of",
     "require_check",
     "validate_static_params",
     "workflow_domains",

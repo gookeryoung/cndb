@@ -5,9 +5,9 @@
  * 选中项由 URL `?section=` 驱动（缺省 / 未知回落「概览」），内容区只渲染当前分项。
  *
  * - 概览：统一为「使用概况 / 工作区信息 / 存储用量」三段，按启用的功能模块汇总
- *   数据表 / 视图 / 数据行 / 文档 / 设计 / 成员 / 存储。数据与工作区设置共用
+ *   数据表 / 视图 / 数据行 / 文档 / 成员 / 存储。数据与工作区设置共用
  *   `workspace-detail` 查询缓存。
- * - 贡献统计：按编辑者聚合数据行创建 / 编辑、文档新建 / 保存、设计新建 / 保存；
+ * - 贡献统计：按编辑者聚合数据行创建 / 编辑、文档新建 / 保存；
  *   当前不是 owner / editor 但留下过直接写活动的人标记为「曾为编辑者」并保留展示。
  */
 
@@ -18,7 +18,7 @@ import { Avatar, Alert, Descriptions, Empty, Input, Progress, Select, Table, Tag
 import type { TableProps } from 'antd'
 import {
   BarChartOutlined, FileTextOutlined, EyeOutlined, ColumnWidthOutlined,
-  ReadOutlined, ToolOutlined, UserOutlined, HddOutlined, TeamOutlined, SearchOutlined,
+  ReadOutlined, UserOutlined, HddOutlined, TeamOutlined, SearchOutlined,
 } from '@ant-design/icons'
 import { workspaceApi } from '@/api'
 import type { WorkspaceContributionItem, WorkspaceContributions, WorkspaceDetail } from '@/api'
@@ -129,16 +129,6 @@ function ContributionSection({
             render: (value: number) => value.toLocaleString() },
         ]
       : []),
-    ...(features.design
-      ? [
-          { title: '设计新建', dataIndex: 'designs_created', key: 'designs_created', align: 'right' as const,
-            sorter: (a: WorkspaceContributionItem, b: WorkspaceContributionItem) => a.designs_created - b.designs_created,
-            render: (value: number) => value.toLocaleString() },
-          { title: '设计保存', dataIndex: 'designs_edited', key: 'designs_edited', align: 'right' as const,
-            sorter: (a: WorkspaceContributionItem, b: WorkspaceContributionItem) => a.designs_edited - b.designs_edited,
-            render: (value: number) => value.toLocaleString() },
-        ]
-      : []),
     {
       title: '合计',
       dataIndex: 'total',
@@ -185,7 +175,7 @@ function ContributionSection({
         <div>
           <div className="cn-ws-stats-title"><TeamOutlined /> 贡献统计</div>
           <div className="cn-ws-stats-desc">
-            按工作区编辑者汇总数据行、文档与设计的直接创建 / 保存，含曾为编辑者与已移出成员。
+            按工作区编辑者汇总数据行与文档的直接创建 / 保存，含曾为编辑者与已移出成员。
           </div>
         </div>
         {data?.generated_at && (
@@ -205,7 +195,7 @@ function ContributionSection({
         <div className="cn-ws-stats-empty" data-testid="ws-contribution-empty">
           <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无贡献数据" />
           <div className="cn-ws-stats-empty-hint">
-            成员在工作区创建数据行、保存文档或设计后，这里会自动生成贡献趋势、活动构成与成员排行。
+            成员在工作区创建数据行、保存文档后，这里会自动生成贡献趋势、活动构成与成员排行。
           </div>
         </div>
       ) : data ? (
@@ -289,9 +279,6 @@ export default function WorkspaceStatsPage() {
       : []),
     ...(features.documents
       ? [{ label: '文档', value: detail?.document_count ?? 0, icon: <ReadOutlined /> }]
-      : []),
-    ...(features.design
-      ? [{ label: '设计', value: detail?.design_count ?? 0, icon: <ToolOutlined /> }]
       : []),
     { label: '成员', value: detail?.member_count ?? 0, icon: <UserOutlined /> },
     { label: '占用空间', value: formatSize(detail?.storage_bytes ?? 0), icon: <HddOutlined /> },

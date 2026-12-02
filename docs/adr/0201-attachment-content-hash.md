@@ -163,7 +163,7 @@ Related: `src/cndb/plugins/files/models.py`、`src/cndb/plugins/files/services.p
 |---|---|---|---|---|
 | P0 | 已落地 | `src/cndb/alembic/versions/c9d8e7f6a5b4_attachment_content_hash.py`、`src/cndb/plugins/files/models.py`、`src/cndb/plugins/files/services.py` | `tests/test_files_content_hash.py`、`tests/test_migration_attachment_content_hash.py` | [未发布](../../CHANGELOG.md) |
 | P1 | 已落地 | `src/cndb/plugins/documents/services/attachments.py`、`src/cndb/plugins/documents/routers/attachments.py`、`frontend/src/pages/documents/DocumentAttachmentsPage.tsx`、`frontend/src/api/documents.ts` | `tests/test_document_attachments.py`、`frontend/src/pages/documents/DocumentAttachmentsPage.test.tsx` | [未发布](../../CHANGELOG.md) |
-| P2 | 已落地 | `src/cndb/plugins/tables/routers/files.py`、`src/cndb/plugins/workspaces/services/workspace_backup.py`、`src/cndb/plugins/workspaces/services/backup_io.py`、`src/cndb/cli/ops/tasks/repair.py` | `tests/test_files_content_hash.py`、`tests/test_workspace_backup_v14.py` | [未发布](../../CHANGELOG.md) |
+| P2 | 已落地 | `src/cndb/plugins/tables/routers/files.py`、`src/cndb/plugins/workspaces/services/workspace_backup.py`、`src/cndb/plugins/workspaces/services/backup_io.py`、`src/cndb/cli/ops/tasks/repair.py` | `tests/test_files_content_hash.py` | [未发布](../../CHANGELOG.md) |
 
 ## 交接
 

@@ -1,7 +1,7 @@
 /** MainLayout Header 导航 E2E.
  *
  * 覆盖（需求 0081 后的导航形态）：
- * 顶栏一级导航顺序（数据表 → 文档 → 设计 → 统计 → 工作区设置）+ 三区划分、
+ * 顶栏一级导航顺序（数据表 → 文档 → 统计 → 工作区设置）+ 三区划分、
  * 二级页签（数据列表 / 数据分析 / 数据同步 / 质量检查 / 修改申请 / 问题清单）维持在内容区上方、
  * 文档模块的质量检查由文档区胶囊页签承载（/documents/pipelines，不跳数据表段）、
  * Header 导航按钮可达性 — 文档、数据分析。
@@ -29,7 +29,7 @@ test.describe("MainLayout Header 导航按钮", () => {
 
   // 需求 0081：四个一级模块上移顶栏（桌面端），回归导航被误调序的问题；
   // 二级模块（数据分析等）维持在内容区上方页签行（C5）。
-  test("顶栏一级导航顺序为 数据表 → 文档 → 设计 → 统计 → 工作区设置，二级页签仅承载二级模块", async ({ page }) => {
+  test("顶栏一级导航顺序为 数据表 → 文档 → 统计 → 工作区设置，二级页签仅承载二级模块", async ({ page }) => {
     test.skip(ANON.includes(test.info().project.name), "anon 项目跳过")
     await start(page)
 
@@ -45,9 +45,10 @@ test.describe("MainLayout Header 导航按钮", () => {
     const idx = (kw: string) => navNames.findIndex(n => n.includes(kw))
     expect(idx("数据表")).toBe(0)
     expect(idx("文档")).toBe(1)
-    expect(idx("设计")).toBe(2)
-    expect(idx("统计")).toBe(3)
-    expect(idx("工作区设置")).toBe(4)
+    expect(idx("统计")).toBe(2)
+    expect(idx("工作区设置")).toBe(3)
+    // 设计模块已随 ADR 0211 移除：导航里不再有该页签
+    expect(idx("设计")).toBe(-1)
 
     // 二级页签顺序（需求 0209 C1 起：关联图前移到数据分析之前）：
     // 数据列表 → 关联图 → 数据分析 → 数据同步 → 质量检查 → 修改申请 → 问题清单
@@ -62,7 +63,7 @@ test.describe("MainLayout Header 导航按钮", () => {
       expect(pos(expectedOrder[i - 1]!)).toBeGreaterThanOrEqual(0)
       expect(pos(expectedOrder[i - 1]!)).toBeLessThan(pos(expectedOrder[i]!))
     }
-    for (const primary of ["数据表", "文档", "设计", "工作区设置"]) {
+    for (const primary of ["数据表", "文档", "工作区设置"]) {
       await expect(tabs.filter({ hasText: primary })).toHaveCount(0)
     }
   })
@@ -136,16 +137,13 @@ test.describe("MainLayout Header 导航按钮", () => {
     await expect(page.getByTestId("document-tab-issues")).toBeVisible()
   })
 
-  test("设计区默认落在设计工作台：「设计结构」页签保持激活", async ({ page }) => {
+  test("已移除的设计深链回落到工作区落地页，不白屏（ADR 0211 I6）", async ({ page }) => {
     test.skip(ANON.includes(test.info().project.name), "anon 项目跳过")
 
-    // ADR 0109 D3：根页自动打开最近更新的产品，URL 落到 /design/:id（无设计时留在根页）
     await page.goto(`/w/${WID}/design`)
-    await page.waitForURL(/\/design(?:\/\d+)?$/, { timeout: 15_000 })
-    await expect(page.getByTestId("design-crumb")).toBeVisible({ timeout: 10_000 })
-    await expect(page.getByTestId("design-tab-structure")).toBeVisible()
-    await expect(page.getByTestId("design-tab-structure")).toHaveAttribute("aria-selected", "true")
-    await expect(page.getByText("设计结构").first()).toBeVisible()
+    // 设计模块下线后 /design 不再是有效路由：回落到工作区默认落地段
+    await page.waitForURL(new RegExp(`/w/${WID}/(tables|documents)$`), { timeout: 15_000 })
+    await expect(page.locator("body")).not.toBeEmpty()
   })
 
   test("文档区「质量检查」页签留在文档上下文（/documents/pipelines），不跳数据表段", async ({ page }) => {

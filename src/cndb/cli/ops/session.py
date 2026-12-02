@@ -1,7 +1,7 @@
 """运维 CLI 的 DB session 装配（cndb ops 的唯一入口）.
 
 此前每个运维子命令各写一份 ``_get_session()``（docs / files / views / tables / lookup /
-llm / link / pipeline / design / sync 共 11 份），各自挑选要 import 的插件模型并在缺表时
+llm / link / pipeline / sync 等共 10 份），各自挑选要 import 的插件模型并在缺表时
 ``create_all`` 兜底 —— 口径已漂移（有的只导 tables、有的导 4 个插件）。这里收敛成一份：
 
 - 用 ``pkgutil`` 遍历 ``cndb.plugins``，导入全部插件包与 ``models``，保证 ORM
