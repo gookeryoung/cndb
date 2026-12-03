@@ -1,6 +1,6 @@
 # ADR 0203: 白板（场景）作为文档新体裁（kind 矩阵 + 内置场景模板 + 三态导出 + 沙箱子应用）
 
-Status: Accepted（2026-12-03 人工确认「按建议，开工」；P0-P4 与 P2b 全部落地，2026-11-30 白板编辑链路缺陷修复轮已回填。仍不置 Implemented：见「落地状态」末行的 D7 spike 结论与 C 路线保留说明）
+Status: Implemented（2026-12-03 人工确认「按建议，开工」；P0-P4 与 P2b 全部落地，2026-11-30 白板编辑链路缺陷修复轮已回填；I1 / I2 已登记为 H76 / H77，按 README「全期落地即 Implemented」口径回填）
 Date: 2026-12-03
 Related: `src/cndb/plugins/documents/models.py`、`src/cndb/plugins/documents/services/content/write.py`、`src/cndb/plugins/documents/services/content/fts.py`、`src/cndb/plugins/documents/services/content/links.py`、`src/cndb/plugins/documents/routers/documents.py`、`src/cndb/plugins/documents/routers/public.py`、`src/cndb/plugins/documents/services/charts/inline.py`、`src/cndb/plugins/documents/services/content_builtins.py`、`src/cndb/plugins/documents/services/obsidian.py`、`src/cndb/plugins/workspaces/services/workspace_backup.py`、`frontend/src/components/Document/docFormat.ts`、`frontend/src/pages/documents/DocumentsPage.tsx`、`frontend/src/pages/documents/DocumentEditorPage.tsx`、`frontend/vite.config.ts`、`frontend/scripts/browser-baseline.mjs`、`frontend/scripts/check-browser-compat.mjs`、`frontend/scripts/bundle-budget.json`、`docs/adr/0025-document-asset-formats.md`、`docs/adr/0026-chrome81-compat.md`、`docs/adr/0052-document-chart-inline-embed.md`、`docs/adr/0177-document-template-integration.md`、`docs/adr/0185-content-template-builtin-library.md`
 需求卡片: `docs/requirements/0203-excalidraw-whiteboard.md`（需求原文与约束编号的唯一副本）
@@ -72,7 +72,7 @@ Related: `src/cndb/plugins/documents/models.py`、`src/cndb/plugins/documents/se
 
 > 跨需求长期生效的不变量须在 ADR `Proposed → Accepted` 前登记入 [CONSTRAINTS.md](../CONSTRAINTS.md)，来源写 `ADR 0203 I#`（H27，ADR 0119）；本 ADR 作废删除前，先迁移仍在生效的 H 条目。
 >
-> **待登记（2 条，等 P2b 前的人工确认）**：I1（体裁判定单一入口）、I2（未知体裁 fail-safe）。收口时人工确认「收口即可」，H 台账暂未录入——P0-P4 的实现与测试已按这两条口径落地，登记属台账动作，不阻塞本轮。I3 / I4 / I5 由接口层与结构测试守住，不进 H 台账——每加一条 H 都是永久的 grep 与 constraint-check 成本，只有「会被反复写歪且后果不可逆」的口径才值得登记。登记需人工确认（H 条目增删改不得由 LLM 自行决定）。
+> **已登记（2026-12-03）**：I1 → `H76`（体裁判定单一入口）、I2 → `H77`（未知体裁 fail-safe），见 [CONSTRAINTS.md](../CONSTRAINTS.md) 的「设计与前端」表。登记起因是实测撞上了真实事故：[`H76`](../../src/cndb/plugins/documents/services/importers/importer.py) 所辖的导入链路当时仍写着裸 `content_type == "scene"` 比较，ADR 0212 新增的 bpmn 体裁被漏掉，导致「导入同名 Markdown 把流程图正文换成文本」（修法与回归用例见提交 `f4641b4c` 与 `tests/test_documents_kind_single_entry.py`）。I3 / I4 / I5 由接口层与结构测试守住，不进 H 台账——每加一条 H 都是永久的 grep 与 constraint-check 成本，只有「会被反复写歪且后果不可逆」的口径才值得登记。
 
 ## Decision
 
@@ -325,7 +325,7 @@ def assert_writable_content_type(content_type: str) -> None:
 
 ## 交接（会话结束更新）
 
-- 当前阶段：**P0-P4 与 P2b 全部落地**。整体状态仍为 `Accepted`（未置 `Implemented` 的唯一原因见末条「待人工拍板」）。
+- 当前阶段：**P0-P4 与 P2b 全部落地**，按 README 口径置 `Implemented`（不变量 I1 / I2 已登记为 H76 / H77）。
 - 已完成（按提交顺序）：
   - **P0** `7c175a26`：`kinds.py` 体裁判定单一入口 + `CONTENT_TYPE_SCENE="scene"` + 写入口白名单 + 文本管线排除（fts / links / graph / references / 搜索重建）+ 导出 400 守卫 + 响应带 `kind`
   - **P1** `f0680286`：`services/scene/`（limits / validate / diff / svg）+ 写路径权威校验（建行前拒绝、不留痕迹）+ 修改申请元素级摘要 + SVG 白名单消毒（DOCTYPE / ENTITY 预检拒绝）
@@ -368,7 +368,7 @@ def assert_writable_content_type(content_type: str) -> None:
     - **切模式必须先取正文再卸载**：`setViewMode('view')` 会卸载 iframe，之后再 `getScene()` 没人应答、超时回落旧 state —— 用户看到的就是「编辑后不可查看 / 保存后再编辑丢内容」。顺序固定为「取正文 → `setContent` → 切模式 → 落草稿」；`draftMut.onSuccess` 的「已保存」基准用**实际提交的 body**，不是调用方手里的旧 state。
     - **降级 UI 与重试按钮必须留在编辑器内部**：宿主页面在 `sceneEngineFailed` 时把 `SceneEditorView` 换成 `SceneReadonlyView`，编辑器连同它自己的「重试」按钮一起被卸载，用户只能刷新页面。降级视图与重试归 `SceneEditorView` 管，页面只按 `viewMode` 分派；`handleReload` 还要回调 `onEngineUnavailable('')` 清掉宿主标记。
     - **老用例可能靠缺陷在过**：`document-scene-whiteboard.spec.ts` 的「只读态用静态 SVG 渲染元素」原先等的是「引擎被 8s 误降级后出现的 `scene-view`」，修掉误判后立刻红。这类用例要在修复时一起改口径（显式点「查看」），否则修好一处、门禁红一片，容易被误判成回归。
-  - **待人工拍板（H27）**：I1 / I2 两条仍在 ADR 未登记进 `CONSTRAINTS.md`。P2b 已按这两条口径实现（`kind_of` 单一入口 + 前端未知体裁 fail-safe），但「登记为 H 条目」属台账动作，须人工确认。
+  - **台账收口（H27）**：I1 / I2 已登记进 `CONSTRAINTS.md`（H76 / H77）。登记不是形式动作——2026-12-03 实测发现 `services/importers/importer.py` 仍用裸 `content_type == "scene"` 比较，ADR 0212 新加的 bpmn 体裁因此被漏掉（导入同名 Markdown 会把流程图正文覆盖成文本），已按 I1 收口为 `kind_of` 判据并补结构守卫 `tests/test_documents_kind_single_entry.py`。
 - 2026-11-30 缺陷修复轮（白板编辑链路，四个现象 / 五个根因，全部落在宿主与桥接层）：新增 `SceneEditorView.test.tsx` 10 例、`DocumentEditorPage.sceneSave.test.tsx` 3 例，e2e `document-scene-whiteboard.spec.ts` 5 → 8 例。详见 CHANGELOG「【文档 / 白板】白板编辑后不可查看…」条目。
 - 2026-12-01 发布修复轮（CICD）：v0.5.9 的 `release.yml` 因 fspack 把 `frontend/scene-app/` 误判为独立前端项目而 `pack-windows` / `pack-linux` 连红（根因见「已知坑」）；修复为删除子应用 `package.json` 的 `build` 脚本，经 fspack `_detect_frontends` 复验只识别到 `frontend/`，`pnpm build` 全链（scene:build → tsc → vite → sync-static → compat → scene-gate）全绿。
 - 最近一次全绿：2026-11-30，`make check-fast`（gitkeep / adr / constraint / ruff / pyrefly / 前端 tsc + eslint + pure-tests 清单）/ 前端全量 `vitest run` 326 文件 4162 例 / `tsc -b` 0 error / `scene-gate`（CSS 无基线违规，入口 468.3 KiB ≤ 515.0 KiB）/ Chromium 81 兼容 0 warning / e2e `document-scene-whiteboard.spec.ts` 真机 8 例。

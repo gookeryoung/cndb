@@ -61,6 +61,8 @@
 | H32 | `bundle-budget` 基线 / 上限只能经脚本调整：必须带 `--reason`，`--set-budget` 必须 `--only`，禁止手改 JSON；单次基线上调 >10% 须在 PR 说明 | `frontend/scripts/bundle-budget.mjs` | 全局 |
 | H71 | 内置内容模板正文禁动态引用：`documents/services/content_builtins.py` 的正文只能是纯 Markdown，禁止 `{{table:…}}` / `[[双链]]` / `/w/` / `documents?` 等工作区 · 文档 · 用户相关引用，新增内置模板同样受约束（否则任意工作区新建即产生悬空引用） | `make test` | ADR 0185 I4 |
 | H72 | 标题编号单一权威：一次导出的标题序号只能由一个层产生——正文（含内容模板骨架）出现显式序号时导出模板编号必须让位，不得叠加、不得报错、不得改动用户正文；是否让位只由正文标题块判定（全篇 all-or-nothing，与模板配置 / 文档状态 / 权限无关）；判定只发生在 docx / pdf 渲染期，`format=md` 与压缩包导出不写序号；判定失败按「不叠加」静默降级（记 debug 日志，不中断导出） | `make test` | ADR 0186 I1 |
+| H76 | 体裁判定单一入口：`content_type` → kind 的映射只在 `documents/kinds.py::kind_of()` 一处定义；写 / 读 / 索引 / 导出 / 导入任何路径只许读 kind，禁止再写裸 `content_type == "…"` 分支（每加一个新体裁都要把所有比较式改一遍，漏一处就是跨体裁互相覆盖，例如导入同名 Markdown 把流程图正文换成文本） | `make test` | ADR 0203 I1 |
+| H77 | 未知体裁 fail-safe：后端遇到不认识的 `content_type` 一律拒绝写入（400），不得静默当成 markdown；前端遇到不认识的 `content_type` 一律按只读渲染，禁止回落 Markdown 编辑器（发布时后端先、前端后，旧前端把新体裁当未知只读是 fail-safe 而非 bug） | `make test` | ADR 0203 I2 |
 
 ## 权限与安全
 

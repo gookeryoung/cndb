@@ -4,8 +4,10 @@
 
 ## [未发布]
 ### 修复
+- 【文档】0203 的 I1 / I2 登记为 H76 / H77，白板 ADR 按全期落地口径置 Implemented（ADR 0203）
+- 【测试】新增 `tests/test_documents_kind_single_entry.py`，用 AST 扫描守住「体裁判定只走 kind_of」
 - 导入同名文件不再跨体裁覆盖：判据统一走 kind_of（ADR 0203 I1）
-- **【修复】腾讯云部署不再因 PyPI 元数据传播延迟而变红**：`deploy-tencent.yml` 解析 wheel 元数据原来是 4 次 ×15s（窗口 60s）；v0.5.12 的 Release 就卡在这个窗口——`Build & Publish PyPI` 已 success，但元数据 60s 内一直 404，部署 job 变红、需 `gh workflow run deploy-tencent.yml -f version=v0.5.12` 手动补跑才成功。改成 12 次退避轮询（5s→30s，累计约 5 分钟）后再失败，并把注释口径从「元数据此时已可读」更正为「上传成功不等于元数据可读」；`docs/DEPLOY_TENCENT.md` 的发布提速小节同步补第 ② 条。
+- 【发布】腾讯云部署的 PyPI 元数据轮询改为退避、窗口放宽到约 5 分钟：v0.5.12 的 Release 就卡在 60s 窗口内持续 404，部署变红需手动补跑（详见 `docs/DEPLOY_TENCENT.md`）
 
 
 ## 历史版本
