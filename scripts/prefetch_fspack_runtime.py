@@ -14,6 +14,7 @@ fspack 若无缓存仍会按原逻辑下载，不改动其行为。
 from __future__ import annotations
 
 import argparse
+import contextlib
 import sys
 from pathlib import Path
 
@@ -35,6 +36,21 @@ def _standalone_version(target: Platform) -> str:
     return KNOWN_STANDALONE_VERSIONS.get(minor_key, py_version)
 
 
+def _configure_stdio() -> None:
+    """把 stdout/stderr 固定为 UTF-8，避免中文日志在非 UTF-8 控制台上崩溃.
+
+    Windows runner 的控制台编码可能是 cp1252 / cp437，打印中文会抛
+    ``UnicodeEncodeError`` 直接把 job 打挂；``errors="replace"`` 兜住不可
+    重配或重配失败的流（如管道被替换的特殊对象）。
+    """
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is None:
+            continue
+        with contextlib.suppress(ValueError, OSError):
+            reconfigure(encoding="utf-8", errors="replace")
+
+
 def _fetch(url: str, dest: Path) -> None:
     if dest.is_file() and dest.stat().st_size:
         print(f"[prefetch] 已缓存，跳过下载: {dest}")
@@ -46,6 +62,7 @@ def _fetch(url: str, dest: Path) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
+    _configure_stdio()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--target", choices=["linux", "windows"], required=True)
     ns = parser.parse_args(argv)

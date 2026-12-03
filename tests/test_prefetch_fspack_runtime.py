@@ -11,6 +11,7 @@ slow mirror again.
 
 from __future__ import annotations
 
+import io
 import sys
 from pathlib import Path
 
@@ -72,6 +73,22 @@ def test_fetch_skips_existing_archive(tmp_path, monkeypatch) -> None:
     monkeypatch.setattr(prefetch, "Downloader", lambda **_: pytest.fail("缓存命中时不应下载"))
 
     prefetch._fetch("https://example.invalid/runtime.tar.gz", dest)
+
+
+def test_non_utf8_console_does_not_crash(tmp_path, monkeypatch) -> None:
+    """Windows runner 控制台默认非 UTF-8，中文日志不能把 CI 打挂."""
+    dest = tmp_path / "runtime.tar.gz"
+    dest.write_bytes(b"cached")
+    raw = io.BytesIO()
+    stream = io.TextIOWrapper(raw, encoding="cp1252", errors="strict")
+    monkeypatch.setattr(sys, "stdout", stream)
+
+    prefetch._configure_stdio()
+    prefetch._fetch("https://example.invalid/runtime.tar.gz", dest)
+    stream.flush()
+
+    assert "已缓存".encode() in raw.getvalue()
+    stream.detach()
 
 
 def test_fetch_downloads_missing_archive(tmp_path, monkeypatch) -> None:
