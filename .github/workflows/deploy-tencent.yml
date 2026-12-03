@@ -87,8 +87,9 @@ jobs:
           echo "构建版本: ${VERSION}"
 
       # 只解析 wheel 地址、国内镜像地址与 sha256（真正下载在服务器做）。
-      # 本 workflow 由 pypi job 成功后调用，PyPI 元数据此时已可读；保留少量重试只为
-      # 兜住 CDN 传播抖动，不再需要「等发布」那种分钟级轮询。
+      # 本 workflow 由 pypi job 成功后调用，但「上传成功」不等于「元数据可读」：轮询窗口给
+      # 足 5 分钟（退避 5s→30s）。v0.5.12 那次就是 60s 窗口内一直 404，Release 变红后手动
+      # 重跑才成功——把窗口放宽比让人工补跑更可靠。
       - name: Resolve wheel source on PyPI
         id: wheel
         env:
@@ -103,7 +104,8 @@ jobs:
 
           data = None
           last_err = "未知"
-          for attempt in range(1, 5):
+          delays = [5, 10, 15, 20, 30, 30, 30, 30, 30, 30, 30, 30]
+          for attempt, wait in enumerate(delays, start=1):
               try:
                   with urllib.request.urlopen(endpoint, timeout=30) as resp:
                       data = json.load(resp)
@@ -112,8 +114,8 @@ jobs:
                   last_err = f"HTTP {exc.code}"
               except Exception as exc:  # noqa: BLE001 - 网络抖动一律重试
                   last_err = repr(exc)
-              print(f"第 {attempt}/4 次未取到 {pkg}=={version}（{last_err}），15s 后重试…")
-              time.sleep(15)
+              print(f"第 {attempt}/{len(delays)} 次未取到 {pkg}=={version}（{last_err}），{wait}s 后重试…")
+              time.sleep(wait)
 
           if data is None:
               sys.exit(f"PyPI 元数据取不到 {pkg}=={version}：{last_err}。请确认 release.yml 的 pypi job 成功。")
