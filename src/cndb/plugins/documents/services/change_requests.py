@@ -159,7 +159,7 @@ def diff_payload(db: Session, cr: DocumentChangeRequest, doc: Document) -> dict[
     JSON 的逐行 diff 元素顺序一变就全文飘红，评审人不可读。摘要同为 ``diff``
     字段的子集形态，前端按 ``scene`` 键是否存在切换展示。
 
-    ADR 0212 D9：正式流程图（BPMN 2.0 XML）同理——bpmn-js 保存会重排元素顺序并
+    ADR 0212 D10：正式流程图（BPMN 2.0 XML）同理——bpmn-js 保存会重排元素顺序并
     重写 DI 坐标段，逐行 diff 必然全文飘红；这里改走元素级摘要，载荷用 ``diagram`` 键。
     """
     base = _load_base_content(db, cr, doc)
@@ -204,7 +204,7 @@ def is_scene_document(doc: Document) -> bool:
 
 
 def is_bpmn_document(doc: Document) -> bool:
-    """该文档是否走正式流程图（BPMN）路径（ADR 0212 D9 判定唯一入口的薄包装）."""
+    """该文档是否走正式流程图（BPMN）路径（ADR 0212 D10 判定唯一入口的薄包装）."""
     from cndb.plugins.documents.kinds import KIND_BPMN, kind_of
 
     return kind_of(doc.content_type, doc.is_folder) == KIND_BPMN

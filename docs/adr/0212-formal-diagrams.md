@@ -149,14 +149,15 @@ Related: `src/cndb/plugins/documents/kinds.py`、`src/cndb/plugins/documents/mod
 |---|---|---|---|---|
 | P0 | 已落地 | `docs/adr/0212-formal-diagrams.md`（第 9 节 spike 实测结论） | `docs/adr/0212-formal-diagrams.md`（同节记录的体积 / 兼容 / 离线数据） | 00978f97 |
 | P1 | 已落地 | `src/cndb/plugins/documents/services/bpmn/`、`src/cndb/plugins/documents/kinds.py`、`src/cndb/plugins/documents/routers/documents.py`、`frontend/src/pages/documents/bpmn/`、`frontend/scripts/postcss-chrome81.mjs` | `tests/test_documents_bpmn.py`、`tests/test_documents_bpmn_api.py`、`frontend/src/pages/documents/bpmn/BpmnViewer.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.bpmnView.test.tsx` | 0f6805e3 |
-| P2 | 未开始 | 计划：`BpmnEditor.tsx`、`DocumentEditorPage.tsx` | 计划：编辑器 / 保存链路用例 | — |
+| P2 | 已落地 | `src/cndb/plugins/documents/services/bpmn/diff.py`、`src/cndb/plugins/documents/services/change_requests.py`、`frontend/src/pages/documents/bpmn/BpmnEditor.tsx`、`frontend/src/pages/documents/DocumentEditorPage.tsx` | `tests/test_documents_bpmn.py`、`tests/test_documents_bpmn_api.py`、`frontend/src/pages/documents/bpmn/BpmnEditor.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.bpmnView.test.tsx`、`frontend/tests/e2e/critical/document-bpmn-diagram.spec.ts` | a1119e16 |
 | P3 | 未开始 | 计划：`frontend/src/components/Document/MermaidBlock.tsx` | 计划：Mermaid 渲染与降级用例 | — |
 
 ## 交接（会话结束更新）
 
-- 当前阶段：Accepted（2026-12-03 人工评审通过，按 P1 → P2 → P3 全量实施；P0 spike 与 P1 已落地，P2 / P3 未开工）
-- 下一步：P2（BPMN 编辑模式：Modeler、保存草稿 / 提交、修改申请摘要），开工前把 §7 的 P2 行按实际落点细化；P3（Mermaid 代码块）独立成期，Mermaid 按 953 KB gzip 单列 bundle 预算（见第 9 节）
+- 当前阶段：Accepted（2026-12-03 人工评审通过，按 P1 → P2 → P3 全量实施；P0 / P1 / P2 已落地，P3 未开工）
+- 下一步：P3（Mermaid 代码块：白名单图类型、`securityLevel: 'strict'`、953 KB gzip 单列 bundle 预算，见第 9 节），开工前把 §7 的 P3 行按实际落点细化
 - P1 收口记录（后端 0f6805e3 + 前端 ed02612e）：第 9 节列出的三项前置已全部兑现 —— ① 降级插件提到 `frontend/scripts/postcss-chrome81.mjs` 并由主站 `frontend/vite.config.ts` 与 scene-app 共用，`make check-build` 的 `[compat] Chromium 81 静态兼容检查通过（0 warning）` 实测确认 bpmn 官方 CSS 的 4 处 `:focus-visible` 已被降级；② `frontend/src/pages/documents/bpmn/bpmnPolyfills.ts` 在 effect 里先于引擎加载，垫片 chunk 实测 8.19 KiB gzip；③ 查看器 56.42 KiB + 样式 6.33 KiB 已按两个 bundle-budget 条目单列（Mermaid 预算随 P3 追加）
+- P2 收口记录（a1119e16）：编辑模式按白板同构落地 —— `BpmnEditor` 暴露 `getDiagram` / `markSynced` 两个宿主契约方法，引擎与垫片仍在 effect 里懒加载；修改申请走 D10 的元素级摘要，`diff_payload` 的 bpmn 分支与 scene 分支并列。三处实测修正：① 「查看 / 编辑」切换对 bpmn 仍是只读（P1 遗留守卫），已放开；② `BpmnEditor` 的 `mount` 曾把宿主回调放进依赖，父组件每次重渲染就重建引擎、抹掉刚拖出的图形与脏标记，改用 ref 中转后依赖降为 `[content, reportDirty]`；③ bundle-budget 的样式条目原指 `BpmnViewer-*\.css`（宿主自己的 0.3 KiB），改指 vendored 的 `bpmn-*.css`（6.3 KiB）才量到真对象
 - 已知坑：⑥ 查看器被 Vite 单独分块成 `NavigatedViewer-*.js`，而宿主编排 `BpmnViewer-*.js` 只有约 2 KiB —— bundle-budget 必须按 `assetPattern: NavigatedViewer-.*\.js` 计量，指到 `BpmnViewer.tsx` 会量错对象；① bpmn-js / Mermaid 的浏览器兼容与体积必须先量，不能用「本地能跑」代替 `check-browser-compat` / `bundle:budget`；② 发布顺序必须后端先、前端后，否则旧前端会把 `bpmn` 当未知体裁只读（这是 fail-safe，不是 bug）；③ BPMN XML 绝不能解析外部实体；④ 导出 SVG 必须是白名单消毒后的产物；⑤ Mermaid 禁止 `securityLevel: 'loose'`。
 
 ## 决策记录（唯一决策台账）
@@ -172,3 +173,4 @@ Related: `src/cndb/plugins/documents/kinds.py`、`src/cndb/plugins/documents/mod
 | D7 | 导出格式 | xml / svg / png；md / docx / pdf 400 | 正式图不是线性文本；SVG 白名单消毒后返回 | 转 PNG 再嵌 Word：丢失语义且实现重 | `src/cndb/plugins/documents/routers/documents.py` |
 | D8 | 体积与兼容 | 编辑器 / 查看器 / Mermaid 各自 lazy chunk；P0 实测：查看器 58 KB gzip、编辑器 170 KB gzip、Mermaid 953 KB gzip（单图类型不降体积，须单列预算） | H31 首屏体积 + Chrome 81 基线；数据见第 9 节 | 静态引入：首屏回退，CI 必红；按图类型懒加载估算 Mermaid：实测静态闭包即全量 952.5 KB | `frontend/src/pages/documents/bpmn/` |
 | D9 | 部署形态 | 纯前端依赖，无新服务 | 离线包 / 容器 / Windows 一致；不引 JRE / 外部渲染 | Sidecar 渲染服务：运维与安全面变大 | `frontend/package.json` |
+| D10 | 修改申请的差异展示 | 按 BPMN 元素 id 做元素级摘要（新增 / 删除 / 重命名 / 移动） | bpmn-js 保存会重排元素顺序并重写 XML 缩进，unified diff 全是噪声、无法评审；与白板 D10 同口径 | 直接给 XML unified diff：可读性为零，评审无从下手 | `src/cndb/plugins/documents/services/bpmn/diff.py` |
