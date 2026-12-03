@@ -29,6 +29,27 @@ export interface LinkGraphNode {
   virtual: boolean
   /** 当前用户能否改这张表的字段结构（EDIT_SCHEMA，ADR 0187 E5/D8）；虚拟节点恒 false */
   can_edit: boolean
+  /** 手工钉住的横坐标（ADR 0187 P2）：null = 跟随自动布局，与 (0, 0) 语义不同 */
+  x?: number | null
+  /** 手工钉住的纵坐标（ADR 0187 P2）：null = 跟随自动布局 */
+  y?: number | null
+  /** 节点备注（ADR 0187 P2）：工作区级共享，最长 500 字；无备注为空串 */
+  note?: string
+}
+
+/** PUT /tables/link-graph/nodes/{table_id} 的请求体（ADR 0187 P2）。
+ *  字段缺省 = 不改该字段；显式 null = 清除（x / y 为取消钉住，note 为清空备注）。 */
+export interface GraphAnnotationUpdate {
+  x?: number | null
+  y?: number | null
+  note?: string | null
+}
+
+/** PUT / DELETE /tables/link-graph/nodes/{table_id} 的响应体（ADR 0187 P2） */
+export interface GraphAnnotationOut {
+  x: number | null
+  y: number | null
+  note: string
 }
 
 /** 关联图边（一条 link 字段 = 一条边；lookup 只计入 reference_field_count） */

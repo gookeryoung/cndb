@@ -312,6 +312,80 @@ test("结构视图：卡片可收起，关系线走正交折线且不消失", as
     );
 });
 
+// ── ADR 0187 P2：布局与备注持久化 ────────────────────────────────────────────
+
+/**
+ * 下面三件事必须走真实浏览器验：
+ * 1) 备注写进新表后**刷新页面还在**（jsdom 里可以 mock，但「真的落库了」只有真链路能证）；
+ * 2) 坐标存在时节点被钉住（`已记忆位置` 标记来自后端载荷，不是前端内存状态）；
+ * 3) 清除标注后两者一起消失 —— 说明 DELETE 真的删了行，而不是只清了本地 draft。
+ */
+test("P2：备注写进数据库，刷新页面后仍在（ADR 0187 P2）", async ({ page }) => {
+    test.skip(test.info().project.name === "chromium-anon", "anon 项目跳过");
+
+    await openGraph(page);
+    await expectLabel(page, sourceName);
+
+    await graphLabels(page).filter({ hasText: sourceName }).first().click();
+    const noteInput = page.getByTestId("table-graph-note-input");
+    await expect(noteInput).toBeVisible({ timeout: 20_000 });
+
+    const memo = `备注-${stamp}`;
+    await noteInput.fill(memo);
+    await page.getByTestId("table-graph-note-save").click();
+    await expect(page.getByText("已保存备注")).toBeVisible({ timeout: 20_000 });
+
+    // 刷新重进：备注来自后端载荷（`tables_graphnode`），不是页面内存
+    await openGraph(page);
+    await expectLabel(page, sourceName);
+    await graphLabels(page).filter({ hasText: sourceName }).first().click();
+    await expect(page.getByTestId("table-graph-note-input")).toHaveValue(memo, { timeout: 20_000 });
+});
+
+test("P2：已存的坐标让节点钉住并给出标记，清除后一起消失（ADR 0187 P2）", async ({
+    page,
+    request,
+}) => {
+    test.skip(test.info().project.name === "chromium-anon", "anon 项目跳过");
+
+    // 直接经 API 落一个坐标：拖拽本身在 e2e 里靠鼠标轨迹复现，脆弱且与本次要验的
+    // 「坐标存进去 → 载荷带回来 → 画布钉住」不是同一件事。
+    const put = await apiCall(
+        request,
+        token,
+        "put",
+        `/workspaces/${wid}/tables/link-graph/nodes/${sourceId}`,
+        { x: 160, y: 120, note: "标好的位置" },
+    );
+    expect(put.status, JSON.stringify(put.body)).toBe(200);
+
+    await openGraph(page);
+    await expectLabel(page, sourceName);
+    await graphLabels(page).filter({ hasText: sourceName }).first().click();
+    await expect(page.getByTestId("table-graph-inspector-detail")).toContainText("已记忆位置", {
+        timeout: 20_000,
+    });
+
+    // 清除：DELETE 真的删行 → 标记与备注同时消失
+    await page.getByTestId("table-graph-note-clear").click();
+    await expect(page.getByText("已清除标注")).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId("table-graph-inspector-detail")).not.toContainText("已记忆位置");
+    await expect(page.getByTestId("table-graph-note-input")).toHaveValue("");
+
+    // 后端校验：标注行确实没了（不是前端只改了本地状态）
+    const after = await apiCall(
+        request,
+        token,
+        "get",
+        `/workspaces/${wid}/tables/link-graph`,
+    );
+    const node = (after.body as LinkGraphPayload & {
+        nodes: Array<{ id: number; x?: number | null; y?: number | null; note?: string }>;
+    }).nodes.find((n) => n.id === sourceId);
+    expect(node?.x ?? null).toBeNull();
+    expect(node?.note ?? "").toBe("");
+});
+
 test("页签顺序：关联图排在数据分析之前（需求 0209 C1）", async ({ page }) => {
     test.skip(test.info().project.name === "chromium-anon", "anon 项目跳过");
 

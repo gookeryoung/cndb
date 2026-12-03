@@ -28,8 +28,16 @@ const echartsMock = vi.hoisted(() => {
   const dispose = vi.fn()
   const dispatchAction = vi.fn()
   const getOption = vi.fn(() => ({ series: [{ zoom: 1 }] }))
-  const init = vi.fn(() => ({ setOption, on, resize, dispose, dispatchAction, getOption }))
-  return { init, setOption, on, resize, dispose, dispatchAction, getOption }
+  // ADR 0187 P2：拖拽落点要从 echarts 运行时读回坐标（option 不回写），
+  // 所以这里补一个可配置的 getModel().getSeriesByIndex(0).getData().getItemLayout()。
+  const layouts: Array<[number, number] | undefined> = []
+  const getItemLayout = vi.fn((idx: number) => layouts[idx])
+  const count = vi.fn(() => 4)
+  const getModel = vi.fn(() => ({
+    getSeriesByIndex: () => ({ getData: () => ({ count, getItemLayout }) }),
+  }))
+  const init = vi.fn(() => ({ setOption, on, resize, dispose, dispatchAction, getOption, getModel }))
+  return { init, setOption, on, resize, dispose, dispatchAction, getOption, getModel, layouts, getItemLayout, count }
 })
 
 vi.mock('echarts/core', () => ({ use: vi.fn(), init: echartsMock.init }))
@@ -112,6 +120,9 @@ describe('关联图页（需求 0187 P0）', () => {
     echartsMock.dispatchAction.mockClear()
     echartsMock.getOption.mockClear()
     echartsMock.getOption.mockReturnValue({ series: [{ zoom: 1 }] })
+    echartsMock.getModel.mockClear()
+    echartsMock.getItemLayout.mockClear()
+    echartsMock.layouts.length = 0
     server.use(
       http.get('/api/v1/workspaces/:wid/tables/link-graph', () => HttpResponse.json(graphPayload)),
     )
@@ -436,6 +447,9 @@ describe('关联图编辑（需求 0187 P1 / ADR 0187 E1–E4）', () => {
     echartsMock.dispatchAction.mockClear()
     echartsMock.getOption.mockClear()
     echartsMock.getOption.mockReturnValue({ series: [{ zoom: 1 }] })
+    echartsMock.getModel.mockClear()
+    echartsMock.getItemLayout.mockClear()
+    echartsMock.layouts.length = 0
     server.use(
       http.get('/api/v1/workspaces/:wid/tables/link-graph', () => HttpResponse.json(graphPayload)),
     )
@@ -567,7 +581,8 @@ describe('关联图编辑（需求 0187 P1 / ADR 0187 E1–E4）', () => {
 
     const nameInput = await screen.findByTestId('table-graph-edge-name')
     fireEvent.change(nameInput, { target: { value: '归属项目' } })
-    fireEvent.click(screen.getByRole('button', { name: /保\s*存/ }))
+    // 备注区也有「保存」按钮，这里必须限定在弹窗内，否则命中的是 Inspector 那颗
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: /保\s*存/ }))
 
     await waitFor(() => expect(captured).not.toBeNull())
     expect(captured).toMatchObject({
@@ -598,7 +613,8 @@ describe('关联图编辑（需求 0187 P1 / ADR 0187 E1–E4）', () => {
     fireEvent.mouseDown(targetSelect)
     const option = await screen.findByTitle('任务树')
     fireEvent.click(option)
-    fireEvent.click(screen.getByRole('button', { name: /保\s*存/ }))
+    // 备注区也有「保存」按钮，这里必须限定在弹窗内，否则命中的是 Inspector 那颗
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: /保\s*存/ }))
 
     await waitFor(() => expect(calls.length).toBeGreaterThan(0))
     expect(calls[0]).toEqual({ fid: '11', force: true })
@@ -693,6 +709,183 @@ const schemaPayload = {
   truncated: false,
 }
 
+describe('关联图标注（需求 0187 P2 / ADR 0187 P2：布局与备注持久化）', () => {
+  /** 带标注的图：表 1 记忆了位置与备注，其余表仍跟随自动布局 */
+  const annotatedPayload = {
+    ...graphPayload,
+    nodes: graphPayload.nodes.map(node =>
+      node.id === 1 ? { ...node, x: 120, y: 200, note: '口径见需求卡' } : node,
+    ),
+  }
+
+  beforeEach(() => {
+    server.use(
+      http.get('/api/v1/workspaces/:wid/tables/link-graph', () => HttpResponse.json(annotatedPayload)),
+    )
+  })
+
+  /** 最近一次完整图 option 的 force 配置（ADR 0187 P2：有坐标时不能再下发 initLayout） */
+  function lastForce() {
+    const series = lastGraphOption() as { force?: Record<string, unknown>; data: Array<Record<string, unknown>> } | undefined
+    return series?.force
+  }
+
+  it('P2-1：节点 data 带上持久化坐标并钉住，有坐标时不下发 initLayout', async () => {
+    renderPage()
+    await waitFor(() => expect(lastGraphOption()).toBeDefined())
+    const series = lastGraphOption() as { data: Array<{ id: string; x?: number; y?: number; fixed?: boolean }> }
+    const pinned = series.data.find(item => item.id === '1')
+    expect(pinned?.x).toBe(120)
+    expect(pinned?.y).toBe(200)
+    expect(pinned?.fixed).toBe(true)
+    // 没有坐标的节点保持自由布局
+    const free = series.data.find(item => item.id === '2')
+    expect(free?.x).toBeUndefined()
+    expect(free?.fixed).toBe(false)
+    // initLayout: 'circular' 会把所有节点重排，坐标就白存了
+    expect(lastForce()).not.toHaveProperty('initLayout')
+  })
+
+  it('P2-2：没有坐标时仍用 circular 初始布局（首次进页面不要散成一团）', async () => {
+    server.use(
+      http.get('/api/v1/workspaces/:wid/tables/link-graph', () => HttpResponse.json(graphPayload)),
+    )
+    renderPage()
+    await waitFor(() => expect(lastGraphOption()).toBeDefined())
+    expect(lastForce()).toMatchObject({ initLayout: 'circular' })
+  })
+
+  it('P2-3：拖拽结束后把运行时的节点坐标写回后端', async () => {
+    const saved: Array<{ tid: string; body: unknown }> = []
+    server.use(
+      http.put('/api/v1/workspaces/:wid/tables/link-graph/nodes/:tid', async ({ request, params }) => {
+        saved.push({ tid: String(params.tid), body: await request.json() })
+        return HttpResponse.json({ x: 320, y: 410, note: '' })
+      }),
+    )
+    renderPage()
+    await waitFor(() => expect(handlerOf('mouseup')).toBeDefined())
+
+    // echarts 的拖拽不会向实例抛 dragend，只能靠 mousedown / mouseup 配对 + 位移判断
+    echartsMock.layouts[0] = [320, 410]
+    act(() => {
+      handlerOf('mousedown')?.({ dataType: 'node', dataIndex: 0, data: { value: 1 }, event: { offsetX: 10, offsetY: 10 } })
+      handlerOf('mouseup')?.({ dataType: 'node', dataIndex: 0, data: { value: 1 }, event: { offsetX: 90, offsetY: 70 } })
+    })
+
+    await waitFor(() => expect(saved).toHaveLength(1))
+    expect(saved[0].tid).toBe('1')
+    expect(saved[0].body).toEqual({ x: 320, y: 410 })
+  })
+
+  it('P2-4：位移小于阈值视为单击，不写回坐标', async () => {
+    let puts = 0
+    server.use(
+      http.put('/api/v1/workspaces/:wid/tables/link-graph/nodes/:tid', () => {
+        puts += 1
+        return HttpResponse.json({ x: 0, y: 0, note: '' })
+      }),
+    )
+    renderPage()
+    await waitFor(() => expect(handlerOf('mouseup')).toBeDefined())
+    echartsMock.layouts[0] = [320, 410]
+
+    act(() => {
+      handlerOf('mousedown')?.({ dataType: 'node', dataIndex: 0, data: { value: 1 }, event: { offsetX: 10, offsetY: 10 } })
+      handlerOf('mouseup')?.({ dataType: 'node', dataIndex: 0, data: { value: 1 }, event: { offsetX: 11, offsetY: 11 } })
+    })
+
+    expect(puts).toBe(0)
+  })
+
+  it('P2-5：没有编辑权限的表拖了也不写（不浪费一次 403）', async () => {
+    const readonly = {
+      ...graphPayload,
+      nodes: graphPayload.nodes.map(node => (node.id === 1 ? { ...node, can_edit: false } : node)),
+    }
+    server.use(
+      http.get('/api/v1/workspaces/:wid/tables/link-graph', () => HttpResponse.json(readonly)),
+    )
+    let puts = 0
+    server.use(
+      http.put('/api/v1/workspaces/:wid/tables/link-graph/nodes/:tid', () => {
+        puts += 1
+        return HttpResponse.json({ x: 0, y: 0, note: '' })
+      }),
+    )
+    renderPage()
+    await waitFor(() => expect(handlerOf('mouseup')).toBeDefined())
+    echartsMock.layouts[0] = [320, 410]
+
+    act(() => {
+      handlerOf('mousedown')?.({ dataType: 'node', dataIndex: 0, data: { value: 1 }, event: { offsetX: 10, offsetY: 10 } })
+      handlerOf('mouseup')?.({ dataType: 'node', dataIndex: 0, data: { value: 1 }, event: { offsetX: 90, offsetY: 70 } })
+    })
+
+    expect(puts).toBe(0)
+  })
+
+  it('P2-6：Inspector 显示备注并可保存，保存只提交 note 不夹带坐标', async () => {
+    const saved: unknown[] = []
+    server.use(
+      http.put('/api/v1/workspaces/:wid/tables/link-graph/nodes/:tid', async ({ request }) => {
+        saved.push(await request.json())
+        return HttpResponse.json({ x: 120, y: 200, note: '新的口径' })
+      }),
+    )
+    renderPage()
+    await waitFor(() => expect(echartsMock.on).toHaveBeenCalled())
+    clickNode(1)
+
+    const input = await screen.findByTestId('table-graph-note-input')
+    expect(input).toHaveValue('口径见需求卡')
+    // 没改动时保存按钮不可点，避免无意义写入
+    expect(screen.getByTestId('table-graph-note-save')).toBeDisabled()
+
+    fireEvent.change(input, { target: { value: '新的口径' } })
+    fireEvent.click(screen.getByTestId('table-graph-note-save'))
+
+    await waitFor(() => expect(saved).toHaveLength(1))
+    // note 单独提交，拖拽保存坐标时不会顺手把备注清掉
+    expect(saved[0]).toEqual({ note: '新的口径' })
+  })
+
+  it('P2-7：清除标注走 DELETE，位置与备注一起回到默认', async () => {
+    let deleted = 0
+    server.use(
+      http.delete('/api/v1/workspaces/:wid/tables/link-graph/nodes/:tid', () => {
+        deleted += 1
+        return HttpResponse.json({ x: null, y: null, note: '' })
+      }),
+    )
+    renderPage()
+    await waitFor(() => expect(echartsMock.on).toHaveBeenCalled())
+    clickNode(1)
+
+    fireEvent.click(await screen.findByTestId('table-graph-note-clear'))
+    await waitFor(() => expect(deleted).toBe(1))
+  })
+
+  it('P2-8：已记忆位置的节点在 Inspector 里给出标记', async () => {
+    renderPage()
+    await waitFor(() => expect(echartsMock.on).toHaveBeenCalled())
+    clickNode(1)
+    expect(await screen.findByTestId('table-graph-inspector-detail')).toHaveTextContent('已记忆位置')
+
+    // 没存过位置的节点不该出现这个标记
+    clickNode(2)
+    expect(screen.queryByText('已记忆位置')).not.toBeInTheDocument()
+  })
+
+  it('P2-9：虚拟聚合节点不渲染备注区（它没有表可挂）', async () => {
+    renderPage()
+    await waitFor(() => expect(echartsMock.on).toHaveBeenCalled())
+    clickNode(-2, true)
+    expect(await screen.findByTestId('table-graph-inspector-detail')).toBeInTheDocument()
+    expect(screen.queryByTestId('table-graph-inspector-note')).not.toBeInTheDocument()
+  })
+})
+
 describe('关联图结构视图（需求 0209 / ADR 0209 P1）', () => {
   beforeEach(() => {
     echartsMock.init.mockClear()
@@ -702,6 +895,9 @@ describe('关联图结构视图（需求 0209 / ADR 0209 P1）', () => {
     echartsMock.dispatchAction.mockClear()
     echartsMock.getOption.mockClear()
     echartsMock.getOption.mockReturnValue({ series: [{ zoom: 1 }] })
+    echartsMock.getModel.mockClear()
+    echartsMock.getItemLayout.mockClear()
+    echartsMock.layouts.length = 0
     server.use(
       http.get('/api/v1/workspaces/:wid/tables/link-graph', () => HttpResponse.json(graphPayload)),
       http.get('/api/v1/workspaces/:wid/tables/link-graph/schema', () => HttpResponse.json(schemaPayload)),

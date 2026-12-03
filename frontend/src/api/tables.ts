@@ -13,6 +13,8 @@ import type {
     RowRuleCreatePayload, RowRuleUpdatePayload,
     LinkGraph,
     LinkGraphSchema,
+    GraphAnnotationOut,
+    GraphAnnotationUpdate,
 } from './types'
 
 // ─────────────────── AI 动作（ADR 0020 P2）：只生成建议，不写库 ───────────────────
@@ -80,6 +82,16 @@ export const tableApi = {
     linkGraph: (wid: number | string, maxNodes?: number) =>
         api
             .get<LinkGraph>(`/v1/workspaces/${wid}/tables/link-graph`, { params: maxNodes != null ? { max_nodes: maxNodes } : undefined })
+            .then(r => r.data),
+    /** 写一个节点的布局坐标 / 备注（ADR 0187 P2）：需该表的 EDIT_SCHEMA */
+    saveGraphNode: (wid: number | string, tid: number | string, payload: GraphAnnotationUpdate) =>
+        api
+            .put<GraphAnnotationOut>(`/v1/workspaces/${wid}/tables/link-graph/nodes/${tid}`, payload)
+            .then(r => r.data),
+    /** 清除一个节点的标注（坐标回到自动布局、备注清空）：ADR 0187 P2 */
+    clearGraphNode: (wid: number | string, tid: number | string) =>
+        api
+            .delete<GraphAnnotationOut>(`/v1/workspaces/${wid}/tables/link-graph/nodes/${tid}`)
             .then(r => r.data),
     /** 关联图结构视图的字段明细（ADR 0209 C7）：不可读 / 非法 id 由后端静默跳过 */
     linkGraphSchema: (wid: number | string, tableIds?: Array<number | string>) =>

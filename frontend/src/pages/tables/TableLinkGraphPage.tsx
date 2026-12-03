@@ -368,6 +368,12 @@ function buildOption(
   // 颜色缓存在 colorized 上：节点与边的取色必须走同一份，否则边读不到缓存
   const colorized = colorizeNodes(nodes, colors)
   const nodeById = new Map(colorized.map(node => [node.id, node]))
+  /** 有节点带持久化坐标时不能再走 circular 初始化：circularLayout 会把所有节点重排，
+   * 已记住的位置当场被丢掉（ADR 0187 P2）。留空则走 simpleLayout，读 data item 的 x/y。
+   */
+  const hasPinned = colorized.some(
+    node => !node.virtual && typeof node.x === 'number' && typeof node.y === 'number',
+  )
 
   /** 选中态常驻邻接聚焦：单击后整张图只留「这个节点 + 它的直接邻居」，其余压暗 */
   const hasSelection = selectedId != null && nodes.some(node => node.id === selectedId)
@@ -417,7 +423,8 @@ function buildOption(
         scaleLimit: { min: ZOOM_MIN, max: ZOOM_MAX },
         nodeScaleRatio: 0.4,
         force: {
-          initLayout: 'circular',
+          // 只有「一个都没记住位置」时才用 circular 铺开；有记忆坐标时留空走 simpleLayout
+          ...(hasPinned ? {} : { initLayout: 'circular' }),
           repulsion: 260,
           edgeLength: [70, 150],
           gravity: 0.08,
@@ -455,6 +462,11 @@ function buildOption(
             id: String(node.id),
             name: node.name,
             value: node.id,
+            // 持久化坐标（ADR 0187 P2）：null = 跟随自动布局，与 (0,0) 语义不同
+            x: node.x ?? undefined,
+            y: node.y ?? undefined,
+            // 钉住的节点在力导向里不再移动，否则下一帧就被弹簧力推走
+            fixed: node.x != null && node.y != null,
             itemStyle: {
               color: node.groupColorCache ?? colors.primary,
               borderColor: isSelected ? colors.primary : colors.container,
@@ -510,8 +522,36 @@ function buildOption(
   } as EChartsCoreOption
 }
 
+/** 读 echarts 运行时的节点坐标（option 里不会回写，只有 runtime layout 有真值）.
+ *
+ * `getModel` 在类型声明里是 private，运行时可调用；拿不到就当没有，不抛。
+ */
+function readNodeLayout(chart: EChartsType, index: number): [number, number] | null {
+  const hidden = chart as unknown as {
+    getModel?: () => {
+      getSeriesByIndex: (i: number) => {
+        getData: () => { count: () => number; getItemLayout: (idx: number) => unknown }
+      } | null
+    }
+  }
+  const data = hidden.getModel?.()?.getSeriesByIndex(0)?.getData()
+  if (!data || index < 0 || index >= data.count()) return null
+  const layout = data.getItemLayout(index)
+  if (!Array.isArray(layout)) return null
+  const [x, y] = layout as [unknown, unknown]
+  return typeof x === 'number' && typeof y === 'number' && Number.isFinite(x) && Number.isFinite(y)
+    ? [x, y]
+    : null
+}
+
 /** 关联图两种读法（ADR 0209 C2 / D2） */
 export type GraphView = 'schema' | 'overview'
+
+/** 拖拽判定阈值（屏幕像素）：超过才算「挪了位置」，否则仍是单击选中 */
+const DRAG_MIN_PX = 3
+
+/** 备注上限（与后端 `GRAPH_NOTE_MAX_CHARS` 同口径）：前端先挡一道，避免白跑一趟 */
+const GRAPH_NOTE_MAX_CHARS = 500
 
 /** 虚拟边目标态 → 中文短标签（tooltip / Inspector 共用） */
 const TARGET_STATE_LABELS: Record<string, string> = {
@@ -542,6 +582,8 @@ export default function TableLinkGraphPage() {
    * 声明在 option 之前：option 要据此决定是否压暗非邻接节点（见 buildOption 的 suppressDim）。
    */
   const [connectFrom, setConnectFrom] = useState<LinkGraphNode | null>(null)
+  /** Inspector 里的备注草稿：与节点上已保存的备注分开，保存后才写回（ADR 0187 P2） */
+  const [noteDraft, setNoteDraft] = useState('')
 
   const graphQuery = useQuery({
     queryKey: ['table-link-graph', workspaceId],
@@ -785,6 +827,11 @@ export default function TableLinkGraphPage() {
     [visible.nodes, selectedId],
   )
 
+  /** 换选中项（或备注在别处被改）时把草稿拉回已保存值，避免把上一条的输入带过来 */
+  useEffect(() => {
+    setNoteDraft(selected?.note ?? '')
+  }, [selected?.id, selected?.note])
+
   /** 选中表的出边 / 入边从当前图推导：图外的边本来也看不见 */
   const selectionLinks = useMemo(() => {
     if (!selected) return { out: [] as LinkGraphEdge[], in: [] as LinkGraphEdge[] }
@@ -830,6 +877,11 @@ export default function TableLinkGraphPage() {
   const connectFromRef = useRef<LinkGraphNode | null>(null)
   const cancelConnectRef = useRef<() => void>(() => {})
   const pickConnectTargetRef = useRef<(node: LinkGraphNode) => void>(() => {})
+  /** 拖拽落点上报（ADR 0187 P2）：mousedown 记下起手的节点与屏幕点，mouseup 判位移 */
+  const dragStartRef = useRef<{ tid: number; index: number; x: number; y: number } | null>(null)
+  const savePositionRef = useRef<(tid: number, x: number, y: number) => void>(() => {})
+  const saveNoteRef = useRef<(tid: number, note: string) => void>(() => {})
+  const clearAnnotationRef = useRef<(tid: number) => void>(() => {})
 
   useEffect(() => {
     const el = containerRef.current
@@ -867,6 +919,31 @@ export default function TableLinkGraphPage() {
       const tid = data?.value
       if (typeof tid !== 'number' || tid <= 0 || data?.virtual) return
       navigate(`/w/${workspaceId}/tables/${tid}`)
+    })
+    // P2：拖拽落点持久化。echarts 的 graph 拖拽只派发到元素自身（GraphView 内部
+    // on('drag') / on('dragend')），**不向实例抛 dragend**，所以只能自己配对 mousedown /
+    // mouseup 并比较位移：位移超过阈值才算拖动，否则单击选中会被当成「挪了一下」。
+    chart.on('mousedown', params => {
+      const tid = (params.data as { value?: number } | null)?.value
+      if (params.dataType !== 'node' || typeof tid !== 'number' || tid <= 0) {
+        dragStartRef.current = null
+        return
+      }
+      const ev = params.event as unknown as { offsetX?: number; offsetY?: number } | undefined
+      dragStartRef.current = { tid, index: params.dataIndex ?? -1, x: ev?.offsetX ?? 0, y: ev?.offsetY ?? 0 }
+    })
+    chart.on('mouseup', params => {
+      const start = dragStartRef.current
+      dragStartRef.current = null
+      if (!start) return
+      const ev = params.event as unknown as { offsetX?: number; offsetY?: number } | undefined
+      if (Math.abs((ev?.offsetX ?? 0) - start.x) < DRAG_MIN_PX && Math.abs((ev?.offsetY ?? 0) - start.y) < DRAG_MIN_PX) {
+        return
+      }
+      const node = nodeByIdRef.current.get(start.tid)
+      if (!node || !node.can_edit) return
+      const layout = readNodeLayout(chart, start.index)
+      if (layout) savePositionRef.current(start.tid, layout[0], layout[1])
     })
     // 滚轮 / 拖拽缩放由 RoamController 直接改视图，这里同步倍率读数
     chart.on('graphroam', () => {
@@ -1059,6 +1136,46 @@ export default function TableLinkGraphPage() {
     },
     onError: (err: unknown) => message.error((err instanceof Error ? err.message : '删除关联失败')),
   })
+
+  /** P2：保存节点坐标（拖拽落点）。失败不打断交互，下一次拖动会再试 */
+  const savePosition = useMutation({
+    mutationFn: (payload: { tid: number; x: number; y: number }) =>
+      tableApi.saveGraphNode(workspaceId, payload.tid, { x: payload.x, y: payload.y }),
+    onSuccess: () => invalidateGraph(),
+    onError: (err: unknown) => message.error(err instanceof Error ? err.message : '保存布局位置失败'),
+  })
+
+  /** P2：保存备注。与坐标分开，拖拽不会顺手清掉备注 */
+  const saveNote = useMutation({
+    mutationFn: (payload: { tid: number; note: string }) =>
+      tableApi.saveGraphNode(workspaceId, payload.tid, { note: payload.note }),
+    onSuccess: () => {
+      message.success('已保存备注')
+      invalidateGraph()
+    },
+    onError: (err: unknown) => message.error(err instanceof Error ? err.message : '保存备注失败'),
+  })
+
+  /** P2：清除标注（回到自动布局 + 清空备注） */
+  const clearAnnotation = useMutation({
+    mutationFn: (tid: number) => tableApi.clearGraphNode(workspaceId, tid),
+    onSuccess: () => {
+      message.success('已清除标注')
+      setNoteDraft('')
+      invalidateGraph()
+    },
+    onError: (err: unknown) => message.error(err instanceof Error ? err.message : '清除标注失败'),
+  })
+
+  useEffect(() => {
+    savePositionRef.current = (tid, x, y) => savePosition.mutate({ tid, x, y })
+  }, [savePosition])
+  useEffect(() => {
+    saveNoteRef.current = (tid, note) => saveNote.mutate({ tid, note })
+  }, [saveNote])
+  useEffect(() => {
+    clearAnnotationRef.current = tid => clearAnnotation.mutate(tid)
+  }, [clearAnnotation])
 
   /** E4：进入连线态。仅当源表可编辑（can_edit）才允许 */
   const startConnect = useCallback((node: LinkGraphNode) => {
@@ -1465,7 +1582,45 @@ export default function TableLinkGraphPage() {
                 <Text type="secondary" style={{ fontSize: 'var(--cn-text-xs)' }}>
                   字段 {selected.field_count} · 关联 {degrees.get(selected.id) ?? 0} 条
                 </Text>
+                {selected.x != null && selected.y != null && <Tag color="blue">已记忆位置</Tag>}
               </div>
+              {!selected.virtual && selected.id > 0 && (
+                <div className="cn-tgraph-inspector-section" data-testid="table-graph-inspector-note">
+                  <Text type="secondary" style={{ fontSize: 'var(--cn-text-xs)' }}>
+                    备注（工作区内可见，{GRAPH_NOTE_MAX_CHARS} 字内）
+                  </Text>
+                  <Input.TextArea
+                    value={noteDraft}
+                    onChange={e => setNoteDraft(e.target.value)}
+                    placeholder="为什么要关联？口径怎么定？写在这里给同事看"
+                    autoSize={{ minRows: 2, maxRows: 5 }}
+                    maxLength={GRAPH_NOTE_MAX_CHARS}
+                    showCount
+                    disabled={!selected.can_edit || saveNote.isPending}
+                    data-testid="table-graph-note-input"
+                  />
+                  <Space size={SPACE.xs} wrap>
+                    <Button
+                      size="small"
+                      type="primary"
+                      loading={saveNote.isPending}
+                      disabled={!selected.can_edit || noteDraft === (selected.note ?? '')}
+                      data-testid="table-graph-note-save"
+                      onClick={() => saveNote.mutate({ tid: selected.id, note: noteDraft })}
+                    >
+                      保存备注
+                    </Button>
+                    <Button
+                      size="small"
+                      disabled={!selected.can_edit || clearAnnotation.isPending}
+                      data-testid="table-graph-note-clear"
+                      onClick={() => clearAnnotation.mutate(selected.id)}
+                    >
+                      清除位置与备注
+                    </Button>
+                  </Space>
+                </div>
+              )}
               <div className="cn-tgraph-inspector-section">
                 <Text type="secondary" style={{ fontSize: 'var(--cn-text-xs)' }}>
                   引用了 {selectionLinks.out.length} 张表
