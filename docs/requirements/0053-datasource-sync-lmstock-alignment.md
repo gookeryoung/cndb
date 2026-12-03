@@ -1,6 +1,6 @@
 # 需求卡片：数据同步对齐 lmstock 机制与典型示例精简
 
-- 编号：0053（与 ADR `docs/adr/0053-*.md` 同号）
+- 编号：0053（原 ADR 已随 ADR 0104 删除，本文仅作需求存档）
 - 来源 / 提出人：用户（2026-10-27 会话，前序分析：cndb 同步实测 / lmstock 机制对照）
 - 日期：2026-10-27
 - 关联 ADR：已随 ADR 0104 删除（原 `docs/adr/0053-datasource-sync-lmstock-alignment.md`；本文仅作需求存档，能力不再存在）

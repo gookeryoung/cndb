@@ -121,7 +121,7 @@ def resolve_link(db, user, link_id) -> ResolvedLink:      # 404 / 403 统一出�
 | `POST /api/v1/workspaces/{wid}/members/batch` | P0 | 新增：批量加成员（`[{username, role}]`，上限 200，角色不得为 owner）；仅 owner |
 | `GET /api/v1/workspaces/{wid}/links/{id}/fields` | P1 | 新增：结构（按隐藏字段裁剪） |
 | `GET /api/v1/workspaces/{wid}/links/{id}/rows` | P1 | 新增：只读行（分页 / 视图筛选 / 排序），无写方法 |
-| `GET /api/v1/workspaces/{wid}/links/{id}/export` | P1 | 新增：CSV（同一行 / 列裁剪 + 行数上限，ADR 0148） |
+| `GET /api/v1/workspaces/{wid}/links/{id}/export` | P1 | 新增：CSV（同一行 / 列裁剪 + 行数上限，需求 0148） |
 | `GET /{wid}/team-access`、`POST`、`DELETE /{wid}/team-access/{id}` | P3.1 | 新增：源 owner 授 / 查 / 撤「团队 = viewer」（含 `expires_at`，上限 365 天） |
 
 ### 4. 边界与例外
@@ -224,7 +224,7 @@ def resolve_link(db, user, link_id) -> ResolvedLink:      # 404 / 403 统一出�
 | 视图三档 | `tables_dataview.visibility` | 只取筛选 / 排序，不叠加视图授权 | ADR 0003 |
 | 403 / 404 文案 | `workspaces/permissions.py` | 403 指源工作区拥有者；404 不区分原因 | ADR 0047、ADR 0004 I6 |
 | 工作区备份 | `backup_io` | 链接与团队授权不进备份 | ADR 0075 |
-| 读性能与导出上限 | `records` / 导出 | 复用缓存与行数上限 | ADR 0046、ADR 0148 |
+| 读性能与导出上限 | `records` / 导出 | 复用缓存与行数上限 | ADR 0046、需求 0148 |
 | 硬约束台账 | `docs/CONSTRAINTS.md` | L1 / L2 / L3 / L9 待评审后登记 | ADR 0119（H27） |
 
 ## 落地状态（随实现更新）

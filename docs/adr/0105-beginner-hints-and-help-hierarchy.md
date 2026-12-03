@@ -29,7 +29,7 @@ Related: `frontend/src/pages/help/helpNav.tsx`、`frontend/src/pages/help/HelpDo
 | 1 | placeholder 文案约 260 处散落各组件（含 placeholder / Tooltip / Empty 的组件分布：documents 14、grid 系 25+、settings 8、analytics 8+5、import-export 6、design 4、workspace 3、changeRequests 3、admin 3、auth 2、templates 2、pipelines 2、issues 2 等，共 25+ 目录），无统一文案层与写法口径 | `frontend/src/**/*.tsx`（grep `placeholder=` 计 260 处） | 同一控件提示风格不一，初级用户面对的是「27 种口音」的界面 | 确认（C1/C2） |
 | 2 | 技术术语直出的提示：如「updated_at / day；留空每次全量」「不使用会话（凭据内联在请求模板里）」「data.items（留空自动探测 data / items / results）」 | `frontend/src/pages/datasource/DatasourcePage.tsx:1035`、`:1345`、`:1381` | 初级用户看不懂字段含义，也无从求证 | 确认（C1/C2） |
 | 3 | 帮助导航侧栏只到 L2：`menuItems` 仅「L1 部分 → L2 主题」两层 | `frontend/src/pages/help/HelpDocsPage.tsx:93-98` | 进入页面前无法预知主题内部覆盖维度；L3 仅页内目录可达（`:123-162`） | 确认（C4） |
-| 4 | 帮助内容对新功能零覆盖：grep「工作区模板 / 数据流程 / 派生字段 / 推送」在 content 目录无命中 | `frontend/src/pages/help/content/*.tsx` | ADR 0094 / 0095 / 0097 / 0099 / 0100 的功能在帮助里查不到 | 确认（C3） |
+| 4 | 帮助内容对新功能零覆盖：grep「工作区模板 / 数据流程 / 派生字段 / 推送」在 content 目录无命中 | `frontend/src/pages/help/content/*.tsx` | ADR 0099 / 0100（ADR 0094 / 0095 / 0097 已删除） 的功能在帮助里查不到 | 确认（C3） |
 | 5 | 既有主题 intro 面向已入门读者，直接讲机制（如导入主题首句「导入不是『上传即入库』：表头识别、类型推断与预览确认都会影响落表结果…」），无「本页你能学到什么 / 适合谁」的导引 | `frontend/src/pages/help/content/tutorials.tsx:209`、`:343` | 初级用户无法快速判断「这篇是不是写给我看的」 | 新增（C1/C3） |
 | 6 | `tutorials.tsx` 单文件 1135 行承载 10 个主题正文，长主题正文以整段叙述为主、L4 条目占比低 | `frontend/src/pages/help/content/tutorials.tsx`（全文件 subsection 引用 10 处） | 长页不可扫读，细节混在段落里无法锚点直达 | 新增（C4 内容下沉工作面） |
 | 7 | 新手引导已于 2026-12-12 移除（OnboardingTour / onboarding store / driver.js 全部删除） | — | 不再有引导弹层，帮助页也不提供重放入口 | 已移除 |

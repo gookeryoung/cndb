@@ -195,7 +195,7 @@ Related: `docs/requirements/0022-gallery-view-content-tables.md`、`docs/adr/000
 ## 交接（会话结束更新）
 
 - 当前阶段：P0-P1 已落地（gallery 类型 + 组件 + 配置 schema + 注册清单 + 后端/seed 校验；两表 CSV + 12 个 seed 视图）
-- 追加（2026-10-23，ADR 0019 C9）：两表字段随 ADR 0019 C9 中文化（`日期,地区,来源,摘要,标题,主题,趋势判断,链接` / `日期,发文机构,政策类型,标题,摘要,合规要求,适用部门,风险等级,落实状态,生效日期,链接`；后者由 ADR 0032 替换原生活类示例而来），`views.json` 的 12 个视图字段引用、`fields.json` 必填设置、`datasource.json` 新增的两条 `llm_prompt` 任务（中文映射 / 幂等键，`manual` 调度）同轮改完；e2e 只按卡片数与文案断言，不依赖字段名
+- 追加（2026-10-23，ADR 0019 C9）：两表字段随 ADR 0019 C9 中文化（`日期,地区,来源,摘要,标题,主题,趋势判断,链接` / `日期,发文机构,政策类型,标题,摘要,合规要求,适用部门,风险等级,落实状态,生效日期,链接`；后者由 ADR 0032（已删除）替换原生活类示例而来），`views.json` 的 12 个视图字段引用、`fields.json` 必填设置、`datasource.json` 新增的两条 `llm_prompt` 任务（中文映射 / 幂等键，`manual` 调度）同轮改完；e2e 只按卡片数与文案断言，不依赖字段名
 - 已完成：前端 `172` 个测试文件 / `2115` 例全绿；后端 `make test` 通过；`make check-fast` 全绿；`GalleryView.test.tsx` 全绿；`bundle:budget` 全绿
 - 下一步：合并后由人确认 `Status`；如需超 2000 行全量画廊另立行虚拟化 ADR；观察默认画廊视图下「新增行」入口的发现性反馈
 - 已知坑：① 手工构造 / 旧版导出的 CSV 若首列是 `id` 必须先删（数据表导出已不带 `id`；带 `id` 建表会生成同名业务字段，`_row_to_dict` 又用物理 id 覆盖同名字段，数据不可读）；② 列表型 option 直接 `in set` 会 TypeError → 500，必须逐项校验；③ 非 grid 上限 2000，画廊每批 48 +「加载更多」；④ 默认画廊会让「新增行」不在首屏（切「全部情报 / 全部政策」一键可达，有意取舍）；⑤ e2e 不能等 grid 专属的「新增行」按钮作就绪信号，画廊默认视图下不存在；⑥ **视图状态是单例 store，离开表页不清理**：`reset()` 与「视图匹配」effect 在同一 commit 内先后执行，匹配逻辑必须读 `useGridViewStore.getState()` 的实时值（用渲染闭包会误判「目标已就位」跳过 `loadView`，返回表页时默认画廊退化成空表格）；跨表首帧由 `store.tableKey` 归属校验兜住脏 `filters` / `sortings`。回归用例：`GridPage.landingView.test.tsx`、`GalleryView.test.tsx`

@@ -1,4 +1,4 @@
-"""行级历史 + 写幂等键（ADR 0144 / 0145）.
+"""行级历史 + 写幂等键（ADR 0144 / 需求 0145）.
 
 Revision ID: ea1b2c3d4e5f
 Revises: d1e2f3a4b5c6

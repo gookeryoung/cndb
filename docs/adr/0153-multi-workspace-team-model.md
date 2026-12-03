@@ -229,7 +229,7 @@ def require_capability(cap: str, db, user, workspace) -> None: ...   # 失败走
 | D5 | 判定入口 | 唯一入口 `resolve_capabilities`，顺序「显式角色 > 团队策略默认 > 无」，每步可归因 | I4 / I6；403 文案需要来源 | 各路由保留现状分散判定：无法承载策略与归因 | `workspaces/permissions.py`、`routers/deps.py` |
 | D6 | `visibility` 死字段 | 三档全部生效：`public` = 团队成员只读（纯放宽，无团队时等价 `member`）；`member` = 工作区成员（默认）；`private` = **仅工作区所有者**可见（成员读 404、列表 / 跨工作区检索均不返回）。存量 `private` 先用迁移 `f2b3c4d5e6a7` 归一为 `member`（人工确认口径，2026-11-25） | 字段已在库与备份中；存量归一后**行为与升级前逐条一致**（旧代码从不读取该字段），因此不违反 H13「存量行为不变」；只有之后显式选 `private` 的工作区才是仅所有者可见 | ① 删除该列：需迁移 + 备份兼容，且丢掉「部门内公开」；② 不归一直接收紧：会让存量 `private` 工作区的非 owner 成员静默失去读权（本次通过「先归一、再收紧」避免） | `models.py`、`permissions.py`、`routers/workspaces.py`、`services/search.py`、`alembic/versions/f2b3c4d5e6a7_normalize_workspace_visibility.py` |
 | D7 | 配额与备份边界 | 配额按工作区（快照不变）；团队**不进**工作区备份，仅在 manifest 记提示性 `team.name/slug`；P2 才做新建默认配额 | ADR 0075 的单文件自包含承诺；H14 口径不摇摆 | 团队随备份往返：破坏跨环境可迁移性，且团队是环境级配置 | `services/backup_io.py` |
-| D8 | 跨工作区复用 | 设计模块库新增 `visibility=team`：可见 = 消费方用户 ∈ 拥有工作区所属团队；`public` / `workspace` 不变；归档仍只阻断新引用 | C5；复用 ADR 0118 已有可见性范式，不新造机制 | 允许跨团队引用私有模块：违反「权限只有拥有团队有」 | `design/models.py`、`design/services/files.py` |
+| D8 | 跨工作区复用 | 设计模块库新增 `visibility=team`：可见 = 消费方用户 ∈ 拥有工作区所属团队；`public` / `workspace` 不变；归档仍只阻断新引用 | C5；复用 ADR 0118（已删除）已有可见性范式，不新造机制 | 允许跨团队引用私有模块：违反「权限只有拥有团队有」 | `design/models.py`、`design/services/files.py` |
 | D9 | 删除语义 | 删团队 → 工作区 `team_id` 置空降级；删工作区仅工作区 `owner` 可执行 | I5；防团队管理员误删含数据工作区 | 删团队连带删工作区：不可接受的数据丢失风险 | `routers/workspaces.py`、团队路由 |
 | D10 | 工作区内权限分配 | 三档角色不变；引入「能力位」映射（`MANAGE_MEMBERS` / `MANAGE_SETTINGS` / `MANAGE_BACKUP` / `EDIT_SCHEMA` / `MERGE_CR`），P2 才允许自定义角色 | C8；档位增加会成倍放大组合与测试矩阵 | 现在扩到 5+ 档（admin / reviewer / guest）：收益远小于复杂度 | `workspaces/models.py`、`permissions.py` |
 | D11 | 父-子工作区与跨工作区数据 | 本期不做；需要跨工作区数据汇总时走 P3「工作区链接」另立 ADR | C6；权限继承不可解释风险最高 | `parent_workspace_id` 树：见 D1 否决理由 | 无（本期不落码） |
@@ -251,7 +251,7 @@ def require_capability(cap: str, db, user, workspace) -> None: ...   # 失败走
 | 403 文案 | `workspaces/permissions.py` | 单一出口不变，新增团队角色分支 | ADR 0047 |
 | 工作区备份 | `workspace_backup` / `backup_io` | 协议不变，manifest 只加提示性 `team` 字段 | ADR 0075 |
 | 工作区模块 | `workspaces_workspace.modules` | 口径不变；P2 由团队策略 `allowed_modules` 限定新建取值 | ADR 0080 |
-| 设计复用模块库 | `design_library_module.visibility` | 增 `team` 档，其余（版本不可变、归档只阻断新引用）不变 | ADR 0118 |
+| 设计复用模块库 | `design_library_module.visibility` | 增 `team` 档，其余（版本不可变、归档只阻断新引用）不变 | ADR 0118（已删除） |
 | 硬约束台账 | `docs/CONSTRAINTS.md` | I1-I8 待评审后登记 | ADR 0119（H27） |
 
 ## 行业对照（参考口径，非规范）

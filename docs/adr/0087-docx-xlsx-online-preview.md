@@ -2,12 +2,12 @@
 
 Status: Implemented（P0-P2 全部落地，2026-11-03 需求方按 B 方案确认）
 Date: 2026-11-03
-Related: `src/cndb/plugins/documents/models.py`、`src/cndb/plugins/documents/services/importers/formats.py`、`src/cndb/plugins/documents/services/importers/reader.py`、`src/cndb/plugins/documents/services/importers/importer.py`、`src/cndb/plugins/documents/routers/file_import.py`、`src/cndb/plugins/documents/routers/documents.py`、`src/cndb/plugins/documents/services/preview/office.py`、`frontend/src/pages/documents/DocumentAssetView.tsx`、`frontend/src/pages/documents/DocumentImportModal.tsx`、`frontend/src/components/Document/docFormat.ts`、`frontend/src/api/documents.ts`；上游 ADR 0010 / 0025 / 0049 / 0061 / 0064
+Related: `src/cndb/plugins/documents/models.py`、`src/cndb/plugins/documents/services/importers/formats.py`、`src/cndb/plugins/documents/services/importers/reader.py`、`src/cndb/plugins/documents/services/importers/importer.py`、`src/cndb/plugins/documents/routers/file_import.py`、`src/cndb/plugins/documents/routers/documents.py`、`src/cndb/plugins/documents/services/preview/office.py`、`frontend/src/pages/documents/DocumentAssetView.tsx`、`frontend/src/pages/documents/DocumentImportModal.tsx`、`frontend/src/components/Document/docFormat.ts`、`frontend/src/api/documents.ts`；上游 ADR 0010 / 0025 / 0049，需求 0061 / 0064
 需求卡片: `docs/requirements/0087-docx-xlsx-online-preview.md`（需求原文与约束编号的唯一副本）
 
 > 需求变更时**先改本 ADR 再改代码**：删去失效的口径行 / 现状条目 / 决策 D 行 / 测试与分期，不留「历史方案」段落；ADR 被新方案替代或需求作废时**直接删除本文件**，同步删除 `docs/adr/README.md` 索引行与代码 / 文档中的引用，不在仓库保留 `Superseded` / `Deprecated` 文档；编号不复用。
 >
-> 与 ADR 0025 的关系：原件族「原样存档 + 只读阅读器 + 按格式图标」的模型不变，本 ADR 只补 `word` 一个内容类型与 Office 预览能力；与 ADR 0010 的关系：`.docx` 默认仍走「源格式 → Markdown」转换通道（I1 不变）；与 0064 的关系：预览端点沿用「后端生成自包含 HTML + 前端沙箱 iframe」的既有形态，只把可预览内容类型从 `mhtml` 扩到 `xlsx` / `word`。
+> 与 ADR 0025 的关系：原件族「原样存档 + 只读阅读器 + 按格式图标」的模型不变，本 ADR 只补 `word` 一个内容类型与 Office 预览能力；与 ADR 0010 的关系：`.docx` 默认仍走「源格式 → Markdown」转换通道（I1 不变）；与需求 0064 的关系：预览端点沿用「后端生成自包含 HTML + 前端沙箱 iframe」的既有形态，只把可预览内容类型从 `mhtml` 扩到 `xlsx` / `word`。
 
 ## 口径（需求 → 设计落点）
 

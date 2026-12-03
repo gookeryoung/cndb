@@ -4,7 +4,7 @@ Status: Implemented（2026-12-06 用户「按建议」确认：默认结构视�
 Date: 2026-12-06
 Related: `src/cndb/plugins/tables/services/core/link_graph.py`、`src/cndb/plugins/tables/routers/tables.py`、`frontend/src/pages/tables/TableLinkGraphPage.tsx`、`frontend/src/pages/tables/TableLinkGraphPage.css`、`frontend/src/utils/fieldTypeMeta.ts`、`frontend/src/pages/fields/FieldManager/FieldList.tsx`、`frontend/src/layouts/MainLayout.tsx`、`frontend/src/api/tables.ts`、`docs/adr/0187-table-link-graph.md`
 需求卡片: `docs/requirements/0209-table-graph-field-level.md`（需求原文与约束编号的唯一副本）
-上游：ADR 0187（关联图本体：可读表节点 / `link` 边 / 虚拟节点 / 缓存失效 / 图上编辑）、ADR 0182 / 0189（图谱交互与版式口径）、ADR 0131（lookup 投影口径）、ADR 0188（字段元数据与类型标签来源）
+上游：ADR 0187（关联图本体：可读表节点 / `link` 边 / 虚拟节点 / 缓存失效 / 图上编辑）、需求 0182 / 0189（图谱交互与版式口径）、ADR 0131（lookup 投影口径）、ADR 0188（字段元数据与类型标签来源）
 
 ## 口径（需求 → 设计落点）
 
@@ -163,7 +163,7 @@ Related: `src/cndb/plugins/tables/services/core/link_graph.py`、`src/cndb/plugi
 |---|---|---|---|
 | 关系数据模型 | `link` 字段 `config` | 不新增字段 / 表，基数靠推导 | ADR 0187 D1、本 ADR D4 |
 | 可见性与节点集合 | `preload_table_access` + `get_hidden_field_names` | 节点与字段明细同一口径，不另写判定 | ADR 0187 I1、ADR 0161（H64）、本 ADR I1 |
-| 交互范式 | 单击选中 / 双击打开 / Inspector / 图例 / 聚焦 | 概览视图原样沿用；结构视图复用同一状态模型 | ADR 0182 / 0189 |
+| 交互范式 | 单击选中 / 双击打开 / Inspector / 图例 / 聚焦 | 概览视图原样沿用；结构视图复用同一状态模型 | 需求 0182 / 0189 |
 | lookup 语义 | 投影列不建边 | 结构视图只标「引用 N」，不画线 | ADR 0131、ADR 0187 D2 |
 | 类型元数据 | `FIELD_TYPE_META` | 图标并入同一模块，单一来源 | ADR 0188、本 ADR D9 |
 

@@ -46,7 +46,7 @@ Related: `src/cndb/plugins/pipeline/models.py`、`src/cndb/plugins/pipeline/rout
 | 10 | 前端 API 无版本 / diff / 恢复封装 | `frontend/src/api/pipelines.ts:181-222` | 补类型与方法 | 确认 |
 | 11 | 设计端已有版本抽屉交互与 `cn-dsl-version-*` 样式 | `frontend/src/pages/design/DesignEditorPage.tsx:742-887`、`frontend/src/index.css` | 交互与视觉直接复刻，不新造范式 | 确认 |
 | 12 | `DocumentDiffView` 已支持 unified diff 渲染 | `frontend/src/components/DiffView/DocumentDiffView.tsx` | diff 展示复用，不写新渲染器 | 确认 |
-| 13 | `core.textdiff.unified_diff` 是跨插件唯一 diff 入口 | `src/cndb/core/textdiff.py:13-25` | pipeline 直接复用（ADR 0113 D6） | 新增 |
+| 13 | `core.textdiff.unified_diff` 是跨插件唯一 diff 入口 | `src/cndb/core/textdiff.py:13-25` | pipeline 直接复用（ADR 0113 D6，ADR 0113 已删除） | 新增 |
 | 14 | 设计版本号口径：`latest + 1`、单序列、恢复落新版 | `src/cndb/plugins/design/routers.py:197-227`、`688-735` | 只复用口径，不跨插件复用代码 | 新增 |
 | 15 | 迁移 head 为 `3b5d7f9a1c2e` | `src/cndb/alembic/versions/3b5d7f9a1c2e_design_version_change_type.py:19` | 新迁移以此为 `down_revision` | 新增 |
 | 16 | 流水线迁移测试校验表 / 索引 / 列与模型一致 | `tests/test_pipeline_migration.py:43-56` | 新表沿用同一断言范式 | 新增 |
@@ -206,7 +206,7 @@ def workflow_diff(
 
 | # | 议题 | 结论 | 依据 | 被否决项（及理由） | 代码落点 |
 |---|---|---|---|---|---|
-| D1 | 整体方案 | 新增独立版本表，保存落版、恢复落 rollback，diff 读时计算 | 与设计模块（ADR 0113）同范式；流水线定义以 YAML 为唯一真相源，版本只需原文 | ① 复用 `design_designversion`：跨插件耦合；② 只保留「上一版」单列：无法任选两版对比与长期回看 | `models.py`、`services/versions.py` |
+| D1 | 整体方案 | 新增独立版本表，保存落版、恢复落 rollback，diff 读时计算 | 与设计模块（ADR 0113，已删除）同范式；流水线定义以 YAML 为唯一真相源，版本只需原文 | ① 复用 `design_designversion`：跨插件耦合；② 只保留「上一版」单列：无法任选两版对比与长期回看 | `models.py`、`services/versions.py` |
 | D2 | 快照范围（Q2） | 只存 DSL 原文；`enabled` / `name` / `compiled` 不进版本 | 名称由 DSL 派生；启用是运行开关不是内容；`compiled` 可由原文重编译，避免历史 IR 与注册表版本漂移 | ① 全字段快照：启用切换产生大量无意义版本；② 存 compiled：体积与兼容成本高 | `models.py` |
 | D3 | 版本来源（Q1） | 仅 `manual` / `rollback` | 规则编辑低频，手动保存即里程碑；恢复需可追溯 | 增加 `auto` 自动小版本：噪音大且与设计模块的连续编辑场景不同 | `models.py`、`routers/workflows.py` |
 | D4 | 版本编号 | 单序列 `max(version_number) + 1` | 与服务端恢复 / diff / 备份口径一致，前端展示简单 | 时间戳 / 哈希作版本号：无法表达「上一版」 | `services/versions.py` |
@@ -232,7 +232,7 @@ def workflow_diff(
 |---|---|---|---|
 | 流水线定义与 DSL | `pipeline_workflow.content` / `compiled` | 原文仍是唯一真相源，版本只快照原文；运行读当前 `compiled` 不变 | ADR 0076 |
 | 备份口径 | `pipelines[]` | 增加 `versions[]`，运行 / 发现物仍不进备份；协议仍 v13 | ADR 0076 D12 → 0114 |
-| 版本历史与 DIFF 交互 | `DocumentDiffView` + `core.textdiff` | 复刻设计端版本抽屉交互与统一 diff 算法 | ADR 0113 → 0114 |
+| 版本历史与 DIFF 交互 | `DocumentDiffView` + `core.textdiff` | 复刻设计端版本抽屉交互与统一 diff 算法 | ADR 0113（已删除）→ 0114 |
 | 工作区模块与入口 | 质量检查按域双入口 | 版本入口挂在既有规则行与编辑抽屉，不新增路由 | ADR 0080 |
 
 ## 落地状态（随实现更新）

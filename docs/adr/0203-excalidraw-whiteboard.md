@@ -54,7 +54,7 @@ Related: `src/cndb/plugins/documents/models.py`、`src/cndb/plugins/documents/se
 | 8 | 浏览器基线 `chrome81`，构建后扫 `dist/assets` **全部 CSS**，禁 `:where()` / `:focus-visible` / 逻辑属性 / `inset` | `frontend/scripts/browser-baseline.mjs:9`、`frontend/scripts/check-browser-compat.mjs:54-88`（`:71` 无条件 `readdirSync(assetsDir)`） | 引擎 CSS 若进 `dist/assets`，命中任一禁用项即构建失败；门禁无白名单机制 | 确认（C12 / D7） |
 | 9 | 体积预算按 chunk 硬上限，调整需 `--reason`；重型依赖必须 lazy | `frontend/scripts/bundle-budget.json`、H21 / H31 / H32 | 引擎必须不落在主站 chunk；预算条目只跟踪主站产物 | 确认（C12） |
 | 10 | Obsidian `.canvas` 已能导入（转 Markdown，原 JSON 兜底） | `services/obsidian.py:135,571-640` | 已有转换先例；升级为「`.canvas` → 真白板」成本可控，放 P4 | 确认（C15） |
-| 11 | 设计模块 `manifold-3d` WASM 先例：lazy chunk + 预算单列 + `THIRD_PARTY_NOTICES` | `frontend/src/pages/design/designKernel/index.ts`、`THIRD_PARTY_NOTICES.md`、ADR 0195 | 可复用的「重型前端依赖落地」路径，但它仍在主站 bundle 内，**不能**解决 CSS 门禁问题 | 新增（D7 的对比项） |
+| 11 | 设计模块 `manifold-3d` WASM 先例：lazy chunk + 预算单列 + `THIRD_PARTY_NOTICES` | `frontend/src/pages/design/designKernel/index.ts`、`THIRD_PARTY_NOTICES.md`、ADR 0195（已随 ADR 0211 移除） | 可复用的「重型前端依赖落地」路径，但它仍在主站 bundle 内，**不能**解决 CSS 门禁问题 | 新增（D7 的对比项） |
 | 12 | 备份为**不升版本 + 未知键忽略**的加法式演进 | `src/cndb/plugins/workspaces/services/workspace_backup.py:57-62`、`:822` | 本期不新增备份键（模板表延后），备份契约零变更 | 新增（D8） |
 | 13 | `docs/adr/README.md` 编号缺口须显式登记（H8） | `docs/adr/README.md:14-17` | 0203 必须同时进索引行与需求卡片，否则 `make adr-check` 报缺口 | 新增（收工项） |
 | 14 | SVG 属于**可执行文档**（可含 `<script>` / `<foreignObject>` / `on*`），本项目现有 SVG 预览（图片原件族）走的是 `<img>` / `blob:` 而**不是**内联注入 | `frontend/src/pages/documents/DocumentAssetView.tsx:80-190` | 缩略图若用 `dangerouslySetInnerHTML` 直出，等于用户可控脚本执行（存储型 XSS） | 新增（D15） |
@@ -307,7 +307,7 @@ def assert_writable_content_type(content_type: str) -> None:
 | 正文内嵌结构化块 | `` ```chart `` | 白板**不**复用内嵌块（独立成篇），但其错误码 / 上限 / 降级范式被 `validate_scene` 复用 | ADR 0052 |
 | 模板表 | `documents_exporttemplate` / `documents_contenttemplate` | 本期不新增表；白板模板只做内置常量 | ADR 0177 / 0185 |
 | 内置只读库 | 代码常量 + `builtin:<key>` | 白板模板沿同一范式，key 集合与另两者无交集 | ADR 0185 |
-| 重型依赖落地 | manifold-3d | 复用其懒加载 + 预算登记 + 许可声明路径，但白板改为**独立子应用**（不占主站预算） | ADR 0195 |
+| 重型依赖落地 | manifold-3d | 复用其懒加载 + 预算登记 + 许可声明路径，但白板改为**独立子应用**（不占主站预算） | ADR 0195（已随 ADR 0211 移除） |
 | 备份契约 | v17 加法式演进 | 本期不新增键，备份零变更 | ADR 0075 / 0177 |
 
 ## 落地状态（随实现更新）

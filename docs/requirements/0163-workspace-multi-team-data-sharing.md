@@ -2,7 +2,7 @@
 
 > 需求原文与约束编号 C1..Cn 的唯一副本在本卡片，ADR 只引用不复制（H26）。
 
-- 编号：0163（与 ADR `docs/adr/0163-*.md` 同号，卡片存 `docs/requirements/0163-<topic>.md`）
+- 编号：0163（与 ADR `docs/adr/0163-*.md` 同号，卡片存 `docs/requirements/0163-workspace-multi-team-data-sharing.md`）
 - 来源 / 提出人：用户（会话 2026-11-26）
 - 日期：2026-11-26
 - 关联 ADR：0163（立项后回填；将修订 ADR 0154 D11）

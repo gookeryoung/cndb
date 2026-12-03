@@ -4,7 +4,7 @@ Status: Implemented（2026-11-28 用户「执行P0-P2」，P0–P2 已落地）
 Date: 2026-11-28
 Related: `src/cndb/plugins/tables/models.py`、`src/cndb/plugins/tables/routers/dictionary.py`、`src/cndb/plugins/tables/services/dictionary/`、`src/cndb/render/markdown_export/`、`src/cndb/plugins/tables/routers/fields.py`、`src/cndb/plugins/workspaces/services/workspace_backup.py`、`src/cndb/plugins/workspaces/services/backup_io.py`、`frontend/src/pages/fields/FieldManager/`、`frontend/src/pages/settings/TableSettingsPage.tsx`
 需求卡片: `docs/requirements/0188-table-field-dictionary.md`（需求原文与约束编号的唯一副本）
-上游：ADR 0130（插件边界：tables 不得依赖 documents）、ADR 0152（导出模板）、ADR 0146（字段校验规则）、ADR 0046（options 展示截断）
+上游：ADR 0130（插件边界：tables 不得依赖 documents）、ADR 0152（导出模板）、需求 0146（字段校验规则）、ADR 0046（options 展示截断）
 
 ## 口径（需求 → 设计落点）
 

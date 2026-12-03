@@ -1,4 +1,4 @@
-/** 帮助文档导航（ADR 0029 / ADR 0036 / 0090）单测 —— 四层层级、归属唯一性、锚点与 URL 解析。 */
+/** 帮助文档导航（ADR 0029 / ADR 0036 / 需求卡片 0090）单测 —— 四层层级、归属唯一性、锚点与 URL 解析。 */
 
 import { readFileSync } from 'node:fs'
 import path from 'node:path'

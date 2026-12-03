@@ -112,7 +112,7 @@ Related: `src/cndb/plugins/tables/services/core/ddl_impact.py`、`src/cndb/plugi
 | 轴 | 载体 | 决定 | 由谁 |
 |---|---|---|---|
 | DDL 原子回退 | `ddl.rebuild_column` | 估算不改变回退语义；`force` 只跳过阈值检查 | ADR 0038 |
-| 导出上限 / 保留期 | `core/config.py` | 同类阈值放配置、默认关闭/保守 | ADR 0139 / 0148 |
+| 导出上限 / 保留期 | `core/config.py` | 同类阈值放配置、默认关闭/保守 | ADR 0139 / 需求 0148 |
 | 字段规则 | `field_rules` | 改类型后的数据校验仍走既有预检（必填 / 唯一） | 需求 0146 |
 
 ## 落地状态（随实现更新）

@@ -166,9 +166,9 @@ downgrade：重建 `workspace_type` 枚举列并按 modules 有损映射回填�
 | D4 | 质量检查归属与页面形态 | **按域拆分入口 + 共享双栏页面**：数据表域 `/pipelines`、文档域 `/documents/pipelines`（文档区胶囊页签，留在文档上下文）；两域规则 / 动作目录 / 运行历史均带 `domain` 过滤，跨域编排双域可见；页面保持 GitHub 风格双栏；工作区级「质量检查」页签在文档 / 设计上下文隐藏（文档上下文由文档区页签承载，设计上下文不承载入口，2026-11-02 用户口径），数据表段与设置段显示；目录按模块 + 域过滤，保存 / 校验期拒绝禁用域动作（C4） | 用户明确「文档模块的质量检查不应跳到数据表段」「两模块可用规则应有差异」；域前缀 + 编译快照现成可推导（Context #10/#11）；共享页面组件避免两份双栏实现；跨域编排双域可见防规则丢失 | 单一集中页签混域（用户否决：文档模块被带去数据表段、规则混在一起）；表级 / 文档级各写一套独立页面（双栏与交互重复维护，易漂移）；拆路由但保留全量目录（两模块仍看到对方动作，违背需求） | `pipeline/services/checks/registry.py`（`prefix_of` / `module_of_domain` / `workflow_domains`）、`routers/workflows.py`、`App.tsx`、`MainLayout.tsx`、`frontend/src/pages/pipelines/` |
 | D5 | 存量映射 | `data_doc → [tables, documents, design]`、`data → [tables]`、`doc → [documents, design]`（C6/I3） | 按现行 feature 矩阵逐项平移（`workspaceType.ts:49-54`），迁移前后行为零变化 | `doc → [documents]`（会移除现 doc 型已开放的设计页签，行为回退，违背 I3）；全部映射为全三模块（data 型凭空多出文档 / 设计入口） | 迁移 `b6c7d8e9f0a1`、`modules.py::legacy_type_to_modules` |
 | D6 | 迁移与 downgrade | 单条迁移：加列 → CASE 回填 → 置非空 → drop 旧列；downgrade 有损映射（tables+documents→DATA_DOC、tables→DATA、其余→DOC）仅在回滚路径接受（C6） | 纯列变更存量零丢失语义；有损 downgrade 换取模型单真相（D2） | 无损 downgrade（需长期保留旧列，与 D2 单真相源冲突） | `alembic/versions/b6c7d8e9f0a1_workspace_modules.py` |
-| D7 | 备份协议 | v12：workspace 元数据写 `modules`；≤v11 导入读旧 `workspace_type` 按 D5 映射；未知旧值回退全三并记 `errors`（C6/I4） | 协议逐版本演进有 v9→v10→v11 先例（ADR 0079 D9）；映射函数与迁移共用一份 | v11 内混装新字段（协议版本语义混乱）；备份不存 modules（跨环境导入丢模块口径，回退默认全开违背 I3） | `workspace_backup.py`、`workspace_restore.py`、`routers/workspaces.py` |
+| D7 | 备份协议 | v12：workspace 元数据写 `modules`；≤v11 导入读旧 `workspace_type` 按 D5 映射；未知旧值回退全三并记 `errors`（C6/I4） | 协议逐版本演进有 v9→v10→v11 先例（ADR 0079 D9，已删除）；映射函数与迁移共用一份 | v11 内混装新字段（协议版本语义混乱）；备份不存 modules（跨环境导入丢模块口径，回退默认全开违背 I3） | `workspace_backup.py`、`workspace_restore.py`、`routers/workspaces.py` |
 | D8 | 默认值、空集与选型 UI | 新建默认三模块全选（等价旧默认 data_doc，评审拍板）；`modules` 至少一项，空集 422；选型 UI 采用卡片式勾选（模块图标 + 名称 + 一句话说明，点击整卡切换选中态），创建弹窗与工作区设置同款（C1） | 与现行默认行为对齐；卡片式比裸 Checkbox 传达「勾了会开放什么」，降低误配 | 允许空集（无落地页可去，重定向死循环）；默认仅数据表（与现默认 data_doc 不符，升级后新建行为突变）；裸 Checkbox.Group（无说明文字，强绑定的分析 / 同步不直观） | `schemas/models.py` 校验器、`WorkspaceList.tsx` 初始值、`WorkspaceSettingsContent.tsx` |
-| D9 | 前端门控入口与落地段 | `workspaceType.ts` 整体替换为 `workspaceModules.ts`；落地段顺序 tables → documents → design；一级模块在顶栏（需求 0081），内容区二级页签顺序 数据列表 → 质量检查 → 数据分析 → 数据同步（C5） | 旧输入类型（WorkspaceType）已不存在，兼容层无消费方；设计页签排位沿用 ADR 0079 D8（文档之后） | 保留旧函数签名包一层（死代码）；落地段固定 tables（纯文档 / 纯设计工作区首屏必被重定向） | `frontend/src/utils/workspaceModules.ts`、`MainLayout.tsx` |
+| D9 | 前端门控入口与落地段 | `workspaceType.ts` 整体替换为 `workspaceModules.ts`；落地段顺序 tables → documents → design；一级模块在顶栏（需求 0081），内容区二级页签顺序 数据列表 → 质量检查 → 数据分析 → 数据同步（C5） | 旧输入类型（WorkspaceType）已不存在，兼容层无消费方；设计页签排位沿用 ADR 0079 D8（已删除；文档之后） | 保留旧函数签名包一层（死代码）；落地段固定 tables（纯文档 / 纯设计工作区首屏必被重定向） | `frontend/src/utils/workspaceModules.ts`、`MainLayout.tsx` |
 
 门禁：`Proposed` → `Accepted` 前本表不得有「待定」；结论只在本书出现，别处只引用编号。
 
@@ -194,8 +194,8 @@ downgrade：重建 `workspace_type` 枚举列并按 modules 有损映射回填�
 | 轴 | 载体 | 决定 | 由谁 |
 |---|---|---|---|
 | 质量检查入口 | `MainLayout` 页签 + `App.tsx` 路由 | 数据表域 `/pipelines` 与文档域 `/documents/pipelines` 双入口共享双栏页面，动作 / 规则 / 运行按域过滤；工作区级页签在文档 / 设计上下文隐藏（文档由文档区胶囊页签承载），数据表 / 设置段显示 | ADR 0076 D11 / 本 ADR D4 |
-| 设计模块门控 | 类型 feature 矩阵 | `design` feature 改由模块集合推导；doc 型仍开（映射平移，行为不变） | ADR 0079 D8 / 本 ADR D5 |
-| 备份协议演进 | `payload/backup.json` | v12 增 `modules`，≤v11 兼容导入不破坏 | ADR 0075 / 0079 D9 / 本 ADR D7 |
+| 设计模块门控 | 类型 feature 矩阵 | `design` feature 改由模块集合推导；doc 型仍开（映射平移，行为不变） | ADR 0079 D8（已删除） / 本 ADR D5 |
+| 备份协议演进 | `payload/backup.json` | v12 增 `modules`，≤v11 兼容导入不破坏 | ADR 0075 / ADR 0079 D9（已删除） / 本 ADR D7 |
 
 ## 落地状态（随实现更新）
 

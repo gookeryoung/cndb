@@ -67,7 +67,7 @@
 | [0119](0119-hard-constraint-registry.md) | 硬约束台账与 AGENTS 硬约束管理 | Implemented | 0119-hard-constraint-registry.md | AGENTS.md, docs/AI_DRIVEN_DEV_FLOW.md |
 | [0123](0123-mobile-responsive-adaptation.md) | 全站移动端显示适配专项（响应式优先） | Implemented | 0123-mobile-responsive-adaptation.md | frontend/src/index.css, frontend/src/hooks/useResponsive.ts |
 | [0129](0129-pptx-async-pdf-preview.md) | PPTX 后台异步转 PDF 预览（衍生件缓存 + 独立转换容器 + 失败降级） | Implemented | 0129-pptx-async-pdf-preview.md | src/cndb/plugins/documents/services/importers/importer.py, src/cndb/plugins/documents/routers/documents.py |
-| [0130](0130-plugin-boundary-convergence.md) | 0130-plugin-boundary-convergence | Implemented |  | src/cndb/core/plugin_registry.py, src/cndb/core/http.py |
+| [0130](0130-plugin-boundary-convergence.md) | 插件边界收敛与布局治理（本轮只做收敛项，包化 / 内核化留待触发） | Implemented |  | src/cndb/core/plugin_registry.py, src/cndb/core/http.py |
 | [0131](0131-lookup-redundant-columns.md) | lookup 显示值写入冗余列（`_lk_*`）后过滤 / 排序 / COUNT 下推 | Implemented | 无卡片（需求直接立项） | src/cndb/plugins/tables/services/core/records.py, src/cndb/plugins/tables/services/core/lookups.py |
 | [0136](0136-matrix-score-entry.md) | 评分矩阵（矩阵视图内按「对象 × 月份」录入） | Implemented | 0136-matrix-score-entry.md | src/cndb/plugins/tables/routers/records.py, src/cndb/plugins/tables/routers/views.py |
 | [0137](0137-table-groups.md) | 数据表分组（侧栏与列表均可用，默认不分组） | Implemented | 0137-table-groups.md | src/cndb/plugins/tables/models.py, src/cndb/plugins/tables/schemas/models.py |

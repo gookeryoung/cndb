@@ -3,6 +3,9 @@
 遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
 ## [未发布]
+### 文档
+- ADR 索引与需求卡片清理悬空引用：把已删除 / 只有需求卡片的编号改标为「需求 NNNN（已删除）」；编号缺口台账同步修正（0033/0053/0061–0073/0078/0081/0082 实为「只留需求卡片」）
+
 ### 测试
 - e2e 关联图结构视图改用本轮字段 id 定位关系线，重试不再被同名字段带偏
 - e2e 关联图用例不再重复读同一次导航的响应体（曾偶发 `No resource with given identifier found`）

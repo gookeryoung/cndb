@@ -1,6 +1,6 @@
 # 需求卡片：数据同步顶部展示多个运行中任务
 
-- 编号：0041（与 ADR `docs/adr/0041-*.md` 同号，卡片存 `docs/requirements/0041-<topic>.md`）
+- 编号：0041（与 ADR `docs/adr/0041-*.md` 同号，卡片存 `docs/requirements/0041-datasource-running-tasks-list.md`）
 - 来源 / 提出人：用户
 - 日期：2026-10-26
 - 关联 ADR：`docs/adr/0041-datasource-running-tasks-list.md`

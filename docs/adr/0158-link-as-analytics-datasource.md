@@ -177,7 +177,7 @@ MVP 选**内存聚合**：链接数据源先按模板筛选取行（受 `ANALYTI
 | 行级权限 | `tables_rowpermission` | 聚合仍以 `list_rows` 的 WHERE 为准 | ADR 0004（H15 / H17） |
 | 字段隐藏 | `tables_tablepermission.hidden_fields` | 白名单来自 `link_fields`，双重校验 | ADR 0003 / 0154 C3 |
 | 分析能力 | `analytics_template` | 数据源扩展，公式 / 图表 / 汇总链路不变 | ADR 0116 之外的既有分析域 |
-| 导出上限 | `EXPORT_MAX_ROWS` | CSV 与页面同源，超限 400 | ADR 0148 |
+| 导出上限 | `EXPORT_MAX_ROWS` | CSV 与页面同源，超限 400 | 需求 0148 |
 | 硬约束台账 | `docs/CONSTRAINTS.md` | L1 / L2 / L5 待评审后登记 | ADR 0119（H27） |
 
 ## 落地状态（随实现更新）

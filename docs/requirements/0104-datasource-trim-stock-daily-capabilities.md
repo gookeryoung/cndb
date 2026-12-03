@@ -1,6 +1,6 @@
 # 需求卡片：数据同步裁剪股市日线专用能力（简化通用管线）
 
-- 编号：0104（与 ADR `docs/adr/0104-*.md` 同号，卡片存 `docs/requirements/0104-<topic>.md`）
+- 编号：0104（与 ADR `docs/adr/0104-*.md` 同号，卡片存 `docs/requirements/0104-datasource-trim-stock-daily-capabilities.md`）
 - 来源 / 提出人：用户（「请清理和简化用于同步股票日线的复杂数据同步代码」，方向已拍板：删掉不再用的能力）
 - 日期：2026-11-05
 - 关联 ADR：0104（立项后回填）

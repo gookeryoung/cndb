@@ -150,7 +150,7 @@ Related: `src/cndb/plugins/documents/services/content/`、`docs/requirements/018
 | 私有符号转公开 | `documents.content` 导出名 | 本次**不转**，维持下划线名；转公开另开 ADR 并复用「转公开 + `__all__` 同步 + mock 目标改 canonical」的范式 | ADR 0130 D4 |
 | 文档模板绑定 | `documents/content.py`（本次拆分的同一文件） | 0177 在该文件末尾追加了 `export_template_ref` 的写入 / 复制 / 移动清空逻辑，属 `write.py`（`create_document` / `update_content`）与 `duplicate.py`（`_duplicate_node` 复制绑定）；本次搬运**逐字保留**，不改其判定 | ADR 0177 |
 | 版本分级存储 | `storage.py` 的 `store_content_bytes` | 压缩阈值 / `gz:` 前缀 / 外存路径以 `.agents/backlog.md` §六与 ADR 0180 C5 为准，本次零改动 | `.agents/backlog.md` §六 |
-| 图谱可见性 | `graph.py` 的 `build_link_graph` | H33「不可见文档不建节点 / 边」判定随函数整块搬运，不重写 | ADR 0168 |
+| 图谱可见性 | `graph.py` 的 `build_link_graph` | H33「不可见文档不建节点 / 边」判定随函数整块搬运，不重写 | 需求 0168 |
 
 ## 落地状态（随实现更新）
 

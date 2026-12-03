@@ -30,7 +30,7 @@ Related: `src/cndb/plugins/datasource/providers/base.py`、`src/cndb/plugins/dat
 |---|---|---|---|---|
 | 1 | `record_mode` 含 `rows_array` 分支，按 `record_layout` 位置索引解析「数组的数组」；`data_path` 以 `\|` 分隔候选路径 | `providers/http_json.py:109-125`、`:228-307`、`providers/base.py:96-107` | 仅腾讯日线响应形态需要；仓库内无任务声明（天气示例用 `columns`），只有单测在维护 | 确认（C1） |
 | 2 | `row_defaults` / `row_filter` 贯穿 spec → pipeline → runner | `providers/base.py:108-114`、`services/pipeline.py:450-518`、`services/runner.py:337-344` | 快照补常量列 / 剔除零值行用；两能力均无配置声明 | 确认（C1） |
-| 3 | `field_mapping.scale` 在归一前做数值缩放 | `providers/base.py:166-182`、`:243-269`、`services/normalize.py:99`、`:110-127` | 统一「手 / 股」量纲用；示例从未声明（ADR 0053 D8） | 确认（C1） |
+| 3 | `field_mapping.scale` 在归一前做数值缩放 | `providers/base.py:166-182`、`:243-269`、`services/normalize.py:99`、`:110-127` | 统一「手 / 股」量纲用；示例从未声明（原 ADR 0053 D8，已删除） | 确认（C1） |
 | 4 | `url_hosts` + `FetchConfig.fallback_urls` + 主机不可用异常构成主机回退 | `providers/base.py:88-90`、`:135-150`、`providers/http_json.py:167-193`、`core/http.py:236-238`、`:576-606` | 腾讯 proxy 回退专用；通用抓取内核被迫携带候选主机循环 | 确认（C1） |
 | 5 | `backfill_date` 游标 + 水位表 + 单轮多 pass | `services/cursor.py:30`、`:41-45`、`:66-69`、`:145-228`、`services/entrant_state.py:24-59`、`services/runner.py:85-87`、`:236-238`、`:714-816`、`models.py:177-197` | 仅历史回补任务使用；水位表随 job 级联、备份/恢复各有一条链路 | 确认（C2） |
 | 6 | `request.workers` 走线程池并发；`llm_prompt` 强制 1 | `providers/base.py:115-116`、`services/pipeline.py:209-290` | 唯一示例未声明；并发使限速器 / 取消标记 / 结果聚合复杂化 | 确认（C3） |
@@ -180,7 +180,7 @@ Related: `src/cndb/plugins/datasource/providers/base.py`、`src/cndb/plugins/dat
 | D1 | 整体方向：删除还是重构 / 保留最小管线 | 删除无配置声明的能力，保留领域无关内核与仍在用的声明面 | 需求方已拍板；仓库内唯一任务是天气示例（columns + date），llm_prompt 只用模板 / 标的 / 流式 | 纯内部重构（不减少维护面）；回退到最小玩具管线（会丢 entrant_source / 流式 / push 等在用能力） | `providers/`、`services/` |
 | D2 | 删除范围的边界：哪些算「仅股市日线」 | 删除 `rows_array`（含位置索引与 `\|` 候选）、`row_defaults`、`row_filter`、`scale`、`url_hosts`、`backfill_date`（含多 pass / 水位）、`workers`；保留 `record_layout`（columns 用）、`data_path` 单路径、`entrant_source`、`fill_entrant`、`on_batch`、`rate_limit_ms` | 全仓 grep 无配置声明；天气示例与 llm_prompt 只依赖保留项 | 只删游标不删声明键（声明面仍留死键）；把 `row_filter` 与 tables 行级权限一起删（后者在用） | `base.py`、`http_json.py`、`pipeline.py`、`cursor.py` |
 | D3 | `data_path` 候选语法的处置 | 删除 `\|` 候选；rows 模式保留 `extract_array(..., True)` 的常见键探测 | 候选语义只服务 `rows_array`；rows 探测是通用能力（ADR 0006 既有） | 保留候选但只支持 rows（无消费方，增加解析分支） | `http_json.py`、`core/http.py` |
-| D4 | 存量 `backfill_date` 任务与水位数据 | 代码层不再支持；表 drop；JSON 不迁移；旧任务下次运行显式报错 | 与 ADR 0033 C4「存量残留由需求方清理」先例一致；水位已无消费方 | 数据迁移到新结构（无目标结构）；静默忽略（用户以为仍在回补） | `cursor.py`、`models.py`、迁移 |
+| D4 | 存量 `backfill_date` 任务与水位数据 | 代码层不再支持；表 drop；JSON 不迁移；旧任务下次运行显式报错 | 与 ADR 0033 C4（ADR 0033 已删除）「存量残留由需求方清理」先例一致；水位已无消费方 | 数据迁移到新结构（无目标结构）；静默忽略（用户以为仍在回补） | `cursor.py`、`models.py`、迁移 |
 | D5 | 迁移形态 | 单条 drop 表迁移（幂等 + downgrade 重建），不删 job 列 | 模型删除必须处理 DDL；`request_spec` / `cursor` 是 JSON 无需列迁移 | 删 `datasource_sync_job` 列（无列可删）；保留空表（孤儿表） | `alembic/versions/` |
 | D6 | 并发删除后的限速实现 | 保留 `rate_limit_ms`，`_RateLimiter` 退化为串行间隔 | 字段在模型 / API / 前端暴露，需求方倾向不动前端 | 删除限速字段（破坏 API 契约）；保留线程池（无消费方） | `pipeline.py` |
 | D7 | 旧配置的处理策略 | 显式报错并列出已删除键；`data_path` 含 `\|` 同 | I3；避免「跑起来但行为变了」的隐性数据差 | 静默忽略未知键（现状，难排查） | `runner.py`、`routers/sync_jobs.py` |
@@ -192,7 +192,7 @@ Related: `src/cndb/plugins/datasource/providers/base.py`、`src/cndb/plugins/dat
 ## Consequences
 
 - **正向**：请求声明面从 11 个键收敛到 7 个；删除约 1,300 行代码与 4 个测试文件；水位表与备份 / 恢复链路少一条；管线从「线程池 + 取消 + 分组」回到可预测的串行执行，排障与限速语义更直观。
-- **负向**：历史回补、双源常量列、零值过滤、量纲换算、主机回退五类能力从平台移除；未来若再需要，需按新需求重新立项（编号不复用 ADR 0033 / 0053）。
+- **负向**：历史回补、双源常量列、零值过滤、量纲换算、主机回退五类能力从平台移除；未来若再需要，需按新需求重新立项（编号不复用；ADR 0033 / 0053 已删除）。
 - **风险与缓解**：存量 `backfill_date` 任务会在下次运行失败——由「交接」明确运维动作（重配或删除）；旧备份的 `entrant_cursors` 键被忽略，不阻塞恢复。
 
 ## 与既有 ADR 的关系（可选）

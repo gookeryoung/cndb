@@ -4,7 +4,7 @@ Status: Implemented（2026-11-28 用户确认「先P0」并验收 P0；同日「
 Date: 2026-11-28
 Related: `src/cndb/plugins/tables/services/core/link_graph.py`、`src/cndb/plugins/tables/routers/tables.py`、`src/cndb/plugins/tables/routers/fields.py`、`src/cndb/plugins/tables/routers/groups.py`、`frontend/src/pages/tables/TableLinkGraphPage.tsx`、`frontend/src/api/tables.ts`、`frontend/src/App.tsx`、`frontend/src/layouts/MainLayout.tsx`
 需求卡片: `docs/requirements/0187-table-link-graph.md`（需求原文与约束编号的唯一副本）
-上游：ADR 0168 / 0182 / 0183 / 0184（文档图谱范式，交互与视觉口径复用）、ADR 0131（lookup 投影口径）、ADR 0004 / 0153 / 0161（可见性与权限判定）
+上游：需求 0168 / 0182 / 0183 / 0184（文档图谱范式，交互与视觉口径复用）、ADR 0131（lookup 投影口径）、ADR 0004 / 0153 / 0161（可见性与权限判定）
 
 ## 口径（需求 → 设计落点）
 
@@ -125,7 +125,7 @@ Related: `src/cndb/plugins/tables/services/core/link_graph.py`、`src/cndb/plugi
 
 | 轴 | 载体 | 决定 | 由谁 |
 |---|---|---|---|
-| 可视化交互口径 | echarts graph/force + Inspector + 聚焦 | 复用同一套结论，不造第二套 | ADR 0182 / 0183 / 0184 |
+| 可视化交互口径 | echarts graph/force + Inspector + 聚焦 | 复用同一套结论，不造第二套 | 需求 0182 / 0183 / 0184 |
 | lookup 语义 | 引用字段挂在关联字段下 | 图上只画 link，lookup 计数 | ADR 0131 |
 | 数据面判定 | `resolve_capabilities` / `preload_table_access` | 节点集合 = 可读表，不另写判定 | ADR 0153 / 0161（H64） |
 | 字段级结构视图 | 表卡片 + 字段行 + 字段行连线 | 本 ADR 的力导向图保留为「概览」视图；字段清单与基数归 ADR 0209 | ADR 0209 |
