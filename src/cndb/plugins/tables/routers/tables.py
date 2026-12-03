@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Annotated, Any, cast
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Body, Depends, HTTPException, status
 from sqlalchemy import func, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
@@ -14,6 +14,8 @@ from cndb.core.database import get_db
 from cndb.plugins.accounts.models import User
 from cndb.plugins.tables.models import DataField, DataTable, DataView, TableMember, ensure_default_view
 from cndb.plugins.tables.schemas import (
+    GraphAnnotationOut,
+    GraphAnnotationUpdate,
     OwnerBrief,
     TableCreate,
     TableDetailResponse,
@@ -488,6 +490,59 @@ def get_link_graph_schema(
         if value > 0 and value not in parsed:
             parsed.append(value)
     return build_table_schemas(db, workspace_id, current_user, table_ids=parsed or None)
+
+
+# ── 关联图节点标注（需求 0187 P2） ──────────────────────
+
+
+@router.put("/link-graph/nodes/{table_id}", response_model=GraphAnnotationOut)
+def put_link_graph_node(
+    workspace_id: int,
+    table_id: int,
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+    payload: GraphAnnotationUpdate = Body(...),
+) -> GraphAnnotationOut:
+    """写入一张表在图上的手工坐标与备注（需求 0187 P2）.
+
+    ``x`` / ``y`` 缺省 = 保持原值，显式 ``null`` = 取消钉住（回到自动布局）——
+    用 ``model_fields_set`` 区分，因此前端「只拖了节点」时不必重传备注。
+    ``note`` 缺省视作空串（清空）。
+
+    静态段 ``/link-graph/nodes/{table_id}`` 同样必须先于 ``/{table_id}`` 注册。
+    """
+    from cndb.plugins.tables.services.core.graph_annotation import set_annotation
+
+    check_workspace_permission(db, workspace_id, current_user, WorkspaceRole.VIEWER)
+    fields = payload.model_fields_set
+    values = set_annotation(
+        db,
+        workspace_id,
+        table_id,
+        current_user,
+        x=payload.x,
+        y=payload.y,
+        note=payload.note,
+        has_x="x" in fields,
+        has_y="y" in fields,
+        has_note="note" in fields,
+    )
+    return GraphAnnotationOut(**values)
+
+
+@router.delete("/link-graph/nodes/{table_id}", response_model=GraphAnnotationOut)
+def delete_link_graph_node(
+    workspace_id: int,
+    table_id: int,
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+) -> GraphAnnotationOut:
+    """清除一张表的图节点标注（坐标与备注一起回默认，需求 0187 P2）."""
+    from cndb.plugins.tables.services.core.graph_annotation import clear_annotation
+
+    check_workspace_permission(db, workspace_id, current_user, WorkspaceRole.VIEWER)
+    values = clear_annotation(db, workspace_id, table_id, current_user)
+    return GraphAnnotationOut(**values)
 
 
 @router.get("/{table_id}", response_model=TableDetailResponse)

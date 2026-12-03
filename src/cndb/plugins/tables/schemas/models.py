@@ -634,6 +634,31 @@ class OwnerTransfer(BaseModel):
     user_id: int
 
 
+# ── 关联图节点标注 schemas（需求 0187 P2） ─────────────
+
+
+class GraphAnnotationUpdate(BaseModel):
+    """写入一张表在图上的坐标与备注.
+
+    字段缺省与显式 ``null`` **语义不同**，路由用 ``model_fields_set`` 区分：
+    - 缺省（不传）：保持原值不动（前端拖完只提交 ``x`` / ``y``，不碰备注）；
+    - 显式传 ``null``：取消钉住，回到自动布局；
+    - ``note`` 缺省视作空串（清空备注）。
+    """
+
+    x: float | None = None
+    y: float | None = None
+    note: str | None = None
+
+
+class GraphAnnotationOut(BaseModel):
+    """节点标注的读写结果（与图节点上的三个字段同构）."""
+
+    x: float | None = None
+    y: float | None = None
+    note: str = ""
+
+
 __all__ = [
     "BulkDeleteRequest",
     "FieldCreate",
@@ -641,6 +666,8 @@ __all__ = [
     "FieldImportResponse",
     "FieldResponse",
     "FieldUpdate",
+    "GraphAnnotationOut",
+    "GraphAnnotationUpdate",
     "MemberCreate",
     "MemberOut",
     "MemberUpdate",

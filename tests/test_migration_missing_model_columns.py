@@ -32,7 +32,6 @@ ADD_COLUMNS_REVISION = "f7a8b9c0d1e2"  # 历史加列迁移：补齐四列
 DROP_SHARE_REVISION = "a4b5c6d7e8f9"  # 删列迁移：移除视图匿名公开分享两列
 DROP_SHARE_DOWN = "e6a7b8c9d0e1"  # 删列迁移的 down_revision
 VISIBILITY_REVISION = "b5c6d7e8f9a0"  # 视图可见性三档迁移
-HEAD_REVISION = "d0e1f2a3b4c5"  # 移除设计模块（ADR 0211 P2，当前 head）
 
 
 def _upgrade_to(engine_target: str, revision: str) -> None:
@@ -52,6 +51,11 @@ def _downgrade_to(engine_target: str, revision: str) -> None:
 def _current_head() -> str:
     cfg = _build_config("sqlite:///:memory:")
     return str(ScriptDirectory.from_config(cfg).get_current_head())
+
+
+# 不写死 head：每加一条迁移（0209 0203 0211 0212 0187 P2 …）都要回来改常量，
+# 忘了就是三条用例一起红。以 alembic 的脚本目录为准，与真实 head 永远同步。
+HEAD_REVISION = _current_head()
 
 
 def _columns(db_path: Path, table: str) -> set[str]:
@@ -240,7 +244,7 @@ class TestDropDataviewPublicShare:
             version = conn.execute("SELECT version_num FROM alembic_version").fetchone()[0]
         finally:
             conn.close()
-        assert version == _current_head() == HEAD_REVISION
+        assert version == HEAD_REVISION
 
     def test_upgrade_is_idempotent(self, tmp_path: Path) -> None:
         """列本就不存在的库 → 删列跳过，重复 upgrade head 不报错.

@@ -15,6 +15,7 @@ from sqlalchemy import (
     JSON,
     Boolean,
     DateTime,
+    Float,
     ForeignKey,
     Integer,
     String,
@@ -754,6 +755,49 @@ class GovernanceTask(TimestampMixin, Base):
     done_groups: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
 
 
+# ── 关联图标注（需求 0187 P2） ──
+
+
+class GraphNode(TimestampMixin, Base):
+    """关联图上的节点标注：手工布局坐标 + 备注（ADR 0187 P2）.
+
+    与 ``DataTable`` 一对零或一，**工作区级**共享（不是个人偏好）：
+
+    - 备注说明的是「这张表在图里扮演什么角色」，属于团队知识，和表的
+      ``description`` 同级；个人化会让同一个工作区出现互相矛盾的解读。
+    - 坐标是用户把力导向图拖成的样子，个人化会导致「我拖好的布局同事看不见」，
+      而这张图的用途恰恰是给团队看的。
+
+    ``x`` / ``y`` 为 ``NULL`` 表示该节点仍在自动布局里（用户没钉住它），
+    与「钉在原点」区分开——后者是合法坐标 ``(0, 0)``。
+    """
+
+    __tablename__ = "tables_graphnode"
+    __table_args__ = (
+        UniqueConstraint("workspace_id", "table_id", name="uq_tables_graphnode_ws_table"),
+        {"extend_existing": True},
+    )
+
+    # id / created_at / updated_at 由 TimestampMixin 提供（重复声明 id 会触发 pyrefly missing-override-decorator）
+    workspace_id: Mapped[int] = mapped_column(
+        ForeignKey("workspaces_workspace.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    table_id: Mapped[int] = mapped_column(
+        ForeignKey("tables_datatable.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    # 手工布局坐标（画布坐标系，与 echarts 的逻辑像素一致）；NULL = 跟随自动布局
+    x: Mapped[float | None] = mapped_column(Float, nullable=True)
+    y: Mapped[float | None] = mapped_column(Float, nullable=True)
+    note: Mapped[str] = mapped_column(String(500), nullable=False, default="")
+
+    def __repr__(self) -> str:  # pragma: no cover - 调试辅助
+        return f"GraphNode(ws={self.workspace_id}, table={self.table_id}, pinned={self.x is not None})"
+
+
 __all__ = [
     "KNOWN_VIEW_TYPES",
     "AuditLog",
@@ -763,6 +807,7 @@ __all__ = [
     "FieldSensitivity",
     "FilterType",
     "GovernanceTask",
+    "GraphNode",
     "ImportTask",
     "RowAction",
     "RowPermission",

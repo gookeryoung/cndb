@@ -241,6 +241,28 @@ def _build_backup(
         )
     ]
 
+    # 关联图节点标注（需求 0187 P2）：坐标与备注是工作区级资源，随表一起迁移。
+    # 只导出「本次导出的表」上的标注：不可读的表既不建节点，标注也不该泄出。
+    from cndb.plugins.tables.models import GraphNode
+
+    table_ids = [tbl.id for tbl in tables]
+    graph_nodes_data: list[dict[str, Any]] = []
+    if table_ids:
+        graph_nodes_data = [
+            {
+                "table_id": g.table_id,
+                "x": g.x,
+                "y": g.y,
+                "note": g.note,
+            }
+            for g in (
+                db.query(GraphNode)
+                .filter(GraphNode.workspace_id == workspace_id, GraphNode.table_id.in_(table_ids))
+                .order_by(GraphNode.table_id)
+                .all()
+            )
+        ]
+
     metadata = MetaData()
     row_index_maps: dict[int, dict[int, int]] = {}
     tables_data: list[dict[str, Any]] = []
@@ -720,6 +742,7 @@ def _build_backup(
         "exported_at": dt.datetime.now(dt.UTC).isoformat(),
         "workspace": workspace_meta,
         "table_groups": table_groups_data,
+        "table_graph_nodes": graph_nodes_data,
         "tables": tables_data,
         "document_tags": document_tags_data,
         "documents": documents_data,
@@ -759,6 +782,8 @@ def downsample_v8(backup_v9: dict[str, Any]) -> dict[str, Any]:
     data["version"] = "8"
     # 表分组是 v17 新增口径，v8 出口保持旧结构
     data.pop("table_groups", None)
+    # 关联图节点标注是 0187 P2 新增口径，v8 出口没有这个概念
+    data.pop("table_graph_nodes", None)
     for tbl in data.get("tables", []):
         tbl.pop("group_id", None)
         tbl.pop("members", None)
@@ -810,6 +835,7 @@ def build_manifest(
         "workspace_name": (backup.get("workspace") or {}).get("name", ""),
         "stats": {
             "tables": len(backup.get("tables", [])),
+            "table_graph_nodes": len(backup.get("table_graph_nodes", [])),
             "documents": len(backup.get("documents", [])),
             "document_versions": len(backup.get("document_versions", [])),
             "templates": len(backup.get("templates", [])),

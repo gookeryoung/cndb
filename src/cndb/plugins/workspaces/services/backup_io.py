@@ -118,6 +118,7 @@ def import_backup_into_workspace(
         DataField,
         DataTable,
         DataView,
+        GraphNode,
         RowAction,
         RowPermission,
         RowSubject,
@@ -474,6 +475,35 @@ def import_backup_into_workspace(
             # 每个表的视图/行数据独立提交，避免再次持锁影响后续 DDL
             db.commit()
             imported_tables += 1
+
+        # ── 需求 0187 P2：关联图节点标注（旧备份无该键时按「无标注」处理） ──
+        # 必须在表全部建完、table_id_map 齐备之后做：标注的唯一父是表。
+        for node_data in json_data.get("table_graph_nodes", []) or []:
+            if not isinstance(node_data, dict):
+                continue
+            old_table_id = node_data.get("table_id")
+            new_table_id = table_id_map.get(old_table_id) if isinstance(old_table_id, int) else None
+            # 同名跳过的表不进映射 —— 这张表的标注无处安放，静默跳过（不是错误：
+            # 同名表已存在时它的标注由现有数据决定，备份里的旧坐标不该覆盖它）
+            if new_table_id is None:
+                continue
+            exists = (
+                db.query(GraphNode)
+                .filter(GraphNode.workspace_id == workspace_id, GraphNode.table_id == new_table_id)
+                .first()
+            )
+            if exists is not None:
+                continue
+            db.add(
+                GraphNode(
+                    workspace_id=workspace_id,
+                    table_id=new_table_id,
+                    x=node_data.get("x"),
+                    y=node_data.get("y"),
+                    note=str(node_data.get("note") or "")[:500],
+                )
+            )
+        db.commit()
 
         # ── v4 第二阶段：跨表引用重映射 + link 关联行回填 ──
         for field, fd in pending_field_refs:

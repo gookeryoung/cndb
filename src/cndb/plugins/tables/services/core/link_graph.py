@@ -27,7 +27,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from cndb.plugins.accounts.models import User
-from cndb.plugins.tables.models import DataField, DataTable, TableGroup
+from cndb.plugins.tables.models import DataField, DataTable, GraphNode, TableGroup
 from cndb.plugins.tables.services.core.access import (
     TableAccessPreload,
     TableAction,
@@ -192,6 +192,19 @@ def _build_payload(
         t.id: (t.group_id, group_names.get(t.group_id, "") if t.group_id else "") for t in shown
     }
 
+    # 节点标注（ADR 0187 P2）：一次查回窗口内表的手工坐标与备注。
+    # 坐标 **NULL 与 (0, 0) 语义不同**：前者是「跟随自动布局」，后者是「用户把
+    # 节点拖到了原点并钉住」，所以这里保留 None 而不是兜底成 0。
+    annotations: dict[int, GraphNode] = {}
+    if node_ids:
+        for row in db.execute(
+            select(GraphNode).where(
+                GraphNode.workspace_id == workspace_id,
+                GraphNode.table_id.in_(node_ids),
+            )
+        ).scalars():
+            annotations[int(row.table_id)] = row
+
     edges: list[dict[str, Any]] = []
     self_loop_tables: set[int] = set()
     external_tables: set[int] = set()
@@ -305,8 +318,12 @@ def _build_payload(
             "self_loop": t.id in self_loop_tables,
             "virtual": False,
             "can_edit": can_edit.get(t.id, False),
+            "x": annotation.x if annotation is not None else None,
+            "y": annotation.y if annotation is not None else None,
+            "note": annotation.note if annotation is not None else "",
         }
         for t in shown
+        for annotation in (annotations.get(t.id),)
     ]
 
     # 虚拟节点按需追加：只有真的存在对应边时才画，避免空节点
@@ -325,6 +342,9 @@ def _build_payload(
                 "self_loop": False,
                 "virtual": True,
                 "can_edit": False,
+                "x": None,
+                "y": None,
+                "note": "",
             }
         )
     if trashed_tables:
@@ -342,6 +362,9 @@ def _build_payload(
                 "self_loop": False,
                 "virtual": True,
                 "can_edit": False,
+                "x": None,
+                "y": None,
+                "note": "",
             }
         )
 

@@ -81,6 +81,7 @@ def clear_workspace_content(workspace_id: int, db: Session) -> None:
         DataField,
         DataTable,
         DataView,
+        GraphNode,
         RowPermission,
         TableGroup,
         TableMember,
@@ -135,7 +136,8 @@ def clear_workspace_content(workspace_id: int, db: Session) -> None:
 
     # 表相关：先删引用行，再 commit，最后 drop 动态物理表 + 删元数据行
     table_ids = [row[0] for row in db.query(DataTable.id).filter(DataTable.workspace_id == workspace_id).all()]
-    for model in (RowPermission, TablePermission, TableMember, DataView, DataField):
+    # 关联图节点标注（需求 0187 P2）随表一起清：它的唯一父是表，留着就是指向已删表的悬空行
+    for model in (RowPermission, TablePermission, TableMember, DataView, DataField, GraphNode):
         if table_ids:
             db.execute(delete(model).where(model.table_id.in_(table_ids)))
     db.commit()
