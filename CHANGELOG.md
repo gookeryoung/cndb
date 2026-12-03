@@ -3,6 +3,9 @@
 遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
 ## [未发布]
+### 新功能
+- 【新功能】关联图支持布局与备注持久化：节点坐标与备注写入新表 tables_graphnode，拖拽落点自动记忆、Inspector 可写备注（ADR 0187 P2）
+
 ### 修复
 - 【文档】0203 的 I1 / I2 登记为 H76 / H77，白板 ADR 按全期落地口径置 Implemented（ADR 0203）
 - 【测试】新增 `tests/test_documents_kind_single_entry.py`，用 AST 扫描守住「体裁判定只走 kind_of」

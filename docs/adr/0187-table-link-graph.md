@@ -1,6 +1,6 @@
 # ADR 0187: 数据表关联图（link 关系聚合可视化；P0 只读 + P1 图上编辑）
 
-Status: Accepted（2026-11-28 用户确认「先P0」并验收 P0；同日「立项」P1 并评审通过、已落地；仅剩 P2 未开始，故未置 Implemented）
+Status: Implemented（2026-11-28 用户确认「先P0」并验收 P0；同日「立项」P1 并评审通过；2026-12-03 P2 布局 / 备注持久化落地，三期全部完成，按 README「全期落地即 Implemented」口径回填）
 Date: 2026-11-28
 Related: `src/cndb/plugins/tables/services/core/link_graph.py`、`src/cndb/plugins/tables/routers/tables.py`、`src/cndb/plugins/tables/routers/fields.py`、`src/cndb/plugins/tables/routers/groups.py`、`frontend/src/pages/tables/TableLinkGraphPage.tsx`、`frontend/src/api/tables.ts`、`frontend/src/App.tsx`、`frontend/src/layouts/MainLayout.tsx`
 需求卡片: `docs/requirements/0187-table-link-graph.md`（需求原文与约束编号的唯一副本）
@@ -98,7 +98,7 @@ Related: `src/cndb/plugins/tables/services/core/link_graph.py`、`src/cndb/plugi
 |---|---|---|
 | **P0** | 只读关联图（本 ADR 全部内容） | 低 |
 | **P1** | 图上建 / 改 / 删边（复用字段端点 + 二次确认 + 写后失效）；新增 `can_edit` 判定位与「改目标表」的影响面拦截 | 中 |
-| **P2** | 布局 / 备注持久化（需新表 + 迁移 + `backup_io`，届时另行评审） | 中 |
+| **P2** | 布局 / 备注持久化（新表 + 迁移 + `backup_io`；2026-12-03 立项并落地） | 中 |
 
 ## 决策记录（唯一决策台账）
 
@@ -112,6 +112,7 @@ Related: `src/cndb/plugins/tables/services/core/link_graph.py`、`src/cndb/plugi
 | D6 | P1 是否新增写路径 | 不新增：建 / 改 / 删边一律走既有 `POST/PATCH/DELETE .../fields`，图页只做「表单预填 + 提交」 | 需求卡片 P1「复用字段端点」；0130 插件边界 | 「新增 `/link-graph/edges` 写端点」（与字段 CRUD 双写、权限口径要维护两套） | `TableLinkGraphPage.tsx` |
 | D7 | 改「目标表」要不要拦 | **要**：`PATCH` 改 `config.target_table_id` 时，关联物理表里指向旧目标、且在新目标中不存在（或已软删）的行，必须先给出影响行数并要求显式 `force`，否则 400 拒绝 | **2026-11-28 实测**：把 link 目标从 B 改到 C（C 无行）后 PATCH 返回 200，关联物理表存量行原样保留，读取侧静默回退为 `#1`——悬空关联无任何提示 | 「静默放行，靠读侧回退兜底」（用户看不到数据已失效）；「自动清理全部悬空行」（破坏性且不可逆，无二次确认） | `routers/fields.py::update_field` |
 | D8 | `can_edit` 怎么算 | 后端在节点上带 `can_edit`（该表 `EDIT_SCHEMA`）与 `can_connect`（同时可写源表 schema），前端只按位显隐；边上的编辑入口取源表的能力 | H64 单一判定入口 | 「前端按 workspace role 自己算」（与后端判定漂移，H64 违规） | `services/core/link_graph.py` |
+| D9 | 布局 / 备注存哪儿、给谁共享 | 新建 `tables_graphnode`（工作区 + 表唯一），**工作区级共享**：备注是团队知识（与表 `description` 同级），坐标个人化会让同事看不到你拖好的布局。`x`/`y` 为 NULL = 跟随自动布局，与「钉在原点 (0,0)」区分 | 需求卡片 P2；D1「零新表」只在关系数据上成立——布局与备注本来就没有载体 | 「个人偏好表（per-user）」（同工作区各看各的布局，协作语境下是噪声）；「存 localStorage」（换设备 / 换浏览器就丢，且不进备份） | `src/cndb/plugins/tables/services/core/graph_annotation.py`、`src/cndb/plugins/tables/models.py::GraphNode` |
 
 ## Consequences
 
@@ -135,11 +136,11 @@ Related: `src/cndb/plugins/tables/services/core/link_graph.py`、`src/cndb/plugi
 |---|---|---|---|---|
 | P0 | 已落地 | `src/cndb/plugins/tables/services/core/link_graph.py`、`src/cndb/plugins/tables/routers/tables.py`、`src/cndb/plugins/tables/routers/fields.py`、`src/cndb/plugins/tables/routers/groups.py`、`frontend/src/pages/tables/TableLinkGraphPage.tsx`、`frontend/src/api/tables.ts`、`frontend/src/App.tsx`、`frontend/src/layouts/MainLayout.tsx` | `tests/test_tables_link_graph.py`、`frontend/src/pages/tables/TableLinkGraphPage.test.tsx`、`frontend/src/layouts/MainLayout.test.tsx` | `2250fb9c` |
 | P1 | 已落地 | `src/cndb/plugins/tables/services/core/link_graph.py`（节点 / 边带 can_edit 位，E5/D8）、`src/cndb/plugins/tables/services/core/links.py`（悬空关联检测与清理，D7）、`src/cndb/plugins/tables/routers/fields.py`（改目标表失效预检，E2′）、`frontend/src/api/types/tables.ts`、`frontend/src/pages/tables/TableLinkGraphPage.tsx`（两步连线 E4 / 建边 E1 / 改边 E2 / 删边 E3） | `tests/test_tables_link_graph.py`（能力位 3 例 + 改目标表拦截 3 例）、`frontend/src/pages/tables/TableLinkGraphPage.test.tsx`（编辑 8 例） | `2d4966bb` |
-| P2 | 未开始 | — | — | — |
+| P2 | 已落地 | `src/cndb/alembic/versions/a6e7f8b9c0d1_add_table_graph_node.py`（新增 tables_graphnode 表）、`src/cndb/plugins/tables/models.py`（GraphNode 模型）、`src/cndb/plugins/tables/services/core/graph_annotation.py`（读写与校验）、`src/cndb/plugins/tables/schemas/models.py`、`src/cndb/plugins/tables/routers/tables.py`（PUT 与 DELETE /link-graph/nodes/{tid}）、`src/cndb/plugins/tables/services/core/link_graph.py`（节点带 x y note 三个字段）、`src/cndb/plugins/workspaces/services/workspace_backup.py`、`src/cndb/plugins/workspaces/services/workspace_restore.py`、`src/cndb/plugins/workspaces/services/backup_io.py`、`frontend/src/api/tables.ts`、`frontend/src/api/types/tables.ts`、`frontend/src/pages/tables/TableLinkGraphPage.tsx`（拖拽落点回写 + Inspector 备注区） | `tests/test_tables_graph_annotation.py`、`tests/test_migration_table_graph_node.py`、`tests/test_tables_link_graph.py`、`frontend/src/pages/tables/TableLinkGraphPage.test.tsx` | `f9996dc5` |
 
 ## 交接（会话结束更新）
 
-- 当前阶段：P0 已落地并提交（`2250fb9c`）；P1 已落地并提交（`2d4966bb`，2026-11-28）；P2 未开始。
+- 当前阶段：三期全部落地 —— P0（`2250fb9c`）、P1（`2d4966bb`，2026-11-28）、P2（2026-12-03）。按 README 口径置 Implemented。
 - **缺陷修复轮（2026-11-30，S0）**：用户报「关联图不能正确打开和运行」，按真实浏览器走查定位并修掉 7 处：
   1. **入口打不开**：`MainLayout.TABLE_LEVEL_TAB_PATHS` 缺 `table-graph` 项，页签跳转拼成 `/w/:wid/table-graph` → `*` 兜底重定向 `/home`。C7 的「页签入口」自 P0 起就是坏的，单测只验了页签**存在与顺序**，没验**跳转落地**。
   2. **「复位」失效或回滚旧数据**：`dispatchAction({type:'restore'})` 依赖 toolbox 注册的动作，本页按需引入下未注册（生产环境按钮无反应）；即便注册也是回滚到**首次** option 快照（实测把已筛选的图恢复成全图）。改为 `replaceMerge:['series']` 重下发当前 option。
@@ -150,7 +151,8 @@ Related: `src/cndb/plugins/tables/services/core/link_graph.py`、`src/cndb/plugi
   7. **分组写路径缓存漏失效**：`groups.py` 建组 / 重排未调 `_invalidate_graph`（C6 口径）。
 - **连线压暗缺陷轮（2026-12-02，S0）**：用户报「点『从此表连线』后只看得到已连线的相关表，看不到其他表」。根因是连线态与概览图的**常驻邻接聚焦**冲突：`startConnect` 会 `setSelectedId(源表)`，于是 `buildOption` 把非邻接节点压到 `DIMMED_NODE_OPACITY = 0.12`、非邻接边压到 `DIMMED_EDGE_OPACITY = 0.06`；而连线第二步（E4）的候选目标正是**还没连过**的表 —— 压暗等于把可选范围从视野里抹掉。修法：`buildOption` 增加 `suppressDim = false` 参数，压暗判据由 `hasSelection` 改为 `dimOthers = hasSelection && !suppressDim`（节点 `isDimmed` 与边 `dimmed` 两处同步），页面在 `connectFrom != null` 时传 `true`；`connectFrom` 的 `useState` 同时上移到 option `useMemo` 之前（原先声明在其后，取不到值）。普通选中聚焦（需求 0184 C2 口径）不受影响，退出连线态压暗自动恢复。回归用例：`TableLinkGraphPage.test.tsx` 的 `E4′`（选中态断言 `0.12`，连线态断言不再是 `0.12`；去掉修复即失败）。
 - 已完成：P0（后端聚合接口 + 缓存失效点 + 前端页面 + 页签入口 + 单测）；P1（`can_edit` 判定位、两步点击连线建边、Inspector 改 / 删边、改目标表的失效预检 + `force` 清理）；缺陷修复轮（含新增 e2e）。
-- 下一步：P2（布局 / 备注持久化）需新表 + 迁移 + `backup_io`，届时按 S2 另行评审；P1 不新增写路径（D6），后续若要「拖拽连线」需先推翻 D5 并说明移动端方案。
+- P2 收口记录（2026-12-03，后端 `f9996dc5` + 前端 `c73b7437`）：新增 `tables_graphnode`（工作区 + 表唯一，D9）与一条迁移；`services/core/graph_annotation.py` 负责读写与校验（备注 500 字上限、坐标 `math.isfinite` + 绝对上限 1e6、写权限取该表 `EDIT_SCHEMA`），写路径末尾调 `invalidate_link_graph_cache`；`link_graph.py` 的节点载荷补 `x` / `y` / `note` 三个键；备份侧新增 `table_graph_nodes` 段（不升版本号，旧包缺该键按空导入）、v8 出口剔除该段、恢复侧按 `table_id_map` 重映射，`workspace_restore.py` 把 `GraphNode` 并入随表清理的模型元组。前端：节点 data 带 `x` / `y` / `fixed`，有坐标时不再下发 `initLayout: 'circular'`（否则力导向会重排、坐标白存）；拖拽落点靠 `mousedown` / `mouseup` 配对 + 位移阈值判定，坐标从 echarts 运行时的 `getItemLayout` 读回（option 不会回写）；Inspector 增加备注区（保存 / 清除），坐标与备注分两次提交，拖拽不会顺手清掉备注。
+- 下一步：无（三期全部落地）。P1 不新增写路径（D6）；后续若要「拖拽连线」需先推翻 D5 并说明移动端方案；备注若要支持富文本 / 附件，需另立需求并复用文档侧的能力。
 - 已知坑：
   - echarts `graphRoam` 缺省锚点是画布 (0,0)，缩放必须显式带 `originX/originY`（0168 踩过，本页已按中心锚点实现）；前端单测里 jsdom 无布局，断言缩放锚点前要 `Object.defineProperty` 显式给画布尺寸。
   - **echarts 的 `click` 处理器只挂一次**（在 init 的 useEffect 里），P1 引入「连线态」后必须经 ref（`connectFromRef` / `nodeByIdRef` / `pickConnectTargetRef`）读最新交互态，否则处理器会读到闭包里的旧值、或在依赖变化时被重挂而丢失 echarts 内部状态。
@@ -161,4 +163,8 @@ Related: `src/cndb/plugins/tables/services/core/link_graph.py`、`src/cndb/plugi
   - antd 6 会在两字中文按钮中间插空格（「复 位」「删 除」），前端测试用 `getByRole('button', { name })` 必须写正则 `/删\s*除/`，否则匹配不到。
   - 画布标签超 18 字符会被 `nodeLabel` 截断，e2e 按标签定位节点时要控制表名长度。
   - 改目标表的失效判定按「新目标表中不存在的行 id」计算（D7）；若新目标表**物理表尚未创建**，合法行集为空，等于全部关联失效——这是有意的保守口径。
+  - **echarts 的 graph 拖拽不会向实例抛 `dragend`**（P2 踩过）：`GraphView` 内部只把 `drag` / `dragend` 挂到元素自身，`chart.on('dragend')` 永远收不到。要拿拖完的坐标只能自己配对 `mousedown` / `mouseup`，再用位移阈值区分「拖动」与「单击选中」（阈值 3px），坐标从 `getModel().getSeriesByIndex(0).getData().getItemLayout(idx)` 读回——option 里不会回写坐标。注意 `getModel` 在 echarts 的类型声明里是 `private`，TS 下要类型断言绕过。
+  - **有持久化坐标时不能再下发 `force.initLayout: 'circular'`**（P2 踩过）：`forceLayout` 见到 `circular` 会调 `circularLayout` 把所有节点重排一遍，坐标白存。判据是「本轮有没有任何节点带 x / y」，有就整体省略 `initLayout`（走 `simpleLayout` 读节点自带坐标）。
+  - **SQLite 的唯一约束索引名不沿用约束名**（P2 踩过）：`UniqueConstraint(name=...)` 在 SQLite 里落成 `sqlite_autoindex_<table>_<n>`，迁移测试断言索引名会失败，要按 `PRAGMA index_info` 的列组合判。
+  - **alembic 的 `down_revision` 不能靠文件名猜**（P2 踩过）：本项目 80+ 条迁移，新增迁移写错父节点会立刻出现 `Multiple head revisions are present`、所有迁移测试一起红。取真 head 用 `ScriptDirectory.from_config(_build_config(url)).get_heads()`；`tests/test_migration_missing_model_columns.py` 里写死的 `HEAD_REVISION` 常量已改成运行时取 head，别再写死。
 - 最近一次全绿：`make flow` @ `2250fb9c`（2026-11-28，7944 passed / 17 skipped）；缺陷轮 @ 2026-11-30：前端全量 4051 passed、后端 `test_tables_link_graph.py` 17 passed、e2e `table-link-graph.spec.ts` 6 passed、`make check-fast` 全绿；连线压暗轮 @ 2026-12-02：`make check-fast` 全绿、`make check-frontend` 328 文件 / 4185 例全绿、`make check-build` 通过、`src/pages/tables` 82 例全绿。
