@@ -2217,7 +2217,7 @@ export default function DocumentsPage() {
               type="info"
               showIcon
               title="流程图是独立体裁"
-              description="正文是标准 BPMN 2.0 XML，不进双链与知识图谱，也不导出为 Markdown / Word / PDF。当前版本只读查看并支持导出 .bpmn 文件，在本地工具里改完再上传回来。"
+              description="正文是标准 BPMN 2.0 XML，不进双链与知识图谱，也不导出为 Markdown / Word / PDF。创建后可直接在浏览器里建模，也可导出 .bpmn 文件用本地工具编辑。"
             />
           )}
         </Space>

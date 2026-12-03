@@ -4,7 +4,8 @@
 
 - :mod:`.limits` —— 纯常量，不 import 同包任何模块；
 - :mod:`.validate` —— 只依赖 ``limits`` 与 ``cndb.core.errors``；
-- :mod:`.export` —— 只依赖 ``validate`` 与 ``limits``（导出 svg / png / xml）。
+- :mod:`.export` —— 只依赖 ``validate`` 与 ``limits``（导出 svg / png / xml）；
+- :mod:`.diff` —— 修改申请的元素级摘要（ADR 0212 D9），只依赖标准库 ``ElementTree``。
 
 与白板 ``services/scene/`` 的分工差异：BPMN 的「渲染」不在服务端做（ADR 0212
 边界 2：SVG / PNG 由浏览器侧 bpmn-js 生成），因此这里**没有** render 模块；
@@ -15,6 +16,11 @@
 
 from __future__ import annotations
 
+from .diff import (
+    DiagramDiff,
+    DiagramElementChange,
+    compare_diagram_elements,
+)
 from .export import (
     FORMAT_PNG,
     FORMAT_SVG,
@@ -49,8 +55,11 @@ __all__ = [
     "MAX_DIAGRAM_BYTES",
     "ROOT_TAG",
     "SUPPORTED_DIAGRAM_FORMATS",
+    "DiagramDiff",
     "DiagramDocument",
+    "DiagramElementChange",
     "DiagramError",
+    "compare_diagram_elements",
     "diagram_summary",
     "ensure_diagram",
     "export_content_type",

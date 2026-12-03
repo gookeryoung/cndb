@@ -212,3 +212,95 @@ class TestExportFormats:
     def test_package_reexports(self) -> None:
         assert bpmn.validate_diagram is validate.validate_diagram
         assert bpmn.export_diagram is bpmn_export.export_diagram
+
+
+# ── 修改申请元素级摘要（ADR 0212 D9 / P2）──────────────────────────
+
+
+def _with_shapes(*shapes: str) -> str:
+    """带 DI 段的完整流程图：``shapes`` 为若干 ``<bpmndi:BPMNShape .../>`` 片段."""
+    return (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        f'<definitions xmlns="{BPMN_NS}" '
+        'xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" '
+        'xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" '
+        'id="Definitions_1" targetNamespace="http://cndb.example/bpmn">'
+        '<process id="Process_1" isExecutable="false">'
+        '<task id="Task_1" name="审批" />'
+        '<task id="Task_2" name="归档" />'
+        "</process>"
+        '<bpmndi:BPMNDiagram id="BPMNDiagram_1">'
+        '<bpmndi:BPMNPlane id="BPMNPlane_1" bpmnElement="Process_1">'
+        f"{''.join(shapes)}"
+        "</bpmndi:BPMNPlane>"
+        "</bpmndi:BPMNDiagram>"
+        "</definitions>"
+    )
+
+
+_DI_1 = '<bpmndi:BPMNShape id="Task_1_di" bpmnElement="Task_1"><dc:Bounds x="100" y="100" width="100" height="80" /></bpmndi:BPMNShape>'
+_DI_2 = '<bpmndi:BPMNShape id="Task_2_di" bpmnElement="Task_2"><dc:Bounds x="300" y="100" width="100" height="80" /></bpmndi:BPMNShape>'
+
+
+class TestDiagramDiff:
+    def test_identical_diagrams_have_no_change(self) -> None:
+        content = _with_shapes(_DI_1, _DI_2)
+        diff = bpmn.compare_diagram_elements(content, content)
+        assert diff.changed is False
+        assert diff.summary() == "流程图无变化"
+        assert diff.to_payload()["name_changes"] == []
+
+    def test_detects_added_element(self) -> None:
+        # 注意 ``_diagram`` 的 body 非空时不会自动补默认 process，这里显式带上
+        process = '<process id="Process_1" isExecutable="false">'
+        before = _diagram(process + "</process>")
+        after = _diagram(process + '<task id="Task_9" name="新增节点" /></process>')
+        diff = bpmn.compare_diagram_elements(before, after)
+        assert diff.added == 1
+        assert diff.removed == 0
+        assert "新增 1" in diff.summary()
+
+    def test_detects_removed_element(self) -> None:
+        before = _diagram('<task id="Task_1" name="甲" />', '<task id="Task_2" name="乙" />')
+        after = _diagram('<task id="Task_1" name="甲" />')
+        diff = bpmn.compare_diagram_elements(before, after)
+        assert diff.removed == 1
+        assert "删除 1" in diff.summary()
+
+    def test_detects_rename_with_preview(self) -> None:
+        before = _diagram('<task id="Task_1" name="审批" />')
+        after = _diagram('<task id="Task_1" name="复核" />')
+        diff = bpmn.compare_diagram_elements(before, after)
+        assert diff.renamed == 1
+        assert diff.name_changes[0].element_id == "Task_1"
+        assert diff.name_changes[0].before == "审批"
+        assert diff.name_changes[0].after == "复核"
+        assert "重命名 1" in diff.summary()
+
+    def test_detects_move_beyond_threshold(self) -> None:
+        before = _with_shapes(_DI_1)
+        moved = _DI_1.replace('x="100" y="100"', 'x="180" y="100"')
+        after = _with_shapes(moved)
+        diff = bpmn.compare_diagram_elements(before, after)
+        assert diff.moved == 1
+        assert "移动 1" in diff.summary()
+
+    def test_ignores_jitter_below_threshold(self) -> None:
+        before = _with_shapes(_DI_1)
+        nudged = _DI_1.replace('x="100" y="100"', 'x="101" y="100.5"')
+        after = _with_shapes(nudged)
+        assert bpmn.compare_diagram_elements(before, after).moved == 0
+
+    def test_unparsable_content_degrades_to_empty(self) -> None:
+        diff = bpmn.compare_diagram_elements("{bad", _diagram())
+        assert diff.removed == 0 and diff.added >= 0
+        assert bpmn.compare_diagram_elements("{bad", "{bad").changed is False
+
+    def test_payload_shape(self) -> None:
+        before = _diagram('<task id="Task_1" name="审批" />')
+        after = _diagram('<task id="Task_1" name="复核" />')
+        payload = bpmn.compare_diagram_elements(before, after).to_payload()
+        assert payload["changed"] is True
+        assert payload["renamed"] == 1
+        assert payload["name_changes"][0]["element_id"] == "Task_1"
+        assert "summary" in payload

@@ -300,3 +300,48 @@ class TestBpmnTextPipelineIsolation:
         )
         assert r.status_code == 200, r.text
         assert [item["title"] for item in r.json()["items"]] == ["流程图标题"]
+
+
+class TestBpmnChangeRequestDiff:
+    """ADR 0212 D9：流程图的修改申请走元素级摘要（``diagram`` 键），不是逐行 diff."""
+
+    def test_diff_uses_element_summary(self, client, auth_headers):
+        wid = _ws(client, auth_headers, "流程图-申请摘要")
+        doc = _create(
+            client,
+            auth_headers,
+            wid,
+            "审批流程",
+            _diagram('<process id="Process_1" isExecutable="false"><task id="Task_1" name="审批" /></process>'),
+            content_type="bpmn",
+            status="published",
+        )
+        cr = client.post(
+            f"/api/v1/workspaces/{wid}/document-change-requests",
+            json={
+                "document_id": doc["id"],
+                "content": _diagram(
+                    '<process id="Process_1" isExecutable="false">'
+                    '<task id="Task_1" name="复核" />'
+                    '<task id="Task_2" name="归档" />'
+                    "</process>"
+                ),
+                "base_version_number": 1,
+                "change_summary": "改名 + 加节点",
+            },
+            headers=auth_headers,
+        )
+        assert cr.status_code in (200, 201), cr.text
+        cr_id = cr.json()["id"]
+
+        r = client.get(f"/api/v1/workspaces/{wid}/document-change-requests/{cr_id}", headers=auth_headers)
+        assert r.status_code == 200, r.text
+        detail = r.json()
+        # 元素级载荷存在，且不是 unified diff 的行号统计
+        assert detail["diff"]["diagram"] is not None
+        assert detail["diff"]["diagram"]["renamed"] == 1
+        assert detail["diff"]["diagram"]["added"] == 1
+        assert detail["diff"]["added"] == 0
+        assert detail["diff"]["removed"] == 0
+        assert "流程图元素" in detail["diff"]["diff"]
+        assert "场景" not in detail["diff"]["diff"]

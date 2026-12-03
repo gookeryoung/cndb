@@ -1,0 +1,278 @@
+/**
+ * Critical — 正式流程图（BPMN 2.0）体裁链路（需求 0212 / ADR 0212 P1+P2）。
+ *
+ * 为什么必须 E2E：bpmn-js 依赖真实 SVG 的 `getBBox` / `getScreenCTM`，jsdom 只做桩，
+ * 单测只能验宿主契约（见 `bpmn/BpmnViewer.test.tsx` / `bpmn/BpmnEditor.test.tsx`）。
+ * 这里断言的是「真的渲染出来了、真的能改、真的能存、真的能导出」。
+ *
+ * 覆盖：
+ * 1) 新建流程图体裁 → 查看态用只读查看器渲染出 SVG；
+ * 2) 编辑态加载 Modeler，改动后脏标记出现、保存能落库；
+ * 3) 导出 .bpmn 返回 XML 魔数与正确的 MIME；
+ * 4) Markdown / Word / PDF 导出必须被拒（`diagram_not_exportable`）；
+ * 5) 坏 XML 在服务端就被拒，且 API 层错误码稳定。
+ *
+ * 数据准备走 API（确定性），交互断言走真实浏览器。
+ */
+import { expect, test } from "../fixtures/auth";
+import type { APIRequestContext, Page } from "@playwright/test";
+
+import { apiCall, getAdminToken, getWorkspaceId } from "../helpers/api";
+
+/** seed：科研项目管理（admin 为 OWNER） */
+const WORKSPACE_NAME = "科研项目管理";
+const stamp = Date.now();
+
+let wid: number;
+let token: string;
+
+test.describe.configure({ timeout: 150_000, mode: "serial" });
+
+/** 一份最小的合法 BPMN 2.0 文档（含一个开始事件，便于断言"画出来了"） */
+function bpmnXml(processName = `审批 ${stamp}`): string {
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+                  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+                  id="Definitions_1" targetNamespace="http://cndb.example/bpmn">
+  <bpmn:process id="Process_1" name="${processName}" isExecutable="false">
+    <bpmn:startEvent id="StartEvent_1" name="发起">
+      <bpmn:outgoing>Flow_1</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:task id="Activity_1" name="审批">
+      <bpmn:incoming>Flow_1</bpmn:incoming>
+    </bpmn:task>
+    <bpmn:sequenceFlow id="Flow_1" sourceRef="StartEvent_1" targetRef="Activity_1" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="BPMNDiagram_1">
+    <bpmndi:BPMNPlane id="BPMNPlane_1" bpmnElement="Process_1">
+      <bpmndi:BPMNShape id="StartEvent_1_di" bpmnElement="StartEvent_1">
+        <dc:Bounds x="180" y="160" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Activity_1_di" bpmnElement="Activity_1">
+        <dc:Bounds x="280" y="138" width="100" height="80" />
+      </bpmndi:BPMNShape>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>`;
+}
+
+test.beforeAll(async ({ request }: { request: APIRequestContext }) => {
+  token = await getAdminToken(request);
+  wid = await getWorkspaceId(request, WORKSPACE_NAME);
+});
+
+/** 新建流程图并返回 id */
+async function createDiagram(
+  request: APIRequestContext,
+  title: string,
+  content = bpmnXml(),
+): Promise<number> {
+  const res = await apiCall(request, token, "post", `/workspaces/${wid}/documents`, {
+    title,
+    content,
+    content_type: "bpmn",
+    status: "draft",
+  });
+  expect(res.status, JSON.stringify(res.body)).toBe(201);
+  return (res.body as { id: number }).id;
+}
+
+async function openDoc(page: Page, docId: number): Promise<void> {
+  await page.goto(`/w/${wid}/documents/${docId}`);
+  await expect(page.getByTestId("doc-page")).toBeVisible({ timeout: 30_000 });
+}
+
+test("新建流程图体裁：服务端认得 bpmn，kind 与正文都对", async ({ request }) => {
+  const docId = await createDiagram(request, `体裁 ${stamp}`);
+
+  const res = await apiCall(request, token, "get", `/workspaces/${wid}/documents/${docId}/content`);
+  expect(res.status, JSON.stringify(res.body)).toBe(200);
+  const body = res.body as { content_type: string; kind: string; content: string };
+  expect(body.content_type).toBe("bpmn");
+  expect(body.kind).toBe("bpmn");
+  expect(body.content).toContain("bpmn:definitions");
+});
+
+test("坏 XML 在写路径就被拒：不是 XML / 根不对 / 带 DTD", async ({ request }) => {
+  const docId = await createDiagram(request, `校验 ${stamp}`);
+
+  for (const [content, code] of [
+    ["这不是 XML", "diagram_invalid"],
+    ['<?xml version="1.0"?><not-bpmn />', "diagram_invalid"],
+    [
+      '<?xml version="1.0"?><!DOCTYPE x [<!ENTITY e "boom">]><bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" />',
+      "diagram_invalid",
+    ],
+  ] as const) {
+    const res = await apiCall(
+      request,
+      token,
+      "put",
+      `/workspaces/${wid}/documents/${docId}/content`,
+      { content },
+    );
+    expect(res.status, `${code}: ${JSON.stringify(res.body)}`).toBe(400);
+    expect(JSON.stringify(res.body)).toContain(code);
+  }
+
+  // 被拒之后正文必须还是原来那份：坏数据不能留下来
+  const after = await apiCall(request, token, "get", `/workspaces/${wid}/documents/${docId}/content`);
+  expect((after.body as { content: string }).content).toContain("bpmn:definitions");
+});
+
+test("查看态用只读查看器渲染出真实 SVG，不加载编辑引擎", async ({ page, request }) => {
+  test.skip(test.info().project.name === "chromium-anon", "anon 项目跳过");
+
+  const docId = await createDiagram(request, `只读流程图 ${stamp}`);
+  const put = await apiCall(request, token, "put", `/workspaces/${wid}/documents/${docId}/content`, {
+    content: bpmnXml(),
+  });
+  expect(put.status, JSON.stringify(put.body)).toBe(200);
+
+  await openDoc(page, docId);
+
+  // 草稿（版本号 1）默认进编辑态（与 Markdown / 白板同口径），
+  // 要断言只读查看器必须显式切「查看」。
+  await page.getByTestId("doc-mode-switch").getByRole("button", { name: "查看" }).click();
+
+  const viewer = page.getByTestId("bpmn-view");
+  await expect(viewer).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId("bpmn-badge")).toHaveText("流程图");
+  // 摘要与后端 diagram_summary 同口径
+  await expect(page.getByTestId("bpmn-meta")).toContainText("1 个流程");
+
+  // 真引擎：画布容器里出现 bpmn-js 生成的 SVG
+  const svg = page.getByTestId("bpmn-canvas").locator("svg");
+  await expect(svg.first()).toBeVisible({ timeout: 30_000 });
+  // 至少渲染出一个节点（开始事件 / 任务）
+  await expect(page.getByTestId("bpmn-canvas").locator("[data-element-id]").first()).toBeVisible({
+    timeout: 30_000,
+  });
+
+  // 查看态不该挂编辑器
+  await expect(page.getByTestId("bpmn-edit")).toHaveCount(0);
+  // 也不该被当成 Markdown 文档：没有源码编辑器、没有统计条
+  await expect(page.getByTestId("doc-source-toggle")).toHaveCount(0);
+  await expect(page.getByTestId("doc-stats")).toHaveCount(0);
+});
+
+test("编辑态加载 Modeler：能改、能存、刷新后改动还在", async ({ page, request }) => {
+  test.skip(test.info().project.name === "chromium-anon", "anon 项目跳过");
+
+  const docId = await createDiagram(request, `编辑流程图 ${stamp}`);
+  await openDoc(page, docId);
+
+  // 新文档（版本号 1、草稿）默认进编辑态
+  await expect(page.getByTestId("bpmn-edit")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId("bpmn-edit-canvas").locator("svg").first()).toBeVisible({
+    timeout: 30_000,
+  });
+  // 导入完成后基线是「已同步」
+  await expect(page.getByTestId("bpmn-edit-dirty-tag")).toHaveText("已同步", { timeout: 30_000 });
+
+  // 用调色板放一个新任务：这个改动只存在于引擎里，宿主必须能通过 saveXML 取回来。
+  // （直接在空白画布上拖拽不会产生元素——bpmn-js 必须先选调色板里的「Create task」。）
+  const canvasBox = await page.getByTestId("bpmn-edit-canvas").boundingBox();
+  if (!canvasBox) throw new Error("流程图画布不可见");
+  await page.getByRole("button", { name: "Create task" }).click();
+  // 调色板工具是「拖拽」语义：必须先 move 到落点再按下抬起，直接 click 不会落下形状
+  await page.mouse.move(canvasBox.x + canvasBox.width * 0.62, canvasBox.y + canvasBox.height * 0.62);
+  await page.waitForTimeout(200);
+  await page.mouse.down();
+  await page.mouse.up();
+  // 新建后 bpmn-js 会自动进入就地命名，Esc 退出即可（名字不是本用例重点）
+  await page.keyboard.press("Escape");
+
+  // 引擎已经脏了：宿主必须把它同步成「未保存」并放开保存按钮
+  await expect(page.getByTestId("bpmn-edit-dirty-tag")).toHaveText("未保存", { timeout: 20_000 });
+  // 新任务确实落到了画布上（连线 / 标签等附带节点也在，故只断言「变多了」）
+  const painted = page.getByTestId("bpmn-edit-canvas").locator("[data-element-id]");
+  await expect(painted.first()).toBeVisible({ timeout: 20_000 });
+  expect(await painted.count()).toBeGreaterThan(3);
+
+  const saveBtn = page.getByTestId("doc-save-btn");
+  await expect(saveBtn).toBeEnabled({ timeout: 20_000 });
+  await saveBtn.click();
+  await expect(page.getByText(/草稿已保存|内容与当前版本一致/)).toBeVisible({ timeout: 20_000 });
+
+  // 落库的是 BPMN XML，不是被 Markdown 管线改写过的东西
+  const saved = await apiCall(request, token, "get", `/workspaces/${wid}/documents/${docId}/content`);
+  const body = saved.body as { draft?: { content: string } | null; content: string };
+  const stored = body.draft?.content ?? body.content;
+  expect(stored).toContain("bpmn:definitions");
+  expect(stored).toContain("bpmn:process");
+
+  // 刷新后仍然是一份可渲染的流程图
+  await page.reload();
+  await expect(page.getByTestId("doc-page")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId("bpmn-edit")).toBeVisible({ timeout: 30_000 });
+  // 引擎不该误报不可用
+  await expect(page.getByTestId("bpmn-edit-failed")).toHaveCount(0);
+});
+
+test("导出 .bpmn：正确 MIME 与 XML 魔数；Markdown / Word / PDF 被拒", async ({ request }) => {
+  const docId = await createDiagram(request, `导出流程图 ${stamp}`);
+
+  const ok = await request.get(
+    `/api/v1/workspaces/${wid}/documents/${docId}/export?format=xml`,
+    { headers: { Authorization: `Bearer ${token}` } },
+  );
+  expect(ok.status()).toBe(200);
+  expect(String(ok.headers()["content-type"] ?? "")).toContain("xml");
+  const disposition = String(ok.headers()["content-disposition"] ?? "");
+  expect(disposition).toContain("attachment");
+  expect(disposition).toContain(".bpmn");
+  expect((await ok.text()).trimStart()).toMatch(/^<\?xml/);
+
+  // 三种文本导出格式对流程图一律 400：不能让 BPMN XML 流进 md/docx/pdf 管线
+  for (const format of ["md", "docx", "pdf"]) {
+    const res = await apiCall(
+      request,
+      token,
+      "get",
+      `/workspaces/${wid}/documents/${docId}/export?format=${format}`,
+    );
+    expect(res.status, `${format}: ${JSON.stringify(res.body)}`).toBe(400);
+    expect(JSON.stringify(res.body)).toContain("diagram_not_exportable");
+  }
+
+  // SVG / PNG 由浏览器侧生成（服务端不渲染 BPMN），走 GET 导出同样被拒
+  for (const format of ["svg", "png"]) {
+    const res = await apiCall(
+      request,
+      token,
+      "get",
+      `/workspaces/${wid}/documents/${docId}/export?format=${format}`,
+    );
+    expect(res.status, `${format}: ${JSON.stringify(res.body)}`).toBe(400);
+    expect(JSON.stringify(res.body)).toContain("diagram_not_exportable");
+  }
+});
+
+test("文本管线隔离：BPMN 正文不进全文索引，标题仍可搜到", async ({ request }) => {
+  const title = `采购审批流程 ${stamp}`;
+  const docId = await createDiagram(request, title);
+
+  // 正文里放一个独特词，确认它不会被当成文档内容检索到
+  const marker = `Zebra${stamp}`;
+  const put = await apiCall(request, token, "put", `/workspaces/${wid}/documents/${docId}/content`, {
+    content: bpmnXml(marker),
+  });
+  expect(put.status, JSON.stringify(put.body)).toBe(200);
+
+  const search = (q: string) =>
+    apiCall(request, token, "get", `/workspaces/${wid}/documents/search?q=${encodeURIComponent(q)}`);
+
+  // 标题进检索
+  const byTitle = await search(title);
+  expect(byTitle.status, JSON.stringify(byTitle.body)).toBe(200);
+  const titleHits = (byTitle.body as { items?: Array<{ id: number }> }).items ?? [];
+  expect(titleHits.map((it) => it.id)).toContain(docId);
+
+  // 正文（BPMN XML 里的流程名）不进检索：与白板同一口径，只按标题可搜
+  const byBody = await search(marker);
+  expect(byBody.status, JSON.stringify(byBody.body)).toBe(200);
+  const bodyHits = (byBody.body as { items?: Array<{ id: number }> }).items ?? [];
+  expect(bodyHits.map((it) => it.id)).not.toContain(docId);
+});

@@ -138,10 +138,13 @@ const SceneReadonlyView = lazy(() => import('./scene/SceneReadonlyView'))
 const BpmnViewer = lazy(() => import('./bpmn/BpmnViewer'))
 // 编辑态宿主（含 sandbox iframe）：只在白板文档 + 有编辑权时才下载（ADR 0203 P2b）
 const SceneEditorView = lazy(() => import('./scene/SceneEditorView'))
+// 流程图编辑器（bpmn-js Modeler，约 170 KiB gzip）：与只读查看器分开打包，查看态不下载（ADR 0212 P2 / H31）
+const BpmnEditor = lazy(() => import('./bpmn/BpmnEditor'))
 import { formatSize } from '@/utils/formatSize'
 import BacklinksDrawer from './BacklinksDrawer'
 import DocumentAssetView, { assetSuffix } from './DocumentAssetView'
 import type { SceneEditorViewHandle } from './scene/SceneEditorView'
+import type { BpmnEditorHandle } from './bpmn/BpmnEditor'
 import DocumentChangeRequestsDrawer from './DocumentChangeRequestsDrawer'
 import DocumentShareModal from './DocumentShareModal'
 import { type ChartDesignResult, type ChartDesignTarget } from './ChartDesignerModal'
@@ -342,10 +345,16 @@ export default function DocumentEditorPage() {
   const editorRef = useRef<MarkdownEditorHandle>(null)
   /** 白板编辑态句柄：保存前用它向引擎索取**当前**正文（ADR 0203 P2b） */
   const sceneRef = useRef<SceneEditorViewHandle>(null)
+  /** 流程图编辑态句柄：同白板，保存前向 bpmn-js 索取当前 XML（ADR 0212 P2） */
+  const bpmnRef = useRef<BpmnEditorHandle>(null)
   /** 白板引擎不可用：宿主要禁用编辑入口并提示（P2a 只读视图仍可用） */
   const [sceneEngineFailed, setSceneEngineFailed] = useState<string | null>(null)
   /** 白板引擎内是否有未落库改动（顶栏「未保存」提示用） */
   const [sceneDirty, setSceneDirty] = useState(false)
+  /** 流程图引擎不可用：与白板同口径，降级为只读视图并提示（ADR 0212 P2） */
+  const [bpmnEngineFailed, setBpmnEngineFailed] = useState<string | null>(null)
+  /** 流程图引擎内是否有未落库改动 */
+  const [bpmnDirty, setBpmnDirty] = useState(false)
   /** 并排查看两栏根节点：滚动同步按进度双向映射（需求 0089 C5） */
   const splitLeftRef = useRef<HTMLDivElement>(null)
   const splitRightRef = useRef<HTMLDivElement>(null)
@@ -468,11 +477,14 @@ export default function DocumentEditorPage() {
     onSuccess: ({ result, body }) => {
       setServerDraft(result.draft)
       setSavedContent(body)
-      if (isSceneContentType(docQuery.data?.content_type)) setContent(body)
+      if (isSceneContentType(docQuery.data?.content_type) || isBpmnContentType(docQuery.data?.content_type)) {
+        setContent(body)
+      }
       setSaveError(null)
       setPendingNotice(null)
       // 引擎侧把脏基线上移：保存后不该再显示「未保存」
       sceneRef.current?.markSynced()
+      bpmnRef.current?.markSynced()
       message.success(result.draft ? '草稿已保存（尚未提交）' : '内容与当前版本一致，草稿已清空')
       void qc.invalidateQueries({ queryKey: ['documents', workspaceId, id, 'content'] })
     },
@@ -486,9 +498,9 @@ export default function DocumentEditorPage() {
   // 提交修改：显式动作，直接落库为新版本或生成修改申请
   const submitMut = useMutation({
     mutationFn: async (summary: string) => {
-      const body = await sceneContentForSave()
-      // 白板正文即场景 JSON：本地也更新一次，避免提交后顶栏状态回退
-      if (isSceneDoc) setContent(body)
+      const body = await engineContentForSave()
+      // 白板 / 流程图正文即引擎产物：本地也更新一次，避免提交后顶栏状态回退
+      if (isSceneDoc || isBpmnDoc) setContent(body)
       return documentsApi.submit(workspaceId, id, {
         content: body,
         change_summary: summary,
@@ -516,8 +528,10 @@ export default function DocumentEditorPage() {
         message.success(result.message)
       }
       setSceneDirty(false)
+      setBpmnDirty(false)
       // 提交成功（直编或转修改申请）都已把画布交出去：引擎侧同步复位
       if (isSceneDoc) sceneRef.current?.markSynced()
+      if (isBpmnDoc) bpmnRef.current?.markSynced()
       setViewMode('view')
       void qc.invalidateQueries({ queryKey: ['documents', workspaceId, id, 'content'] })
       void qc.invalidateQueries({ queryKey: ['documents', workspaceId, id, 'versions'] })
@@ -855,10 +869,14 @@ export default function DocumentEditorPage() {
    * 「保存 / 提交」按钮会一直是禁用态（用户看到的正是「画完了却存不上」）。
    */
   const sceneHasEdits = isSceneContentType(docQuery.data?.content_type) && sceneDirty
+  /** 流程图同上：用户改动只存在于 bpmn-js 内存里（ADR 0212 P2） */
+  const bpmnHasEdits = isBpmnContentType(docQuery.data?.content_type) && bpmnDirty
+  /** 两类引擎型正文（白板 / 流程图）的脏标记合并成一个口径 */
+  const engineHasEdits = sceneHasEdits || bpmnHasEdits
   /** 是否有未提交的修改：与最新版本正文一致时禁止保存草稿 / 提交 */
-  const hasChanges = sceneHasEdits || content !== latestContent
+  const hasChanges = engineHasEdits || content !== latestContent
   /** 是否有尚未保存到草稿的修改：驱动「草稿未保存 / 已保存」标签与保存按钮禁用 */
-  const hasUnsaved = sceneHasEdits || content !== savedContent
+  const hasUnsaved = engineHasEdits || content !== savedContent
   /**
    * 是否有未提交的草稿（未保存改动或已保存待提交）。
    * 发布只切换状态、不写入正文，带草稿发布会让成员看到旧内容，因此必须先提交或丢弃。
@@ -872,11 +890,12 @@ export default function DocumentEditorPage() {
    *
    * 声明在 `handleSave` / `handleModeChange` 之前：两处都要用它，且都进依赖数组。
    */
-  const sceneContentForSave = useCallback(async (): Promise<string> => {
-    // 按 docQuery 判体裁（isSceneDoc 声明在下方，且这里要能在其之前被引用）
-    const isScene = isSceneContentType(docQuery.data?.content_type)
-    if (!isScene || !sceneRef.current) return content
-    return sceneRef.current.getScene()
+  const engineContentForSave = useCallback(async (): Promise<string> => {
+    // 按 docQuery 判体裁（isSceneDoc / isBpmnDoc 声明在下方，且这里要能在其之前被引用）
+    const contentType = docQuery.data?.content_type
+    if (isSceneContentType(contentType) && sceneRef.current) return sceneRef.current.getScene()
+    if (isBpmnContentType(contentType) && bpmnRef.current) return bpmnRef.current.getDiagram()
+    return content
   }, [content, docQuery.data?.content_type])
 
   /** 保存：只写个人草稿，不产生版本、不触发审核；提交由「提交修改」显式触发 */
@@ -887,13 +906,13 @@ export default function DocumentEditorPage() {
     }
     // 草稿已保存且无新改动时不重复落库（Ctrl+S 与按钮共用此守卫）
     if (!hasUnsaved) return
-    // 白板：用户改动只在引擎内，先向引擎索取当前画布再落库
-    if (sceneHasEdits) {
-      void sceneContentForSave().then(body => draftMut.mutate(body))
+    // 白板 / 流程图：用户改动只在引擎内，先向引擎索取当前正文再落库
+    if (engineHasEdits) {
+      void engineContentForSave().then(body => draftMut.mutate(body))
       return
     }
     draftMut.mutate(content)
-  }, [content, draftMut, hasChanges, hasUnsaved, sceneHasEdits, sceneContentForSave])
+  }, [content, draftMut, hasChanges, hasUnsaved, engineHasEdits, engineContentForSave])
 
   /** 打开提交确认弹窗：未修改时直接拦截，避免产生空版本 */
   const openSubmit = useCallback(() => {
@@ -919,9 +938,9 @@ export default function DocumentEditorPage() {
       // 白板：离开编辑态前先把引擎里的改动落成草稿，否则切回只读会丢掉它们
       // （Markdown 走下面的 hasChanges 分支，两条路径语义一致：切走即保存草稿，不提交）。
       // 必须先拿到引擎正文再切模式：切走会卸载编辑器（iframe 被销毁）。
-      if (next === 'view' && sceneHasEdits) {
+      if (next === 'view' && engineHasEdits) {
         try {
-          const body = await sceneContentForSave()
+          const body = await engineContentForSave()
           await draftMut.mutateAsync(body)
           setViewMode('view')
         } catch {
@@ -941,7 +960,7 @@ export default function DocumentEditorPage() {
       }
       setViewMode(next)
     },
-    [viewMode, hasChanges, hasUnsaved, draftMut, content, sceneHasEdits, sceneContentForSave],
+    [viewMode, hasChanges, hasUnsaved, draftMut, content, engineHasEdits, engineContentForSave],
   )
 
   useEffect(() => {
@@ -1417,8 +1436,9 @@ export default function DocumentEditorPage() {
 
   // 场景（白板）已支持编辑（P2b）：正文是场景 JSON，交给 Markdown 编辑器会直接毁数据（ADR 0203 I2），
   // 因此走独立的沙箱编辑器；双轨制照旧（viewer 提交转 202 修改申请）。
-  // 流程图 P1 只读：不给编辑按钮 / 草稿 / 提交（ADR 0212 P1 范围）
-  const editable = !isBpmnDoc && (!isSceneDoc || !sceneEngineFailed)
+  // 流程图 P2 起可编辑：正文是 BPMN 2.0 XML，交给 Markdown 编辑器会直接毁数据（ADR 0212 I2），
+  // 与白板同口径走独立引擎宿主；引擎不可用时降级为只读视图（不卸载宿主，保留重试）。
+  const editable = (!isSceneDoc || !sceneEngineFailed) && (!isBpmnDoc || !bpmnEngineFailed)
   /**
    * 白板是否进入编辑态。
    *
@@ -1427,6 +1447,8 @@ export default function DocumentEditorPage() {
    * `SceneEditorView` 自己管（它已经渲染了只读兼底视图），这里只按 viewMode 判。
    */
   const sceneEditing = isSceneDoc && viewMode === 'edit'
+  /** 流程图是否进入编辑态（与白板同口径：只看 viewMode，引擎降级交给宿主自己管） */
+  const bpmnEditing = isBpmnDoc && viewMode === 'edit'
   // 原件族的格式 / 只读标识只在顶栏出现一次（预览区不再重复渲染「XX 原件预览（只读）」）
   const assetFmt = isAssetDoc ? formatMeta(doc.content_type) : null
   const isPptxAsset = isAssetDoc && doc.content_type === 'pptx' && assetSuffix(doc) === 'pptx'
@@ -1638,7 +1660,7 @@ export default function DocumentEditorPage() {
             {viewMode === 'view' && <Tag>查看</Tag>}
           </div>
           <Space size={6} wrap>
-            {!isAssetDoc && !isBpmnDoc && !doc.is_folder && doc.status !== 'archived' && (
+            {!isAssetDoc && !doc.is_folder && doc.status !== 'archived' && (
               <Space.Compact size="small">
                 <Button size="small" type={viewMode === 'view' ? 'primary' : 'default'} onClick={() => handleModeChange('view')}>
                   查看
@@ -1653,7 +1675,7 @@ export default function DocumentEditorPage() {
                 </Button>
               </Space.Compact>
             )}
-            {viewMode === 'edit' && !isAssetDoc && !isBpmnDoc && (
+            {viewMode === 'edit' && !isAssetDoc && (
               <Space.Compact size="small">
                 <Button
                   size="small"
@@ -1715,7 +1737,13 @@ export default function DocumentEditorPage() {
                 未保存
               </Tag>
             )}
-            {!isSceneDoc && (hasUnsaved || serverDraft) &&
+            {/* 流程图同口径：改动只在引擎内，用引擎回报的脏标记 */}
+            {isBpmnDoc && bpmnEditing && bpmnDirty && (
+              <Tag color="warning" icon={<WarningOutlined />} data-testid="bpmn-unsaved-tag">
+                未保存
+              </Tag>
+            )}
+            {!isSceneDoc && !isBpmnDoc && (hasUnsaved || serverDraft) &&
               (hasUnsaved ? (
                 <Tag color="warning" icon={<WarningOutlined />} data-testid="doc-draft-tag">
                   草稿未保存
@@ -1732,7 +1760,7 @@ export default function DocumentEditorPage() {
               </Tag>
             )}
             {/* 查看/编辑切换：按钮组连体样式，激活项高亮。流程图 P1 只有只读视图，不给切换 */}
-            {!doc.is_folder && !isAssetDoc && !isBpmnDoc && doc.status !== 'archived' && (
+            {!doc.is_folder && !isAssetDoc && doc.status !== 'archived' && (
               <Space.Compact data-testid="doc-mode-switch">
                 <Button
                   size="small"
@@ -2120,9 +2148,22 @@ export default function DocumentEditorPage() {
             onPresentingChange={setAssetPresenting}
           />
         ) : isBpmnDoc ? (
-          /* 流程图（ADR 0212 P1）：只读查看器；P2 才接入编辑引擎 */
+          /* 流程图（ADR 0212 P2）：编辑态用 bpmn-js Modeler；查看态 / 引擎不可用用只读查看器 */
           <Suspense fallback={<div style={{ padding: 24 }}>加载流程图…</div>}>
-            <BpmnViewer content={content} title={doc.title} />
+            {/* 引擎故障时不在这里降级成 BpmnViewer：那会卸载 BpmnEditor，它自带的
+                失败提示与「切到查看模式」引导随之消失。降级交给宿主自己渲染（与白板同口径）。 */}
+            {bpmnEditing ? (
+              <BpmnEditor
+                ref={bpmnRef}
+                content={content}
+                title={doc.title}
+                readOnly={false}
+                onDirtyChange={setBpmnDirty}
+                onEngineUnavailable={reason => setBpmnEngineFailed(reason || '流程图引擎不可用')}
+              />
+            ) : (
+              <BpmnViewer content={content} title={doc.title} />
+            )}
           </Suspense>
         ) : isSceneDoc ? (
           /* 白板（ADR 0203 P2b）：编辑态用沙箱 iframe 引擎；查看态 / 引擎不可用用静态 SVG 只读视图 */

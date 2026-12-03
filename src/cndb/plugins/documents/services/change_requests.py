@@ -31,6 +31,7 @@ from cndb.plugins.documents.models import (
 )
 from cndb.plugins.documents.services import content as content_service
 from cndb.plugins.documents.services import parse as parse_service
+from cndb.plugins.documents.services.bpmn import compare_diagram_elements
 from cndb.plugins.documents.services.scene import compare_scene_elements
 from cndb.plugins.workspaces.models import Workspace, WorkspaceRole
 from cndb.plugins.workspaces.permissions import raise_permission_denied, workspace_data_role
@@ -157,6 +158,9 @@ def diff_payload(db: Session, cr: DocumentChangeRequest, doc: Document) -> dict[
     ADR 0203 C20：场景（白板）走元素级摘要而不是逐行 unified diff——整份场景
     JSON 的逐行 diff 元素顺序一变就全文飘红，评审人不可读。摘要同为 ``diff``
     字段的子集形态，前端按 ``scene`` 键是否存在切换展示。
+
+    ADR 0212 D9：正式流程图（BPMN 2.0 XML）同理——bpmn-js 保存会重排元素顺序并
+    重写 DI 坐标段，逐行 diff 必然全文飘红；这里改走元素级摘要，载荷用 ``diagram`` 键。
     """
     base = _load_base_content(db, cr, doc)
     if is_scene_document(doc):
@@ -169,6 +173,17 @@ def diff_payload(db: Session, cr: DocumentChangeRequest, doc: Document) -> dict[
             "proposed_size": cr.proposed_size,
             "base_version_number": cr.base_version_number,
             "scene": scene_diff.to_payload(),
+        }
+    if is_bpmn_document(doc):
+        diagram_diff = compare_diagram_elements(base, cr.proposed_content)
+        return {
+            "diff": diagram_diff.summary(),
+            "added": 0,
+            "removed": 0,
+            "base_size": len(base.encode("utf-8")),
+            "proposed_size": cr.proposed_size,
+            "base_version_number": cr.base_version_number,
+            "diagram": diagram_diff.to_payload(),
         }
     diff_text, added, removed = unified_diff(base, cr.proposed_content)
     return {
@@ -186,6 +201,13 @@ def is_scene_document(doc: Document) -> bool:
     from cndb.plugins.documents.kinds import KIND_SCENE, kind_of
 
     return kind_of(doc.content_type, doc.is_folder) == KIND_SCENE
+
+
+def is_bpmn_document(doc: Document) -> bool:
+    """该文档是否走正式流程图（BPMN）路径（ADR 0212 D9 判定唯一入口的薄包装）."""
+    from cndb.plugins.documents.kinds import KIND_BPMN, kind_of
+
+    return kind_of(doc.content_type, doc.is_folder) == KIND_BPMN
 
 
 def serialize_request(

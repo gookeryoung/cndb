@@ -1,0 +1,47 @@
+/* 正式流程图（BPMN 2.0）编辑态容器样式（ADR 0212 P2）——随 lazy chunk 加载。
+ * 引擎自带样式在 bpmn-js 的 dist 里（被 BpmnEditor.tsx 直接 import），这里只管宿主容器。
+ * 只用 --cn-* token；静态边界一律 1px（H25），不加重投影（H25）。 */
+
+.cn-bpmn-edit {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+}
+
+.cn-bpmn-edit-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--cn-space-sm);
+  padding: var(--cn-space-sm) var(--cn-space-md);
+  border-bottom: 1px solid var(--cn-border);
+  background: var(--cn-bg-container);
+}
+
+.cn-bpmn-edit-meta {
+  color: var(--cn-text-secondary);
+  font-size: var(--cn-text-xs);
+}
+
+/* 画布：bpmn-js 的 Modeler 自己建 svg 与调色板，这里只负责占位。
+ * 必须给确定高度——引擎按容器尺寸布局，高度为 0 时画布不可见。 */
+.cn-bpmn-edit-canvas {
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+  background: var(--cn-bg-subtle);
+}
+
+/* [hidden] 与上面的 display 规则打架：显式声明，保证加载期画布不占位 */
+.cn-bpmn-edit-canvas[hidden] {
+  display: none;
+}
+
+/* 引擎不可用时的提示条 */
+.cn-bpmn-edit > .ant-alert {
+  margin: var(--cn-space-md);
+  flex: 0 0 auto;
+}
