@@ -15,8 +15,9 @@ import {
   FileTextOutlined,
   FileWordOutlined,
   FolderOutlined,
-  HighlightOutlined,
   GlobalOutlined,
+  HighlightOutlined,
+  PartitionOutlined,
 } from '@ant-design/icons'
 import type { CSSProperties, ComponentType } from 'react'
 
@@ -28,7 +29,7 @@ export interface DocFormatIconProps {
 }
 
 /** 文档体裁（ADR 0203 I1）：与后端 ``documents/kinds.py`` 同口径镜像 */
-export type DocKind = 'text' | 'scene' | 'asset' | 'folder' | 'unknown'
+export type DocKind = 'text' | 'scene' | 'bpmn' | 'asset' | 'folder' | 'unknown'
 
 export interface DocFormatMeta {
   /** 展示名（工具提示 / 标签用） */
@@ -47,6 +48,9 @@ export const DOC_ASSET_CONTENT_TYPES = ['pdf', 'image', 'xlsx', 'pptx', 'mhtml',
 /** 场景（白板）content_type：后端 models.CONTENT_TYPE_SCENE 的同口径副本 */
 export const DOC_SCENE_CONTENT_TYPE = 'scene'
 
+/** 正式流程图（BPMN）content_type：后端 models.CONTENT_TYPE_BPMN 的同口径副本（ADR 0212） */
+export const DOC_BPMN_CONTENT_TYPE = 'bpmn'
+
 /**
  * 体裁判定（ADR 0203 I1 / I2）：与后端 ``kinds.kind_of`` 逐条对齐。
  *
@@ -59,6 +63,7 @@ export function docKindOf(contentType?: string | null, isFolder = false): DocKin
   const key = (contentType ?? '').trim().toLowerCase()
   if (!key) return 'unknown'
   if (key === DOC_SCENE_CONTENT_TYPE) return 'scene'
+  if (key === DOC_BPMN_CONTENT_TYPE) return 'bpmn'
   if ((DOC_ASSET_CONTENT_TYPES as readonly string[]).includes(key)) return 'asset'
   if (key === 'markdown') return 'text'
   return 'unknown'
@@ -69,6 +74,8 @@ export const DOC_FORMAT_META: Record<string, DocFormatMeta> = {
   folder: { label: '文件夹', Icon: FolderOutlined, color: 'var(--cn-warning, #faad14)', asset: false, kind: 'folder' },
   // 场景（白板，ADR 0203）：正文是场景 JSON，走白板渲染器而不是 Markdown 编辑器
   scene: { label: '白板', Icon: HighlightOutlined, color: '#d4691e', asset: false, kind: 'scene' },
+  // 正式流程图（ADR 0212）：正文是 BPMN 2.0 XML，走 bpmn-js 查看器而不是 Markdown 编辑器
+  bpmn: { label: '流程图', Icon: PartitionOutlined, color: '#9254de', asset: false, kind: 'bpmn' },
   pdf: { label: 'PDF', Icon: FilePdfOutlined, color: '#d4380d', asset: true, kind: 'asset' },
   image: { label: '图片', Icon: FileImageOutlined, color: '#722ed1', asset: true, kind: 'asset' },
   xlsx: { label: 'Excel', Icon: FileExcelOutlined, color: '#389e0d', asset: true, kind: 'asset' },
@@ -103,6 +110,11 @@ export function isAssetContentType(contentType?: string | null): boolean {
 /** 是否场景（白板）文档（ADR 0203） */
 export function isSceneContentType(contentType?: string | null): boolean {
   return docKindOf(contentType) === 'scene'
+}
+
+/** 是否正式流程图（BPMN）文档（ADR 0212） */
+export function isBpmnContentType(contentType?: string | null): boolean {
+  return docKindOf(contentType) === 'bpmn'
 }
 
 /** 是否未知体裁（前端应只读兜底并提示升级，ADR 0203 I2） */

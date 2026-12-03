@@ -14,7 +14,7 @@ export interface PublicShareDocument {
   updated_at: string
   content?: string
   /** 体裁（ADR 0203 P4）：scene = 白板，用只读白板渲染器而不是 Markdown */
-  kind?: 'text' | 'scene' | 'asset' | 'folder' | 'unknown'
+  kind?: 'text' | 'scene' | 'bpmn' | 'asset' | 'folder' | 'unknown'
 }
 
 const base = (token: string) => `/v1/documents/share/${encodeURIComponent(token)}`

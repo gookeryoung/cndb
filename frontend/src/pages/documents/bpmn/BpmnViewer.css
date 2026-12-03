@@ -1,0 +1,54 @@
+/* 正式流程图（BPMN 2.0）只读视图样式（ADR 0212 P1）——随页面 chunk 加载。
+ * 只被 `bpmn/BpmnViewer.tsx` 使用，按 docs/DESIGN_SYSTEM.md §1.1「有没有第二个使用者」
+ * 的判断标准，留在 index.css 会让首屏 CSS 白付懒加载界面的体积（H31 / bundle-budget）。
+ * 只用 --cn-* token；静态边界一律 1px（H25），不加重投影（H25）。 */
+
+.cn-bpmn-view {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.cn-bpmn-view-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cn-space-sm);
+  flex-wrap: wrap;
+  padding: var(--cn-space-sm) var(--cn-space-md);
+  border-bottom: 1px solid var(--cn-border);
+}
+
+.cn-bpmn-view-meta {
+  color: var(--cn-text-secondary);
+  font-size: var(--cn-text-xs);
+}
+
+/* 画布：bpmn-js 自己在容器里建 svg，这里只负责占位与边框。
+ * `overflow: auto` 让「原始比例」模式下超出视口的图能滚动查看（引擎自带平移，
+ * 但超宽图在窄屏上仍需要滚动条兜底）。 */
+.cn-bpmn-view-canvas {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--cn-space-md);
+  background: var(--cn-bg-subtle);
+}
+
+/* bpmn-js 的 svg 默认 width/height 由引擎按图形范围设定；
+ * 适应宽度模式下强制撑满，避免小图缩在角落。 */
+.cn-bpmn-view-canvas:not(.cn-bpmn-view-canvas--shared) svg {
+  width: 100%;
+  height: 100%;
+}
+
+.cn-bpmn-view-canvas--shared svg {
+  width: auto;
+  height: auto;
+}
+
+/* [hidden] 与上面的 display 规则打架：显式声明，保证 loading / invalid 时画布不占位 */
+.cn-bpmn-view-canvas[hidden] {
+  display: none;
+}

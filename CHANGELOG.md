@@ -7,7 +7,7 @@
 - **【构建 / 发布】预取脚本在 Windows runner 上因控制台编码崩溃（S0）**：release.yml 的 `prefetch_fspack_runtime.py --target windows` 在 cp1252 控制台打印中文日志时抛 `UnicodeEncodeError` 直接失败，v0.5.11 的 Windows 打包 job 因此中止；修复：main 入口先把 stdout/stderr 重配为 UTF-8（`errors=replace` 兜底），并补一条在 cp1252 流上的回归测试。
 
 ### 新功能
-- 正式流程图体裁：后端校验、只读查看与导出（ADR 0212 P1）
+- 正式流程图体裁：BPMN 2.0 正文的体裁判定、服务端校验、只读查看器与 XML 导出（ADR 0212 P1）
 
 
 ## 历史版本

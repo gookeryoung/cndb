@@ -12,6 +12,8 @@ import MarkdownPreview from '@/components/Document/MarkdownPreview'
 
 // 白板只读视图（ADR 0203 P4）：按需加载，不影响 Markdown 分享页首屏（H31）
 const SceneReadonlyView = lazy(() => import('@/pages/documents/scene/SceneReadonlyView'))
+// 流程图只读视图（ADR 0212 P1）：同样按需加载，bpmn-js 不参与 Markdown 分享页首屏（H31）
+const BpmnViewer = lazy(() => import('@/pages/documents/bpmn/BpmnViewer'))
 import publicShareApi, { type PublicShareDocument } from '@/api/publicShare'
 
 /** axios 错误 → HTTP 状态码（公开页据此区分「已失效」与「加载失败」） */
@@ -140,6 +142,11 @@ export default function PublicSharePage() {
           /* 白板（ADR 0203 P4）：只读静态渲染，不给下载（分享是只读浏览场景） */
           <Suspense fallback={<div style={{ padding: 24 }}>加载白板…</div>}>
             <SceneReadonlyView content={doc.content ?? ''} title={doc.title} allowDownload={false} testIdPrefix="share-scene" />
+          </Suspense>
+        ) : doc.kind === 'bpmn' ? (
+          /* 流程图（ADR 0212 P1）：只读渲染，不给下载（分享是只读浏览场景） */
+          <Suspense fallback={<div style={{ padding: 24 }}>加载流程图…</div>}>
+            <BpmnViewer content={doc.content ?? ''} title={doc.title} allowDownload={false} testIdPrefix="share-bpmn" />
           </Suspense>
         ) : (
           /* 游客分享页免登录渲染正文引用图表（ADR 0048 D9）；数据表占位维持文本 */

@@ -1,0 +1,225 @@
+/**
+ * 正式流程图（BPMN 2.0）只读查看器（ADR 0212 D3 / P1）。
+ *
+ * 为什么是「只读优先」：P1 只解决「能存、能看、能导出标准 XML」，编辑能力属 P2。
+ * 把查看器与编辑器分开的原因与白板（ADR 0203 P2a）同构——只读不需要建模引擎的
+ * 完整交互层，用 `NavigatedViewer`（带缩放 / 平移，无调色板与属性面板）比 `Modeler`
+ * 体积小一半以上（P0 实测 58 KiB vs 170 KiB gzip）。
+ *
+ * 三条硬约束：
+ * 1. **lazy**：bpmn-js 不能静态进任何常驻 chunk（H31）。引擎与垫片都在 effect 里
+ *    动态 import，外壳先渲染，引擎到了再挂载。
+ * 2. **Chromium 81**：`structuredClone` / `Object.hasOwn` 由 `bpmnPolyfills.ts`
+ *    先于引擎加载（P0 实测 `Canvas.prototype.viewbox()` 无 typeof 守卫）。
+ * 3. **坏数据不白屏**：XML 不可渲染时给警告 + 允许下载原始 XML，正文始终在版本链里。
+ *
+ * SVG / PNG 刻意在浏览器侧出（`saveSVG()`）：服务端不渲染 BPMN（ADR 0212 边界 2），
+ * 前端拿到的是与当前视图完全一致的画布，不必维护第二套渲染器。
+ */
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Alert, Button, Space, Tag, Tooltip } from 'antd'
+import { DownloadOutlined, FileTextOutlined, PictureOutlined } from '@ant-design/icons'
+// 样式随本 chunk 加载：bpmn 官方 CSS 只被这里用（docs/DESIGN_SYSTEM.md §1.1）
+import 'bpmn-js/dist/assets/diagram-js.css'
+import 'bpmn-js/dist/assets/bpmn-js.css'
+import 'bpmn-js/dist/assets/bpmn-font/css/bpmn.css'
+import './BpmnViewer.css'
+
+/** 引擎最小接口（只声明用到的部分，避免把 bpmn-js 类型拖进所有消费方） */
+interface BpmnViewerInstance {
+  importXML: (xml: string) => Promise<{ warnings: unknown[] }>
+  saveSVG: () => Promise<{ svg: string | undefined }>
+  destroy: () => void
+}
+
+export interface BpmnViewerProps {
+  /** BPMN 2.0 XML 正文 */
+  content: string
+  /** 下载文件名用 */
+  title?: string
+  /** 是否允许下载（分享页可关掉） */
+  allowDownload?: boolean
+  /** 页面自定义 testid 前缀 */
+  testIdPrefix?: string
+}
+
+/** 一句话摘要（与后端 `diagram_summary` 同口径）：流程数 / 协作数 */
+export function summarizeDiagram(content: string): string {
+  const processes = content.match(/<(?:\w+:)?process[\s>]/g)?.length ?? 0
+  const collaborations = content.match(/<(?:\w+:)?collaboration[\s>]/g)?.length ?? 0
+  const parts = [`${processes} 个流程`]
+  if (collaborations > 0) parts.push(`${collaborations} 个协作（池 / 泳道）`)
+  return parts.join(' · ')
+}
+
+/** 触发一次浏览器下载（Blob URL 走 <a download>，避免 data URL 的长度上限） */
+function downloadBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob)
+  const anchor = document.createElement('a')
+  anchor.href = url
+  anchor.download = filename
+  anchor.click()
+  // 交给下一轮事件循环回收：同步 revoke 在部分内核上会让下载失效
+  setTimeout(() => URL.revokeObjectURL(url), 0)
+}
+
+/** 文件名按下载内容消毒（与后端 `export_filename` 同一口径） */
+function safeName(title: string | undefined, fallback: string): string {
+  const cleaned = (title ?? '').replace(/[\\/:*?"<>|]/g, '_').trim()
+  return cleaned || fallback
+}
+
+export default function BpmnViewer({
+  content,
+  title,
+  allowDownload = true,
+  testIdPrefix = 'bpmn',
+}: BpmnViewerProps) {
+  const canvasRef = useRef<HTMLDivElement | null>(null)
+  const instanceRef = useRef<BpmnViewerInstance | null>(null)
+  const [state, setState] = useState<'loading' | 'ready' | 'invalid'>('loading')
+  const [detail, setDetail] = useState('')
+  const [shared, setShared] = useState(false)
+
+  useEffect(() => {
+    const container = canvasRef.current
+    if (!container) return
+    let disposed = false
+    // 引擎异步到货时组件可能已被卸载（切换视图 / 路由），用这个标志避免往空容器里挂载
+    setState('loading')
+
+    void (async () => {
+      try {
+        // 垫片必须在引擎之前执行：见文件头约束 2
+        await import('./bpmnPolyfills')
+        const { default: NavigatedViewer } = await import('bpmn-js/lib/NavigatedViewer')
+        if (disposed) return
+        const viewer = new NavigatedViewer({ container }) as unknown as BpmnViewerInstance
+        instanceRef.current = viewer
+        await viewer.importXML(content)
+        if (disposed) return
+        setState('ready')
+      } catch (err) {
+        if (disposed) return
+        // 分层失败：引擎本身没加载起来 vs XML 不可渲染。前者重试有意义，后者只能下载正文
+        setDetail(err instanceof Error ? err.message : String(err))
+        setState('invalid')
+      }
+    })()
+
+    return () => {
+      disposed = true
+      instanceRef.current?.destroy()
+      instanceRef.current = null
+    }
+  }, [content])
+
+  const downloadXml = useCallback(() => {
+    downloadBlob(new Blob([content], { type: 'application/xml;charset=utf-8' }), `${safeName(title, 'diagram')}.bpmn`)
+  }, [content, title])
+
+  const downloadSvg = useCallback(async () => {
+    const viewer = instanceRef.current
+    if (!viewer) return
+    const { svg } = await viewer.saveSVG()
+    if (!svg) return
+    downloadBlob(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }), `${safeName(title, 'diagram')}.svg`)
+  }, [title])
+
+  /**
+   * PNG 走 canvas：`saveSVG()` 的出图是自包含的（形状 + 文本，图标是 path 不是字体），
+   * 因此离屏画布能画出与预览一致的结果。失败时静默降级——SVG 按钮已经能给到矢量原图。
+   */
+  const downloadPng = useCallback(async () => {
+    const viewer = instanceRef.current
+    if (!viewer) return
+    const { svg } = await viewer.saveSVG()
+    if (!svg) return
+    const image = new Image()
+    const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }))
+    await new Promise<void>((resolve, reject) => {
+      image.onload = () => resolve()
+      image.onerror = () => reject(new Error('SVG 转 PNG 失败'))
+      image.src = url
+    }).finally(() => URL.revokeObjectURL(url))
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.max(1, image.naturalWidth)
+    canvas.height = Math.max(1, image.naturalHeight)
+    canvas.getContext('2d')?.drawImage(image, 0, 0)
+    const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/png'))
+    if (blob) downloadBlob(blob, `${safeName(title, 'diagram')}.png`)
+  }, [title])
+
+  const toggleWidth = useCallback(() => setShared(v => !v), [])
+
+  return (
+    <div className="cn-bpmn-view" data-testid={`${testIdPrefix}-view`}>
+      <div className="cn-bpmn-view-bar">
+        <Space size={8} wrap>
+          <Tag color="purple" data-testid={`${testIdPrefix}-badge`}>
+            流程图
+          </Tag>
+          <span className="cn-bpmn-view-meta" data-testid={`${testIdPrefix}-meta`}>
+            {state === 'loading' ? '正在加载…' : summarizeDiagram(content)}
+          </span>
+          <Tooltip title={shared ? '按原始比例显示' : '撑满可用宽度'}>
+            <Button size="small" onClick={toggleWidth} data-testid={`${testIdPrefix}-fit`}>
+              {shared ? '原始比例' : '适应宽度'}
+            </Button>
+          </Tooltip>
+        </Space>
+        {allowDownload && (
+          <Space size={8}>
+            <Tooltip title="下载 BPMN XML（可在 bpmn.io / Camunda 等外部工具打开）">
+              <Button size="small" icon={<FileTextOutlined />} onClick={downloadXml} data-testid={`${testIdPrefix}-download-xml`}>
+                XML
+              </Button>
+            </Tooltip>
+            {state === 'ready' && (
+              <>
+                <Tooltip title="下载 SVG（与当前预览一致）">
+                  <Button
+                    size="small"
+                    icon={<DownloadOutlined />}
+                    onClick={() => void downloadSvg()}
+                    data-testid={`${testIdPrefix}-download-svg`}
+                  >
+                    SVG
+                  </Button>
+                </Tooltip>
+                <Tooltip title="下载 PNG（位图）">
+                  <Button
+                    size="small"
+                    icon={<PictureOutlined />}
+                    onClick={() => void downloadPng()}
+                    data-testid={`${testIdPrefix}-download-png`}
+                  >
+                    PNG
+                  </Button>
+                </Tooltip>
+              </>
+            )}
+          </Space>
+        )}
+      </div>
+
+      {state === 'invalid' && (
+        <Alert
+          type="warning"
+          showIcon
+          data-testid={`${testIdPrefix}-invalid`}
+          title="流程图无法渲染"
+          description={`${detail || 'BPMN XML 无法解析'}；正文仍完整保存在版本里，可下载 XML 后用外部工具打开。`}
+        />
+      )}
+
+      {/* 画布容器始终存在：引擎需要真实 DOM 才能初始化（loading / invalid 时隐藏而非卸载） */}
+      <div
+        ref={canvasRef}
+        className={`cn-bpmn-view-canvas${shared ? ' cn-bpmn-view-canvas--shared' : ''}`}
+        data-testid={`${testIdPrefix}-canvas`}
+        hidden={state !== 'ready'}
+      />
+    </div>
+  )
+}

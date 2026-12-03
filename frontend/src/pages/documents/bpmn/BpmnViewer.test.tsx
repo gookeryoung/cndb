@@ -1,0 +1,193 @@
+/**
+ * 流程图只读视图（ADR 0212 P1）：渲染 / 摘要 / 下载三态 / 坏数据降级.
+ *
+ * 真引擎在 jsdom 里跑不起来（bpmn-js 依赖 SVG 的 getBBox / getScreenCTM，jsdom 只做桩），
+ * 因此这里把 `bpmn-js/lib/NavigatedViewer` 换成受控桩，断言宿主侧的行为：
+ * 引擎是否被动态加载、垫片是否先于引擎、XML 是否原样传入、失败是否降级成可下载的警告。
+ * 真引擎与真实渲染由 e2e 覆盖（`frontend/tests/e2e/critical/document-bpmn-diagram.spec.ts`）。
+ */
+import { describe, expect, it, vi } from 'vitest'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import BpmnViewer, { summarizeDiagram } from './BpmnViewer'
+
+/** 引擎桩的可控状态：让每个用例决定 importXML 成功还是失败 */
+const engine = vi.hoisted(() => ({
+  /** importXML 收到的 XML（按调用顺序） */
+  imported: [] as string[],
+  /** 下一次 importXML 是否抛错 */
+  fail: false,
+  /** 引擎 destroy 次数 */
+  destroyed: 0,
+  /** 模块求值顺序（"polyfills" / "engine"），用来钉死「垫片先于引擎」 */
+  loadOrder: [] as string[],
+}))
+
+// 垫片是副作用模块：mock 掉它只是为了让「是否先加载」可观测，真实内容由
+// bpmnPolyfills.ts 自己负责（它只 import core-js，没有可断言的行为）
+vi.mock('./bpmnPolyfills', () => {
+  engine.loadOrder.push('polyfills')
+  return {}
+})
+
+vi.mock('bpmn-js/lib/NavigatedViewer', () => ({
+  default: class StubViewer {
+    constructor() {
+      engine.loadOrder.push('engine')
+    }
+    async importXML(xml: string) {
+      engine.imported.push(xml)
+      if (engine.fail) throw new Error('unparsable content <')
+      return { warnings: [] }
+    }
+    async saveSVG() {
+      return { svg: '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"></svg>' }
+    }
+    destroy() {
+      engine.destroyed += 1
+    }
+  },
+}))
+
+const DIAGRAM = `<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" id="d1">
+  <bpmn:process id="p1" name="审批流程" />
+</bpmn:definitions>`
+
+const COLLAB = `<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" id="d2">
+  <bpmn:collaboration id="c1" />
+  <bpmn:process id="p1" />
+  <bpmn:process id="p2" />
+</bpmn:definitions>`
+
+function reset() {
+  engine.imported = []
+  engine.fail = false
+  engine.destroyed = 0
+  engine.loadOrder = []
+}
+
+/**
+ * 截获 `<a download>` 的实际文件名。
+ *
+ * 不 mock `URL.createObjectURL` 的返回值以外的东西：jsdom 里 `download` 是反射属性，
+ * 直接读点击时那个 anchor 的 `download` 值最接近真实行为。
+ */
+function captureDownloads() {
+  const names: string[] = []
+  const createObjectURL = vi.fn(() => 'blob:mock')
+  const revokeObjectURL = vi.fn()
+  Object.assign(URL, { createObjectURL, revokeObjectURL })
+  const clickSpy = vi
+    .spyOn(HTMLAnchorElement.prototype, 'click')
+    .mockImplementation(function (this: HTMLAnchorElement) {
+      names.push(this.download)
+    })
+  return {
+    names,
+    restore: () => {
+      clickSpy.mockRestore()
+    },
+  }
+}
+
+describe('summarizeDiagram', () => {
+  it('按 process / collaboration 计数，与后端 diagram_summary 同口径', () => {
+    expect(summarizeDiagram(DIAGRAM)).toBe('1 个流程')
+    expect(summarizeDiagram(COLLAB)).toBe('2 个流程 · 1 个协作（池 / 泳道）')
+  })
+
+  it('无命名空间前缀（默认命名空间）也能计数', () => {
+    const plain = '<definitions><process id="p" /><collaboration id="c" /></definitions>'
+    expect(summarizeDiagram(plain)).toBe('1 个流程 · 1 个协作（池 / 泳道）')
+  })
+
+  it('空正文给 0 个流程而不是空串（顶栏不能显示空白）', () => {
+    expect(summarizeDiagram('')).toBe('0 个流程')
+  })
+})
+
+describe('BpmnViewer', () => {
+  it('动态加载引擎、先补垫片、把 XML 原样交给它', async () => {
+    reset()
+    render(<BpmnViewer content={DIAGRAM} title="审批流程" />)
+    await waitFor(() => expect(engine.imported).toEqual([DIAGRAM]))
+    // 垫片必须先求值：Chrome 81 上 structuredClone 缺失会让引擎首次调用 viewbox() 就抛错
+    expect(engine.loadOrder).toEqual(['polyfills', 'engine'])
+  })
+
+  it('加载完给徽标与摘要，且渲染出来的是「流程图」而不是白板', async () => {
+    reset()
+    render(<BpmnViewer content={COLLAB} />)
+    expect(screen.getByTestId('bpmn-badge')).toHaveTextContent('流程图')
+    await waitFor(() => expect(screen.getByTestId('bpmn-meta')).toHaveTextContent('2 个流程 · 1 个协作'))
+  })
+
+  it('XML 不可渲染时降级为可下载的警告，不留白屏', async () => {
+    reset()
+    engine.fail = true
+    render(<BpmnViewer content="{not xml" />)
+    expect(await screen.findByTestId('bpmn-invalid')).toBeInTheDocument()
+    expect(screen.getByText(/正文仍完整保存在版本里/)).toBeInTheDocument()
+    // 坏数据下仍能拿回原始 XML（这是唯一还能做的处置）
+    expect(screen.getByTestId('bpmn-download-xml')).toBeInTheDocument()
+    // SVG / PNG 依赖引擎出图，引擎挂了就不该给按钮（点了只会静默失败）
+    expect(screen.queryByTestId('bpmn-download-svg')).not.toBeInTheDocument()
+  })
+
+  it('下载 XML 用 .bpmn 扩展名，且文件名按后端同一口径消毒', async () => {
+    reset()
+    const downloads = captureDownloads()
+    render(<BpmnViewer content={DIAGRAM} title="审批/流程: v2" />)
+    await waitFor(() => expect(engine.imported.length).toBe(1))
+    fireEvent.click(screen.getByTestId('bpmn-download-xml'))
+    expect(downloads.names).toEqual(['审批_流程_ v2.bpmn'])
+    downloads.restore()
+  })
+
+  it('标题为空时回落固定名（不让下载出「.bpmn」这种无名文件）', async () => {
+    reset()
+    const downloads = captureDownloads()
+    render(<BpmnViewer content={DIAGRAM} title="   " />)
+    await waitFor(() => expect(engine.imported.length).toBe(1))
+    fireEvent.click(screen.getByTestId('bpmn-download-xml'))
+    expect(downloads.names).toEqual(['diagram.bpmn'])
+    downloads.restore()
+  })
+
+  it('allowDownload=false（分享页）时不给任何下载入口', async () => {
+    reset()
+    render(<BpmnViewer content={DIAGRAM} allowDownload={false} testIdPrefix="share-bpmn" />)
+    await waitFor(() => expect(screen.getByTestId('share-bpmn-meta')).toHaveTextContent('1 个流程'))
+    expect(screen.queryByTestId('share-bpmn-download-xml')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('share-bpmn-download-svg')).not.toBeInTheDocument()
+  })
+
+  it('卸载时销毁引擎（避免路由切走后残留 canvas 与事件监听）', async () => {
+    reset()
+    const { unmount } = render(<BpmnViewer content={DIAGRAM} />)
+    await waitFor(() => expect(engine.imported.length).toBe(1))
+    unmount()
+    await waitFor(() => expect(engine.destroyed).toBe(1))
+  })
+
+  it('正文变化时重新交导（版本切换 / 草稿对比）', async () => {
+    reset()
+    const { rerender } = render(<BpmnViewer content={DIAGRAM} />)
+    await waitFor(() => expect(engine.imported.length).toBe(1))
+    rerender(<BpmnViewer content={COLLAB} />)
+    await waitFor(() => expect(engine.imported).toEqual([DIAGRAM, COLLAB]))
+  })
+
+  it('「适应宽度 / 原始比例」切换只改样式类，不重导 XML', async () => {
+    reset()
+    render(<BpmnViewer content={DIAGRAM} />)
+    expect(await screen.findByTestId('bpmn-canvas')).toBeInTheDocument()
+    const canvas = screen.getByTestId('bpmn-canvas')
+    fireEvent.click(screen.getByTestId('bpmn-fit'))
+    expect(canvas.className).toContain('cn-bpmn-view-canvas--shared')
+    fireEvent.click(screen.getByTestId('bpmn-fit'))
+    expect(canvas.className).not.toContain('cn-bpmn-view-canvas--shared')
+    expect(engine.imported.length).toBe(1)
+  })
+})

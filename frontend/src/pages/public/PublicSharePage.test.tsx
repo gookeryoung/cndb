@@ -86,6 +86,29 @@ describe('PublicSharePage', () => {
     expect(screen.queryByText('白板卡片')).not.toBeInTheDocument()
   })
 
+  it('流程图分享：以只读流程图渲染器展示，不给下载（ADR 0212 P1）', async () => {
+    const bpmn = `<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" id="d1">
+  <bpmn:process id="p1" name="审批流程" />
+</bpmn:definitions>`
+    server.use(
+      http.get(META, () => HttpResponse.json({ title: '公开流程图', has_password: false })),
+      http.get(CONTENT, () =>
+        HttpResponse.json({ title: '公开流程图', updated_at: '2026-10-21T10:00:00Z', content: bpmn, kind: 'bpmn' })),
+    )
+
+    renderPage()
+
+    expect(await screen.findByTestId('share-bpmn-view')).toBeInTheDocument()
+    expect(screen.getByTestId('share-bpmn-badge')).toHaveTextContent('流程图')
+    // 引擎在 jsdom 里起不来（bpmn-js 依赖 SVG 的布局 API），摘要仍按正文统计
+    await waitFor(() => expect(screen.getByTestId('share-bpmn-meta')).toHaveTextContent('1 个流程'))
+    // 分享是只读浏览场景：不提供下载
+    expect(screen.queryByTestId('share-bpmn-download-xml')).not.toBeInTheDocument()
+    // 正文不能被当成 Markdown 渲染
+    expect(screen.queryByText(/bpmn:definitions/)).not.toBeInTheDocument()
+  })
+
   it('Markdown 分享仍走 Markdown 渲染（kind 缺省兼容旧载荷）', async () => {
     server.use(
       http.get(META, () => HttpResponse.json({ title: '旧载荷', has_password: false })),

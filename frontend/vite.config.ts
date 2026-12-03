@@ -2,6 +2,7 @@ import { configDefaults, defineConfig, type Plugin, type TestProjectInlineConfig
 import react from '@vitejs/plugin-react'
 import { visualizer } from 'rollup-plugin-visualizer'
 import postcssLogical from 'postcss-logical'
+import chrome81Compat from './scripts/postcss-chrome81.mjs'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -240,10 +241,14 @@ export default defineConfig(({ mode }) => ({
   },
   // 作者手写的逻辑属性（padding-inline / margin-inline / inset 等）转物理属性；
   // antd 运行时生成的逻辑属性由 ThemeProvider 的 cssinjs transformer 处理（ADR 0026 D2）。
+  // 外部引擎的样式表（bpmn-js，ADR 0212 P1）还带 :focus-visible，主站源码门禁对它是硬失败，
+  // 因此在构建期降级成 :focus —— 与白板沙箱用的是同一份插件（scripts/postcss-chrome81.mjs）。
   css: {
     postcss: {
+      // 顺序有意义：先让 chrome81 把 :focus-visible / inset / 逻辑属性改成物理写法，
+      // postcss-logical 随后只处理它独有的部分（inset-block-start、text-align: start 等）。
       // 默认即 block=top-to-bottom / inline=left-to-right，与项目固定 zh-CN（无 RTL）一致
-      plugins: [postcssLogical()],
+      plugins: [chrome81Compat(), postcssLogical()],
     },
   },
   // dev 预构建与生产构建同口径，避免「dev 能跑、build 报错」的语法差异（ADR 0026 D1）

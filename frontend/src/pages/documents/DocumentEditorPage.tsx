@@ -125,10 +125,17 @@ import type {
 const { Text, Title } = Typography
 
 
-import { formatMeta, isAssetContentType, isSceneContentType } from '@/components/Document/docFormat'
+import {
+  formatMeta,
+  isAssetContentType,
+  isBpmnContentType,
+  isSceneContentType,
+} from '@/components/Document/docFormat'
 
 // 场景（白板）视图按需加载：不参与 Markdown 文档首屏（ADR 0203 / H31）
 const SceneReadonlyView = lazy(() => import('./scene/SceneReadonlyView'))
+// 流程图（BPMN）只读视图同样按需加载：bpmn-js 约 58 KiB gzip，不能进 Markdown 首屏（ADR 0212 / H31）
+const BpmnViewer = lazy(() => import('./bpmn/BpmnViewer'))
 // 编辑态宿主（含 sandbox iframe）：只在白板文档 + 有编辑权时才下载（ADR 0203 P2b）
 const SceneEditorView = lazy(() => import('./scene/SceneEditorView'))
 import { formatSize } from '@/utils/formatSize'
@@ -602,6 +609,33 @@ export default function DocumentEditorPage() {
     },
   })
 
+  /**
+   * 流程图导出（ADR 0212 D7）：P1 只有 XML 一项走服务端。
+   *
+   * SVG / PNG 由浏览器侧的查看器出图（复用查看器自己的 saveSVG / canvas），
+   * 不在这里另开一条请求——服务端不渲染图（ADR 0212 边界 2）。
+   */
+  const exportBpmnMut = useMutation({
+    mutationFn: () =>
+      documentsApi.exportFile(workspaceId, id, 'xml' as unknown as DocumentExportFormat),
+    onSuccess: (blob: Blob) => {
+      const ts = new Date().toISOString().slice(0, 19).replace(/[-:T]/g, '')
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `${docQuery.data?.title || 'diagram'}_${ts}.bpmn`
+      document.body.appendChild(a)
+      a.click()
+      document.body.removeChild(a)
+      URL.revokeObjectURL(url)
+      message.success('已导出')
+    },
+    onError: (err: unknown) => {
+      const detail = err instanceof Error ? err.message.trim() : ''
+      message.error(detail ? `导出失败：${detail}` : '导出失败')
+    },
+  })
+
   /** 设为 / 取消本文档默认排版模板（ADR 0177 C6）：null = 跟随工作区默认 */
   const bindTemplateMut = useMutation({
     mutationFn: (ref: string | null) =>
@@ -655,6 +689,11 @@ export default function DocumentEditorPage() {
     { key: 'scene-scene', icon: <FileTextOutlined />, label: '导出场景 JSON（.excalidraw）' },
   ]
 
+  /** 流程图导出菜单（ADR 0212 P1）：只读态下没有排版模板，也不做 SVG / PNG 服务端导出 */
+  const bpmnExportMenuItems = () => [
+    { key: 'bpmn-xml', icon: <FileTextOutlined />, label: '导出 BPMN XML（.bpmn）' },
+  ]
+
   /** 需求 0182 C4：跳到以本文档为中心的局部图谱（深度 1 跳，前端 BFS，不再打接口） */
   const openGraphFocus = () => {
     if (!doc || doc.is_folder) return
@@ -672,6 +711,11 @@ export default function DocumentEditorPage() {
 
   const runExport = (key: string) => {
     const [format, template] = key.split('::')
+    // 流程图导出（ADR 0212 P1）：P1 只有 XML 一条，走独立 mutation 以免误触发模板 404 重试
+    if (format === 'bpmn-xml') {
+      exportBpmnMut.mutate()
+      return
+    }
     // 白板三态导出（ADR 0203 C14）：走同一端点、不同 format，前端按 blob 类型定扩展名
     if (format.startsWith('scene-')) {
       exportSceneMut.mutate(format.slice('scene-'.length) as SceneExportFormat)
@@ -1342,6 +1386,14 @@ export default function DocumentEditorPage() {
   const isAssetDoc = !!doc && !doc.is_folder && isAssetContentType(doc.content_type)
   // 场景（白板）走只读渲染器而不是 Markdown 编辑器（ADR 0203 P2a）
   const isSceneDoc = !!doc && !doc.is_folder && isSceneContentType(doc.content_type)
+  /**
+   * 流程图（BPMN，ADR 0212 P1）：P1 只做只读查看。
+   *
+   * 正文是 BPMN 2.0 XML，交给 Markdown 编辑器会把它当纯文本毁掉（ADR 0212 I2「格式即契约」）。
+   * P2 才提供浏览器内编辑，因此这里 `editable` 恒为 false：工具栏的编辑 / 草稿 / 提交三组入口
+   * 全部不出现，导出菜单换成 XML 一项。用户要改图，走「下载 XML → 本地工具 → 重新上传」。
+   */
+  const isBpmnDoc = !!doc && !doc.is_folder && isBpmnContentType(doc.content_type)
 
   // 导出模板（ADR 0152）：只读列表，与「个人设置 → 模板」共用缓存；原件族不导出
   const exportTemplatesQuery = useQuery({
@@ -1353,7 +1405,8 @@ export default function DocumentEditorPage() {
   })
   // 并排查看只在桌面编辑态生效：窄屏沿用「编辑 / 预览」页签，查看态仍是纯预览
   // 场景（白板）无 Markdown 编辑态，因此不提供并排查看（ADR 0203 P2a）
-  const splitActive = splitOpen && viewMode === 'edit' && !isAssetDoc && !isSceneDoc && isDesktop
+  const splitActive =
+    splitOpen && viewMode === 'edit' && !isAssetDoc && !isSceneDoc && !isBpmnDoc && isDesktop
   // 两栏作为一组同步滚动（挂在条件渲染之前，避免 hooks 顺序随视图模式变化）
   useSplitScrollSync(splitLeftRef, splitRightRef, splitActive && splitSyncOpen)
 
@@ -1364,7 +1417,8 @@ export default function DocumentEditorPage() {
 
   // 场景（白板）已支持编辑（P2b）：正文是场景 JSON，交给 Markdown 编辑器会直接毁数据（ADR 0203 I2），
   // 因此走独立的沙箱编辑器；双轨制照旧（viewer 提交转 202 修改申请）。
-  const editable = !isSceneDoc || !sceneEngineFailed
+  // 流程图 P1 只读：不给编辑按钮 / 草稿 / 提交（ADR 0212 P1 范围）
+  const editable = !isBpmnDoc && (!isSceneDoc || !sceneEngineFailed)
   /**
    * 白板是否进入编辑态。
    *
@@ -1543,7 +1597,9 @@ export default function DocumentEditorPage() {
             key: 'export',
             icon: <DownloadOutlined />,
             label: '导出',
-            children: isSceneDoc
+            children: isBpmnDoc
+              ? bpmnExportMenuItems()
+              : isSceneDoc
               ? sceneExportMenuItems()
               : [
                   {
@@ -1582,7 +1638,7 @@ export default function DocumentEditorPage() {
             {viewMode === 'view' && <Tag>查看</Tag>}
           </div>
           <Space size={6} wrap>
-            {!isAssetDoc && !doc.is_folder && doc.status !== 'archived' && (
+            {!isAssetDoc && !isBpmnDoc && !doc.is_folder && doc.status !== 'archived' && (
               <Space.Compact size="small">
                 <Button size="small" type={viewMode === 'view' ? 'primary' : 'default'} onClick={() => handleModeChange('view')}>
                   查看
@@ -1597,7 +1653,7 @@ export default function DocumentEditorPage() {
                 </Button>
               </Space.Compact>
             )}
-            {viewMode === 'edit' && !isAssetDoc && (
+            {viewMode === 'edit' && !isAssetDoc && !isBpmnDoc && (
               <Space.Compact size="small">
                 <Button
                   size="small"
@@ -1675,8 +1731,8 @@ export default function DocumentEditorPage() {
                 待提交
               </Tag>
             )}
-            {/* 查看/编辑切换：按钮组连体样式，激活项高亮 */}
-            {!doc.is_folder && !isAssetDoc && doc.status !== 'archived' && (
+            {/* 查看/编辑切换：按钮组连体样式，激活项高亮。流程图 P1 只有只读视图，不给切换 */}
+            {!doc.is_folder && !isAssetDoc && !isBpmnDoc && doc.status !== 'archived' && (
               <Space.Compact data-testid="doc-mode-switch">
                 <Button
                   size="small"
@@ -1802,7 +1858,7 @@ export default function DocumentEditorPage() {
           {!isAssetDoc && (
             <Space.Compact>
               {/* 并排查看（需求 0089）：固定在反链左侧；归档文档只读，不提供 */}
-              {doc.status !== 'archived' && (
+              {doc.status !== 'archived' && !isBpmnDoc && (
                 <IconBtn
                   icon={<SplitCellsOutlined />}
                   label={splitActive ? '退出并排查看' : '并排查看（编辑 + 预览）'}
@@ -1911,10 +1967,12 @@ export default function DocumentEditorPage() {
             trigger={['click']}
             // 展开时刷新候选：模板被删除 / 新增后不必整页刷新（白板无模板，不必重取）
             onOpenChange={open => {
-              if (open && !isSceneDoc) void exportTemplatesQuery.refetch()
+              if (open && !isSceneDoc && !isBpmnDoc) void exportTemplatesQuery.refetch()
             }}
             menu={{
-              items: isSceneDoc
+              items: isBpmnDoc
+                ? bpmnExportMenuItems()
+                : isSceneDoc
                 ? sceneExportMenuItems()
                 : [
                     {
@@ -2061,6 +2119,11 @@ export default function DocumentEditorPage() {
             presenting={assetPresenting}
             onPresentingChange={setAssetPresenting}
           />
+        ) : isBpmnDoc ? (
+          /* 流程图（ADR 0212 P1）：只读查看器；P2 才接入编辑引擎 */
+          <Suspense fallback={<div style={{ padding: 24 }}>加载流程图…</div>}>
+            <BpmnViewer content={content} title={doc.title} />
+          </Suspense>
         ) : isSceneDoc ? (
           /* 白板（ADR 0203 P2b）：编辑态用沙箱 iframe 引擎；查看态 / 引擎不可用用静态 SVG 只读视图 */
           <Suspense fallback={<div style={{ padding: 24 }}>加载白板…</div>}>

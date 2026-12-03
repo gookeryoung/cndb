@@ -63,6 +63,7 @@
     "@tanstack/react-virtual": "^3.14.13",
     "antd": "^6.6.8",
     "axios": "^1.20.0",
+    "bpmn-js": "18.33.1",
     "core-js": "^3.51.0",
     "dayjs": "^1.11.23",
     "echarts": "^6.1.0",

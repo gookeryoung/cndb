@@ -36,6 +36,7 @@ import type { MenuProps } from 'antd'
 import MoveDocumentModal, { moveSummary } from './MoveDocumentModal'
 // 白板（场景）新建时的空白正文（ADR 0203 C2）
 import { createEmptyScene } from './scene/sceneValidate'
+import { createEmptyBpmn } from './bpmn/bpmnDocument'
 import {
   ApartmentOutlined,
   AppstoreOutlined,
@@ -56,6 +57,7 @@ import {
   InfoCircleOutlined,
   LockOutlined,
   MoreOutlined,
+  PartitionOutlined,
   PushpinOutlined,
   SearchOutlined,
   SnippetsOutlined,
@@ -216,8 +218,9 @@ export default function DocumentsPage() {
   // 标题过滤关键词：与侧栏「过滤标题」联动（共享同一关键词，一套 UI 两处生效）
   const [titleKeyword] = useDocTitleFilter()
   const [createOpen, setCreateOpen] = useState(false)
-  // 'scene' = 白板（ADR 0203 C2）：创建时 content_type=scene，正文为空白场景 JSON
-  const [createType, setCreateType] = useState<'doc' | 'folder' | 'scene'>('doc')
+  // 'scene' = 白板（ADR 0203 C2）：创建时 content_type=scene，正文为空白场景 JSON；
+  // 'bpmn' = 正式流程图（ADR 0212 P1）：content_type=bpmn，正文为过一个空流程的 BPMN XML
+  const [createType, setCreateType] = useState<'doc' | 'folder' | 'scene' | 'bpmn'>('doc')
   const [newTitle, setNewTitle] = useState('')
   const [newContent, setNewContent] = useState('')
   // 从内容模板新建（需求 0169 C4）：模板选择弹层
@@ -337,16 +340,25 @@ export default function DocumentsPage() {
           ? override.content
           : createType === 'scene'
             ? createEmptyScene()
-            : createType === 'doc'
-              ? newContent
-              : '',
+            : createType === 'bpmn'
+              ? createEmptyBpmn(newTitle.trim())
+              : createType === 'doc'
+                ? newContent
+                : '',
         // 从模板新建一定是文档：createType 可能残留上一次「新建文件夹」（弹窗取消不复位）
         is_folder: override ? false : createType === 'folder',
         parent_id: parentId,
         // 内容模板的排版模板绑定随「从模板新建」写入文档（ADR 0177 C6）
         export_template_ref: override?.export_template_ref ?? null,
-        // 白板走 scene 体裁（ADR 0203 C2）；文件夹与普通文档保持 markdown 缺省
-        content_type: !override && createType === 'scene' ? 'scene' : 'markdown',
+        // 白板走 scene 体裁（ADR 0203 C2）、流程图走 bpmn 体裁（ADR 0212 P1）；
+        // 文件夹与普通文档保持 markdown 缺省
+        content_type: override
+          ? 'markdown'
+          : createType === 'scene'
+            ? 'scene'
+            : createType === 'bpmn'
+              ? 'bpmn'
+              : 'markdown',
       }),
     onSuccess: (doc, override) => {
       message.success(
@@ -354,14 +366,18 @@ export default function DocumentsPage() {
           ? '文档已创建'
           : createType === 'scene'
             ? '白板已创建'
-            : '文件夹已创建',
+            : createType === 'bpmn'
+              ? '流程图已创建'
+              : '文件夹已创建',
       )
       setCreateOpen(false)
       setTemplatePickerOpen(false)
       setNewTitle('')
       setNewContent('')
       invalidate()
-      if (createType === 'doc' || createType === 'scene' || override) navigate(`/w/${workspaceId}/documents/${doc.id}`)
+      if (createType === 'doc' || createType === 'scene' || createType === 'bpmn' || override) {
+        navigate(`/w/${workspaceId}/documents/${doc.id}`)
+      }
     },
     onError: () => message.error('创建失败'),
   })
@@ -687,7 +703,7 @@ export default function DocumentsPage() {
   const selectableIds = visibleOrder
   const allSelected = selectableIds.length > 0 && selectedIds.length === selectableIds.length
 
-  const openCreate = (type: 'doc' | 'folder' | 'scene') => {
+  const openCreate = (type: 'doc' | 'folder' | 'scene' | 'bpmn') => {
     setCreateType(type)
     setCreateOpen(true)
   }
@@ -1016,6 +1032,7 @@ export default function DocumentsPage() {
     },
     { type: 'divider' },
     { key: 'scene', icon: <HighlightOutlined />, label: '新建白板', onClick: () => openCreate('scene') },
+    { key: 'bpmn', icon: <PartitionOutlined />, label: '新建流程图（BPMN）', onClick: () => openCreate('bpmn') },
     { key: 'folder', icon: <FolderAddOutlined />, label: '新建文件夹', onClick: () => openCreate('folder') },
     { key: 'import', icon: <ImportOutlined />, label: '导入', onClick: () => setFileImportOpen(true) },
     { key: 'export', icon: <ExportOutlined />, label: '导出', onClick: () => setExportOpen(true) },
@@ -1520,6 +1537,12 @@ export default function DocumentsPage() {
                     icon: <SnippetsOutlined />,
                     label: '从模板新建白板',
                     onClick: () => navigate(`/w/${workspaceId}/documents/templates?kind=scene`),
+                  },
+                  {
+                    key: 'bpmn',
+                    icon: <PartitionOutlined />,
+                    label: '新建流程图（BPMN）',
+                    onClick: () => openCreate('bpmn'),
                   },
                 ],
               }}
@@ -2144,7 +2167,15 @@ export default function DocumentsPage() {
 
       {/* 新建弹窗 */}
       <Modal
-        title={createType === 'folder' ? '新建文件夹' : createType === 'scene' ? '新建白板' : '新建文档'}
+        title={
+          createType === 'folder'
+            ? '新建文件夹'
+            : createType === 'scene'
+              ? '新建白板'
+              : createType === 'bpmn'
+                ? '新建流程图'
+                : '新建文档'
+        }
         open={createOpen}
         onCancel={() => setCreateOpen(false)}
         onOk={() => createMut.mutate()}
@@ -2152,7 +2183,15 @@ export default function DocumentsPage() {
       >
         <Space orientation="vertical" style={{ width: '100%' }} size={12}>
           <Input
-            placeholder={createType === 'folder' ? '文件夹名称' : createType === 'scene' ? '白板名称' : '文档标题'}
+            placeholder={
+              createType === 'folder'
+                ? '文件夹名称'
+                : createType === 'scene'
+                  ? '白板名称'
+                  : createType === 'bpmn'
+                    ? '流程图名称'
+                    : '文档标题'
+            }
             value={newTitle}
             onChange={e => setNewTitle(e.target.value)}
             autoFocus
@@ -2171,6 +2210,14 @@ export default function DocumentsPage() {
               showIcon
               title="白板是独立体裁"
               description="白板正文是场景 JSON，不进双链与知识图谱，也不导出为 Markdown / Word / PDF。创建后显示为只读预览（编辑能力在后续版本提供）。"
+            />
+          )}
+          {createType === 'bpmn' && (
+            <Alert
+              type="info"
+              showIcon
+              title="流程图是独立体裁"
+              description="正文是标准 BPMN 2.0 XML，不进双链与知识图谱，也不导出为 Markdown / Word / PDF。当前版本只读查看并支持导出 .bpmn 文件，在本地工具里改完再上传回来。"
             />
           )}
         </Space>
