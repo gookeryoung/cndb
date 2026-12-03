@@ -345,3 +345,29 @@ class TestBpmnChangeRequestDiff:
         assert detail["diff"]["removed"] == 0
         assert "流程图元素" in detail["diff"]["diff"]
         assert "场景" not in detail["diff"]["diff"]
+
+
+class TestBpmnImportConflict:
+    """同名导入不许跨体裁覆盖（ADR 0203 I1 / 0212 I1）: bpmn 与 markdown 不同体裁."""
+
+    def test_import_markdown_with_same_name_does_not_overwrite_bpmn(self, client, auth_headers):
+        wid = _ws(client, auth_headers, "流程图-导入同名")
+        doc = _create(client, auth_headers, wid, "同名", _diagram(), content_type="bpmn")
+
+        # 必须显式 overwrite：默认 rename 分支会在体裁判定之前就把同名项改名，绕开这段逻辑
+        r = client.post(
+            f"/api/v1/workspaces/{wid}/documents/import/files",
+            # 正文不能带一级标题：否则标题取自 H1，同名冲突根本不成立，用例会假绿
+            files=[("files", ("同名.md", "无冲突时会被覆盖的正文".encode(), "text/markdown"))],
+            data={"conflict": "overwrite"},
+            headers=auth_headers,
+        )
+        assert r.status_code == 200, r.text
+        body = r.json()
+        assert body["created"] == 1
+        assert body["documents"][0]["id"] != doc["id"], "同名不同体裁必须改名新增，不能覆盖"
+
+        original = client.get(f"{API.format(wid=wid)}/{doc['id']}/content", headers=auth_headers)
+        assert original.status_code == 200, original.text
+        assert original.json()["kind"] == "bpmn"
+        assert "definitions" in original.json()["content"]

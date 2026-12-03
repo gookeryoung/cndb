@@ -15,10 +15,10 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from cndb.core.errors import BadRequestError
+from cndb.plugins.documents.kinds import kind_of
 from cndb.plugins.documents.models import (
     CHANGE_TYPE_IMPORT,
     CONTENT_TYPE_PPTX,
-    CONTENT_TYPE_SCENE,
     DOC_STATUSES,
     Document,
 )
@@ -395,9 +395,11 @@ def import_files(
                 saved = _save_asset(db, workspace_id, user, store, item, doc, existing, parent, title, status, siblings)
                 outcome = "updated" if existing is not None else "created"
             elif existing is not None:
-                # ADR 0203 P4：场景正文不能被 Markdown 文档覆盖，反之亦然——
-                # 同名但体裁不同时按改名处理（与原件族同一策略，见上方分支）。
-                if (doc.content_type == CONTENT_TYPE_SCENE) != (existing.content_type == CONTENT_TYPE_SCENE):
+                # ADR 0203 I1：同名但体裁不同时按改名处理（与原件族同一策略，见上方分支）。
+                # 判据必须走 kind_of 而不是裸 content_type 比较：每加一个新体裁
+                # （0203 的白板、0212 的正式流程图）都要改一遍比较式，漏一处就是
+                # 「导入同名 Markdown 把白板 / 流程图正文覆盖成文本」。
+                if kind_of(doc.content_type) != kind_of(existing.content_type):
                     title = _next_title(siblings, parent, title)
                     existing = None
                     order = len(siblings.get(parent, {}))
