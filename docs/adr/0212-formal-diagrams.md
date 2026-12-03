@@ -1,6 +1,6 @@
 # ADR 0212: 正式流程图 / 泳道图（BPMN 2.0）与文档轻量图（Mermaid）
 
-Status: Proposed（待评审）
+Status: Accepted（2026-12-03 人工评审通过，按 P1 → P2 → P3 全量实施；P0 spike 与 P1 已落地）
 Date: 2026-12-12
 Related: `src/cndb/plugins/documents/kinds.py`、`src/cndb/plugins/documents/models.py`、`src/cndb/plugins/documents/services/scene/`、`src/cndb/plugins/documents/routers/documents.py`、`frontend/src/pages/documents/DocumentEditorPage.tsx`、`frontend/src/components/Document/docFormat.ts`、`frontend/package.json`、`frontend/scripts/bundle-budget.mjs`、`frontend/scripts/check-browser-compat.mjs`、`THIRD_PARTY_NOTICES.md`、`docs/BUNDLE_BUDGET.md`、`docs/adr/0203-excalidraw-whiteboard.md`
 需求卡片: `docs/requirements/0212-formal-diagrams.md`（需求原文与约束编号的唯一副本）
@@ -148,26 +148,27 @@ Related: `src/cndb/plugins/documents/kinds.py`、`src/cndb/plugins/documents/mod
 | 期 | 状态 | 代码落点 | 测试 | 提交 |
 |---|---|---|---|---|
 | P0 | 已落地 | `docs/adr/0212-formal-diagrams.md`（第 9 节 spike 实测结论） | `docs/adr/0212-formal-diagrams.md`（同节记录的体积 / 兼容 / 离线数据） | 00978f97 |
-| P1 | 未开始 | 计划：`src/cndb/plugins/documents/kinds.py`、`services/bpmn/`、`frontend/src/pages/documents/bpmn/` | 计划：`tests/test_documents_bpmn*.py`、`frontend/src/pages/documents/bpmn/*.test.tsx` | — |
+| P1 | 已落地 | `src/cndb/plugins/documents/services/bpmn/`、`src/cndb/plugins/documents/kinds.py`、`src/cndb/plugins/documents/routers/documents.py`、`frontend/src/pages/documents/bpmn/`、`frontend/scripts/postcss-chrome81.mjs` | `tests/test_documents_bpmn.py`、`tests/test_documents_bpmn_api.py`、`frontend/src/pages/documents/bpmn/BpmnViewer.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.bpmnView.test.tsx` | 0f6805e3 |
 | P2 | 未开始 | 计划：`BpmnEditor.tsx`、`DocumentEditorPage.tsx` | 计划：编辑器 / 保存链路用例 | — |
 | P3 | 未开始 | 计划：`frontend/src/components/Document/MermaidBlock.tsx` | 计划：Mermaid 渲染与降级用例 | — |
 
 ## 交接（会话结束更新）
 
-- 当前阶段：Proposed（2026-12-12 立项；2026-12-03 补 P0 spike 实测结论，待人工评审后转 Accepted）
-- 下一步：P0 spike 已完成（见第 9 节，结论「有条件通过」）。转 Accepted 后按 P1 → P2 → P3 实施，P1 开工前先补第 9 节列出的三项前置（主站接 postcss 降级链 / 3 个 polyfill / mermaid 953 KB 预算）
-- 已知坑：① bpmn-js / Mermaid 的浏览器兼容与体积必须先量，不能用「本地能跑」代替 `check-browser-compat` / `bundle:budget`；② 发布顺序必须后端先、前端后，否则旧前端会把 `bpmn` 当未知体裁只读（这是 fail-safe，不是 bug）；③ BPMN XML 绝不能解析外部实体；④ 导出 SVG 必须是白名单消毒后的产物；⑤ Mermaid 禁止 `securityLevel: 'loose'`。
+- 当前阶段：Accepted（2026-12-03 人工评审通过，按 P1 → P2 → P3 全量实施；P0 spike 与 P1 已落地，P2 / P3 未开工）
+- 下一步：P2（BPMN 编辑模式：Modeler、保存草稿 / 提交、修改申请摘要），开工前把 §7 的 P2 行按实际落点细化；P3（Mermaid 代码块）独立成期，Mermaid 按 953 KB gzip 单列 bundle 预算（见第 9 节）
+- P1 收口记录（后端 0f6805e3 + 前端 ed02612e）：第 9 节列出的三项前置已全部兑现 —— ① 降级插件提到 `frontend/scripts/postcss-chrome81.mjs` 并由主站 `frontend/vite.config.ts` 与 scene-app 共用，`make check-build` 的 `[compat] Chromium 81 静态兼容检查通过（0 warning）` 实测确认 bpmn 官方 CSS 的 4 处 `:focus-visible` 已被降级；② `frontend/src/pages/documents/bpmn/bpmnPolyfills.ts` 在 effect 里先于引擎加载，垫片 chunk 实测 8.19 KiB gzip；③ 查看器 56.42 KiB + 样式 6.33 KiB 已按两个 bundle-budget 条目单列（Mermaid 预算随 P3 追加）
+- 已知坑：⑥ 查看器被 Vite 单独分块成 `NavigatedViewer-*.js`，而宿主编排 `BpmnViewer-*.js` 只有约 2 KiB —— bundle-budget 必须按 `assetPattern: NavigatedViewer-.*\.js` 计量，指到 `BpmnViewer.tsx` 会量错对象；① bpmn-js / Mermaid 的浏览器兼容与体积必须先量，不能用「本地能跑」代替 `check-browser-compat` / `bundle:budget`；② 发布顺序必须后端先、前端后，否则旧前端会把 `bpmn` 当未知体裁只读（这是 fail-safe，不是 bug）；③ BPMN XML 绝不能解析外部实体；④ 导出 SVG 必须是白名单消毒后的产物；⑤ Mermaid 禁止 `securityLevel: 'loose'`。
 
 ## 决策记录（唯一决策台账）
 
 | # | 议题 | 结论 | 依据 | 被否决项（及理由） | 代码落点 |
 |---|---|---|---|---|---|
-| D1 | 正式图主方案 | bpmn-js（BPMN 2.0） | 标准语义、池 / 泳道原生、MIT、可离线、XML 可互操作 | draw.io：10 MB+ / iframe；PlantUML：JRE；GoJS：商业；JointJS：语义自建 | `frontend/src/pages/documents/bpmn/`（计划） |
-| D2 | 存储格式 | BPMN 2.0 XML 文本，存版本正文 | 可 diff、可导出、可被外部工具打开；复用文档模型零迁移 | 自定义 JSON：锁死前端库；数据库图模型：迁移与备份成本高 | `services/bpmn/`（计划） |
+| D1 | 正式图主方案 | bpmn-js（BPMN 2.0） | 标准语义、池 / 泳道原生、MIT、可离线、XML 可互操作 | draw.io：10 MB+ / iframe；PlantUML：JRE；GoJS：商业；JointJS：语义自建 | `frontend/src/pages/documents/bpmn/BpmnViewer.tsx` |
+| D2 | 存储格式 | BPMN 2.0 XML 文本，存版本正文 | 可 diff、可导出、可被外部工具打开；复用文档模型零迁移 | 自定义 JSON：锁死前端库；数据库图模型：迁移与备份成本高 | `src/cndb/plugins/documents/services/bpmn/` |
 | D3 | 文档内轻量图 | Mermaid 代码块（白名单图类型） | 文本可评审、体积小、与 Markdown 天然融合 | 再嵌一个画布编辑器：成本高、与 BPMN 重叠 | `MermaidBlock.tsx`（计划） |
-| D4 | 是否替换 Excalidraw | 不替换，新增 `kind` 并列 | 自由白板与正式图受众不同；替换会破坏存量 scene 数据 | 把 Excalidraw 改造为 BPMN：无标准语义、改造成本不可控 | `kinds.py`（计划） |
-| D5 | 校验位置 | 服务端权威 + 前端即时提示 | 与 scene D4 同口径；坏数据不进版本链 | 只做前端校验：可绕过 | `services/bpmn/validate.py`（计划） |
-| D6 | XML 安全 | 禁 DOCTYPE / ENTITY，限 2 MiB | 防 XXE / 实体膨胀 | 允许 DTD：无业务必要、风险高 | `services/bpmn/limits.py`（计划） |
-| D7 | 导出格式 | xml / svg / png；md / docx / pdf 400 | 正式图不是线性文本；SVG 白名单消毒后返回 | 转 PNG 再嵌 Word：丢失语义且实现重 | `routers/documents.py`（计划） |
-| D8 | 体积与兼容 | 编辑器 / 查看器 / Mermaid 各自 lazy chunk；P0 实测：查看器 58 KB gzip、编辑器 170 KB gzip、Mermaid 953 KB gzip（单图类型不降体积，须单列预算） | H31 首屏体积 + Chrome 81 基线；数据见第 9 节 | 静态引入：首屏回退，CI 必红；按图类型懒加载估算 Mermaid：实测静态闭包即全量 952.5 KB | `frontend/src/pages/documents/bpmn/`（计划） |
-| D9 | 部署形态 | 纯前端依赖，无新服务 | 离线包 / 容器 / Windows 一致；不引 JRE / 外部渲染 | Sidecar 渲染服务：运维与安全面变大 | `frontend/package.json`（计划） |
+| D4 | 是否替换 Excalidraw | 不替换，新增 `kind` 并列 | 自由白板与正式图受众不同；替换会破坏存量 scene 数据 | 把 Excalidraw 改造为 BPMN：无标准语义、改造成本不可控 | `src/cndb/plugins/documents/kinds.py` |
+| D5 | 校验位置 | 服务端权威 + 前端即时提示 | 与 scene D4 同口径；坏数据不进版本链 | 只做前端校验：可绕过 | `src/cndb/plugins/documents/services/bpmn/validate.py` |
+| D6 | XML 安全 | 禁 DOCTYPE / ENTITY，限 2 MiB | 防 XXE / 实体膨胀 | 允许 DTD：无业务必要、风险高 | `src/cndb/plugins/documents/services/bpmn/limits.py` |
+| D7 | 导出格式 | xml / svg / png；md / docx / pdf 400 | 正式图不是线性文本；SVG 白名单消毒后返回 | 转 PNG 再嵌 Word：丢失语义且实现重 | `src/cndb/plugins/documents/routers/documents.py` |
+| D8 | 体积与兼容 | 编辑器 / 查看器 / Mermaid 各自 lazy chunk；P0 实测：查看器 58 KB gzip、编辑器 170 KB gzip、Mermaid 953 KB gzip（单图类型不降体积，须单列预算） | H31 首屏体积 + Chrome 81 基线；数据见第 9 节 | 静态引入：首屏回退，CI 必红；按图类型懒加载估算 Mermaid：实测静态闭包即全量 952.5 KB | `frontend/src/pages/documents/bpmn/` |
+| D9 | 部署形态 | 纯前端依赖，无新服务 | 离线包 / 容器 / Windows 一致；不引 JRE / 外部渲染 | Sidecar 渲染服务：运维与安全面变大 | `frontend/package.json` |
