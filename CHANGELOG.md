@@ -4,6 +4,7 @@
 
 ## [未发布]
 ### 测试
+- e2e 关联图结构视图改用本轮字段 id 定位关系线，重试不再被同名字段带偏
 - e2e 关联图用例不再重复读同一次导航的响应体（曾偶发 `No resource with given identifier found`）
 
 ## 历史版本

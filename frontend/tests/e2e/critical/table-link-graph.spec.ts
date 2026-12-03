@@ -30,6 +30,8 @@ let wid: number;
 let token: string;
 let sourceId: number;
 let targetId: number;
+/** 本轮那条关联字段（= 结构视图里那条关系线的 id） */
+let linkFieldId: number;
 
 // 串行：关联图是工作区级视图，beforeAll 只建一轮数据；并行 worker 各建一套会互相改总数。
 test.describe.configure({ timeout: 150_000, mode: "serial" });
@@ -59,6 +61,7 @@ test.beforeAll(async ({ request }: { request: APIRequestContext }) => {
         { name: "所属目标", field_type: "link", config: { target_table_id: targetId } },
     );
     expect(field.status, JSON.stringify(field.body)).toBe(201);
+    linkFieldId = (field.body as { id: number }).id;
 });
 
 type LinkGraphPayload = {
@@ -248,12 +251,12 @@ test("默认进入结构视图：表卡片列出字段（带类型标签）与�
     await expect(sourceCard).toContainText("关联");
 
     // 关系线画出来了（SVG path），标签带字段名 + 基数。
-    // 注意不能取 `lines.first()`：seed 数据里本工作区已有别的关联线（如「所属项目 · 1:1」），
-    // 顺序取决于表顺序而非本轮新建的边，必须按字段名定位本轮那条。
-    const lines = page.locator('[data-testid="table-graph-schema-lines"] g');
-    await expect(lines.first()).toBeVisible({ timeout: 20_000 });
-    await expect(lines.filter({ hasText: "所属目标" })).toHaveCount(1);
-    await expect(lines.filter({ hasText: "所属目标" }).first()).toContainText("所属目标");
+    // 注意不能取 `lines.first()`，也不能按字段名计数：seed 数据里本工作区已有别的关联线
+    // （如「所属项目 · 1:1」），而且失败重试会再建一套同名字段，按名字过滤的条数会随重试
+    // 从 1 变成 2 / 3（2026-12-03 CI 就是这样转红）。用本轮的字段 id 精确定位那一条。
+    const line = page.getByTestId(`table-graph-schema-line-${linkFieldId}`);
+    await expect(line).toBeVisible({ timeout: 20_000 });
+    await expect(line).toContainText("所属目标");
 });
 
 test("结构视图与概览视图可互相切换（URL 即状态）", async ({ page }) => {
@@ -301,12 +304,10 @@ test("结构视图：卡片可收起，关系线走正交折线且不消失", as
     const card = page.getByTestId(`table-graph-schema-card-${sourceId}`);
     await expect(card).toHaveAttribute("data-collapsed", "false", { timeout: 20_000 });
 
-    // 关系线只走直线 / 折线：path 里不能出现贝塞尔段（用户要求「不要曲线」）
-    const graphLine = page
-        .getByTestId("table-graph-schema-lines")
-        .locator("g")
-        .filter({ hasText: "所属目标" })
-        .first();
+    // 关系线只走直线 / 折线：path 里不能出现贝塞尔段（用户要求「不要曲线」）。
+    // 用本轮字段 id 定位，别按字段名过滤：重试留下的历史数据里也有同名字段。
+    const graphLine = page.getByTestId(`table-graph-schema-line-${linkFieldId}`);
+    await expect(graphLine).toHaveCount(1);
     const d = await graphLine.locator("path").first().getAttribute("d");
     expect(d).toBeTruthy();
     expect(d).not.toMatch(/[CcQqSsTtAa]/);
