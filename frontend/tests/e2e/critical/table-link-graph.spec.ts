@@ -91,6 +91,26 @@ async function openGraph(page: Page, query = ""): Promise<LinkGraphPayload> {
     return payload;
 }
 
+/**
+ * 重新进入概览页，只等画布就绪，**不读响应体**。
+ *
+ * `openGraph()` 每次都要 `response.json()`，而同一条用例里第二次进页面时，前一次
+ * 导航的响应体可能已经被浏览器丢弃，`json()` 会抛
+ * `Protocol error (Network.getResponseBody): No resource with given identifier found`
+ * ——2026-12-03 的 CI 就是这样偶发红了一次（同一提交本地跑全绿）。
+ * 只用载荷做断言时才需要读体；「刷新后数据还在」这类用例关心的是 DOM 状态。
+ */
+async function reopenGraph(page: Page): Promise<void> {
+    const graphResponse = page.waitForResponse(
+        (r) => r.url().includes(`/workspaces/${wid}/tables/link-graph`) && r.status() === 200,
+        { timeout: 30_000 },
+    );
+    await page.goto(`/w/${wid}/tables/graph?view=overview`);
+    // 只为确认请求已发生，不等 body
+    await graphResponse;
+    await expect(page.getByTestId("table-graph-canvas")).toBeVisible({ timeout: 20_000 });
+}
+
 /** 画布里的节点标签（每个已渲染节点一条，力导向布局落位后才有） */
 function graphLabels(page: Page) {
     return page.locator('[data-testid="table-graph-canvas"] svg text');
@@ -336,7 +356,7 @@ test("P2：备注写进数据库，刷新页面后仍在（ADR 0187 P2）", asyn
     await expect(page.getByText("已保存备注")).toBeVisible({ timeout: 20_000 });
 
     // 刷新重进：备注来自后端载荷（`tables_graphnode`），不是页面内存
-    await openGraph(page);
+    await reopenGraph(page);
     await expectLabel(page, sourceName);
     await graphLabels(page).filter({ hasText: sourceName }).first().click();
     await expect(page.getByTestId("table-graph-note-input")).toHaveValue(memo, { timeout: 20_000 });

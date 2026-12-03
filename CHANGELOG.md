@@ -3,6 +3,8 @@
 遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
 ## [未发布]
+### 测试
+- e2e 关联图用例不再重复读同一次导航的响应体（曾偶发 `No resource with given identifier found`）
 
 ## 历史版本
 
