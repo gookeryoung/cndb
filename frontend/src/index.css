@@ -510,6 +510,63 @@ body {
   outline-offset: 1px;
 }
 
+/* ─────────────── Mermaid 图块（ADR 0212 P3）───────────────
+ * 正文里的 ```mermaid 围栏换成只读 SVG。容器与代码块同一套 --cn-* token，
+ * 图本身由 Mermaid 生成（主题 base、字体 inherit），这里只管留白与边框。 */
+.cn-mermaid-block {
+  margin: var(--cn-space-lg) 0;
+  border: 1px solid var(--cn-border);
+  border-radius: var(--cn-radius-lg);
+  background: var(--cn-bg-container);
+  overflow: hidden;
+}
+
+.cn-mermaid-head {
+  display: flex;
+  align-items: center;
+  gap: var(--cn-space-md);
+  padding: var(--cn-space-xs) var(--cn-space-lg);
+  border-bottom: 1px solid var(--cn-border);
+}
+
+.cn-mermaid-badge {
+  font-size: var(--cn-text-xs);
+  font-weight: var(--cn-weight-semibold);
+  letter-spacing: 0.02em;
+  color: var(--cn-text-secondary);
+}
+
+.cn-mermaid-body {
+  padding: var(--cn-space-lg);
+  overflow-x: auto;
+  text-align: center;
+}
+
+/* Mermaid 产出的 svg 自带 max-width:100%，这里只保证高 DPI 下不模糊 */
+.cn-mermaid-body svg {
+  max-width: 100%;
+  height: auto;
+}
+
+.cn-mermaid-source {
+  margin: var(--cn-space-sm) 0 0;
+  padding: var(--cn-space-sm) var(--cn-space-md);
+  border: 1px solid var(--cn-border);
+  border-radius: var(--cn-radius-sm);
+  background: var(--cn-bg-subtle);
+  font-family: var(--cn-font-mono);
+  font-size: var(--cn-text-sm);
+  line-height: 1.6;
+  overflow-x: auto;
+}
+
+.cn-mermaid-failed-reason {
+  margin-bottom: var(--cn-space-xs);
+  font-family: var(--cn-font-mono);
+  font-size: var(--cn-text-sm);
+  color: var(--cn-text-secondary);
+}
+
 .cn-codeblock-pre {
   margin: 0;
   padding: var(--cn-space-lg) var(--cn-space-xl);

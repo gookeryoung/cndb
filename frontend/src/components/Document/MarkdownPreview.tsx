@@ -9,6 +9,8 @@ import '@/compat/polyfills'
 import { memo, useMemo } from 'react'
 import ReactMarkdown, { defaultUrlTransform } from 'react-markdown'
 import CodeBlock from './CodeBlock'
+import MermaidBlock from './MermaidBlock'
+import { isMermaidLanguage } from './mermaidFence'
 import DocumentImage from './DocumentImage'
 import { FILE_REF_PREFIX } from './imageRef'
 import remarkGfm from 'remark-gfm'
@@ -96,8 +98,11 @@ const mdComponents = {
     const raw = String(children)
     const isBlock = /language-/.test(className ?? '') || raw.includes('\n')
     if (isBlock) {
-      // 围栏代码块交给 CodeBlock：语言标签 + 复制按钮 + 词法高亮
       const language = /language-([\w+#.-]+)/.exec(className ?? '')?.[1] ?? null
+      // Mermaid 围栏换成图（ADR 0212 P3）：与 CodeBlock 同级替换，非 mermaid 语言不受影响
+      if (isMermaidLanguage(language))
+        return <MermaidBlock code={raw} language={language} />
+      // 其余围栏代码块交给 CodeBlock：语言标签 + 复制按钮 + 词法高亮
       return <CodeBlock code={raw} language={language} />
     }
     return (

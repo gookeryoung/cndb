@@ -15,15 +15,11 @@ import publicShareApi from '@/api/publicShare'
 import RefWidthControl from './RefWidthControl'
 import { saveChartImage, CHART_IMAGE_FORMATS, type ChartImageFormat } from './chartImageSave'
 import { chartBlockErrorText, type ChartBlock, type ChartBlockSpec } from './chartBlock'
+import { sanitizeSvg } from './svgSanitize'
 import { DEFAULT_REF_WIDTH, parseRefWidth } from './refWidth'
 
-/** 防御性清洗：后端产出不含脚本，仍去掉 `<script>` 与行内事件属性 */
-export function sanitizeSvg(svg: string): string {
-  return svg
-    .replace(/<script[\s\S]*?<\/script>/gi, '')
-    .replace(/\son[a-z]+\s*=\s*"[^"]*"/gi, '')
-    .replace(/\son[a-z]+\s*=\s*'[^']*'/gi, '')
-}
+/** 防御性清洗：实现与 Mermaid 图块共用一份（见 svgSanitize.ts），此处保留再导出不破坏既有引用 */
+export { sanitizeSvg } from './svgSanitize'
 
 /** 定义指纹（仅用于渲染缓存键，规则：字段固定顺序的 JSON） */
 function specCacheKey(spec: ChartBlockSpec | null): string {
