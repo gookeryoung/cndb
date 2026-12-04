@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from fastapi import HTTPException, status
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from cndb.plugins.workspaces.models import (
@@ -129,13 +130,21 @@ def grant_viewer_members(db: Session, link: WorkspaceLink) -> tuple[list[int], l
     for user_id in audience:
         if user_id in existing:
             continue
-        db.add(
-            WorkspaceMember(
-                workspace_id=link.source_workspace_id,
-                user_id=user_id,
-                role=WorkspaceRole.VIEWER,
-            )
-        )
+        # 唯一键 (workspace_id, user_id) 上的竞争：同一用户可能同时被另一条链接批准、
+        # 或「查询 existing → 写入」之间被别人加进工作区。用 savepoint 吞掉这一行冲突，
+        # 不让整个批准事务 500（2026-12-02 CI 的 E2E 实红：approve 返回 500）。
+        try:
+            with db.begin_nested():
+                db.add(
+                    WorkspaceMember(
+                        workspace_id=link.source_workspace_id,
+                        user_id=user_id,
+                        role=WorkspaceRole.VIEWER,
+                    )
+                )
+        except IntegrityError:
+            # 已是成员（并发写入抢先一步）：不重复创建，也不计入 created（撤回时不误删）
+            continue
         created.append(user_id)
     return audience, created
 

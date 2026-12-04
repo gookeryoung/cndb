@@ -3,6 +3,9 @@
 遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
 ## [未发布]
+### 修复
+- 修工作区链接批准在成员唯一键竞争下报 500：`grant_viewer_members` 用 savepoint 吞掉单行冲突，且不把已存在成员计入 `created_member_ids`（撤回不误删他人身份），补回归测试。
+
 
 ## 历史版本
 

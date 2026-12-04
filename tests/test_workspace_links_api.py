@@ -590,3 +590,45 @@ class TestBatchMembers:
         items = [{"username": f"bulk_{i}", "role": "viewer"} for i in range(201)]
         r = client.post(f"{WS}/{env.consumer.id}/members/batch", json={"items": items}, headers=auth)
         assert r.status_code == 400
+
+
+class TestApproveRace:
+    """批准链接时的成员唯一键竞争（2026-12-02 CI E2E 实红回归）.
+
+    同一受众用户可能已被另一条链接批准、或恰好被别人加进源工作区；
+    `grant_viewer_members` 必须吞掉这一行冲突（不再 500），且不把该用户计入
+    `created_member_ids`（撤回时不会误删别人的成员身份）。
+    """
+
+    def test_approve_is_idempotent_when_audience_already_member(self, client, db, env):
+        # 先把消费方成员直接加进源工作区（模拟「已通过别的链接加入」）
+        db.add(
+            WorkspaceMember(
+                workspace_id=env.source.id,
+                user_id=env.consumer_member.id,
+                role=WorkspaceRole.VIEWER,
+            )
+        )
+        db.commit()
+
+        link = _apply(client, env, _login(client, env.consumer_owner.username))
+        src_auth = _login(client, env.source_owner.username)
+        r = client.post(
+            f"{LINKS.format(wid=env.source.id)}/{link['id']}/approve",
+            json={},
+            headers=src_auth,
+        )
+        assert r.status_code == 200, r.text
+        body = r.json()
+        # 该用户早已是成员 → 不计入 created（撤回只删链接自己建的）
+        assert env.consumer_member.id not in (body.get("created_member_ids") or [])
+        # 成员行没有因唯一键冲突而重复 / 报错
+        rows = (
+            db.query(WorkspaceMember)
+            .filter(
+                WorkspaceMember.workspace_id == env.source.id,
+                WorkspaceMember.user_id == env.consumer_member.id,
+            )
+            .all()
+        )
+        assert len(rows) == 1
