@@ -99,3 +99,33 @@ test.describe("密码管理", () => {
         }
     });
 });
+
+// ── ADR 0216：微信登录 / 绑定的入口可见性（真实扫码需要微信开放平台，e2e 只验降级与入口）──
+
+test("未配置微信时登录页不出现扫码入口，设置页「账号安全」给出未启用说明", async ({ browser }) => {
+    // 默认 e2e 环境不配置 WECHAT_*：功能整体关闭（C7）
+    // 本文件其它用例都带配置好的 storageState（已登录），登录页需要独立的未登录上下文
+    // 显式传 baseURL 与空 storageState：newContext 不继承 config 的 baseURL，
+    // 且必须真的无登录态（不能靠清 localStorage 模拟）
+    const anon = await browser.newContext({
+        baseURL: test.info().project.use.baseURL,
+        storageState: { cookies: [], origins: [] },
+    });
+    const anonPage = await anon.newPage();
+    await anonPage.goto("/login");
+    await expect(anonPage.getByPlaceholder("用户名或邮箱")).toBeVisible({ timeout: 30_000 });
+    // 模式探测落地后仍不应出现按钮（未配置 = 整块不渲染）
+    await anonPage.waitForTimeout(1_000);
+    await expect(anonPage.getByTestId("wechat-login-btn")).toHaveCount(0);
+    await anon.close();
+
+    // 已登录用户：设置页「账号安全」显示未启用说明与运维提示，且没有绑定按钮
+    const admin = await sessionAs(browser, "admin", "admin1234");
+    await admin.page.goto("/home");
+    await admin.page.getByTestId("user-menu-trigger").click();
+    await admin.page.getByRole("menuitem", { name: /个人设置/ }).click();
+    await admin.page.getByRole("tab", { name: /账号安全/ }).click();
+    await expect(admin.page.getByTestId("wechat-disabled")).toBeVisible({ timeout: 20_000 });
+    await expect(admin.page.getByTestId("wechat-bind")).toHaveCount(0);
+    await admin.close();
+});

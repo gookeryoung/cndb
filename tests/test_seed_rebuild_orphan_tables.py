@@ -133,6 +133,9 @@ class TestSeedRebuildOrphanTables:
         # 标准表重建
         assert "accounts_user" in tables
         assert "tables_datatable" in tables
+        # ADR 0216：微信绑定 / state 是**现行**模型表，必须随 seed 重建（旧 wechat_accounts 才是残留）
+        assert "auth_wechat_binding" in tables
+        assert "auth_wechat_state" in tables
         assert "alembic_version" in tables
 
         con = sqlite3.connect(legacy_db_env)

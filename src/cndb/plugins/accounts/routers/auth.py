@@ -347,6 +347,8 @@ def change_password(
         raise HTTPException(status_code=400, detail="新密码不能与当前密码相同")
 
     current_user.hashed_password = hash_password(payload.new_password)
+    # 用户自己设过密码 → 具备「可用的密码登录方式」（ADR 0216 I4：解绑微信的前提）
+    current_user.password_set = True
     current_user.token_version = int(current_user.token_version or 0) + 1
     db.commit()
     revoked = session_service.revoke_all(db, current_user.id, reason="password_changed")

@@ -168,6 +168,20 @@ class Settings(BaseSettings):
     LOGIN_MAX_FAILURES: int = 5
     LOGIN_WINDOW_SECONDS: int = 300
 
+    # ── 微信登录（ADR 0216）─────────────────────────────────
+    # 走开放平台「网站应用」扫码授权；三项任一为空 = 功能整体关闭（端点 501、前端不渲染入口）。
+    # WECHAT_REDIRECT_URI 必须与开放平台后台登记的地址**完全一致**（含协议与路径），
+    # 否则换码会返回 401 且错误信息不可读。
+    WECHAT_APP_ID: str = ""
+    WECHAT_APP_SECRET: str = ""
+    WECHAT_REDIRECT_URI: str = ""
+    # 未绑定的微信是否允许自动建号：默认关闭（企业内网「陌生扫码即得账号」是安全事件，ADR 0216 D3）
+    WECHAT_AUTO_REGISTER: bool = False
+    # state 有效期（秒）：一次性、落库（ADR 0216 D6）
+    WECHAT_STATE_TTL_SECONDS: int = 600
+    # 换码节流：同一 IP 每分钟最多换码次数（防 code 爆破；与密码限流互不影响）
+    WECHAT_EXCHANGE_MAX_PER_MINUTE: int = 20
+
     # 导入任务单阶段超时（秒）：解析/校验/执行任一阶段超时即判失败并给出可读原因，
     # 避免"进度卡在 5% 且无报错"（历史上 WPS 导出文件的虚假行范围会触发）
     IMPORT_TASK_TIMEOUT_SECONDS: int = 600

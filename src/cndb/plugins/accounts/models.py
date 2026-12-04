@@ -11,6 +11,7 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Any
 
+import sqlalchemy as sa
 from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -75,6 +76,10 @@ class User(TimestampMixin, Base):
     phone: Mapped[str | None] = mapped_column(String(32), nullable=True)
     nickname: Mapped[str] = mapped_column(String(150), nullable=False, default="")
     hashed_password: Mapped[str] = mapped_column(String(255), nullable=False)
+    # 用户是否**自己设置过**密码（ADR 0216 I4）：微信自动建号的账号写入随机哈希，
+    # 但用户不知道明文，不能算「可用的登录方式」；改密成功后才置 True。
+    # 存量用户默认 True（server_default），不影响既有登录。
+    password_set: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=sa.true())
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     is_superuser: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     # 令牌代次：改密 / 管理员强制下线时 +1，使已签发的 access token 立即失效
@@ -182,4 +187,67 @@ class UserAuditLog(TimestampMixin, Base):
         return f"UserAuditLog(id={self.id}, action={self.action!r}, actor_id={self.actor_id}, target={self.target_user_id})"
 
 
-__all__ = ["DEFAULT_LANDING_ORDER", "User", "UserAuditLog", "UserRole"]
+class WechatBinding(TimestampMixin, Base):
+    """微信身份与账号的绑定（ADR 0216 I2）.
+
+    一个 ``openid`` 只对应一个账号（唯一约束），一个账号最多一条绑定（``user_id`` 唯一）。
+    不做多微信绑定、不做账号合并（ADR 0216 D4）。
+
+    ``session_key`` **刻意不建列**（I5）：本期不需要解密微信数据，微信侧令牌一律不落库。
+    """
+
+    __tablename__ = "auth_wechat_binding"
+    __table_args__ = (
+        sa.UniqueConstraint("user_id", name="uq_auth_wechat_binding_user"),
+        sa.UniqueConstraint("openid", name="uq_auth_wechat_binding_openid"),
+        {"extend_existing": True},
+    )
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("accounts_user.id", ondelete="CASCADE"), index=True, nullable=False)
+    openid: Mapped[str] = mapped_column(String(64), nullable=False)
+    # 开放平台同一主体下的多应用统一身份；本期只存不判权
+    unionid: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+    nickname: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    avatar_url: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    # 来源：bind = 用户主动绑定；auto_register = 自动建号时写入（ADR 0216 C2 / D9）
+    source: Mapped[str] = mapped_column(String(16), nullable=False, default="bind")
+    last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    def __repr__(self) -> str:  # pragma: no cover - 调试辅助
+        return f"WechatBinding(user_id={self.user_id}, source={self.source!r})"
+
+
+class WechatState(TimestampMixin, Base):
+    """微信 OAuth 的 ``state``（ADR 0216 D6 / C6）.
+
+    一次性 + 10 分钟有效期 + 与用途 / 用户绑定。落库而不是放内存：
+    多副本部署下进程内字典不可靠，且「用过即废」需要原子更新。
+    """
+
+    __tablename__ = "auth_wechat_state"
+    __table_args__ = (
+        sa.UniqueConstraint("state", name="uq_auth_wechat_state_state"),
+        {"extend_existing": True},
+    )
+
+    state: Mapped[str] = mapped_column(String(64), nullable=False)
+    # login = 登录用途（不需要登录态）；bind = 绑定用途（必须登录，且 user_id 必填）
+    purpose: Mapped[str] = mapped_column(String(16), nullable=False)
+    user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("accounts_user.id", ondelete="CASCADE"), index=True, nullable=True
+    )
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    def __repr__(self) -> str:  # pragma: no cover - 调试辅助
+        return f"WechatState(purpose={self.purpose!r}, user_id={self.user_id})"
+
+
+__all__ = [
+    "DEFAULT_LANDING_ORDER",
+    "User",
+    "UserAuditLog",
+    "UserRole",
+    "WechatBinding",
+    "WechatState",
+]

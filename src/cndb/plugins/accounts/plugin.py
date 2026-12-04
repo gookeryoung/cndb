@@ -16,6 +16,7 @@ from fastapi import APIRouter
 from cndb.plugins.accounts.routers.auth import router as auth_router
 from cndb.plugins.accounts.routers.preferences import router as preferences_router
 from cndb.plugins.accounts.routers.users import router as users_router
+from cndb.plugins.accounts.routers.wechat import router as wechat_router
 from cndb.plugins.base import PluginBase
 
 
@@ -34,7 +35,9 @@ class AccountsPlugin(PluginBase):
 
     @override
     def register_routes(self, router: APIRouter) -> None:
-        """注册 auth + preferences + users 路由（大模型配置已迁到 llm 插件，ADR 0020）."""
+        """注册 auth / wechat / preferences / users 路由（大模型配置已迁到 llm 插件，ADR 0020）."""
         router.include_router(auth_router)
+        # 微信登录 / 绑定（ADR 0216）：前缀 /auth/wechat，与 auth 并列
+        router.include_router(wechat_router)
         router.include_router(preferences_router)
         router.include_router(users_router)

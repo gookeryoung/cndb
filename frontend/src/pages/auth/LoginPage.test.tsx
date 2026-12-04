@@ -36,6 +36,42 @@ async function fillAndSubmit(login: string, password: string) {
   fireEvent.click(screen.getByRole('button', { name: /^登\s*录$/ }))
 }
 
+describe('LoginPage 微信登录入口（ADR 0216 C4）', () => {
+  it('未配置微信时不渲染扫码按钮（不给点了报错的按钮）', async () => {
+    server.use(
+      http.get('/api/v1/accounts/auth/wechat/mode', () =>
+        HttpResponse.json({ enabled: false, auto_register: false, redirect_uri: '' }),
+      ),
+    )
+    renderLogin()
+    // 等模式探测落地（表单已渲染即可）
+    expect(await screen.findByPlaceholderText('用户名或邮箱')).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByTestId('wechat-login-btn')).not.toBeInTheDocument())
+  })
+
+  it('配置齐全时显示「微信扫码登录」', async () => {
+    server.use(
+      http.get('/api/v1/accounts/auth/wechat/mode', () =>
+        HttpResponse.json({ enabled: true, auto_register: false, redirect_uri: 'https://x/cb' }),
+      ),
+    )
+    renderLogin()
+    expect(await screen.findByTestId('wechat-login-btn')).toHaveTextContent('微信扫码登录')
+  })
+
+  it('?wechat=not_bound 时给出「先密码登录再绑定」的引导', async () => {
+    renderProviders(
+      <Routes>
+        <Route path="/login" element={<LoginPage />} />
+      </Routes>,
+      { route: '/login?wechat=not_bound' },
+    )
+    const hint = await screen.findByTestId('wechat-not-bound-hint')
+    expect(hint).toHaveTextContent('该微信还没有绑定账号')
+    expect(hint).toHaveTextContent('账号安全')
+  })
+})
+
 describe('LoginPage 登录', () => {
   it('必填校验：空表单提交显示错误提示', async () => {
     renderLogin()

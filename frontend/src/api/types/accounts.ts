@@ -194,3 +194,28 @@ export interface FavoriteViewSummary {
   workspace_name: string
   updated_at: string | null
 }
+
+/** 微信登录功能探测（ADR 0216）——不含任何密钥，只说明是否启用与是否自动建号. */
+export interface WechatMode {
+  enabled: boolean
+  auto_register: boolean
+  redirect_uri: string
+}
+
+/** 微信授权 URL（登录 / 绑定共用形态）：前端据此渲染二维码或跳转. */
+export interface WechatAuthorizeUrl {
+  authorize_url: string
+  state: string
+}
+
+/** 当前用户的微信绑定状态（未绑定只有 bound/enabled）. */
+export interface WechatBinding {
+  bound: boolean
+  enabled: boolean
+  nickname?: string
+  avatar_url?: string
+  /** bind = 用户主动绑定；auto_register = 微信自动建号时写入 */
+  source?: 'bind' | 'auto_register'
+  bound_at?: string | null
+  last_login_at?: string | null
+}

@@ -64,6 +64,9 @@ def _drop_all_tables_sqlite(engine: Any) -> None:
                 text("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")
             ).fetchall()
             for (name,) in rows:
+                # 表名以 sqlite_ 开头是 SQLite 保留前缀，跳过（防御性：上面的 LIKE 已过滤）
+                if name.startswith("sqlite_"):  # pragma: no cover - 与 SQL 过滤重复
+                    continue
                 quoted = name.replace('"', '""')
                 conn.execute(text(f'DROP TABLE IF EXISTS "{quoted}"'))
         finally:

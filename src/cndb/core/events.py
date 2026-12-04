@@ -44,6 +44,10 @@ ACTION_AUTH_PASSWORD_CHANGED = "auth.password_changed"
 ACTION_AUTH_TOKEN_REUSE = "auth.token_reuse_detected"
 ACTION_AUTH_SESSION_REVOKED = "auth.session_revoked"
 ACTION_AUTH_REGISTER = "auth.register"
+# 微信登录 / 绑定（ADR 0216 C6）：三条都落审计，便于按账号与 IP 追溯
+ACTION_AUTH_WECHAT_LOGIN = "auth.wechat_login"
+ACTION_AUTH_WECHAT_BIND = "auth.wechat_bind"
+ACTION_AUTH_WECHAT_UNBIND = "auth.wechat_unbind"
 
 # 数据同步（datasource 插件）：每次同步运行留一条事件，便于跨插件事后追溯
 ACTION_DATASOURCE_SYNC = "datasource.sync"
@@ -318,6 +322,9 @@ __all__ = [
     "ACTION_AUTH_REGISTER",
     "ACTION_AUTH_SESSION_REVOKED",
     "ACTION_AUTH_TOKEN_REUSE",
+    "ACTION_AUTH_WECHAT_BIND",
+    "ACTION_AUTH_WECHAT_LOGIN",
+    "ACTION_AUTH_WECHAT_UNBIND",
     "TARGET_DOCUMENT",
     "TARGET_RECORD",
     "TARGET_SESSION",

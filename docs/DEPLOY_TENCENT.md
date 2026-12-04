@@ -185,6 +185,29 @@ vim .env   # 改 CNDB_IMAGE 和 CORS_ORIGINS
 > pydantic-settings 对复杂类型环境变量按 JSON 解析，写成逗号分隔字符串会  
 > 抛 `SettingsError` 让容器启动即崩。
 
+### 微信扫码登录（可选，ADR 0216）
+
+需要**微信开放平台「网站应用」**（不是公众号 / 小程序）：在开放平台创建网站应用并通过审核，
+拿到 `AppID` / `AppSecret`，把授权回调域登记为
+`https://<你的域名>/api/v1/accounts/auth/wechat/callback`，然后在 `.env` 里填：
+
+```bash
+WECHAT_APP_ID=wx...
+WECHAT_APP_SECRET=...
+# 必须与开放平台后台登记的回调地址**完全一致**（含协议与路径），否则换码 401
+WECHAT_REDIRECT_URI=https://cndb.example.com/api/v1/accounts/auth/wechat/callback
+# 未绑定的微信是否允许自动建号；默认 false（只允许「先密码登录 → 设置里绑定」）
+WECHAT_AUTO_REGISTER=false
+```
+
+口径（ADR 0216）：
+
+- 三项任一留空 = 功能整体关闭：`/auth/wechat/*` 返回 501，登录页与设置页**不渲染**任何微信入口；
+- 默认**不自动建号**：未绑定的微信扫码会得到 409 与「请先密码登录后在设置里绑定」的引导；
+- 已有账号在「个人设置 → 账号安全」里绑定 / 解绑；**解绑要求账号有可用密码**（微信自动建号的账号需先设密码）；
+- 微信扫码登录签发的令牌与密码登录完全同一套（刷新轮换 / 改密全下线均生效）；
+- 单机模式（`CNDB_LOCAL_MODE=1`）下微信登录一律 403。
+
 **自建 / 私网大模型网关**：平台客户端对大模型请求做 SSRF 防护，默认拦截私网、保留网段与 localhost。
 把「个人设置 → 大模型」的 `base_url` 指向内网地址（如 `http://192.168.3.53:8080/v1`）时，
 「测试连接」会直接报 `禁止访问保留 IP: 192.168.3.53`（请求根本没有发出去，与网络是否互通无关）。

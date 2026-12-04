@@ -99,3 +99,4 @@
 | [0212](0212-formal-diagrams.md) | 正式流程图 / 泳道图（BPMN 2.0）与文档轻量图（Mermaid） | Implemented | 0212-formal-diagrams.md | src/cndb/plugins/documents/kinds.py, src/cndb/plugins/documents/models.py |
 | [0213](0213-template-ui-primitives.md) | 文档模板页公共 UI 原语抽取（页头 / 双栏 / 分组 / 可选行） | Implemented | 无卡片（需求直接立项；后续补卡片时按模板迁回）。需求原句与 | frontend/src/pages/documents/ContentTemplatePanel.tsx, frontend/src/pages/documents/ExportTemplatePanel.tsx |
 | [0215](0215-bpmn-template-library.md) | 流程图模板改为正式 BPMN 内置库（Excalidraw 只服务白板） | Implemented | 0215-bpmn-template-library.md | src/cndb/plugins/documents/services/scene_builtins.py, src/cndb/plugins/documents/services/scene_templates.py |
+| [0216](0216-wechat-login-and-binding.md) | 微信登录（PC 扫码）与已有账号绑定微信 | Implemented | 0216-wechat-login-and-binding.md | src/cndb/plugins/accounts/routers/auth.py, src/cndb/plugins/accounts/services/sessions.py |
