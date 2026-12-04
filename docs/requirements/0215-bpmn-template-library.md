@@ -51,9 +51,9 @@
 
 | 期 | 状态 | 代码落点 | 测试 | 提交 |
 |---|---|---|---|---|
-| P0 | 已落地 | `src/cndb/plugins/documents/services/bpmn_builtins.py` | `tests/test_documents_bpmn_templates.py` | 待回填 |
-| P1 | 已落地 | `src/cndb/plugins/documents/routers/bpmn_templates.py`、`frontend/src/api/bpmnTemplates.ts`、`frontend/src/pages/documents/BpmnTemplatePanel.tsx` | `tests/test_documents_bpmn_templates_api.py`、`frontend/src/pages/documents/BpmnTemplatePanel.test.tsx` | 待回填 |
-| P2 | 已落地 | `src/cndb/plugins/documents/services/scene_builtins.py`、`frontend/src/pages/help/content/tutorials/documents.tsx`、`docs/USER_DOC_MAP.md` | `tests/test_documents_scene_builtins.py`、`frontend/tests/e2e/critical/document-bpmn-diagram.spec.ts` | 待回填 |
+| P0 | 已落地 | `src/cndb/plugins/documents/services/bpmn_builtins.py` | `tests/test_documents_bpmn_templates.py` | `2a86e48a` |
+| P1 | 已落地 | `src/cndb/plugins/documents/routers/bpmn_templates.py`、`frontend/src/api/bpmnTemplates.ts`、`frontend/src/pages/documents/BpmnTemplatePanel.tsx` | `tests/test_documents_bpmn_templates_api.py`、`frontend/src/pages/documents/BpmnTemplatePanel.test.tsx` | `2a86e48a` |
+| P2 | 已落地 | `src/cndb/plugins/documents/services/scene_builtins.py`、`frontend/src/pages/help/content/tutorials/documents.tsx`、`docs/USER_DOC_MAP.md` | `tests/test_documents_scene_builtins.py`、`frontend/tests/e2e/critical/document-bpmn-diagram.spec.ts` | `2a86e48a` |
 
 ## 卡点
 
