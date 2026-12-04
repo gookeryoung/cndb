@@ -12,15 +12,17 @@
 
 import { useSearchParams } from 'react-router-dom'
 
+import BpmnTemplatePanel from '@/pages/documents/BpmnTemplatePanel'
 import ContentTemplatePanel from '@/pages/documents/ContentTemplatePanel'
 import ExportTemplatePanel from '@/pages/documents/ExportTemplatePanel'
 import SceneTemplatePanel from '@/pages/documents/SceneTemplatePanel'
 
-export type TemplateKind = 'export' | 'content' | 'scene'
+export type TemplateKind = 'export' | 'content' | 'bpmn' | 'scene'
 
-/** 从查询串解析分区：只认 `content` / `scene`，其余（含缺省 / 脏值）一律按导出模板。 */
+/** 从查询串解析分区：只认 `content` / `bpmn` / `scene`，其余（含缺省 / 脏值）一律按导出模板。 */
 export function resolveTemplateKind(kind: string | null): TemplateKind {
   if (kind === 'content') return 'content'
+  if (kind === 'bpmn') return 'bpmn'
   if (kind === 'scene') return 'scene'
   return 'export'
 }
@@ -29,6 +31,7 @@ export default function DocumentTemplatesPage() {
   const [params] = useSearchParams()
   const kind = resolveTemplateKind(params.get('kind'))
   if (kind === 'content') return <ContentTemplatePanel />
+  if (kind === 'bpmn') return <BpmnTemplatePanel />
   if (kind === 'scene') return <SceneTemplatePanel />
 
   return (

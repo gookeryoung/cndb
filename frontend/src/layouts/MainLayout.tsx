@@ -14,7 +14,7 @@ import {
   SafetyCertificateOutlined,
   RobotOutlined, SnippetsOutlined, FolderFilled, FileTextOutlined, SortAscendingOutlined, PaperClipOutlined,
   MenuUnfoldOutlined, MenuFoldOutlined, FileAddOutlined,
-  LockOutlined, ApartmentOutlined, HolderOutlined, HomeOutlined, HighlightOutlined,
+  LockOutlined, ApartmentOutlined, HolderOutlined, HomeOutlined, HighlightOutlined, PartitionOutlined,
 } from '@ant-design/icons'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { systemApi, tableApi, tableGroupApi, teamApi, workspaceApi } from '@/api'
@@ -100,6 +100,8 @@ const DOCUMENT_SUBPAGES = [
   // 导出模板（ADR 0152 / 0177）：工作区级 Word / PDF 排版模板
   // 命名取直白一套（ADR 0177 C2 / D3）：「导出模板」/「内容模板」，不再用泛称「模板」
   { key: 'templates', label: '导出模板', icon: <SnippetsOutlined />, to: 'templates' },
+  // 流程图模板（ADR 0215 P1）：正式 BPMN 模板，排在白板模板之前（正式体裁在前）
+  { key: 'bpmn-templates', label: '流程图模板', icon: <PartitionOutlined />, to: 'templates?kind=bpmn' },
   // 白板模板（ADR 0203 P3）：本期只读内置库；放在最后，避免挤占内容 / 导出模板的常规位置
   { key: 'scene-templates', label: '白板模板', icon: <HighlightOutlined />, to: 'templates?kind=scene' },
   // 附件（需求 0174）：工作区上传文件与孤儿回收
@@ -599,7 +601,7 @@ export default function MainLayout() {
   const activeDocumentTab = location === `/w/${wid}/documents`
     ? 'structure'
     : location.startsWith(`/w/${wid}/documents/templates`)
-      ? ({ content: 'content-templates', scene: 'scene-templates' }[
+      ? ({ content: 'content-templates', bpmn: 'bpmn-templates', scene: 'scene-templates' }[
           new URLSearchParams(locationSearch).get('kind') ?? ''
         ] ?? 'templates')
       : location.startsWith(`/w/${wid}/documents/graph`)

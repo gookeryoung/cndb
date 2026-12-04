@@ -92,10 +92,12 @@ class TestBuiltinSceneContent:
         assert all(ids), key
         assert len(ids) == len(set(ids)), key
 
-    def test_flowchart_has_expected_shape_types(self) -> None:
-        payload = json.loads(BUILTIN_SCENE_TEMPLATES["flowchart"].scene_json)
+    def test_library_only_keeps_whiteboard_templates(self) -> None:
+        """ADR 0215 C4：流程图 / 泳道改用正式 BPMN 模板，白板库只留自由绘制类."""
+        assert set(BUILTIN_SCENE_TEMPLATES) == {"architecture", "timeline"}
+        payload = json.loads(BUILTIN_SCENE_TEMPLATES["architecture"].scene_json)
         types = {element["type"] for element in payload["elements"]}
-        assert {"rectangle", "diamond", "arrow", "text"} <= types
+        assert {"rectangle", "arrow", "text"} <= types
 
 
 class TestBuiltinSceneLibraryPayload:
@@ -103,7 +105,7 @@ class TestBuiltinSceneLibraryPayload:
         library = builtin_scene_library()
         assert [c["key"] for c in library["categories"]] == ["diagram"]
         templates = library["categories"][0]["templates"]
-        assert [t["key"] for t in templates] == ["flowchart", "architecture", "timeline", "swimlane"]
+        assert [t["key"] for t in templates] == ["architecture", "timeline"]
         # sort_order 单调不减
         orders = [t["sort_order"] for t in templates]
         assert orders == sorted(orders)
@@ -124,7 +126,7 @@ class TestBuiltinSceneEndpoint:
         assert r.status_code == 200, r.text
         library = r.json()
         assert library["categories"][0]["key"] == "diagram"
-        assert len(library["categories"][0]["templates"]) == 4
+        assert len(library["categories"][0]["templates"]) == 2
 
     def test_builtin_route_not_shadowed_by_doc_id(self, client, auth_headers):
         """``builtin`` 不得被动态段吃掉（ADR 0185 踩过的 422 坑）."""
@@ -148,10 +150,10 @@ class TestBuiltinSceneEndpoint:
     def test_builtin_key_works_with_create(self, client, auth_headers):
         """内置模板的正文可以直接用于创建白板（「从模板新建」的服务端前提）."""
         wid = _ws(client, auth_headers, "白板模板-新建")
-        template = BUILTIN_SCENE_TEMPLATES["flowchart"]
+        template = BUILTIN_SCENE_TEMPLATES["architecture"]
         r = client.post(
             API.format(wid=wid),
-            json={"title": "从流程图模板新建", "content": template.scene_json, "content_type": "scene"},
+            json={"title": "从架构图模板新建", "content": template.scene_json, "content_type": "scene"},
             headers=auth_headers,
         )
         assert r.status_code == 201, r.text

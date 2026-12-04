@@ -1,0 +1,26 @@
+/* 流程图模板面板样式（ADR 0215 P1）——随页面 chunk 加载。
+ * 页面骨架复用内容 / 白板模板同款的 PageHead + TemplateListBox / SectionBox；
+ * 这里只保留预览区差异（正式查看器要真 DOM 与固定高度）。只用 --cn-* token。 */
+
+.cn-bpmn-tpl-detail-body {
+  padding: var(--cn-space-md);
+}
+
+.cn-bpmn-tpl-detail-meta {
+  margin-bottom: var(--cn-space-sm);
+  color: var(--cn-text-secondary);
+  font-size: var(--cn-text-xs);
+}
+
+/* 预览区：查看器内部是 flex:1 的画布，必须给一个确定高度；
+ * 边框与背景与画布自身一致，避免两层底色。 */
+.cn-bpmn-tpl-preview {
+  display: flex;
+  flex-direction: column;
+  height: min(56vh, 520px);
+  min-height: 240px;
+  border: 1px solid var(--cn-border);
+  border-radius: var(--cn-radius-sm);
+  overflow: hidden;
+  background: var(--cn-bg-subtle);
+}

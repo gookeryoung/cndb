@@ -1533,6 +1533,12 @@ export default function DocumentsPage() {
                     onClick: () => openCreate('scene'),
                   },
                   {
+                    key: 'bpmn-from-template',
+                    icon: <SnippetsOutlined />,
+                    label: '从模板新建流程图',
+                    onClick: () => navigate(`/w/${workspaceId}/documents/templates?kind=bpmn`),
+                  },
+                  {
                     key: 'scene-from-template',
                     icon: <SnippetsOutlined />,
                     label: '从模板新建白板',

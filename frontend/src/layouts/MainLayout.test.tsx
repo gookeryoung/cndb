@@ -840,6 +840,29 @@ describe('MainLayout 文档区二级导航', () => {
         })
     })
 
+    it('点击「流程图模板」页签跳到模板页 bpmn 分区并激活（ADR 0215 P1）', async () => {
+        renderLayout(mockUser, '/w/10/documents')
+
+        await waitFor(() => {
+            expect(screen.getByTestId('documents-crumb')).toBeVisible()
+        })
+        fireEvent.click(screen.getByTestId('document-tab-bpmn-templates'))
+
+        await waitFor(() => {
+            expect(screen.getByTestId('documents-page-stub')).toHaveTextContent('/w/10/documents/templates?kind=bpmn')
+        })
+    })
+
+    it('落在 ?kind=bpmn 时「流程图模板」页签激活，白板模板不激活', async () => {
+        renderLayout(mockUser, '/w/10/documents/templates?kind=bpmn')
+
+        await waitFor(() => {
+            expect(screen.getByTestId('documents-crumb')).toBeVisible()
+        })
+        expect(screen.getByTestId('document-tab-bpmn-templates')).toHaveAttribute('aria-selected', 'true')
+        expect(screen.getByTestId('document-tab-scene-templates')).toHaveAttribute('aria-selected', 'false')
+    })
+
     it('落在 ?kind=scene 时「白板模板」页签激活、内容与导出模板不激活', async () => {
         renderLayout(mockUser, '/w/10/documents/templates?kind=scene')
 

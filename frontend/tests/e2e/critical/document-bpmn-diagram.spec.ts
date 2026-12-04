@@ -386,3 +386,50 @@ test("有节点但缺图形信息的历史文档：明确提示缺 BPMNDiagram�
   await expect(page.getByTestId("bpmn-download-xml")).toBeVisible();
   await expect(page.getByTestId("bpmn-reload")).toHaveCount(0);
 });
+
+// ── ADR 0215：流程图模板内置库（Excalidraw 只服务白板）──────────────────────
+
+test("新建菜单「从模板新建流程图」可达，模板可渲染并落库为 BPMN 文档", async ({ page }) => {
+  test.skip(test.info().project.name === "chromium-anon", "anon 项目跳过");
+
+  await page.goto(`/w/${wid}/documents`);
+  await expect(page.getByTestId("doc-create-menu")).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId("doc-create-menu").click();
+  await page.getByText("从模板新建流程图").click();
+
+  await expect(page).toHaveURL(/templates\?kind=bpmn/, { timeout: 20_000 });
+  await expect(page.getByTestId("bpmn-template-page")).toBeVisible({ timeout: 20_000 });
+  // 内置库是正式模板：审批流程 / 跨部门协作
+  await expect(page.getByTestId("bpmn-tpl-item-approval")).toBeVisible();
+  await page.getByTestId("bpmn-tpl-item-swimlane").click();
+  await expect(page.getByTestId("bpmn-tpl-summary")).toContainText("协作");
+
+  // 预览走真引擎（模板自带 BPMNDiagram），不该出现「无法渲染」
+  await expect(page.getByTestId("bpmn-tpl-preview-canvas").locator("svg").first()).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(page.getByTestId("bpmn-tpl-preview-invalid")).toHaveCount(0);
+
+  await page.getByTestId("bpmn-tpl-create").click();
+  await expect(page).toHaveURL(/\/documents\/\d+$/, { timeout: 20_000 });
+
+  // 新建出来的就是可编辑的正式流程图（不是白板、也不报加载失败）
+  await expect(page.getByTestId("bpmn-edit")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId("bpmn-edit-failed")).toHaveCount(0);
+  await expect(page.getByTestId("bpmn-edit-canvas").locator("svg").first()).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(page.getByTestId("bpmn-edit-dirty-tag")).toHaveText("已同步", { timeout: 30_000 });
+});
+
+test("白板模板库只剩自由绘制类：流程图 / 泳道改用正式 BPMN 模板", async ({ page }) => {
+  test.skip(test.info().project.name === "chromium-anon", "anon 项目跳过");
+
+  await page.goto(`/w/${wid}/documents/templates?kind=scene`);
+  await expect(page.getByTestId("scene-template-page")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId("scene-tpl-item-architecture")).toBeVisible();
+  await expect(page.getByTestId("scene-tpl-item-timeline")).toBeVisible();
+  // 被移到正式流程图模板的两个 key 不再出现在白板库
+  await expect(page.getByTestId("scene-tpl-item-flowchart")).toHaveCount(0);
+  await expect(page.getByTestId("scene-tpl-item-swimlane")).toHaveCount(0);
+});

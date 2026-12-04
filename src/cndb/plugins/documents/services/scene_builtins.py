@@ -71,7 +71,7 @@ BUILTIN_SCENE_CATEGORIES: tuple[BuiltinSceneCategory, ...] = (
     BuiltinSceneCategory(
         key="diagram",
         name="常用图",
-        description="流程图 / 架构图 / 时间线 / 泳道，开箱即用的白板骨架",
+        description="架构图 / 时间线，开箱即用的白板骨架（流程与泳道请用流程图模板）",
         sort_order=10,
     ),
 )
@@ -137,36 +137,6 @@ def _arrow(eid: str, x: int, y: int, dx: int, dy: int) -> dict[str, Any]:
     }
 
 
-# ── 流程图：开始 → 处理 → 判断 → 结束 ────────────────────────────────
-
-_FLOWCHART = _scene(
-    _text("fc-title", 40, 16, "业务流程图", size=24),
-    _rect("fc-start", 60, 80, 140, 56, fill="#e7f5ff"),
-    _text("fc-start-t", 88, 96, "开始"),
-    _arrow("fc-a1", 200, 108, 60, 0),
-    _rect("fc-step", 260, 80, 160, 56, fill="#f8f9fa"),
-    _text("fc-step-t", 284, 96, "处理步骤"),
-    _arrow("fc-a2", 420, 108, 60, 0),
-    {
-        "id": "fc-decide",
-        "type": "diamond",
-        "x": 480,
-        "y": 60,
-        "width": 140,
-        "height": 96,
-        "strokeColor": "#1e1e1e",
-        "backgroundColor": "#fff4e6",
-        "strokeWidth": 2,
-        "opacity": 100,
-    },
-    _text("fc-decide-t", 512, 96, "通过？"),
-    _arrow("fc-a3", 620, 108, 60, 0),
-    _rect("fc-end", 680, 80, 140, 56, fill="#e6fcf5"),
-    _text("fc-end-t", 716, 96, "结束"),
-    _text("fc-note", 480, 180, "否 → 返回「处理步骤」", size=14),
-    _arrow("fc-a4", 550, 156, -220, 56),
-)
-
 # ── 系统架构图：三层分组 ─────────────────────────────────────────────
 
 _ARCHITECTURE = _scene(
@@ -222,40 +192,9 @@ _TIMELINE = _scene(
     _text("tl-note", 60, 170, "在每条里程碑下补一行说明（负责人 / 交付物）", size=14),
 )
 
-# ── 泳道图：三列泳道 ────────────────────────────────────────────────
-
-_SWIMLANE = _scene(
-    _text("sl-title", 40, 16, "泳道图", size=24),
-    _rect("sl-lane1", 60, 60, 260, 320, fill="#f8f9fa"),
-    _text("sl-lane1-t", 76, 72, "用户", size=16),
-    _rect("sl-lane2", 320, 60, 260, 320, fill="#f1f3f5"),
-    _text("sl-lane2-t", 336, 72, "系统", size=16),
-    _rect("sl-lane3", 580, 60, 240, 320, fill="#e9ecef"),
-    _text("sl-lane3-t", 596, 72, "运营", size=16),
-    _rect("sl-task1", 120, 120, 140, 48, fill="#e7f5ff"),
-    _text("sl-task1-t", 148, 134, "提交申请", size=16),
-    _rect("sl-task2", 380, 120, 140, 48, fill="#fff4e6"),
-    _text("sl-task2-t", 408, 134, "自动校验", size=16),
-    _rect("sl-task3", 640, 120, 140, 48, fill="#e6fcf5"),
-    _text("sl-task3-t", 668, 134, "人工复核", size=16),
-    _arrow("sl-a1", 260, 144, 120, 0),
-    _arrow("sl-a2", 520, 144, 120, 0),
-    _text("sl-note", 60, 400, "跨泳道的箭头表示责任转移", size=14),
-)
-
-
 BUILTIN_SCENE_TEMPLATES: dict[str, BuiltinSceneTemplate] = {
     t.key: t
     for t in (
-        BuiltinSceneTemplate(
-            category="diagram",
-            key="flowchart",
-            name="流程图",
-            description="开始 → 处理 → 判断 → 结束，含回流箭头",
-            icon="NodeIndexOutlined",
-            sort_order=10,
-            scene_json=_FLOWCHART,
-        ),
         BuiltinSceneTemplate(
             category="diagram",
             key="architecture",
@@ -273,15 +212,6 @@ BUILTIN_SCENE_TEMPLATES: dict[str, BuiltinSceneTemplate] = {
             icon="FieldTimeOutlined",
             sort_order=30,
             scene_json=_TIMELINE,
-        ),
-        BuiltinSceneTemplate(
-            category="diagram",
-            key="swimlane",
-            name="泳道图",
-            description="用户 / 系统 / 运营三列泳道与责任转移",
-            icon="BranchesOutlined",
-            sort_order=40,
-            scene_json=_SWIMLANE,
         ),
     )
 }

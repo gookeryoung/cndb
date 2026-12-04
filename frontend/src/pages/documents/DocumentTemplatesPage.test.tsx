@@ -39,14 +39,18 @@ beforeEach(() => {
     http.get('/api/v1/workspaces/:wid/document-content-templates', () =>
       HttpResponse.json({ items: [], total: 0 }),
     ),
+    http.get('/api/v1/workspaces/:wid/document-bpmn-templates/builtin', () =>
+      HttpResponse.json({ categories: [] }),
+    ),
   )
 })
 
 describe('resolveTemplateKind', () => {
   it('只认 content / scene，缺省与脏值都按导出模板', () => {
     expect(resolveTemplateKind('content')).toBe('content')
-    // ADR 0203 P3：白板模板是第三个分区
+    // ADR 0203 P3：白板模板是第三个分区；ADR 0215 P1：流程图模板是第四个分区
     expect(resolveTemplateKind('scene')).toBe('scene')
+    expect(resolveTemplateKind('bpmn')).toBe('bpmn')
     expect(resolveTemplateKind('export')).toBe('export')
     expect(resolveTemplateKind(null)).toBe('export')
     expect(resolveTemplateKind('CONTENT')).toBe('export')
@@ -60,6 +64,16 @@ describe('DocumentTemplatesPage 白板模板分区（ADR 0203 P3）', () => {
     expect(await screen.findByTestId('scene-template-page')).toBeInTheDocument()
     expect(screen.queryByTestId('document-templates-page')).not.toBeInTheDocument()
     expect(screen.queryByTestId('document-content-templates-page')).not.toBeInTheDocument()
+  })
+})
+
+describe('DocumentTemplatesPage 流程图模板分区（ADR 0215 P1）', () => {
+  it('?kind=bpmn 时渲染流程图模板分区，不渲染其它分区', async () => {
+    renderRoute('/w/1/documents/templates?kind=bpmn')
+    expect(await screen.findByTestId('bpmn-template-page')).toBeInTheDocument()
+    expect(screen.queryByTestId('document-templates-page')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('document-content-templates-page')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('scene-template-page')).not.toBeInTheDocument()
   })
 })
 

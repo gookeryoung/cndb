@@ -1,0 +1,147 @@
+"""ADR 0215 P0：流程图（BPMN）模板内置库的常量与正文口径.
+
+覆盖 ADR 0215 的 I1–I4：
+
+- I1 只读：代码常量，不入库、无写端点（本文件断言结构，接口侧在 ``_api`` 文件）；
+- I2 可导入：每套模板过 ``validate_diagram()`` 且带 ``BPMNDiagram`` / ``BPMNPlane``；
+- I3 引用唯一：``builtin:<key>``，key 扁平唯一，与另三套内置库无交集；
+- I4 可移植：不含工作区 / 文档 / 表 / 双链引用。
+
+外加「服务端创建前提」：模板正文可以直接用于 ``POST /documents``（content_type=bpmn）。
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from cndb.plugins.documents.services import bpmn_builtins
+from cndb.plugins.documents.services.bpmn.validate import diagram_summary, validate_diagram
+from cndb.plugins.documents.services.bpmn_builtins import (
+    BUILTIN_BPMN_CATEGORIES,
+    BUILTIN_BPMN_TEMPLATES,
+    FORBIDDEN_BPMN_SNIPPETS,
+    builtin_bpmn_library,
+    builtin_bpmn_ref,
+)
+from cndb.plugins.documents.services.content_builtins import BUILTIN_CONTENT_TEMPLATES
+from cndb.plugins.documents.services.export.templates import BUILTIN_TEMPLATES
+from cndb.plugins.documents.services.scene_builtins import BUILTIN_SCENE_TEMPLATES
+
+
+class TestBuiltinBpmnConstants:
+    def test_categories_and_templates_have_unique_keys(self) -> None:
+        assert len(BUILTIN_BPMN_CATEGORIES) == len({c.key for c in BUILTIN_BPMN_CATEGORIES})
+        assert len(BUILTIN_BPMN_TEMPLATES) == len({t.key for t in BUILTIN_BPMN_TEMPLATES.values()})
+
+    def test_every_template_belongs_to_an_existing_category(self) -> None:
+        category_keys = {c.key for c in BUILTIN_BPMN_CATEGORIES}
+        for template in BUILTIN_BPMN_TEMPLATES.values():
+            assert template.category in category_keys, template.key
+
+    def test_ref_uses_builtin_prefix(self) -> None:
+        for key, template in BUILTIN_BPMN_TEMPLATES.items():
+            assert template.ref == f"builtin:{key}"
+            assert builtin_bpmn_ref(key) == template.ref
+
+    def test_key_sets_disjoint_from_other_builtin_libraries(self) -> None:
+        """I3：四套内置库 key 集合两两不相交（避免 ref 互相误解析）."""
+        bpmn_keys = set(BUILTIN_BPMN_TEMPLATES)
+        assert not (bpmn_keys & set(BUILTIN_CONTENT_TEMPLATES))
+        assert not (bpmn_keys & set(BUILTIN_TEMPLATES))
+        assert not (bpmn_keys & set(BUILTIN_SCENE_TEMPLATES))
+
+    def test_metadata_is_complete(self) -> None:
+        for key, template in BUILTIN_BPMN_TEMPLATES.items():
+            assert template.name, key
+            assert template.description, key
+            assert template.icon, key
+            assert template.bpmn_xml.strip(), key
+
+
+class TestBuiltinBpmnContent:
+    @pytest.mark.parametrize("key", sorted(BUILTIN_BPMN_TEMPLATES))
+    def test_every_template_passes_server_validation(self, key: str) -> None:
+        """I2：内置模板必须能过写路径的权威校验，否则「从模板新建」直接 400."""
+        template = BUILTIN_BPMN_TEMPLATES[key]
+        doc = validate_diagram(template.bpmn_xml)
+        assert doc.processes or doc.collaborations, key
+
+    @pytest.mark.parametrize("key", sorted(BUILTIN_BPMN_TEMPLATES))
+    def test_every_template_has_diagram_before_engine(self, key: str) -> None:
+        """I2：必须带 BPMNDiagram / BPMNPlane —— 缺 DI 就是「流程图加载失败」的根因."""
+        xml = BUILTIN_BPMN_TEMPLATES[key].bpmn_xml
+        assert "BPMNDiagram" in xml, key
+        assert "BPMNPlane" in xml, key
+        # 图形平面必须指向真实的流程 / 协作 id（空平面 = 打开后一片空白）
+        assert 'bpmnElement="' in xml, key
+
+    @pytest.mark.parametrize("key", sorted(BUILTIN_BPMN_TEMPLATES))
+    def test_summary_matches_server_contract(self, key: str) -> None:
+        template = BUILTIN_BPMN_TEMPLATES[key]
+        assert template.summary == diagram_summary(template.bpmn_xml)
+
+    @pytest.mark.parametrize("key", sorted(BUILTIN_BPMN_TEMPLATES))
+    def test_template_has_no_dynamic_references(self, key: str) -> None:
+        """I4：不含双链 / 表引用 / 工作区路径（任意工作区新建都不引入依赖）."""
+        xml = BUILTIN_BPMN_TEMPLATES[key].bpmn_xml
+        for snippet in FORBIDDEN_BPMN_SNIPPETS:
+            assert snippet not in xml, (key, snippet)
+
+    def test_approval_has_gateway_and_reject_loop(self) -> None:
+        """审批流程必须有判断网关与驳回回流，否则只是「一条直线」."""
+        xml = BUILTIN_BPMN_TEMPLATES["approval"].bpmn_xml
+        assert "exclusiveGateway" in xml
+        assert "驳回" in xml
+
+    def test_swimlane_uses_collaboration_and_lanes(self) -> None:
+        """泳道必须用正式 BPMN 语义（collaboration / participant / lane），不是画矩形."""
+        xml = BUILTIN_BPMN_TEMPLATES["swimlane"].bpmn_xml
+        assert "bpmn:collaboration" in xml
+        assert "bpmn:participant" in xml
+        assert "bpmn:laneSet" in xml and "bpmn:lane " in xml
+        assert "bpmn:messageFlow" in xml
+
+
+class TestBuiltinBpmnLibraryPayload:
+    def test_library_is_grouped_and_ordered(self) -> None:
+        library = builtin_bpmn_library()
+        assert [c["key"] for c in library["categories"]] == ["process", "collaboration"]
+        first = library["categories"][0]["templates"]
+        assert [t["key"] for t in first] == ["approval"]
+        second = library["categories"][1]["templates"]
+        assert [t["key"] for t in second] == ["swimlane"]
+        orders = [t["sort_order"] for c in library["categories"] for t in c["templates"]]
+        assert orders == sorted(orders)
+
+    def test_template_payload_shape(self) -> None:
+        library = builtin_bpmn_library()
+        template = library["categories"][0]["templates"][0]
+        assert set(template) == {
+            "ref",
+            "key",
+            "name",
+            "description",
+            "icon",
+            "sort_order",
+            "summary",
+            "bpmn_xml",
+        }
+        assert template["ref"] == f"builtin:{template['key']}"
+        assert template["summary"]
+        # 正文内嵌，前端一次请求即可渲染选择器（避免 N+1）
+        assert "bpmn:definitions" in template["bpmn_xml"]
+
+
+def test_bpmn_builtins_importable_via_services() -> None:
+    from cndb.plugins.documents import services
+
+    assert services.bpmn_builtins is bpmn_builtins
+    assert services.bpmn_templates.list_builtin_bpmn_templates()
+
+
+def test_no_template_table_added() -> None:
+    """I1：模板是代码常量，不落表（零迁移）."""
+    from cndb.plugins.documents import models
+
+    table_names = {t.name for t in models.Base.metadata.tables.values()}
+    assert "documents_bpmntemplate" not in table_names
