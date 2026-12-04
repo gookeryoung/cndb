@@ -15,7 +15,7 @@ Related: `src/cndb/plugins/documents/services/scene_builtins.py`、`src/cndb/plu
 
 | 卡片约束 # | 需求片段（引用） | 本设计的落地 |
 |---|---|---|
-| C1 | 「改造为更正式的基于 bnmp 的模板」 | 新增 `services/bpmn_builtins.py`：模板正文是 BPMN 2.0 XML，**必须含 `bpmndi:BPMNDiagram`**（否则 bpmn-js 打不开，见 ADR 0214 P1）；首批 `approval`（开始 → 提交 → 审批网关 → 通过 / 驳回回流 → 结束）与 `swimlane`（`collaboration` + 2 个 `participant` + `lane` 用户 / 系统 + `messageFlow`） |
+| C1 | 「改造为更正式的基于 bnmp 的模板」 | 新增 `services/bpmn_builtins.py`（元数据 + 导入期自检）与 `services/bpmn_builtin_xml.py`（正文常量）：模板正文是 BPMN 2.0 XML，**必须含 `bpmndi:BPMNDiagram`**（否则 bpmn-js 打不开，见 ADR 0214 P1）；首批 9 套 / 4 分类见 D3 |
 | C2 | 同上 | 只读内置库：分类（`process`「业务流程」/ `collaboration`「协作与泳道」）→ 模板；`ref = builtin:<key>`；代码常量、不入库、无写端点、无迁移、不进备份；与内容 / 导出 / 白板三套内置库 key **无交集**（守卫测试） |
 | C3 | 同上 | `GET /{workspace_id}/document-bpmn-templates/builtin`（`require_member`，H64）；模板页 `?kind=bpmn` + 页签「流程图模板」；新建菜单「从模板新建流程图」；用模板创建走既有 `POST /{wid}/documents`（`content_type=bpmn`），`create_document` 契约零改动 |
 | C4 | 「exlrdraw 仅用于白板」 | 白板库删除 `flowchart` / `swimlane`，保留 `architecture` / `timeline`；删除的 key 不复用；帮助文档 / `USER_DOC_MAP.md` 表述同步；`scene` 体裁与白板编辑器零改动 |
@@ -113,7 +113,7 @@ Related: `src/cndb/plugins/documents/services/scene_builtins.py`、`src/cndb/plu
 |---|---|---|---|---|---|
 | D1 | 模板放在哪套内置库 | **新增独立「流程图模板」只读库**，与内容 / 导出 / 白板三套并列 | 正文形态与语义都不同：BPMN XML、有图形信息要求、走 bpmn 体裁 | ①塞进内容模板库：违反 H71（纯 Markdown）；②复用白板端点：载荷与校验口径不同，会把 scene 校验套到 XML 上；③前端写死常量：无法与后端 `validate_diagram` 共用，坏模板只能等用户点开才发现 | `services/bpmn_builtins.py`、`routers/bpmn_templates.py` |
 | D2 | 端点形态 | `GET …/document-bpmn-templates/builtin`，`{categories:[…]}`，成员可读；无写端点 | 与 ADR 0185 D4 / 0203 D8 同一范式；静态段 `/builtin` 先于 `/{id}` 注册（未来加 CRUD 时） | 与内容模板合用 `/document-content-templates?kind=bpmn`（`id` 类型与 `{items,total}` 契约会被污染） | 同上 |
-| D3 | 首批模板集 | `approval`（审批流程，含驳回回流）、`swimlane`（协作 + 用户 / 系统泳道） | 覆盖顺序流与跨角色协作两类最常见的正式流程图；数量少便于逐套断言 DI | 只做一套流程图（白板时代的「泳道」需求无处落地） | `bpmn_builtins.py` |
+| D3 | 首批模板集 | 4 分类 9 套：业务流程（`approval` 审批流程、`order-to-cash` 订单履约、`leave-request` 请假申请）、审批与合规（`purchase-approval` 金额分流采购、`incident-escalation` 异常上报）、协作与泳道（`swimlane`）、研发与运维（`feature-delivery` 需求交付、`bug-triage` 缺陷闭环、`release-rollback` 发布与回滚） | 对标 bpmn.io / Camunda / Flowable 入门示例与常见企业流程：覆盖顺序流、排他网关、并行 fork/join、回调回路（驳回 / 退回 / 重开 / 回滚）、池与泳道、消息流 | 只做审批一套（其它部门场景空白）；用 Excalidraw 示意（无标准语义、导出不了 XML） | `bpmn_builtin_xml.py`、`bpmn_builtins.py` |
 | D4 | 白板库保留哪些 | 保留 `architecture` / `timeline`；删除 `flowchart` / `swimlane` | 架构图与时间线是自由绘制产物，没有 BPMN 对应语义；流程图与泳道已有正式表达 | 四套全删（白板模板库失去起步价值） | `scene_builtins.py` |
 | D5 | 缩略图 | 列表不返回缩略图；选中预览懒加载查看器 | 服务端不渲染 BPMN（沿用 0203 D15：不存用户可控 SVG）；列表期不加载引擎（H31） | 服务端预渲染 SVG（新增渲染器 + 安全面）；列表全量挂引擎（首屏成本） | `BpmnTemplatePanel.tsx` |
 | D6 | 自定义流程图模板 | 不做（无表 / CRUD / 副本 / 备份字段） | 沿用 ADR 0203 D8 的延后口径：先有真实需求再建表 | 同步上 CRUD（迁移 + 备份 + 门控成本远超当前价值） | 无 |
@@ -138,7 +138,7 @@ Related: `src/cndb/plugins/documents/services/scene_builtins.py`、`src/cndb/plu
 
 | 期 | 状态 | 代码落点 | 测试 | 提交 |
 |---|---|---|---|---|
-| P0 | 已落地 | `src/cndb/plugins/documents/services/bpmn_builtins.py` | `tests/test_documents_bpmn_templates.py` | `2a86e48a` |
+| P0 | 已落地 | `src/cndb/plugins/documents/services/bpmn_builtins.py`、`src/cndb/plugins/documents/services/bpmn_builtin_xml.py` | `tests/test_documents_bpmn_templates.py` | `2a86e48a` |
 | P1 | 已落地 | `src/cndb/plugins/documents/routers/bpmn_templates.py`、`frontend/src/api/bpmnTemplates.ts`、`frontend/src/pages/documents/BpmnTemplatePanel.tsx`、`frontend/src/pages/documents/DocumentTemplatesPage.tsx`、`frontend/src/layouts/MainLayout.tsx`、`frontend/src/pages/documents/DocumentsPage.tsx` | `tests/test_documents_bpmn_templates_api.py`、`frontend/src/pages/documents/BpmnTemplatePanel.test.tsx`、`frontend/src/pages/documents/DocumentTemplatesPage.test.tsx` | `2a86e48a` |
 | P2 | 已落地 | `src/cndb/plugins/documents/services/scene_builtins.py`、`frontend/tests/e2e/critical/document-bpmn-diagram.spec.ts` | `tests/test_documents_scene_builtins.py`、`frontend/tests/e2e/critical/document-bpmn-diagram.spec.ts` | `2a86e48a` |
 

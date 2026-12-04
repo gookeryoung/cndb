@@ -10,15 +10,17 @@
 白板模板正文是场景 JSON；BPMN 模板的价值在于「能直接进引擎、能导出标准 XML」，
 必须复用 ``bpmn/validate.py`` 的权威校验。
 
-三条不变量（ADR 0215 I1–I4）：
+四条不变量（ADR 0215 I1–I4）：
 
 - **I1 只读**：无表 / 无写端点 / 无迁移 / 不进备份；
 - **I2 可导入**：每套模板必须过 ``validate_diagram()`` 且带 ``bpmndi:BPMNDiagram`` +
   ``BPMNPlane``，否则 bpmn-js 打不开（缺 DI 就是「流程图加载失败」的根因，见 ADR 0214）；
+- **I3 引用唯一**：key 扁平唯一，四套内置库 key 互不相交；
 - **I4 可移植**：正文不含工作区 / 文档 / 用户 id，不含 ``[[双链]]`` / ``{{table:…}}`` /
   ``/w/`` / ``documents?``，任意工作区新建都不引入依赖。
 
 常量在**导入期**自检：坏模板直接让模块加载失败，而不是等用户点开才发现。
+XML 正文本身放在 ``bpmn_builtin_xml.py``（纯字面量，约 2000 行），本文件只管元数据与自检。
 """
 
 from __future__ import annotations
@@ -27,6 +29,17 @@ from dataclasses import dataclass
 from typing import Any
 
 from .bpmn.validate import diagram_summary, validate_diagram
+from .bpmn_builtin_xml import (
+    APPROVAL,
+    BUG_TRIAGE,
+    FEATURE_DELIVERY,
+    INCIDENT_ESCALATION,
+    LEAVE_REQUEST,
+    ORDER_TO_CASH,
+    PURCHASE_APPROVAL,
+    RELEASE_ROLLBACK,
+    SWIMLANE_COLLABORATION,
+)
 
 #: 内置流程图模板引用前缀（与内容 / 导出 / 白板模板同形，但 key 集合不得有交集）
 BUILTIN_BPMN_PREFIX = "builtin:"
@@ -83,186 +96,34 @@ BUILTIN_BPMN_CATEGORIES: tuple[BuiltinBpmnCategory, ...] = (
     BuiltinBpmnCategory(
         key="process",
         name="业务流程",
-        description="顺序流 + 审批网关 + 驳回回流，开箱即用的正式流程图骨架",
+        description="审批 / 订单 / 请假等跨岗位顺序流，含排他与并行网关",
         sort_order=10,
+    ),
+    BuiltinBpmnCategory(
+        key="governance",
+        name="审批与合规",
+        description="金额分流的多级审批、异常上报等正式审批骨架",
+        sort_order=20,
     ),
     BuiltinBpmnCategory(
         key="collaboration",
         name="协作与泳道",
         description="跨角色 / 跨系统的池与泳道，消息流表达责任转移",
-        sort_order=20,
+        sort_order=30,
+    ),
+    BuiltinBpmnCategory(
+        key="engineering",
+        name="研发与运维",
+        description="需求交付、缺陷闭环、发布回滚等工程流程骨架",
+        sort_order=40,
     ),
 )
-
-
-#: 审批流程：开始 → 提交 → 审批 → 网关（通过 / 驳回回流）→ 结束
-_APPROVAL = """<?xml version="1.0" encoding="UTF-8"?>
-<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
-                  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
-                  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
-                  xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
-                  id="Definitions_Approval" targetNamespace="http://cndb.example/bpmn">
-  <bpmn:process id="Process_Approval" name="审批流程" isExecutable="false">
-    <bpmn:startEvent id="Start_Submit" name="发起">
-      <bpmn:outgoing>Flow_1</bpmn:outgoing>
-    </bpmn:startEvent>
-    <bpmn:userTask id="Task_Submit" name="提交申请">
-      <bpmn:incoming>Flow_1</bpmn:incoming>
-      <bpmn:incoming>Flow_5</bpmn:incoming>
-      <bpmn:outgoing>Flow_2</bpmn:outgoing>
-    </bpmn:userTask>
-    <bpmn:userTask id="Task_Review" name="审批">
-      <bpmn:incoming>Flow_2</bpmn:incoming>
-      <bpmn:outgoing>Flow_3</bpmn:outgoing>
-    </bpmn:userTask>
-    <bpmn:exclusiveGateway id="Gateway_Decide" name="通过？">
-      <bpmn:incoming>Flow_3</bpmn:incoming>
-      <bpmn:outgoing>Flow_4</bpmn:outgoing>
-      <bpmn:outgoing>Flow_5</bpmn:outgoing>
-    </bpmn:exclusiveGateway>
-    <bpmn:endEvent id="End_Approved" name="已通过">
-      <bpmn:incoming>Flow_4</bpmn:incoming>
-    </bpmn:endEvent>
-    <bpmn:sequenceFlow id="Flow_1" sourceRef="Start_Submit" targetRef="Task_Submit" />
-    <bpmn:sequenceFlow id="Flow_2" sourceRef="Task_Submit" targetRef="Task_Review" />
-    <bpmn:sequenceFlow id="Flow_3" sourceRef="Task_Review" targetRef="Gateway_Decide" />
-    <bpmn:sequenceFlow id="Flow_4" name="通过" sourceRef="Gateway_Decide" targetRef="End_Approved" />
-    <bpmn:sequenceFlow id="Flow_5" name="驳回" sourceRef="Gateway_Decide" targetRef="Task_Submit" />
-  </bpmn:process>
-  <bpmndi:BPMNDiagram id="BPMNDiagram_Approval">
-    <bpmndi:BPMNPlane id="BPMNPlane_Approval" bpmnElement="Process_Approval">
-      <bpmndi:BPMNShape id="Start_Submit_di" bpmnElement="Start_Submit">
-        <dc:Bounds x="160" y="182" width="36" height="36" />
-      </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Task_Submit_di" bpmnElement="Task_Submit">
-        <dc:Bounds x="250" y="160" width="100" height="80" />
-      </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Task_Review_di" bpmnElement="Task_Review">
-        <dc:Bounds x="400" y="160" width="100" height="80" />
-      </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Gateway_Decide_di" bpmnElement="Gateway_Decide" isMarkerVisible="true">
-        <dc:Bounds x="560" y="175" width="50" height="50" />
-      </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="End_Approved_di" bpmnElement="End_Approved">
-        <dc:Bounds x="680" y="182" width="36" height="36" />
-      </bpmndi:BPMNShape>
-      <bpmndi:BPMNEdge id="Flow_1_di" bpmnElement="Flow_1">
-        <di:waypoint x="196" y="200" />
-        <di:waypoint x="250" y="200" />
-      </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Flow_2_di" bpmnElement="Flow_2">
-        <di:waypoint x="350" y="200" />
-        <di:waypoint x="400" y="200" />
-      </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Flow_3_di" bpmnElement="Flow_3">
-        <di:waypoint x="500" y="200" />
-        <di:waypoint x="560" y="200" />
-      </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Flow_4_di" bpmnElement="Flow_4">
-        <di:waypoint x="610" y="200" />
-        <di:waypoint x="680" y="200" />
-      </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Flow_5_di" bpmnElement="Flow_5">
-        <di:waypoint x="585" y="225" />
-        <di:waypoint x="585" y="300" />
-        <di:waypoint x="300" y="300" />
-        <di:waypoint x="300" y="240" />
-      </bpmndi:BPMNEdge>
-    </bpmndi:BPMNPlane>
-  </bpmndi:BPMNDiagram>
-</bpmn:definitions>
-"""
-
-
-#: 跨部门协作：两个池（申请人 / 系统），各带一条泳道，池间用消息流表达通知
-_SWIMLANE = """<?xml version="1.0" encoding="UTF-8"?>
-<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
-                  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
-                  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
-                  xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
-                  id="Definitions_Collaboration" targetNamespace="http://cndb.example/bpmn">
-  <bpmn:collaboration id="Collaboration_1" name="申请与审批协作">
-    <bpmn:participant id="Participant_Applicant" name="申请人" processRef="Process_Applicant" />
-    <bpmn:participant id="Participant_System" name="系统" processRef="Process_System" />
-    <bpmn:messageFlow id="Message_Notify" name="通知" sourceRef="Task_Submit" targetRef="Task_Notify" />
-  </bpmn:collaboration>
-  <bpmn:process id="Process_Applicant" name="申请" isExecutable="false">
-    <bpmn:laneSet id="LaneSet_Applicant">
-      <bpmn:lane id="Lane_Applicant" name="申请人">
-        <bpmn:flowNodeRef>Start_Request</bpmn:flowNodeRef>
-        <bpmn:flowNodeRef>Task_Submit</bpmn:flowNodeRef>
-      </bpmn:lane>
-    </bpmn:laneSet>
-    <bpmn:startEvent id="Start_Request" name="发起">
-      <bpmn:outgoing>Flow_A1</bpmn:outgoing>
-    </bpmn:startEvent>
-    <bpmn:userTask id="Task_Submit" name="提交申请">
-      <bpmn:incoming>Flow_A1</bpmn:incoming>
-    </bpmn:userTask>
-    <bpmn:sequenceFlow id="Flow_A1" sourceRef="Start_Request" targetRef="Task_Submit" />
-  </bpmn:process>
-  <bpmn:process id="Process_System" name="系统处理" isExecutable="false">
-    <bpmn:laneSet id="LaneSet_System">
-      <bpmn:lane id="Lane_System" name="系统">
-        <bpmn:flowNodeRef>Task_Notify</bpmn:flowNodeRef>
-        <bpmn:flowNodeRef>End_Notified</bpmn:flowNodeRef>
-      </bpmn:lane>
-    </bpmn:laneSet>
-    <bpmn:serviceTask id="Task_Notify" name="发送通知">
-      <bpmn:outgoing>Flow_S1</bpmn:outgoing>
-    </bpmn:serviceTask>
-    <bpmn:endEvent id="End_Notified" name="已通知">
-      <bpmn:incoming>Flow_S1</bpmn:incoming>
-    </bpmn:endEvent>
-    <bpmn:sequenceFlow id="Flow_S1" sourceRef="Task_Notify" targetRef="End_Notified" />
-  </bpmn:process>
-  <bpmndi:BPMNDiagram id="BPMNDiagram_Collaboration">
-    <bpmndi:BPMNPlane id="BPMNPlane_Collaboration" bpmnElement="Collaboration_1">
-      <bpmndi:BPMNShape id="Participant_Applicant_di" bpmnElement="Participant_Applicant" isHorizontal="true">
-        <dc:Bounds x="160" y="80" width="620" height="190" />
-      </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Lane_Applicant_di" bpmnElement="Lane_Applicant" isHorizontal="true">
-        <dc:Bounds x="190" y="80" width="590" height="190" />
-      </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Start_Request_di" bpmnElement="Start_Request">
-        <dc:Bounds x="230" y="162" width="36" height="36" />
-      </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Task_Submit_di" bpmnElement="Task_Submit">
-        <dc:Bounds x="320" y="140" width="100" height="80" />
-      </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Participant_System_di" bpmnElement="Participant_System" isHorizontal="true">
-        <dc:Bounds x="160" y="290" width="620" height="150" />
-      </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Lane_System_di" bpmnElement="Lane_System" isHorizontal="true">
-        <dc:Bounds x="190" y="290" width="590" height="150" />
-      </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Task_Notify_di" bpmnElement="Task_Notify">
-        <dc:Bounds x="320" y="330" width="100" height="80" />
-      </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="End_Notified_di" bpmnElement="End_Notified">
-        <dc:Bounds x="500" y="352" width="36" height="36" />
-      </bpmndi:BPMNShape>
-      <bpmndi:BPMNEdge id="Flow_A1_di" bpmnElement="Flow_A1">
-        <di:waypoint x="266" y="180" />
-        <di:waypoint x="320" y="180" />
-      </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Flow_S1_di" bpmnElement="Flow_S1">
-        <di:waypoint x="420" y="370" />
-        <di:waypoint x="500" y="370" />
-      </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Message_Notify_di" bpmnElement="Message_Notify">
-        <di:waypoint x="370" y="220" />
-        <di:waypoint x="370" y="330" />
-      </bpmndi:BPMNEdge>
-    </bpmndi:BPMNPlane>
-  </bpmndi:BPMNDiagram>
-</bpmn:definitions>
-"""
 
 
 BUILTIN_BPMN_TEMPLATES: dict[str, BuiltinBpmnTemplate] = {
     t.key: t
     for t in (
+        # ── 业务流程 ──
         BuiltinBpmnTemplate(
             category="process",
             key="approval",
@@ -270,16 +131,82 @@ BUILTIN_BPMN_TEMPLATES: dict[str, BuiltinBpmnTemplate] = {
             description="发起 → 提交 → 审批 → 通过 / 驳回回流 → 结束",
             icon="AuditOutlined",
             sort_order=10,
-            bpmn_xml=_APPROVAL,
+            bpmn_xml=APPROVAL,
         ),
+        BuiltinBpmnTemplate(
+            category="process",
+            key="order-to-cash",
+            name="订单履约",
+            description="下单 → 收款 → 并行（拣货 / 通知）→ 汇总 → 发货，含未付款取消",
+            icon="ShoppingCartOutlined",
+            sort_order=20,
+            bpmn_xml=ORDER_TO_CASH,
+        ),
+        BuiltinBpmnTemplate(
+            category="process",
+            key="leave-request",
+            name="请假申请",
+            description="提交 → 主管审批 → 并行（人事备案 / 通知员工）→ 归档，驳回回填",
+            icon="CalendarOutlined",
+            sort_order=30,
+            bpmn_xml=LEAVE_REQUEST,
+        ),
+        # ── 审批与合规 ──
+        BuiltinBpmnTemplate(
+            category="governance",
+            key="purchase-approval",
+            name="采购申请（金额分流）",
+            description="小额直属审批 / 大额财务 + 总经理双级，合并后询价下单",
+            icon="ProfileOutlined",
+            sort_order=10,
+            bpmn_xml=PURCHASE_APPROVAL,
+        ),
+        BuiltinBpmnTemplate(
+            category="governance",
+            key="incident-escalation",
+            name="异常上报",
+            description="登记 → 按严重度分流（常规处置 / 重大上报）→ 处置 → 复盘闭环",
+            icon="AlertOutlined",
+            sort_order=20,
+            bpmn_xml=INCIDENT_ESCALATION,
+        ),
+        # ── 协作与泳道 ──
         BuiltinBpmnTemplate(
             category="collaboration",
             key="swimlane",
             name="跨部门协作（泳道）",
             description="申请人 / 系统两个池 + 泳道，池间用消息流表达通知",
             icon="BranchesOutlined",
+            sort_order=10,
+            bpmn_xml=SWIMLANE_COLLABORATION,
+        ),
+        # ── 研发与运维 ──
+        BuiltinBpmnTemplate(
+            category="engineering",
+            key="feature-delivery",
+            name="需求交付",
+            description="评审 → 排期 → 开发 → 评审合并 → 测试（退回修改循环）→ 发布",
+            icon="RocketOutlined",
+            sort_order=10,
+            bpmn_xml=FEATURE_DELIVERY,
+        ),
+        BuiltinBpmnTemplate(
+            category="engineering",
+            key="bug-triage",
+            name="缺陷闭环",
+            description="提单 → 分派 → 修复 → 验证（重开循环）→ 关闭",
+            icon="BugOutlined",
             sort_order=20,
-            bpmn_xml=_SWIMLANE,
+            bpmn_xml=BUG_TRIAGE,
+        ),
+        BuiltinBpmnTemplate(
+            category="engineering",
+            key="release-rollback",
+            name="发布与回滚",
+            description="发布审批 → 灰度 → 观察指标 → 全量发布 / 回滚上一版本",
+            icon="DeploymentUnitOutlined",
+            sort_order=30,
+            bpmn_xml=RELEASE_ROLLBACK,
         ),
     )
 }

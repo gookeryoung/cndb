@@ -28,15 +28,21 @@ class TestBuiltinBpmnEndpoint:
         r = client.get(BUILTIN.format(wid=wid), headers=auth_headers)
         assert r.status_code == 200, r.text
         library = r.json()
-        assert [c["key"] for c in library["categories"]] == ["process", "collaboration"]
+        assert [c["key"] for c in library["categories"]] == [
+            "process",
+            "governance",
+            "collaboration",
+            "engineering",
+        ]
         first = library["categories"][0]["templates"][0]
         assert first["key"] == "approval"
         assert first["ref"] == "builtin:approval"
         assert first["summary"] == "1 个流程"
         assert "BPMNDiagram" in first["bpmn_xml"]
-        second = library["categories"][1]["templates"][0]
-        assert second["key"] == "swimlane"
-        assert "协作" in second["summary"]
+        swimlane = next(t for c in library["categories"] for t in c["templates"] if t["key"] == "swimlane")
+        assert "协作" in swimlane["summary"]
+        # 9 套模板全部随库返回（前端一次请求即可渲染选择器）
+        assert len([t for c in library["categories"] for t in c["templates"]]) == 9
 
     def test_builtin_route_not_shadowed_by_doc_id(self, client, auth_headers):
         wid = _ws(client, auth_headers, "流程图模板-路由")

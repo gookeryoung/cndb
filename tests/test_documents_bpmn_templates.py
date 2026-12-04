@@ -87,11 +87,75 @@ class TestBuiltinBpmnContent:
         for snippet in FORBIDDEN_BPMN_SNIPPETS:
             assert snippet not in xml, (key, snippet)
 
+    @pytest.mark.parametrize("key", sorted(BUILTIN_BPMN_TEMPLATES))
+    def test_every_template_has_start_and_end(self, key: str) -> None:
+        """每套模板都必须有明确的起点与终点（否则读者不知道流程从哪开始）."""
+        xml = BUILTIN_BPMN_TEMPLATES[key].bpmn_xml
+        assert "startEvent" in xml, key
+        assert "endEvent" in xml, key
+
+    @pytest.mark.parametrize("key", sorted(BUILTIN_BPMN_TEMPLATES))
+    def test_every_flow_node_reference_has_shape(self, key: str) -> None:
+        """DI 完整性：每个 flowNode / participant 都有对应 BPMNShape（否则引擎里看不见）."""
+        import re
+
+        xml = BUILTIN_BPMN_TEMPLATES[key].bpmn_xml
+        shape_targets = set(re.findall(r'bpmndi:BPMNShape[^>]*bpmnElement="([^"]+)"', xml))
+        flow_ids = set(
+            re.findall(
+                r"<bpmn:(?:startEvent|endEvent|userTask|serviceTask|sendTask|receiveTask|scriptTask|"
+                r"manualTask|businessRuleTask|task|callActivity|subProcess|exclusiveGateway|"
+                r'parallelGateway|inclusiveGateway|eventBasedGateway|complexGateway) id="([^"]+)"',
+                xml,
+            )
+        )
+        assert flow_ids, key
+        missing = flow_ids - shape_targets
+        assert not missing, (key, sorted(missing))
+
+    @pytest.mark.parametrize("key", sorted(BUILTIN_BPMN_TEMPLATES))
+    def test_every_edge_reference_has_di(self, key: str) -> None:
+        """DI 完整性：每条 sequenceFlow 都要有 BPMNEdge + 至少两个 waypoint."""
+        import re
+
+        xml = BUILTIN_BPMN_TEMPLATES[key].bpmn_xml
+        edge_targets = set(re.findall(r'bpmndi:BPMNEdge[^>]*bpmnElement="([^"]+)"', xml))
+        flow_ids = set(re.findall(r'<bpmn:sequenceFlow id="([^"]+)"', xml))
+        assert flow_ids, key
+        assert not (flow_ids - edge_targets), (key, sorted(flow_ids - edge_targets))
+        for edge in re.findall(r"<bpmndi:BPMNEdge[^>]*>(.*?)</bpmndi:BPMNEdge>", xml, re.S):
+            assert edge.count("<di:waypoint") >= 2, key
+
     def test_approval_has_gateway_and_reject_loop(self) -> None:
         """审批流程必须有判断网关与驳回回流，否则只是「一条直线」."""
         xml = BUILTIN_BPMN_TEMPLATES["approval"].bpmn_xml
         assert "exclusiveGateway" in xml
         assert "驳回" in xml
+
+    @pytest.mark.parametrize("key", ["order-to-cash", "leave-request"])
+    def test_parallel_templates_have_fork_and_join(self, key: str) -> None:
+        """并行分支模板必须成对出现（fork 无 join = 流程永远走不完）."""
+        xml = BUILTIN_BPMN_TEMPLATES[key].bpmn_xml
+        assert xml.count("<bpmn:parallelGateway") == 2, key
+
+    def test_feature_delivery_has_rework_loop(self) -> None:
+        """需求交付必须有「测试不通过 → 退回修改」的回路."""
+        xml = BUILTIN_BPMN_TEMPLATES["feature-delivery"].bpmn_xml
+        assert "退回修改" in xml
+
+    def test_bug_triage_has_reopen_loop(self) -> None:
+        xml = BUILTIN_BPMN_TEMPLATES["bug-triage"].bpmn_xml
+        assert "重开" in xml
+
+    def test_release_has_rollback_branch(self) -> None:
+        xml = BUILTIN_BPMN_TEMPLATES["release-rollback"].bpmn_xml
+        assert "回滚" in xml
+        assert "灰度" in xml
+
+    def test_purchase_has_amount_split(self) -> None:
+        xml = BUILTIN_BPMN_TEMPLATES["purchase-approval"].bpmn_xml
+        assert "金额" in xml
+        assert xml.count("<bpmn:exclusiveGateway") >= 2
 
     def test_swimlane_uses_collaboration_and_lanes(self) -> None:
         """泳道必须用正式 BPMN 语义（collaboration / participant / lane），不是画矩形."""
@@ -105,13 +169,28 @@ class TestBuiltinBpmnContent:
 class TestBuiltinBpmnLibraryPayload:
     def test_library_is_grouped_and_ordered(self) -> None:
         library = builtin_bpmn_library()
-        assert [c["key"] for c in library["categories"]] == ["process", "collaboration"]
-        first = library["categories"][0]["templates"]
-        assert [t["key"] for t in first] == ["approval"]
-        second = library["categories"][1]["templates"]
-        assert [t["key"] for t in second] == ["swimlane"]
-        orders = [t["sort_order"] for c in library["categories"] for t in c["templates"]]
+        assert [c["key"] for c in library["categories"]] == [
+            "process",
+            "governance",
+            "collaboration",
+            "engineering",
+        ]
+        by_category = {c["key"]: [t["key"] for t in c["templates"]] for c in library["categories"]}
+        assert by_category["process"] == ["approval", "order-to-cash", "leave-request"]
+        assert by_category["governance"] == ["purchase-approval", "incident-escalation"]
+        assert by_category["collaboration"] == ["swimlane"]
+        assert by_category["engineering"] == ["feature-delivery", "bug-triage", "release-rollback"]
+        # 分类之间与分类内部都按 sort_order 单调不减
+        orders = [c["sort_order"] for c in library["categories"]]
         assert orders == sorted(orders)
+        for category in library["categories"]:
+            inner = [t["sort_order"] for t in category["templates"]]
+            assert inner == sorted(inner), category["key"]
+
+    def test_every_category_has_at_least_one_template(self) -> None:
+        """分类不能是空壳（页面上会出现点了没内容的分组）."""
+        for category in builtin_bpmn_library()["categories"]:
+            assert category["templates"], category["key"]
 
     def test_template_payload_shape(self) -> None:
         library = builtin_bpmn_library()

@@ -399,8 +399,25 @@ test("新建菜单「从模板新建流程图」可达，模板可渲染并落�
 
   await expect(page).toHaveURL(/templates\?kind=bpmn/, { timeout: 20_000 });
   await expect(page.getByTestId("bpmn-template-page")).toBeVisible({ timeout: 20_000 });
-  // 内置库是正式模板：审批流程 / 跨部门协作
+  // 内置库是正式模板：4 个分类、9 套（ADR 0215 D3）
   await expect(page.getByTestId("bpmn-tpl-item-approval")).toBeVisible();
+  await expect(page.getByTestId("bpmn-tpl-group-process")).toBeVisible();
+  await expect(page.getByTestId("bpmn-tpl-group-governance")).toBeVisible();
+  await expect(page.getByTestId("bpmn-tpl-group-collaboration")).toBeVisible();
+  await expect(page.getByTestId("bpmn-tpl-group-engineering")).toBeVisible();
+  for (const key of [
+    "order-to-cash",
+    "leave-request",
+    "purchase-approval",
+    "incident-escalation",
+    "swimlane",
+    "feature-delivery",
+    "bug-triage",
+    "release-rollback",
+  ]) {
+    await expect(page.getByTestId(`bpmn-tpl-item-${key}`)).toBeVisible();
+  }
+
   await page.getByTestId("bpmn-tpl-item-swimlane").click();
   await expect(page.getByTestId("bpmn-tpl-summary")).toContainText("协作");
 
@@ -420,6 +437,35 @@ test("新建菜单「从模板新建流程图」可达，模板可渲染并落�
     timeout: 30_000,
   });
   await expect(page.getByTestId("bpmn-edit-dirty-tag")).toHaveText("已同步", { timeout: 30_000 });
+});
+
+test("9 套内置流程图模板逐套都能被真引擎渲染（自带 BPMNDiagram）", async ({ page }) => {
+  test.skip(test.info().project.name === "chromium-anon", "anon 项目跳过");
+
+  await page.goto(`/w/${wid}/documents/templates?kind=bpmn`);
+  await expect(page.getByTestId("bpmn-template-page")).toBeVisible({ timeout: 20_000 });
+
+  const keys = [
+    "approval",
+    "order-to-cash",
+    "leave-request",
+    "purchase-approval",
+    "incident-escalation",
+    "swimlane",
+    "feature-delivery",
+    "bug-triage",
+    "release-rollback",
+  ];
+  for (const key of keys) {
+    await page.getByTestId(`bpmn-tpl-item-${key}`).click();
+    // 选中项在右侧预览里被真引擎导入：既有 svg，也没有「无法渲染」警告
+    await expect(page.getByTestId("bpmn-tpl-preview-canvas").locator("svg").first()).toBeVisible({
+      timeout: 30_000,
+    });
+    await expect(page.getByTestId("bpmn-tpl-preview-invalid")).toHaveCount(0);
+    await expect(page.getByTestId("bpmn-tpl-preview-canvas").locator("[data-element-id]").first())
+      .toBeVisible({ timeout: 30_000 });
+  }
 });
 
 test("白板模板库只剩自由绘制类：流程图 / 泳道改用正式 BPMN 模板", async ({ page }) => {

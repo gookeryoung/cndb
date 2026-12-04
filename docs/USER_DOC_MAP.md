@@ -51,7 +51,7 @@
 | PPTX 异步高清预览 | `/help/tutorials/documents#help-pptx-pdf-preview` | 0129 |
 | 内容模板与从模板新建（文档区页签「内容模板」；含内置库「科研项目管理」只读预设与另存为） | `/help/tutorials/documents#help-content-templates` | 0169、0177、0185、0186 |
 | 白板：新建白板、从内置模板新建（架构图 / 时间线；流程图 / 泳道已改为正式 BPMN 模板）、**在画布里编辑**（形状 / 连线 / 文本卡片 / 对齐分组 / 撤销重做 / 草稿与提交）、导入 `.excalidraw` 与 Obsidian `.canvas`、导出 SVG / PNG / 场景 JSON、为何不进双链与知识图谱、旧内核与引擎故障时的降级 | 帮助 → 教程&最佳实践 → `documents#whiteboard`（`/help/tutorials/documents` 页内「白板（画布）」小节） | 0203（Accepted，P0-P4 + P2b 已落地）、0215 |
-| 流程图模板（文档区页签「流程图模板」；内置正式 BPMN 2.0 模板「审批流程 / 跨部门协作（泳道）」，只读，可新建流程图或导出 `.bpmn`） | `/help/tutorials/documents#help-whiteboard`（页内「白板（画布）」小节末条说明） | 0212、0215 |
+| 流程图模板（文档区页签「流程图模板」；内置 9 套正式 BPMN 2.0 模板（审批流程 / 订单履约 / 请假申请 / 采购申请 / 异常上报 / 跨部门协作泳道 / 需求交付 / 缺陷闭环 / 发布与回滚），只读，可新建流程图或导出 `.bpmn`） | `/help/tutorials/documents#help-whiteboard`（页内「白板（画布）」小节末条说明） | 0212、0215 |
 | 导出模板（文档区页签「导出模板」） | `/help/tutorials/documents#help-export-view--templates` | 0152、0177 |
 | 本文档默认排版模板（单篇指定导出模板） | `/help/tutorials/documents#help-export-view--template-bind` | 0177 |
 | 标题编号为什么不重复了（编号归导出模板，正文不写序号；编号方式三档） | `/help/tutorials/documents#help-export-view--templates` | 0186 |
