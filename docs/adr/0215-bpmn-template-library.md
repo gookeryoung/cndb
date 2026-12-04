@@ -138,9 +138,9 @@ Related: `src/cndb/plugins/documents/services/scene_builtins.py`、`src/cndb/plu
 
 | 期 | 状态 | 代码落点 | 测试 | 提交 |
 |---|---|---|---|---|
-| P0 | 已落地 | `src/cndb/plugins/documents/services/bpmn_builtins.py`、`src/cndb/plugins/documents/services/bpmn_builtin_xml.py` | `tests/test_documents_bpmn_templates.py` | `b94d3cc7` |
-| P1 | 已落地 | `src/cndb/plugins/documents/routers/bpmn_templates.py`、`frontend/src/api/bpmnTemplates.ts`、`frontend/src/pages/documents/BpmnTemplatePanel.tsx`、`frontend/src/pages/documents/DocumentTemplatesPage.tsx`、`frontend/src/layouts/MainLayout.tsx`、`frontend/src/pages/documents/DocumentsPage.tsx` | `tests/test_documents_bpmn_templates_api.py`、`frontend/src/pages/documents/BpmnTemplatePanel.test.tsx`、`frontend/src/pages/documents/DocumentTemplatesPage.test.tsx` | `b94d3cc7` |
-| P2 | 已落地 | `src/cndb/plugins/documents/services/scene_builtins.py`、`frontend/tests/e2e/critical/document-bpmn-diagram.spec.ts` | `tests/test_documents_scene_builtins.py`、`frontend/tests/e2e/critical/document-bpmn-diagram.spec.ts` | `b94d3cc7` |
+| P0 | 已落地 | `src/cndb/plugins/documents/services/bpmn_builtins.py`、`src/cndb/plugins/documents/services/bpmn_builtin_xml.py` | `tests/test_documents_bpmn_templates.py` | `04d6067d` |
+| P1 | 已落地 | `src/cndb/plugins/documents/routers/bpmn_templates.py`、`frontend/src/api/bpmnTemplates.ts`、`frontend/src/pages/documents/BpmnTemplatePanel.tsx`、`frontend/src/pages/documents/DocumentTemplatesPage.tsx`、`frontend/src/layouts/MainLayout.tsx`、`frontend/src/pages/documents/DocumentsPage.tsx` | `tests/test_documents_bpmn_templates_api.py`、`frontend/src/pages/documents/BpmnTemplatePanel.test.tsx`、`frontend/src/pages/documents/DocumentTemplatesPage.test.tsx` | `04d6067d` |
+| P2 | 已落地 | `src/cndb/plugins/documents/services/scene_builtins.py`、`frontend/tests/e2e/critical/document-bpmn-diagram.spec.ts` | `tests/test_documents_scene_builtins.py`、`frontend/tests/e2e/critical/document-bpmn-diagram.spec.ts` | `04d6067d` |
 
 > 状态只取「未开始 / 进行中 / 已落地」。标「已落地」的期必须有代码落点与测试文件；全期落地后由人确认 `Status` 是否改 `Accepted` / `Implemented`。`make adr-check` 会校验本表与代码、测试、CHANGELOG 的对应关系。
 
@@ -150,4 +150,4 @@ Related: `src/cndb/plugins/documents/services/scene_builtins.py`、`src/cndb/plu
 - 已完成：P0 内置库（2 套模板 + 导入期自检）、P1 只读端点 + 模板页 `?kind=bpmn` + 页签与新建菜单、P2 白板库移除流程图 / 泳道 + 帮助与 USER_DOC_MAP 同步 + e2e
 - 下一步：无未落地分期；后续新增模板只加常量 + 测试（D6 不做自定义模板）
 - 已知坑：模板 XML 必须自带 `bpmndi:BPMNDiagram`（ADR 0214 C4 的根因）；泳道要用 `collaboration` + `participant` + `lane`，不要用 Excalidraw 的矩形分栏思路；白板库删 key 时不要留下「流程图」旧文案
-- 最近一次全绿：`make pre-push`（后端 1829 / 前端定向 532 / e2e 11）@ `b94d3cc7`（2026-12-04）
+- 最近一次全绿：`make pre-push`（后端 1829 / 前端定向 532 / e2e 11）@ `04d6067d`（2026-12-04）
