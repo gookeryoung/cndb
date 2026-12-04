@@ -50,6 +50,9 @@ frontend/public/scene/
 # --- E2E（Playwright）---
 .e2e/
 .e2e-data/
+# 兼容性测试用的本地数据库备份 / 临时恢复目标（含真实数据，绝不入库）
+.compat-backup/
+.compat-test/
 frontend/e2e-output/
 frontend/test-results/
 # 多 runner 性能采样分片（CI 内临时产物，由 perf-baseline-merge 消费）
