@@ -56,9 +56,9 @@
 
 | 期 | 状态 | 代码落点 | 测试 | 提交 |
 |---|---|---|---|---|
-| P0 | 已落地 | `src/cndb/plugins/accounts/models.py`、`src/cndb/plugins/accounts/services/wechat.py`、`src/cndb/alembic/versions/7c1d2e3f4a5b_add_auth_wechat_binding_and_state.py` | `tests/test_accounts_wechat_service.py` | 待回填 |
-| P1 | 已落地 | `src/cndb/plugins/accounts/routers/wechat.py`、`src/cndb/core/config.py`、`src/cndb/core/events.py`、`src/cndb/cli/seed/sqlite.py` | `tests/test_accounts_wechat_api.py` | 待回填 |
-| P2 | 已落地 | `frontend/src/pages/settings/WechatPanel.tsx`、`frontend/src/pages/auth/LoginPage.tsx`、`frontend/src/hooks/useWechatMode.ts`、`deploy/.env.prod.example`、`docs/DEPLOY_TENCENT.md` | `frontend/src/pages/settings/WechatPanel.test.tsx`、`frontend/src/pages/auth/LoginPage.test.tsx`、`frontend/tests/e2e/critical/user-password.spec.ts` | 待回填 |
+| P0 | 已落地 | `src/cndb/plugins/accounts/models.py`、`src/cndb/plugins/accounts/services/wechat.py`、`src/cndb/alembic/versions/7c1d2e3f4a5b_add_auth_wechat_binding_and_state.py` | `tests/test_accounts_wechat_service.py` | `99b0c9f1` |
+| P1 | 已落地 | `src/cndb/plugins/accounts/routers/wechat.py`、`src/cndb/core/config.py`、`src/cndb/core/events.py`、`src/cndb/cli/seed/sqlite.py` | `tests/test_accounts_wechat_api.py` | `99b0c9f1` |
+| P2 | 已落地 | `frontend/src/pages/settings/WechatPanel.tsx`、`frontend/src/pages/auth/LoginPage.tsx`、`frontend/src/hooks/useWechatMode.ts`、`deploy/.env.prod.example`、`docs/DEPLOY_TENCENT.md` | `frontend/src/pages/settings/WechatPanel.test.tsx`、`frontend/src/pages/auth/LoginPage.test.tsx`、`frontend/tests/e2e/critical/user-password.spec.ts` | `99b0c9f1` |
 
 ## 卡点
 
