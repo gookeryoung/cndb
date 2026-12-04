@@ -62,6 +62,10 @@ const AUTH_ENDPOINTS = [
   '/v1/accounts/auth/login',
   '/v1/accounts/auth/logout',
   '/v1/accounts/auth/register',
+  // 微信回调的 state 是一次性的；401 时自动刷新并重放会重复消费 state（需求 0217 C3）。
+  // 绑定态失效由回调页自行提示，不在此处重试。
+  '/v1/accounts/auth/wechat/callback',
+  '/v1/accounts/auth/wechat/bind/callback',
 ]
 
 /** 并发 401 只触发一次刷新（共享同一个 Promise） */

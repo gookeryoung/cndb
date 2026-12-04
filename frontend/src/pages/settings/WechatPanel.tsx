@@ -16,6 +16,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { authApi } from '@/api'
 import { useWechatMode } from '@/hooks/useWechatMode'
+import { setWechatScene } from '@/utils/wechatScene'
 
 const { Text } = Typography
 
@@ -46,7 +47,8 @@ export default function WechatPanel() {
       return url
     },
     onSuccess: (url) => {
-      // 微信开放平台的扫码授权页：整页跳转，回来时由路由 /documents 之外的回调处理
+      // 整页跳微信，回调页读 scene=bind 后调绑定端点（axios 自动带 Bearer，需求 0217 C3）
+      setWechatScene('bind')
       window.location.assign(url)
     },
     onError: () => message.error('发起绑定失败，请稍后重试'),

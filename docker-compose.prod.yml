@@ -58,6 +58,17 @@ services:
       - PPTX_PDF_CONVERTER_URL=${PPTX_PDF_CONVERTER_URL:-http://pdf-worker:8100}
       - PPTX_PDF_CONVERTER_TOKEN=${PPTX_PDF_CONVERTER_TOKEN:-}
 
+      # ── 微信扫码登录（ADR 0216 / 需求 0217）──
+      # 三项（APP_ID / APP_SECRET / REDIRECT_URI）任一留空 = 功能整体关闭（501 + 前端隐藏入口）。
+      # REDIRECT_URI 必须指向前端回调页 https://<域名>/wechat/callback，并与开放平台登记一致；
+      # 直接指向后端 /api/.../callback 会让浏览器回跳后只看到一段 JSON（需求 0217 C5）。
+      - WECHAT_APP_ID=${WECHAT_APP_ID:-}
+      - WECHAT_APP_SECRET=${WECHAT_APP_SECRET:-}
+      - WECHAT_REDIRECT_URI=${WECHAT_REDIRECT_URI:-}
+      - WECHAT_AUTO_REGISTER=${WECHAT_AUTO_REGISTER:-false}
+      - WECHAT_STATE_TTL_SECONDS=${WECHAT_STATE_TTL_SECONDS:-600}
+      - WECHAT_EXCHANGE_MAX_PER_MINUTE=${WECHAT_EXCHANGE_MAX_PER_MINUTE:-20}
+
     # 应用需要访问 pdf-worker 的内网网络；对外端口仍走默认网络
     networks:
       - default

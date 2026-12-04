@@ -188,17 +188,23 @@ vim .env   # 改 CNDB_IMAGE 和 CORS_ORIGINS
 ### 微信扫码登录（可选，ADR 0216）
 
 需要**微信开放平台「网站应用」**（不是公众号 / 小程序）：在开放平台创建网站应用并通过审核，
-拿到 `AppID` / `AppSecret`，把授权回调域登记为
-`https://<你的域名>/api/v1/accounts/auth/wechat/callback`，然后在 `.env` 里填：
+拿到 `AppID` / `AppSecret`，把授权回调域登记为你的域名，然后在 `.env` 里填：
 
 ```bash
 WECHAT_APP_ID=wx...
 WECHAT_APP_SECRET=...
-# 必须与开放平台后台登记的回调地址**完全一致**（含协议与路径），否则换码 401
-WECHAT_REDIRECT_URI=https://cndb.example.com/api/v1/accounts/auth/wechat/callback
+# 必须指向前端回调页，且与开放平台后台登记的回调地址**完全一致**（含协议与路径），否则换码 401。
+# ⚠️ 不要填后端 /api/.../callback：整页跳回只会显示 JSON，令牌不会落地（需求 0217 C1）。
+WECHAT_REDIRECT_URI=https://cndb.example.com/wechat/callback
 # 未绑定的微信是否允许自动建号；默认 false（只允许「先密码登录 → 设置里绑定」）
 WECHAT_AUTO_REGISTER=false
 ```
+
+回调链路（需求 0217）：微信扫码后整页跳回 `/wechat/callback?code=...&state=...`，
+前端页据此调后端回调端点：登录场景落地令牌并跳首页；绑定场景由 axios 自动带 `Bearer`
+通过 header 校验，成功后回到首页并打开「个人设置 → 账号安全」。场景标记走 `sessionStorage`，
+关闭标签页即失效。`docker-compose.prod.yml` 已透传全部 `WECHAT_*`，填完 `.env` 后
+`docker compose up -d` 重建容器即可生效。
 
 口径（ADR 0216）：
 

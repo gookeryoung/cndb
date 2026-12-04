@@ -24,6 +24,8 @@ interface AuthState {
   /** 会话是否因 token 过期而失效（true 时 ProtectedRoute 展示友好过期提示） */
   expired: boolean
   login: (payload: LoginRequest) => Promise<void>
+  /** 微信回调用现成令牌对落地登录态（与 login 同构，需求 0217 C1） */
+  loginWithToken: (token: string, refreshToken: string | null | undefined) => Promise<void>
   register: (payload: RegisterRequest) => Promise<UserResponse>
   logout: () => void
   refresh: () => Promise<void>
@@ -63,6 +65,13 @@ export const useAuthStore = create<AuthState>()(
         if (res.refresh_token) setRefreshToken(res.refresh_token)
         const me = await authApi.me()
         set({ token: res.access_token, user: me, expired: false })
+      },
+
+      loginWithToken: async (token, refreshToken) => {
+        persistToken(token)
+        if (refreshToken) setRefreshToken(refreshToken)
+        const me = await authApi.me()
+        set({ token, user: me, expired: false })
       },
 
       register: async (payload) => {

@@ -195,13 +195,14 @@ auth_wechat_state
 | P0 | 已落地 | `src/cndb/plugins/accounts/models.py`、`src/cndb/plugins/accounts/services/wechat.py`、`src/cndb/alembic/versions/7c1d2e3f4a5b_add_auth_wechat_binding_and_state.py` | `tests/test_accounts_wechat_service.py` | `99b0c9f1` |
 | P1 | 已落地 | `src/cndb/plugins/accounts/routers/wechat.py`、`src/cndb/core/config.py`、`src/cndb/core/events.py`、`src/cndb/plugins/accounts/routers/auth.py`、`src/cndb/cli/seed/sqlite.py` | `tests/test_accounts_wechat_api.py`、`tests/test_seed_rebuild_orphan_tables.py` | `99b0c9f1` |
 | P2 | 已落地 | `frontend/src/api/auth.ts`、`frontend/src/api/types/accounts.ts`、`frontend/src/pages/auth/LoginPage.tsx`、`frontend/src/pages/settings/SettingsModal.tsx`、`frontend/src/pages/settings/WechatPanel.tsx`、`frontend/src/hooks/useWechatMode.ts`、`frontend/src/store/ui.ts`、`deploy/.env.prod.example`、`docs/DEPLOY_TENCENT.md` | `frontend/src/pages/settings/WechatPanel.test.tsx`、`frontend/src/pages/auth/LoginPage.test.tsx`、`frontend/src/pages/settings/SettingsModal.test.tsx`、`frontend/tests/e2e/critical/user-password.spec.ts` | `99b0c9f1` |
+| P3（需求 0217） | 已落地 | `frontend/src/pages/auth/WechatCallbackPage.tsx`、`frontend/src/App.tsx`、`frontend/src/api/auth.ts`、`frontend/src/store/auth.ts`、`frontend/src/utils/wechatScene.ts`、`docker-compose.prod.yml` | `frontend/src/pages/auth/WechatCallbackPage.test.tsx`、`frontend/src/utils/wechatScene.test.ts` | 待提交 |
 
 > 状态只取「未开始 / 进行中 / 已落地」。标「已落地」的期必须有代码落点与测试文件；全期落地后由人确认 `Status` 是否改 `Accepted` / `Implemented`。`make adr-check` 会校验本表与代码、测试、CHANGELOG 的对应关系。
 
 ## 交接（会话结束更新）
 
-- 当前阶段：P2 已落地（P0 – P2 全部交付，2026-12-04）
-- 已完成：P0 两张表 + `services/wechat.py`（state / 换码 / resolve / bind / unbind）+ `password_set` 列；P1 七个端点 + 审计 + 配置 + seed 硬化；P2 前端三处入口 + 单测 + e2e + 部署文档
-- 下一步：无未落地分期；上线前需运维配置开放平台应用并在 `.env` 填 `WECHAT_*`（未配则功能整体关闭）
-- 已知坑：`session_key` 不建列也不入日志（I5）；旧 `wechat_accounts` 表被 seed 当孤儿清理，新表必须从该清理名单移出；`WECHAT_REDIRECT_URI` 必须是开放平台后台登记的**完全一致**地址（含协议与路径），否则换码 401；`state` 必须落库（多实例）
+- 当前阶段：P0 – P2 + P3（需求 0217 回调链路补齐）全部落地（2026-12-04）
+- 已完成：P0 两张表 + `services/wechat.py`；P1 七个端点 + 审计 + 配置 + seed 硬化；P2 前端三处入口 + 单测 + e2e + 部署文档；P3 前端回调页消费 code/state、绑定回跳带 Bearer、compose 透传全部 `WECHAT_*`（后端零改动）
+- 下一步：无未落地分期；上线前需运维申请开放平台应用、备案域名、登记回调域并在 `.env` 填 `WECHAT_*`（未配则功能整体关闭）；生产 tag / 部署为人工卡点（H6）
+- 已知坑：`session_key` 不建列也不入日志（I5）；旧 `wechat_accounts` 表被 seed 当孤儿清理，新表必须从该清理名单移出；`WECHAT_REDIRECT_URI` 必须指向**前端** `/wechat/callback` 且与开放平台后台登记**完全一致**（含协议与路径），否则换码 401（需求 0217 C5）；`state` 必须落库（多实例）；回调端点免 token 自动刷新，避免一次性 state 被重放消费
 - 最近一次全绿：`make pre-push`（后端全量 / 前端定向 / e2e 4 例）@ `99b0c9f1`（2026-12-04）

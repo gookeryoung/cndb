@@ -55,6 +55,12 @@ export const authApi = {
     /** 绑定用途授权 URL（需登录态；state 绑定当前用户） */
     wechatBindAuthorizeUrl: () =>
         api.post<WechatAuthorizeUrl>('/v1/accounts/auth/wechat/bind/authorize-url').then(r => r.data),
+    /** 登录回调：前端回调页用 code/state 换取令牌（ADR 0216 / 需求 0217 C1） */
+    wechatCallback: (code: string, state: string) =>
+        api.get<TokenResponse>('/v1/accounts/auth/wechat/callback', { params: { code, state } }).then(r => r.data),
+    /** 绑定回调：同整页回跳，axios 拦截器自动带 Bearer（需求 0217 C3） */
+    wechatBindCallback: (code: string, state: string) =>
+        api.get<WechatBinding>('/v1/accounts/auth/wechat/bind/callback', { params: { code, state } }).then(r => r.data),
     /** 当前用户的绑定状态 */
     wechatBinding: () =>
         api.get<WechatBinding>('/v1/accounts/auth/wechat/binding').then(r => r.data),

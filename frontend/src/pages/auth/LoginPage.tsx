@@ -6,6 +6,7 @@ import { authApi } from '@/api'
 import { useAuthStore } from '@/store'
 import { BrandMark } from '@/components/BrandMark'
 import { useWechatMode } from '@/hooks/useWechatMode'
+import { setWechatScene } from '@/utils/wechatScene'
 
 const { Title, Text } = Typography
 
@@ -21,7 +22,9 @@ export default function LoginPage() {
   const wechatMut = useMutation({
     mutationFn: () => authApi.wechatAuthorizeUrl(),
     onSuccess: ({ authorize_url: url }) => {
-      // 绑定回跳信息带在 return_to 之外：未绑定时后端 409，前端把用户带回本页并给引导
+      // 标记本轮为登录场景，回调页据此调登录端点（需求 0217 C4）
+      setWechatScene('login')
+      // 未绑定时后端 409，回调页把用户带回本页并给绑定引导
       window.location.assign(url)
     },
     onError: () => message.error('发起微信登录失败，请稍后重试'),

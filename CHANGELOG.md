@@ -4,6 +4,7 @@
 
 ## [未发布]
 ### 新功能
+- **【账号】微信登录回调链路补齐（ADR 0216 P3 / 需求 0217 P1）**：新增前端 `/wechat/callback` 消费 code/state，令牌落地并支持绑定回跳带 Bearer；compose 透传全部 WECHAT_* 配置。
 - 前端新增「个人设置 → 账号安全」微信绑定面板与登录页扫码入口（未配置时整块不渲染，`?wechat=not_bound` 给绑定引导）；补部署文档与 e2e（ADR 0216 P2）
 - 微信登录 7 个端点（授权 URL / 回调 / 绑定 / 解绑 / 状态探测）+ 审计事件 + `WECHAT_*` 配置；未绑定默认 409 引导绑定、自动建号默认关闭、解绑要求账号有可用密码（ADR 0216 P1）
 - 微信登录与账号绑定：新增 `auth_wechat_binding` / `auth_wechat_state` 两张表与 `accounts_user.password_set`，扫码登录复用既有令牌链路（ADR 0216 P0）

@@ -18,6 +18,7 @@ import { onAuthExpired } from '@/api/client'
 const MainLayout = lazy(() => import('@/layouts/MainLayout'))
 const LoginPage = lazy(() => import('@/pages/auth/LoginPage'))
 const RegisterPage = lazy(() => import('@/pages/auth/RegisterPage'))
+const WechatCallbackPage = lazy(() => import('@/pages/auth/WechatCallbackPage'))
 const HomeLanding = lazy(() => import('@/pages/home/HomeLanding'))
 const WorkspaceList = lazy(() => import('@/pages/workspace/WorkspaceList'))
 const TeamListPage = lazy(() => import('@/pages/team/TeamListPage'))
@@ -100,6 +101,8 @@ function AuthenticatedApp() {
         <Routes>
         <Route path="/login" element={<AuthLayout><LoginPage /></AuthLayout>} />
         <Route path="/register" element={<AuthLayout><RegisterPage /></AuthLayout>} />
+        {/* 微信 OAuth 回跳（需求 0217）：必须在 ProtectedRoute 之外，否则未登录时令牌还没落地就被守卫弹走 */}
+        <Route path="/wechat/callback" element={<AuthLayout><WechatCallbackPage /></AuthLayout>} />
         {/* 公开分享页（ADR 0017）：免登录只读，注册在 ProtectedRoute 之外 */}
         <Route path="/public/share/:token" element={<PublicSharePage />} />
 
