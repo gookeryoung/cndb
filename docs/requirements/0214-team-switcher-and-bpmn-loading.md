@@ -58,8 +58,8 @@
 
 | 期 | 状态 | 代码落点 | 测试 | 提交 |
 |---|---|---|---|---|
-| P0 | 已落地 | `frontend/src/pages/team/TeamPage.tsx`、`TeamSections.tsx`、`TeamListPage.tsx`、`frontend/src/pages/home/HomeLanding.tsx`、`frontend/src/layouts/MainLayout.tsx`、`frontend/src/components/ScopeSwitcher.tsx`、`frontend/src/pages/workspace/WorkspaceList.tsx`、`frontend/src/index.css` | `frontend/src/pages/team/TeamPage.test.tsx`、`TeamListPage.test.tsx`、`frontend/src/pages/home/HomeLanding.test.tsx`、`frontend/tests/e2e/critical/workspace-team-navigation.spec.ts` | 待回填 |
-| P1 | 已落地 | `frontend/src/pages/documents/bpmn/bpmnDocument.ts`、`BpmnViewer.tsx`、`BpmnEditor.tsx` | `frontend/src/pages/documents/bpmn/bpmnDocument.test.ts`、`BpmnViewer.test.tsx`、`BpmnEditor.test.tsx`、`frontend/tests/e2e/critical/document-bpmn-diagram.spec.ts` | 待回填 |
+| P0 | 已落地 | `frontend/src/pages/team/TeamPage.tsx`、`TeamSections.tsx`、`TeamListPage.tsx`、`frontend/src/pages/home/HomeLanding.tsx`、`frontend/src/layouts/MainLayout.tsx`、`frontend/src/components/ScopeSwitcher.tsx`、`frontend/src/pages/workspace/WorkspaceList.tsx`、`frontend/src/index.css` | `frontend/src/pages/team/TeamPage.test.tsx`、`TeamListPage.test.tsx`、`frontend/src/pages/home/HomeLanding.test.tsx`、`frontend/tests/e2e/critical/workspace-team-navigation.spec.ts` | `c1956579` |
+| P1 | 已落地 | `frontend/src/pages/documents/bpmn/bpmnDocument.ts`、`BpmnViewer.tsx`、`BpmnEditor.tsx` | `frontend/src/pages/documents/bpmn/bpmnDocument.test.ts`、`BpmnViewer.test.tsx`、`BpmnEditor.test.tsx`、`frontend/tests/e2e/critical/document-bpmn-diagram.spec.ts` | `c1956579` |
 
 ## 口径（S1 方案，无 ADR）
 
