@@ -27,16 +27,12 @@
   margin-bottom: var(--cn-space-lg);
 }
 
-/* 标题块：标题 + 一句说明（竖排），不参与右侧动作区伸缩 */
+/* 标题块：不参与右侧动作区伸缩 */
 .cn-team-list-head {
   display: flex;
   flex-direction: column;
   gap: var(--cn-space-2xs);
   min-width: 0;
-}
-
-.cn-team-list-sub {
-  font-size: var(--cn-text-xs);
 }
 
 /* 右侧动作区：搜索框 + 新建按钮，窄屏允许换行 */
@@ -212,10 +208,6 @@
   margin: var(--cn-space-2xs) 0 0;
   font-size: var(--cn-text-sm);
   color: var(--cn-text);
-}
-
-.cn-team-detail-note {
-  font-size: var(--cn-text-xs);
 }
 
 .cn-team-detail-actions {

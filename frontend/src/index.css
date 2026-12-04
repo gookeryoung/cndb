@@ -10631,12 +10631,20 @@ body.cn-doc-focus-view .cn-doc-stats {
 }
 
 /* 团队页 */
-.cn-team-toolbar {
+.cn-team-title-row {
   display: flex;
   align-items: center;
-  gap: var(--cn-space-md);
+  gap: var(--cn-space-sm);
+  min-width: 0;
   flex-wrap: wrap;
-  margin-bottom: var(--cn-space-md);
+}
+
+/* 切换器贴在团队名右侧：标题过长时截断，不把按钮挤到下一行 */
+.cn-team-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 

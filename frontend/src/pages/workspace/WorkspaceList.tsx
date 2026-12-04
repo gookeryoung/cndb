@@ -546,7 +546,6 @@ export default function WorkspaceList() {
               <Form.Item
                 name="team_id"
                 label="所属团队（可选）"
-                extra="挂到团队后，团队所有者/管理员可管理工作区设置；数据权限仍由工作区成员决定"
               >
                 <Select
                   allowClear

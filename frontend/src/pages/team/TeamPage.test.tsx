@@ -211,6 +211,21 @@ describe('TeamPage 团队内检索与自助加入（ADR 0153 P2）', () => {
 })
 
 describe('TeamPage 团队切换器', () => {
+  it('切换器贴在团队名右侧（紧凑图标），不再独立成行并带科普句', async () => {
+    renderPage(`/teams/${mockTeam.id}`)
+
+    const btn = await screen.findByTestId('team-switcher-btn')
+    // 在团队头部、与标题同一容器内（需求 0214 C1）
+    expect(screen.getByTestId('team-header')).toContainElement(btn)
+    expect(screen.getByTestId('team-header').querySelector('.cn-team-title-row')).toContainElement(btn)
+    // 紧凑形态：图标按钮，没有「切换团队」文字，靠 aria-label 可访问
+    expect(btn).toHaveTextContent('')
+    expect(btn).toHaveAttribute('aria-label', '切换团队')
+    // 被删掉的页面级科普句不再出现；独立的切换器行也不再有（需求 0214 C2）
+    expect(screen.queryByText(/团队只承载管理面/)).toBeNull()
+    expect(document.querySelector('.cn-team-toolbar')).toBeNull()
+  })
+
   it('切换器列出可切换团队并跳转对应团队页', async () => {
     const second = { ...mockTeam, id: 501, name: '市场部', slug: 'mkt' }
     server.use(http.get('/api/v1/teams', () => HttpResponse.json([mockTeam, second])))

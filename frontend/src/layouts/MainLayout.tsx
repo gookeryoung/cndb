@@ -1209,7 +1209,7 @@ export default function MainLayout() {
         </div>
         {teams.length === 0 && (
           <div className="cn-mobile-team-empty" data-testid="mobile-team-empty">
-            你还没有加入团队。团队用于统一管理工作区的成员与策略。
+            你还没有加入团队。
           </div>
         )}
         {teams.map(team => {

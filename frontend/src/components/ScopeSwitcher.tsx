@@ -145,7 +145,7 @@ export function ScopeSwitcherPanel({
               <span className="cn-scope-count">0</span>
             </div>
             <div className="cn-scope-team-empty" data-testid="scope-team-empty">
-              你还没有加入团队。团队用于统一管理工作区的成员与策略。
+              你还没有加入团队。
             </div>
             <button
               type="button"

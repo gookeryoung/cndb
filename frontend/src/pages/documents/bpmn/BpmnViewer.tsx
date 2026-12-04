@@ -18,7 +18,9 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Alert, Button, Space, Tag, Tooltip } from 'antd'
-import { DownloadOutlined, FileTextOutlined, PictureOutlined } from '@ant-design/icons'
+import { DownloadOutlined, FileTextOutlined, PictureOutlined, ReloadOutlined } from '@ant-design/icons'
+
+import { classifyBpmnFailure, ensureBpmnDiagram, type BpmnFailure } from './bpmnDocument'
 // 样式随本 chunk 加载：bpmn 官方 CSS 只被这里用（docs/DESIGN_SYSTEM.md §1.1）
 import 'bpmn-js/dist/assets/diagram-js.css'
 import 'bpmn-js/dist/assets/bpmn-js.css'
@@ -78,7 +80,7 @@ export default function BpmnViewer({
   const canvasRef = useRef<HTMLDivElement | null>(null)
   const instanceRef = useRef<BpmnViewerInstance | null>(null)
   const [state, setState] = useState<'loading' | 'ready' | 'invalid'>('loading')
-  const [detail, setDetail] = useState('')
+  const [failure, setFailure] = useState<BpmnFailure | null>(null)
   const [shared, setShared] = useState(false)
 
   useEffect(() => {
@@ -87,6 +89,7 @@ export default function BpmnViewer({
     let disposed = false
     // 引擎异步到货时组件可能已被卸载（切换视图 / 路由），用这个标志避免往空容器里挂载
     setState('loading')
+    setFailure(null)
 
     void (async () => {
       try {
@@ -96,13 +99,14 @@ export default function BpmnViewer({
         if (disposed) return
         const viewer = new NavigatedViewer({ container }) as unknown as BpmnViewerInstance
         instanceRef.current = viewer
-        await viewer.importXML(content)
+        // 历史文档（早期空白模板）没有 BPMNDiagram：补空画布后再交给引擎
+        await viewer.importXML(ensureBpmnDiagram(content))
         if (disposed) return
         setState('ready')
       } catch (err) {
         if (disposed) return
         // 分层失败：引擎本身没加载起来 vs XML 不可渲染。前者重试有意义，后者只能下载正文
-        setDetail(err instanceof Error ? err.message : String(err))
+        setFailure(classifyBpmnFailure(err))
         setState('invalid')
       }
     })()
@@ -203,13 +207,32 @@ export default function BpmnViewer({
         )}
       </div>
 
-      {state === 'invalid' && (
+      {state === 'invalid' && failure && (
         <Alert
           type="warning"
           showIcon
           data-testid={`${testIdPrefix}-invalid`}
-          title="流程图无法渲染"
-          description={`${detail || 'BPMN XML 无法解析'}；正文仍完整保存在版本里，可下载 XML 后用外部工具打开。`}
+          title={failure.kind === 'engine' ? '流程图引擎加载失败' : '流程图无法渲染'}
+          description={(
+            <Space direction="vertical" size={4}>
+              <span>
+                {failure.kind === 'engine'
+                  ? '引擎资源没有加载成功（网络问题或页面版本已更新）；重新加载页面即可。'
+                  : `${failure.detail || 'BPMN XML 无法解析'}；正文里缺少图形信息（BPMNDiagram）或 XML 不可解析。`}
+                正文仍完整保存在版本里，可下载 XML 后用外部工具打开。
+              </span>
+              {failure.kind === 'engine' && (
+                <Button
+                  size="small"
+                  icon={<ReloadOutlined />}
+                  data-testid={`${testIdPrefix}-reload`}
+                  onClick={() => window.location.reload()}
+                >
+                  重新加载
+                </Button>
+              )}
+            </Space>
+          )}
         />
       )}
 

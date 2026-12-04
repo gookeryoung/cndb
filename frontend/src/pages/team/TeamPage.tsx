@@ -14,9 +14,9 @@ import { useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
-  App as AntApp, Button, Empty, Form, Popover, Space, Tabs, Tag, Typography,
+  App as AntApp, Button, Empty, Form, Popover, Space, Tabs, Tag,
 } from 'antd'
-import { ApartmentOutlined, PlusOutlined } from '@ant-design/icons'
+import { ApartmentOutlined, DownOutlined, PlusOutlined } from '@ant-design/icons'
 
 import { teamApi, workspaceApi } from '@/api'
 import type { Team, TeamMember, TeamPolicy, TeamWorkspace } from '@/api'
@@ -33,7 +33,6 @@ import {
   TeamWorkspacesSection,
 } from './TeamSections'
 
-const { Text } = Typography
 
 export default function TeamPage() {
   const queryClient = useQueryClient()
@@ -166,7 +165,7 @@ export default function TeamPage() {
       <div style={{ padding: 24 }} data-testid="team-page-empty">
         <Empty
           image={Empty.PRESENTED_IMAGE_SIMPLE}
-          description="还没有团队。团队用于统一管理多个工作区的成员与策略（不会改变工作区内的权限）。"
+          description="还没有团队"
         >
           <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreateOpen(true)}>
             新建团队
@@ -272,13 +271,16 @@ export default function TeamPage() {
        团队详情页此前是满幅，从列表页点进来左右边界会突跳。内边距仍是本页原有的
        移动 / 桌面分档，本次只收宽度。 */
     <div className="cn-page-width" style={{ padding: isMobile ? 12 : 24 }} data-testid="team-page">
-      <div className="cn-team-toolbar">
-        <TeamSwitcher teams={teams} activeId={active.id} onCreate={() => setCreateOpen(true)} />
-        <Text type="secondary">团队只承载管理面与策略；数据权限仍在各工作区</Text>
-      </div>
-
       <TeamHeader
         team={active}
+        switcher={(
+          <TeamSwitcher
+            teams={teams}
+            activeId={active.id}
+            compact
+            onCreate={() => setCreateOpen(true)}
+          />
+        )}
         isOwner={isOwner}
         onCreateWorkspace={createWorkspaceInTeam}
         onCreateTeam={() => setCreateOpen(true)}
@@ -318,10 +320,12 @@ export default function TeamPage() {
 
 /** 团队切换器 —— 团队页头入口；列表带角色徽标，底部「新建团队」（C2 / C3） */
 function TeamSwitcher({
-  teams, activeId, onCreate,
+  teams, activeId, compact = false, onCreate,
 }: {
   teams: Team[]
   activeId: number | string
+  /** 紧凑形态：只保留图标按钮，供团队页标题行使用（需求 0214 C1） */
+  compact?: boolean
   onCreate: () => void
 }) {
   const navigate = useNavigate()
@@ -370,9 +374,20 @@ function TeamSwitcher({
         </div>
       )}
     >
-      <Button icon={<ApartmentOutlined />} data-testid="team-switcher-btn" aria-label="切换团队">
-        切换团队
-      </Button>
+      {compact ? (
+        <Button
+          type="text"
+          size="small"
+          icon={<DownOutlined />}
+          data-testid="team-switcher-btn"
+          aria-label="切换团队"
+          title="切换团队"
+        />
+      ) : (
+        <Button icon={<ApartmentOutlined />} data-testid="team-switcher-btn" aria-label="切换团队">
+          切换团队
+        </Button>
+      )}
     </Popover>
   )
 }

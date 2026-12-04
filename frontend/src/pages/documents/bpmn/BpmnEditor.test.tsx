@@ -15,6 +15,8 @@ const engine = vi.hoisted(() => ({
   imported: [] as string[],
   /** 下一次 importXML 是否抛错 */
   fail: false,
+  /** 下一次 importXML 抛出的错误消息（区分引擎 / 正文失败） */
+  failWith: '',
   /** saveXML 是否抛错 */
   saveFail: false,
   /** 引擎 destroy 次数 */
@@ -45,7 +47,7 @@ vi.mock('bpmn-js/lib/Modeler', () => ({
 
     async importXML(xml: string) {
       engine.imported.push(xml)
-      if (engine.fail) throw new Error('unparsable content <')
+      if (engine.fail) throw new Error(engine.failWith || 'unparsable content <')
       return { warnings: [] }
     }
 
@@ -77,14 +79,26 @@ vi.mock('bpmn-js/lib/Modeler', () => ({
 /** 调色板容器由桩返回，宿主只改它的 display */
 const paletteRef = document.createElement('div')
 
+const DI = 'xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"'
+
 const DIAGRAM = `<?xml version="1.0" encoding="UTF-8"?>
-<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" id="d1">
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" ${DI} id="d1">
   <bpmn:process id="p1" name="审批流程" />
+  <bpmndi:BPMNDiagram id="BPMNDiagram_1">
+    <bpmndi:BPMNPlane id="BPMNPlane_1" bpmnElement="p1" />
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>`
+
+/** 早期空白模板：有流程定义、没有 BPMNDiagram（需求 0214 C4 的历史文档） */
+const NO_DI = `<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" id="d0">
+  <bpmn:process id="p0" name="空流程" />
 </bpmn:definitions>`
 
 function reset() {
   engine.imported = []
   engine.fail = false
+  engine.failWith = ''
   engine.saveFail = false
   engine.destroyed = 0
   engine.loadOrder = []
@@ -109,6 +123,17 @@ describe('流程图编辑器：引擎加载', () => {
 
     await waitFor(() => expect(engine.imported).toEqual([DIAGRAM]))
     expect(engine.events).toContain('commandStack.changed')
+  })
+
+  it('历史文档没有 BPMNDiagram：补空画布后再导入，不再报「加载失败」', async () => {
+    reset()
+    render(<BpmnEditor content={NO_DI} />)
+
+    await waitFor(() => expect(engine.imported).toHaveLength(1))
+    expect(engine.imported[0]).toContain('BPMNDiagram')
+    expect(engine.imported[0]).toContain('bpmnElement="p0"')
+    expect(screen.queryByTestId('bpmn-edit-failed')).not.toBeInTheDocument()
+    await waitFor(() => expect(screen.getByTestId('bpmn-edit-dirty-tag')).toHaveTextContent('已同步'))
   })
 
   it('卸载时销毁引擎实例', async () => {
@@ -205,17 +230,35 @@ describe('流程图编辑器：取正文', () => {
 })
 
 describe('流程图编辑器：失败降级', () => {
-  it('导入失败给出警告与可执行引导，并回报宿主', async () => {
+  it('正文不可渲染：提示「缺少图形信息」，不伪造空画布，仍可下载正文', async () => {
     reset()
     engine.fail = true
     const onEngineUnavailable = vi.fn()
     render(<BpmnEditor content={DIAGRAM} onEngineUnavailable={onEngineUnavailable} />)
 
     const alert = await screen.findByTestId('bpmn-edit-failed')
-    expect(alert).toHaveTextContent('流程图编辑器加载失败')
+    expect(alert).toHaveTextContent('流程图缺少图形信息')
     // 正文没丢：告诉用户还能拿回来
     expect(alert).toHaveTextContent('正文仍完整保存在版本里')
+    // 内容问题的处置是导出正文，「重新载入」帮不上忙
+    expect(screen.queryByTestId('bpmn-edit-retry')).not.toBeInTheDocument()
     expect(onEngineUnavailable).toHaveBeenCalledWith('unparsable content <')
+  })
+
+  it('引擎资源加载失败：提示可重试，并给「重新载入」', async () => {
+    reset()
+    engine.fail = true
+    engine.failWith = 'Failed to fetch dynamically imported module: /assets/Modeler-a1.js'
+    render(<BpmnEditor content={DIAGRAM} />)
+
+    const alert = await screen.findByTestId('bpmn-edit-failed')
+    expect(alert).toHaveTextContent('流程图编辑器加载失败')
+    expect(screen.getByTestId('bpmn-edit-retry')).toBeInTheDocument()
+
+    engine.fail = false
+    fireEvent.click(screen.getByTestId('bpmn-edit-retry'))
+    await waitFor(() => expect(screen.queryByTestId('bpmn-edit-failed')).not.toBeInTheDocument())
+    expect(engine.imported).toHaveLength(2)
   })
 
   it('可以重试：重新载入后恢复画布', async () => {

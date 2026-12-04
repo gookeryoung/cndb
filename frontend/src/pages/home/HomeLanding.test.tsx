@@ -163,13 +163,14 @@ describe('HomeLanding 概览首页', () => {
     expect(await screen.findByTestId('home-landing-teams')).toBeVisible()
   })
 
-  it('「我的团队」无团队时给解释 + 新建入口（不是空壳）', async () => {
+  it('「我的团队」无团队时只给新建入口，不再堆科普句（需求 0214 C2/C3）', async () => {
     server.use(http.get('/api/v1/teams', () => HttpResponse.json([])))
     const user = userEvent.setup()
     renderLanding()
 
     const empty = await screen.findByTestId('home-landing-teams-empty')
-    expect(empty).toHaveTextContent('团队是工作区的组织层')
+    expect(empty).toHaveTextContent('还没有团队')
+    expect(empty).not.toHaveTextContent('团队是工作区的组织层')
     await user.click(screen.getByTestId('home-landing-create-team'))
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/teams?create=1'))
   })

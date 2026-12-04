@@ -353,10 +353,7 @@ export default function HomeLanding() {
           >
             {teams.length === 0 ? (
               <div className="cn-home-card-empty" data-testid="home-landing-teams-empty">
-                <p className="cn-home-card-empty-text">
-                  团队是工作区的组织层：统一管理成员、策略与团队内工作区。
-                  团队成员默认仍看不到工作区数据，数据权限始终由各工作区成员角色决定。
-                </p>
+                <p className="cn-home-card-empty-text">还没有团队</p>
                 <Button
                   type="primary"
                   icon={<PlusOutlined />}

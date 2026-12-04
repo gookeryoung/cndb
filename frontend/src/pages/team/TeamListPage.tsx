@@ -46,7 +46,7 @@ import {
 // 本页专属样式随 lazy chunk 加载，不占主入口 CSS 预算（docs/DESIGN_SYSTEM.md §1.1）
 import './TeamListPage.css'
 
-const { Title, Text } = Typography
+const { Title } = Typography
 
 export default function TeamListPage() {
   const navigate = useNavigate()
@@ -176,9 +176,6 @@ export default function TeamListPage() {
                 <dd data-testid={`team-list-detail-quota-${team.id}`}>{storageQuotaLabel(team)}</dd>
               </div>
             </dl>
-            <Text type="secondary" className="cn-team-detail-note">
-              团队角色只决定管理面；能否读写某个工作区，仍由该工作区的成员角色决定。
-            </Text>
             <div className="cn-team-detail-actions">
               <Button
                 size="small"
@@ -228,9 +225,6 @@ export default function TeamListPage() {
             <Title level={3} style={{ margin: 0 }} data-testid="team-list-title">
               <TeamOutlined style={{ marginRight: 8 }} />全部团队
             </Title>
-            <Text type="secondary" className="cn-team-list-sub">
-              团队是工作区的组织层：统一管理成员、策略与团队内工作区；数据权限仍在各工作区
-            </Text>
           </div>
           <div className="cn-team-list-actions">
             {!isLoading && teams.length > 0 && (
@@ -303,7 +297,7 @@ export default function TeamListPage() {
       ) : teams.length === 0 ? (
         <Empty
           image={Empty.PRESENTED_IMAGE_SIMPLE}
-          description="还没有团队。团队用于统一管理多个工作区的成员与策略（不会改变工作区内的数据权限）。"
+          description="还没有团队"
           data-testid="team-list-empty"
         >
           <Button

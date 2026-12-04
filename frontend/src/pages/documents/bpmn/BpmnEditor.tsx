@@ -18,6 +18,8 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import { Alert, Space, Tag, Tooltip, Button } from 'antd'
 import { DownloadOutlined, ReloadOutlined } from '@ant-design/icons'
+
+import { classifyBpmnFailure, ensureBpmnDiagram, type BpmnFailure } from './bpmnDocument'
 import 'bpmn-js/dist/assets/diagram-js.css'
 import 'bpmn-js/dist/assets/bpmn-js.css'
 import 'bpmn-js/dist/assets/bpmn-font/css/bpmn.css'
@@ -75,7 +77,7 @@ const BpmnEditor = forwardRef<BpmnEditorHandle, BpmnEditorProps>(function BpmnEd
   /** 最近一次从引擎拿到的正文：取正文失败时的兜底（不静默丢改动） */
   const latestXmlRef = useRef(content)
   const [engineReady, setEngineReady] = useState(false)
-  const [engineFailed, setEngineFailed] = useState<string | null>(null)
+  const [engineFailed, setEngineFailed] = useState<BpmnFailure | null>(null)
   const [dirty, setDirty] = useState(false)
   /** 递增的挂载代次：reload 时用它让旧实例的异步回调失效 */
   const mountSeqRef = useRef(0)
@@ -114,11 +116,9 @@ const BpmnEditor = forwardRef<BpmnEditorHandle, BpmnEditorProps>(function BpmnEd
       await import('./bpmnPolyfills')
       const { default: Modeler } = await import('bpmn-js/lib/Modeler')
       if (seq !== mountSeqRef.current) return
-      const modeler = new Modeler({
-        container,
-        // 键盘绑定挂到宿主 document 上：bpmn-js 默认监听 window，会与宿主快捷键打架
-        keyboard: { bindTo: container },
-      }) as unknown as BpmnModelerInstance
+      // 不再显式传 `keyboard.bindTo`：当前 diagram-js 已移除该配置（传了会打一条
+      // 「unsupported configuration」错误），键盘绑定随容器隐式生效（需求 0214 C4）
+      const modeler = new Modeler({ container }) as unknown as BpmnModelerInstance
       instanceRef.current = modeler
 
       modeler.on('commandStack.changed', () => {
@@ -126,7 +126,9 @@ const BpmnEditor = forwardRef<BpmnEditorHandle, BpmnEditorProps>(function BpmnEd
         reportDirty(true)
       })
 
-      await modeler.importXML(content)
+      // 历史文档（早期空白模板）没有 BPMNDiagram：补空画布后再交给引擎，
+      // 否则 bpmn-js 直接抛「no diagram to display」，页面显示「加载失败」
+      await modeler.importXML(ensureBpmnDiagram(content))
       if (seq !== mountSeqRef.current) return
       latestXmlRef.current = content
       // 导入过程本身会触发一次 commandStack.changed（初始命令），落库基线要在此之后复位
@@ -134,9 +136,9 @@ const BpmnEditor = forwardRef<BpmnEditorHandle, BpmnEditorProps>(function BpmnEd
       setEngineReady(true)
     } catch (err) {
       if (seq !== mountSeqRef.current) return
-      const detail = err instanceof Error ? err.message : String(err)
-      setEngineFailed(detail)
-      onEngineUnavailableRef.current?.(detail)
+      const failure = classifyBpmnFailure(err)
+      setEngineFailed(failure)
+      onEngineUnavailableRef.current?.(failure.detail)
     }
   }, [content, reportDirty])
 
@@ -236,8 +238,22 @@ const BpmnEditor = forwardRef<BpmnEditorHandle, BpmnEditorProps>(function BpmnEd
           type="warning"
           showIcon
           data-testid="bpmn-edit-failed"
-          title="流程图编辑器加载失败"
-          description={`${engineFailed}；正文仍完整保存在版本里，可切到查看模式或下载 XML 用外部工具打开。`}
+          title={engineFailed.kind === 'engine' ? '流程图编辑器加载失败' : '流程图缺少图形信息'}
+          description={(
+            <Space direction="vertical" size={4}>
+              <span>
+                {engineFailed.kind === 'engine'
+                  ? '编辑器引擎没有加载成功（网络问题或页面版本已更新）；点「重新载入」重试。'
+                  : `${engineFailed.detail || 'BPMN XML 无法解析'}；正文有节点 / 连线但缺少图形信息（BPMNDiagram），补空画布会把元素藏起来，因此不自动修复。`}
+                正文仍完整保存在版本里，可切到查看模式或下载 XML 用外部工具打开。
+              </span>
+              {engineFailed.kind === 'engine' && (
+                <Button size="small" icon={<ReloadOutlined />} data-testid="bpmn-edit-retry" onClick={handleReload}>
+                  重新载入
+                </Button>
+              )}
+            </Space>
+          )}
         />
       )}
 

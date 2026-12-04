@@ -3,7 +3,7 @@
  * 只负责展示与调用页面传入的回调；数据查询与变更集中在 `TeamPage`（单一数据源、单一失效入口）。
  */
 
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import {
@@ -17,7 +17,6 @@ import {
 
 import { teamApi } from '@/api'
 import type { Team, TeamMember, TeamPolicy, TeamRole, TeamWorkspace, WorkspaceModule } from '@/api'
-import HelpTip from '@/components/HelpTip'
 import { TEAM_ROLE_COLOR, TEAM_ROLE_LABEL, teamRoleLabel } from '@/utils/roleLabels'
 import type { TeamSectionKey } from './teamSectionMeta'
 
@@ -114,27 +113,15 @@ export function TeamOverviewSection({
         )}
       </Card>
 
-      <Card
-        size="small"
-        title={(
-          <Space>
-            管理面与数据面
-            <HelpTip title="团队角色只决定管理面：所有者可改团队设置与策略，管理员可管成员；两者默认都读不到工作区数据（数据权限仍由工作区成员角色决定）。" />
-          </Space>
-        )}
-        style={{ marginTop: 16 }}
-      >
-        <Space direction="vertical" size={6}>
-          <Text type="secondary">团队管理员默认看不到工作区数据；数据读取仍由各工作区的成员角色决定。</Text>
-          <Space wrap>
-            <Button size="small" onClick={() => onNavigateSection('members')} disabled={!canManageMembers && !isOwner}>
-              管理成员
-            </Button>
-            <Button size="small" onClick={() => onNavigateSection('policy')} disabled={!isOwner}>
-              团队策略
-            </Button>
-            <Button size="small" onClick={() => onNavigateSection('search')}>团队内搜索</Button>
-          </Space>
+      <Card size="small" title="快捷操作" style={{ marginTop: 16 }}>
+        <Space wrap>
+          <Button size="small" onClick={() => onNavigateSection('members')} disabled={!canManageMembers && !isOwner}>
+            管理成员
+          </Button>
+          <Button size="small" onClick={() => onNavigateSection('policy')} disabled={!isOwner}>
+            团队策略
+          </Button>
+          <Button size="small" onClick={() => onNavigateSection('search')}>团队内搜索</Button>
         </Space>
       </Card>
 
@@ -181,9 +168,6 @@ export function TeamWorkspacesSection({
         </Button>
       )}
     >
-      <Text type="secondary" style={{ display: 'block', marginBottom: 12 }}>
-        团队内工作区以平铺列表呈现（无树）；数据权限仍由各工作区的成员角色决定。
-      </Text>
       {workspaces.length === 0 ? (
         <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="该团队还没有工作区" />
       ) : (
@@ -507,9 +491,11 @@ export function TeamSearchSection({ team }: TeamPageSectionProps) {
 
 /** 团队页头部（标题 + 角色 + 指标 + 主操作）—— 由 TeamPage 组合，导出便于单测 */
 export function TeamHeader({
-  team, isOwner, onCreateWorkspace, onCreateTeam, onManagePolicy,
+  team, switcher, isOwner, onCreateWorkspace, onCreateTeam, onManagePolicy,
 }: {
   team: Team
+  /** 团队切换器（紧凑形态）——贴在团队名右侧（需求 0214 C1） */
+  switcher?: ReactNode
   isOwner: boolean
   onCreateWorkspace: () => void
   /** 需求 0204 C5：团队页头部常驻「新建团队」（后端口径：任意登录用户可建团队） */
@@ -519,12 +505,13 @@ export function TeamHeader({
   return (
     <div className="cn-team-header" data-testid="team-header">
       <div className="cn-team-header-main">
-        <Space size={8} wrap>
-          <Title level={3} style={{ margin: 0 }}>{team.name}</Title>
+        <div className="cn-team-title-row">
+          <Title level={3} className="cn-team-title" style={{ margin: 0 }}>{team.name}</Title>
+          {switcher}
           <Tag color={TEAM_ROLE_COLOR[team.current_user_role ?? 'member']}>
             {TEAM_ROLE_LABEL[team.current_user_role ?? 'member']}
           </Tag>
-        </Space>
+        </div>
         <Text type="secondary">
           {team.workspace_count} 个工作区 · {team.member_count} 名成员 · 标识 {team.slug}
         </Text>

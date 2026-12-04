@@ -53,6 +53,8 @@ describe('TeamListPage 团队列表', () => {
     renderList()
 
     expect(await screen.findByTestId('team-list-title')).toHaveTextContent('全部团队')
+    // 页面级科普句已移除（需求 0214 C3）；标题下不再有副标题
+    expect(screen.queryByText(/团队是工作区的组织层/)).toBeNull()
     const rowA = await screen.findByTestId('team-list-row-500')
     expect(rowA).toHaveTextContent('研发部')
     expect(rowA).toHaveTextContent('团队所有者')
@@ -207,6 +209,7 @@ describe('TeamListPage 团队列表', () => {
     renderList()
 
     expect(await screen.findByTestId('team-list-empty')).toBeVisible()
+    expect(screen.getByTestId('team-list-empty')).toHaveTextContent('还没有团队')
     expect(screen.getByTestId('team-list-empty-create')).toHaveTextContent('新建团队')
   })
 

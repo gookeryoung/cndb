@@ -276,3 +276,113 @@ test("文本管线隔离：BPMN 正文不进全文索引，标题仍可搜到", 
   const bodyHits = (byBody.body as { items?: Array<{ id: number }> }).items ?? [];
   expect(bodyHits.map((it) => it.id)).not.toContain(docId);
 });
+
+// ── 需求 0214 C4：空白模板 / 历史文档的加载失败回归 ─────────────────────────
+
+/** 早期空白模板：有流程定义、**没有** BPMNDiagram（就是「加载失败」的那类文档） */
+function emptyBpmnWithoutDi(name = `空流程 ${stamp}`): string {
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+                  id="Definitions_1" targetNamespace="http://cndb.example/bpmn">
+  <bpmn:process id="Process_1" name="${name}" isExecutable="false" />
+</bpmn:definitions>`;
+}
+
+/** 有节点 / 连线却没有图形信息：补空画布会把元素藏起来，必须明确提示 */
+function shapesWithoutDi(): string {
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" id="Definitions_1"
+                  targetNamespace="http://cndb.example/bpmn">
+  <bpmn:process id="Process_1" isExecutable="false">
+    <bpmn:startEvent id="StartEvent_1" />
+    <bpmn:task id="Activity_1" />
+    <bpmn:sequenceFlow id="Flow_1" sourceRef="StartEvent_1" targetRef="Activity_1" />
+  </bpmn:process>
+</bpmn:definitions>`;
+}
+
+test("空白流程图（无 BPMNDiagram）不再报加载失败：可建模、可保存、查看态可渲染", async ({
+  page,
+  request,
+}) => {
+  test.skip(test.info().project.name === "chromium-anon", "anon 项目跳过");
+
+  const docId = await createDiagram(request, `空白流程 ${stamp}`, emptyBpmnWithoutDi());
+
+  // diagram-js 曾因显式 `keyboard.bindTo` 打一条「unsupported configuration」错误，
+  // 顺手钉住：编辑器初始化不得再往 console 里丢引擎配置错误
+  const consoleErrors: string[] = [];
+  page.on("console", (msg) => {
+    if (msg.type() === "error") consoleErrors.push(msg.text());
+  });
+
+  await openDoc(page, docId);
+  await expect(page.getByTestId("bpmn-edit")).toBeVisible({ timeout: 30_000 });
+  // 修复前这里必然出现「流程图编辑器加载失败」
+  await expect(page.getByTestId("bpmn-edit-failed")).toHaveCount(0);
+  await expect(page.getByTestId("bpmn-edit-canvas").locator("svg").first()).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(page.getByTestId("bpmn-edit-dirty-tag")).toHaveText("已同步", { timeout: 30_000 });
+
+  // 空画布可以真的建模：放一个 task，脏标记出现后保存
+  const canvasBox = await page.getByTestId("bpmn-edit-canvas").boundingBox();
+  if (!canvasBox) throw new Error("流程图画布不可见");
+  await page.getByRole("button", { name: "Create task" }).click();
+  await page.mouse.move(canvasBox.x + canvasBox.width * 0.62, canvasBox.y + canvasBox.height * 0.62);
+  await page.waitForTimeout(200);
+  await page.mouse.down();
+  await page.mouse.up();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("bpmn-edit-dirty-tag")).toHaveText("未保存", { timeout: 20_000 });
+  await page.getByTestId("doc-save-btn").click();
+  await expect(page.getByText(/草稿已保存|内容与当前版本一致/)).toBeVisible({ timeout: 20_000 });
+
+  // 落库的正文必须带上图形信息（否则下次打开又会「加载失败」）
+  const saved = await apiCall(request, token, "get", `/workspaces/${wid}/documents/${docId}/content`);
+  const body = saved.body as { draft?: { content: string } | null; content: string };
+  const stored = body.draft?.content ?? body.content;
+  expect(stored).toContain("BPMNDiagram");
+  expect(stored).toContain("bpmnElement");
+
+  // 查看态同样不该再报警告
+  await page.getByTestId("doc-mode-switch").getByRole("button", { name: "查看" }).click();
+  await expect(page.getByTestId("bpmn-view")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId("bpmn-invalid")).toHaveCount(0);
+  await expect(page.getByTestId("bpmn-canvas").locator("svg").first()).toBeVisible({
+    timeout: 30_000,
+  });
+
+  expect(
+    consoleErrors.filter((text) => text.includes("keyboard.bindTo") || text.includes("unsupported configuration")),
+    `引擎配置错误不应再出现：${consoleErrors.join(" | ")}`,
+  ).toEqual([]);
+});
+
+test("有节点但缺图形信息的历史文档：明确提示缺 BPMNDiagram，不伪造空画布", async ({
+  page,
+  request,
+}) => {
+  test.skip(test.info().project.name === "chromium-anon", "anon 项目跳过");
+
+  const docId = await createDiagram(request, `缺图形 ${stamp}`, shapesWithoutDi());
+  await openDoc(page, docId);
+
+  // 编辑器：不能假装成功（补空画布会把 3 个元素藏起来），也不能只说「加载失败」
+  const failed = page.getByTestId("bpmn-edit-failed");
+  await expect(failed).toBeVisible({ timeout: 30_000 });
+  await expect(failed).toContainText("流程图缺少图形信息");
+  await expect(failed).toContainText("版本里");
+  // 内容问题不给「重新载入」（重试也修不了正文）
+  await expect(page.getByTestId("bpmn-edit-retry")).toHaveCount(0);
+
+  // 查看态：同类问题同样按内容分类，保留下载 XML 出口
+  await page.getByTestId("doc-mode-switch").getByRole("button", { name: "查看" }).click();
+  const invalid = page.getByTestId("bpmn-invalid");
+  await expect(invalid).toBeVisible({ timeout: 30_000 });
+  await expect(invalid).toContainText("流程图无法渲染");
+  await expect(invalid).toContainText("BPMNDiagram");
+  await expect(page.getByTestId("bpmn-download-xml")).toBeVisible();
+  await expect(page.getByTestId("bpmn-reload")).toHaveCount(0);
+});

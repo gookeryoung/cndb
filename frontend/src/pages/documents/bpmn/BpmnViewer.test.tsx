@@ -16,6 +16,8 @@ const engine = vi.hoisted(() => ({
   imported: [] as string[],
   /** 下一次 importXML 是否抛错 */
   fail: false,
+  /** 下一次 importXML 抛出的错误消息（区分引擎 / 正文失败） */
+  failWith: '',
   /** 引擎 destroy 次数 */
   destroyed: 0,
   /** 模块求值顺序（"polyfills" / "engine"），用来钉死「垫片先于引擎」 */
@@ -36,7 +38,7 @@ vi.mock('bpmn-js/lib/NavigatedViewer', () => ({
     }
     async importXML(xml: string) {
       engine.imported.push(xml)
-      if (engine.fail) throw new Error('unparsable content <')
+      if (engine.fail) throw new Error(engine.failWith || 'unparsable content <')
       return { warnings: [] }
     }
     async saveSVG() {
@@ -48,21 +50,36 @@ vi.mock('bpmn-js/lib/NavigatedViewer', () => ({
   },
 }))
 
+const DI = 'xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"'
+
 const DIAGRAM = `<?xml version="1.0" encoding="UTF-8"?>
-<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" id="d1">
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" ${DI} id="d1">
   <bpmn:process id="p1" name="审批流程" />
+  <bpmndi:BPMNDiagram id="BPMNDiagram_1">
+    <bpmndi:BPMNPlane id="BPMNPlane_1" bpmnElement="p1" />
+  </bpmndi:BPMNDiagram>
 </bpmn:definitions>`
 
 const COLLAB = `<?xml version="1.0" encoding="UTF-8"?>
-<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" id="d2">
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" ${DI} id="d2">
   <bpmn:collaboration id="c1" />
   <bpmn:process id="p1" />
   <bpmn:process id="p2" />
+  <bpmndi:BPMNDiagram id="BPMNDiagram_2">
+    <bpmndi:BPMNPlane id="BPMNPlane_2" bpmnElement="c1" />
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>`
+
+/** 早期空白模板：有流程定义、没有 BPMNDiagram（需求 0214 C4 的历史文档） */
+const NO_DI = `<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" id="d0">
+  <bpmn:process id="p0" name="空流程" />
 </bpmn:definitions>`
 
 function reset() {
   engine.imported = []
   engine.fail = false
+  engine.failWith = ''
   engine.destroyed = 0
   engine.loadOrder = []
 }
@@ -116,6 +133,15 @@ describe('BpmnViewer', () => {
     expect(engine.loadOrder).toEqual(['polyfills', 'engine'])
   })
 
+  it('历史文档没有 BPMNDiagram：补空画布后再交给引擎（缺 DI 是「加载失败」的根因）', async () => {
+    reset()
+    render(<BpmnViewer content={NO_DI} />)
+    await waitFor(() => expect(engine.imported).toHaveLength(1))
+    expect(engine.imported[0]).toContain('BPMNDiagram')
+    expect(engine.imported[0]).toContain('bpmnElement="p0"')
+    expect(screen.queryByTestId('bpmn-invalid')).not.toBeInTheDocument()
+  })
+
   it('加载完给徽标与摘要，且渲染出来的是「流程图」而不是白板', async () => {
     reset()
     render(<BpmnViewer content={COLLAB} />)
@@ -127,12 +153,27 @@ describe('BpmnViewer', () => {
     reset()
     engine.fail = true
     render(<BpmnViewer content="{not xml" />)
-    expect(await screen.findByTestId('bpmn-invalid')).toBeInTheDocument()
-    expect(screen.getByText(/正文仍完整保存在版本里/)).toBeInTheDocument()
+    const alert = await screen.findByTestId('bpmn-invalid')
+    expect(alert).toHaveTextContent('流程图无法渲染')
+    expect(alert).toHaveTextContent(/正文仍完整保存在版本里/)
     // 坏数据下仍能拿回原始 XML（这是唯一还能做的处置）
     expect(screen.getByTestId('bpmn-download-xml')).toBeInTheDocument()
     // SVG / PNG 依赖引擎出图，引擎挂了就不该给按钮（点了只会静默失败）
     expect(screen.queryByTestId('bpmn-download-svg')).not.toBeInTheDocument()
+    // 内容是坏的：给「重新加载」没有意义，只保留下载出口
+    expect(screen.queryByTestId('bpmn-reload')).not.toBeInTheDocument()
+  })
+
+  it('引擎 chunk 加载失败与坏正文分开提示，并给「重新加载」', async () => {
+    reset()
+    engine.fail = true
+    engine.failWith = 'Failed to fetch dynamically imported module: /assets/NavigatedViewer-a1.js'
+    render(<BpmnViewer content={DIAGRAM} />)
+    const alert = await screen.findByTestId('bpmn-invalid')
+    expect(alert).toHaveTextContent('流程图引擎加载失败')
+    fireEvent.click(screen.getByTestId('bpmn-reload'))
+    // jsdom 里 window.location.reload 不可直接调用，只断言按钮存在且点击不抛错
+    expect(screen.getByTestId('bpmn-reload')).toBeInTheDocument()
   })
 
   it('下载 XML 用 .bpmn 扩展名，且文件名按后端同一口径消毒', async () => {
