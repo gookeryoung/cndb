@@ -16,6 +16,7 @@
 - **【团队页 / 流程图】团队切换器贴到团队名右侧（紧凑图标），移除团队页与同类页面的页面级科普文案；修复空白流程图缺 `BPMNDiagram` 导致的「加载失败」（需求 0214）：新增 `ensureBpmnDiagram` 兜底历史文档、失败提示按「引擎可重试 / 正文缺图形可下载 XML」分层，并补齐单测与 e2e。
 
 ### 文档
+- **【测试】examples/backups 补齐 0.5.13 当前 schema 备份，兼容性回归覆盖到微信登录 / BPMN 模板库的 head**：`tests/test_legacy_backup_compat.py` 参数化扫描 `examples/backups/cndb-backup-*.tar.gz`，此前最新只到 0.5.0，本轮新增两张表（`auth_wechat_*`）与 `accounts_user.password_set` 列后缺少 head 形态归档。现按当前 head（schema `7c1d2e3f4a5b`）`cndb seed` 生成演示数据后 `cndb backup --no-uploads` 归档为 `examples/backups/cndb-backup-0.5.13-v1-20261204T055515Z.tar.gz`（native + 内嵌 sqlalchemy 兜底，108 张表 / 4083 行，与既有历史备份同口径）；测试自动纳入，7 例全绿、整套 42 例全绿。
 - ADR 索引与需求卡片清理悬空引用：把已删除 / 只有需求卡片的编号改标为「需求 NNNN（已删除）」；编号缺口台账同步修正（0033/0053/0061–0073/0078/0081/0082 实为「只留需求卡片」）
 
 ### 测试
