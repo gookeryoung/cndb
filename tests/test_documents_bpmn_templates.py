@@ -132,7 +132,10 @@ class TestBuiltinBpmnContent:
         assert "exclusiveGateway" in xml
         assert "驳回" in xml
 
-    @pytest.mark.parametrize("key", ["order-to-cash", "leave-request"])
+    @pytest.mark.parametrize(
+        "key",
+        ["order-to-cash", "leave-request", "onboarding", "contract-review", "document-issue"],
+    )
     def test_parallel_templates_have_fork_and_join(self, key: str) -> None:
         """并行分支模板必须成对出现（fork 无 join = 流程永远走不完）."""
         xml = BUILTIN_BPMN_TEMPLATES[key].bpmn_xml
@@ -151,6 +154,23 @@ class TestBuiltinBpmnContent:
         xml = BUILTIN_BPMN_TEMPLATES["release-rollback"].bpmn_xml
         assert "回滚" in xml
         assert "灰度" in xml
+
+    def test_expense_has_amount_split(self) -> None:
+        """费用报销同样按金额分流（对标 Visio 费用申报模板）."""
+        xml = BUILTIN_BPMN_TEMPLATES["expense-reimbursement"].bpmn_xml
+        assert "金额" in xml
+        assert xml.count("<bpmn:exclusiveGateway") >= 2
+
+    def test_customer_support_has_type_branches(self) -> None:
+        """工单必须按类型分流（咨询 / 投诉 / 故障）且满意度可回退升级."""
+        xml = BUILTIN_BPMN_TEMPLATES["customer-support"].bpmn_xml
+        for word in ("咨询", "投诉", "故障", "升级"):
+            assert word in xml, word
+
+    def test_vendor_and_document_have_rework_loops(self) -> None:
+        """供应商资料不全 / 公文退回后必须能回到上一步（不能是死胡同）."""
+        assert "补充" in BUILTIN_BPMN_TEMPLATES["vendor-onboarding"].bpmn_xml
+        assert "退回修改" in BUILTIN_BPMN_TEMPLATES["document-issue"].bpmn_xml
 
     def test_purchase_has_amount_split(self) -> None:
         xml = BUILTIN_BPMN_TEMPLATES["purchase-approval"].bpmn_xml
@@ -174,12 +194,16 @@ class TestBuiltinBpmnLibraryPayload:
             "governance",
             "collaboration",
             "engineering",
+            "people",
+            "service",
         ]
         by_category = {c["key"]: [t["key"] for t in c["templates"]] for c in library["categories"]}
         assert by_category["process"] == ["approval", "order-to-cash", "leave-request"]
         assert by_category["governance"] == ["purchase-approval", "incident-escalation"]
         assert by_category["collaboration"] == ["swimlane"]
         assert by_category["engineering"] == ["feature-delivery", "bug-triage", "release-rollback"]
+        assert by_category["people"] == ["onboarding", "expense-reimbursement", "vendor-onboarding"]
+        assert by_category["service"] == ["customer-support", "contract-review", "document-issue"]
         # 分类之间与分类内部都按 sort_order 单调不减
         orders = [c["sort_order"] for c in library["categories"]]
         assert orders == sorted(orders)

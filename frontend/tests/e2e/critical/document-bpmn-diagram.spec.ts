@@ -399,12 +399,11 @@ test("新建菜单「从模板新建流程图」可达，模板可渲染并落�
 
   await expect(page).toHaveURL(/templates\?kind=bpmn/, { timeout: 20_000 });
   await expect(page.getByTestId("bpmn-template-page")).toBeVisible({ timeout: 20_000 });
-  // 内置库是正式模板：4 个分类、9 套（ADR 0215 D3）
+  // 内置库是正式模板：6 个分类、15 套（ADR 0215 D3）
   await expect(page.getByTestId("bpmn-tpl-item-approval")).toBeVisible();
-  await expect(page.getByTestId("bpmn-tpl-group-process")).toBeVisible();
-  await expect(page.getByTestId("bpmn-tpl-group-governance")).toBeVisible();
-  await expect(page.getByTestId("bpmn-tpl-group-collaboration")).toBeVisible();
-  await expect(page.getByTestId("bpmn-tpl-group-engineering")).toBeVisible();
+  for (const group of ["process", "governance", "collaboration", "engineering", "people", "service"]) {
+    await expect(page.getByTestId(`bpmn-tpl-group-${group}`)).toBeVisible();
+  }
   for (const key of [
     "order-to-cash",
     "leave-request",
@@ -414,6 +413,12 @@ test("新建菜单「从模板新建流程图」可达，模板可渲染并落�
     "feature-delivery",
     "bug-triage",
     "release-rollback",
+    "onboarding",
+    "expense-reimbursement",
+    "vendor-onboarding",
+    "customer-support",
+    "contract-review",
+    "document-issue",
   ]) {
     await expect(page.getByTestId(`bpmn-tpl-item-${key}`)).toBeVisible();
   }
@@ -439,7 +444,7 @@ test("新建菜单「从模板新建流程图」可达，模板可渲染并落�
   await expect(page.getByTestId("bpmn-edit-dirty-tag")).toHaveText("已同步", { timeout: 30_000 });
 });
 
-test("9 套内置流程图模板逐套都能被真引擎渲染（自带 BPMNDiagram）", async ({ page }) => {
+test("15 套内置流程图模板逐套都能被真引擎渲染（自带 BPMNDiagram）", async ({ page }) => {
   test.skip(test.info().project.name === "chromium-anon", "anon 项目跳过");
 
   await page.goto(`/w/${wid}/documents/templates?kind=bpmn`);
@@ -455,6 +460,12 @@ test("9 套内置流程图模板逐套都能被真引擎渲染（自带 BPMNDiag
     "feature-delivery",
     "bug-triage",
     "release-rollback",
+    "onboarding",
+    "expense-reimbursement",
+    "vendor-onboarding",
+    "customer-support",
+    "contract-review",
+    "document-issue",
   ];
   for (const key of keys) {
     await page.getByTestId(`bpmn-tpl-item-${key}`).click();

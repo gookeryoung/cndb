@@ -32,13 +32,19 @@ from .bpmn.validate import diagram_summary, validate_diagram
 from .bpmn_builtin_xml import (
     APPROVAL,
     BUG_TRIAGE,
+    CONTRACT_REVIEW,
+    CUSTOMER_SUPPORT,
+    DOCUMENT_ISSUE,
+    EXPENSE_REIMBURSEMENT,
     FEATURE_DELIVERY,
     INCIDENT_ESCALATION,
     LEAVE_REQUEST,
+    ONBOARDING,
     ORDER_TO_CASH,
     PURCHASE_APPROVAL,
     RELEASE_ROLLBACK,
     SWIMLANE_COLLABORATION,
+    VENDOR_ONBOARDING,
 )
 
 #: 内置流程图模板引用前缀（与内容 / 导出 / 白板模板同形，但 key 集合不得有交集）
@@ -116,6 +122,18 @@ BUILTIN_BPMN_CATEGORIES: tuple[BuiltinBpmnCategory, ...] = (
         name="研发与运维",
         description="需求交付、缺陷闭环、发布回滚等工程流程骨架",
         sort_order=40,
+    ),
+    BuiltinBpmnCategory(
+        key="people",
+        name="人事与行政",
+        description="入职、费用报销、供应商准入等行政事务骨架（对标 Visio 常用流程）",
+        sort_order=50,
+    ),
+    BuiltinBpmnCategory(
+        key="service",
+        name="客户与服务",
+        description="客户工单、合同评审、公文签发等对外与文控流程",
+        sort_order=60,
     ),
 )
 
@@ -207,6 +225,62 @@ BUILTIN_BPMN_TEMPLATES: dict[str, BuiltinBpmnTemplate] = {
             icon="DeploymentUnitOutlined",
             sort_order=30,
             bpmn_xml=RELEASE_ROLLBACK,
+        ),
+        # ── 人事与行政 ──
+        BuiltinBpmnTemplate(
+            category="people",
+            key="onboarding",
+            name="员工入职",
+            description="接受 Offer → 背景核查 → 并行（开通账号 / 工位门禁 / 入职培训）→ 试用期评估",
+            icon="IdcardOutlined",
+            sort_order=10,
+            bpmn_xml=ONBOARDING,
+        ),
+        BuiltinBpmnTemplate(
+            category="people",
+            key="expense-reimbursement",
+            name="费用报销",
+            description="填写 → 票据校验 → 金额分流（上级 / 财务）→ 打款或退回补充",
+            icon="AccountBookOutlined",
+            sort_order=20,
+            bpmn_xml=EXPENSE_REIMBURSEMENT,
+        ),
+        BuiltinBpmnTemplate(
+            category="people",
+            key="vendor-onboarding",
+            name="供应商准入",
+            description="收集资质 → 核验 → 现场评估 → 准入建档；资料不全回退补充",
+            icon="ShopOutlined",
+            sort_order=30,
+            bpmn_xml=VENDOR_ONBOARDING,
+        ),
+        # ── 客户与服务 ──
+        BuiltinBpmnTemplate(
+            category="service",
+            key="customer-support",
+            name="客户工单",
+            description="登记 → 按类型分流（咨询 / 投诉 / 故障）→ 回访 → 满意关闭或升级处理",
+            icon="CustomerServiceOutlined",
+            sort_order=10,
+            bpmn_xml=CUSTOMER_SUPPORT,
+        ),
+        BuiltinBpmnTemplate(
+            category="service",
+            key="contract-review",
+            name="合同评审",
+            description="拟稿 → 法务 / 财务 / 业务并行会签 → 全部通过后签署，否则修订重签",
+            icon="FileProtectOutlined",
+            sort_order=20,
+            bpmn_xml=CONTRACT_REVIEW,
+        ),
+        BuiltinBpmnTemplate(
+            category="service",
+            key="document-issue",
+            name="公文签发",
+            description="拟稿 → 核稿 → 部门 / 办公室并行会签 → 签发下发；退回修改回到拟稿",
+            icon="FileDoneOutlined",
+            sort_order=30,
+            bpmn_xml=DOCUMENT_ISSUE,
         ),
     )
 }

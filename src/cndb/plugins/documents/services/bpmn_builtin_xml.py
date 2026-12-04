@@ -1083,14 +1083,953 @@ RELEASE_ROLLBACK = """<?xml version="1.0" encoding="UTF-8"?>
 </bpmn:definitions>
 """
 
+ONBOARDING = """<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+                  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+                  xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+                  id="Definitions_Onboarding" targetNamespace="http://cndb.example/bpmn">
+  <bpmn:process id="Process_Onboarding" name="员工入职" isExecutable="false">
+    <bpmn:startEvent id="Start_Offer" name="发出 Offer">
+      <bpmn:outgoing>Flow_N1</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:userTask id="Task_Accept" name="接受 Offer">
+      <bpmn:incoming>Flow_N1</bpmn:incoming>
+      <bpmn:outgoing>Flow_N2</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:exclusiveGateway id="Gateway_Check" name="背景核查通过？">
+      <bpmn:incoming>Flow_N2</bpmn:incoming>
+      <bpmn:outgoing>Flow_N3</bpmn:outgoing>
+      <bpmn:outgoing>Flow_N4</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:endEvent id="End_Reject" name="终止入职">
+      <bpmn:incoming>Flow_N4</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:parallelGateway id="Gateway_Fork" name="并行准备">
+      <bpmn:incoming>Flow_N3</bpmn:incoming>
+      <bpmn:outgoing>Flow_N5</bpmn:outgoing>
+      <bpmn:outgoing>Flow_N6</bpmn:outgoing>
+      <bpmn:outgoing>Flow_N7</bpmn:outgoing>
+    </bpmn:parallelGateway>
+    <bpmn:serviceTask id="Task_IT" name="开通账号与设备">
+      <bpmn:incoming>Flow_N5</bpmn:incoming>
+      <bpmn:outgoing>Flow_N8</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:userTask id="Task_Admin" name="准备工位与门禁">
+      <bpmn:incoming>Flow_N6</bpmn:incoming>
+      <bpmn:outgoing>Flow_N9</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:userTask id="Task_Train" name="安排入职培训">
+      <bpmn:incoming>Flow_N7</bpmn:incoming>
+      <bpmn:outgoing>Flow_N10</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:parallelGateway id="Gateway_Join" name="到岗就绪">
+      <bpmn:incoming>Flow_N8</bpmn:incoming>
+      <bpmn:incoming>Flow_N9</bpmn:incoming>
+      <bpmn:incoming>Flow_N10</bpmn:incoming>
+      <bpmn:outgoing>Flow_N11</bpmn:outgoing>
+    </bpmn:parallelGateway>
+    <bpmn:userTask id="Task_Probation" name="试用期评估">
+      <bpmn:incoming>Flow_N11</bpmn:incoming>
+      <bpmn:outgoing>Flow_N12</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:endEvent id="End_Onboard" name="已入职">
+      <bpmn:incoming>Flow_N12</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="Flow_N1" sourceRef="Start_Offer" targetRef="Task_Accept" />
+    <bpmn:sequenceFlow id="Flow_N2" sourceRef="Task_Accept" targetRef="Gateway_Check" />
+    <bpmn:sequenceFlow id="Flow_N3" name="通过" sourceRef="Gateway_Check" targetRef="Gateway_Fork" />
+    <bpmn:sequenceFlow id="Flow_N4" name="不通过" sourceRef="Gateway_Check" targetRef="End_Reject" />
+    <bpmn:sequenceFlow id="Flow_N5" sourceRef="Gateway_Fork" targetRef="Task_IT" />
+    <bpmn:sequenceFlow id="Flow_N6" sourceRef="Gateway_Fork" targetRef="Task_Admin" />
+    <bpmn:sequenceFlow id="Flow_N7" sourceRef="Gateway_Fork" targetRef="Task_Train" />
+    <bpmn:sequenceFlow id="Flow_N8" sourceRef="Task_IT" targetRef="Gateway_Join" />
+    <bpmn:sequenceFlow id="Flow_N9" sourceRef="Task_Admin" targetRef="Gateway_Join" />
+    <bpmn:sequenceFlow id="Flow_N10" sourceRef="Task_Train" targetRef="Gateway_Join" />
+    <bpmn:sequenceFlow id="Flow_N11" sourceRef="Gateway_Join" targetRef="Task_Probation" />
+    <bpmn:sequenceFlow id="Flow_N12" sourceRef="Task_Probation" targetRef="End_Onboard" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="Definitions_Onboarding_Diagram">
+    <bpmndi:BPMNPlane id="Definitions_Onboarding_Plane" bpmnElement="Process_Onboarding">
+      <bpmndi:BPMNShape id="Start_Offer_di" bpmnElement="Start_Offer">
+        <dc:Bounds x="150" y="202" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Accept_di" bpmnElement="Task_Accept">
+        <dc:Bounds x="230" y="180" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_Check_di" bpmnElement="Gateway_Check" isMarkerVisible="true">
+        <dc:Bounds x="380" y="195" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_Reject_di" bpmnElement="End_Reject">
+        <dc:Bounds x="387" y="330" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_Fork_di" bpmnElement="Gateway_Fork">
+        <dc:Bounds x="480" y="195" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_IT_di" bpmnElement="Task_IT">
+        <dc:Bounds x="580" y="80" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Admin_di" bpmnElement="Task_Admin">
+        <dc:Bounds x="580" y="210" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Train_di" bpmnElement="Task_Train">
+        <dc:Bounds x="580" y="340" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_Join_di" bpmnElement="Gateway_Join">
+        <dc:Bounds x="830" y="195" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Probation_di" bpmnElement="Task_Probation">
+        <dc:Bounds x="930" y="180" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_Onboard_di" bpmnElement="End_Onboard">
+        <dc:Bounds x="1080" y="202" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Flow_N1_di" bpmnElement="Flow_N1">
+        <di:waypoint x="186" y="220" />
+        <di:waypoint x="230" y="220" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_N2_di" bpmnElement="Flow_N2">
+        <di:waypoint x="330" y="220" />
+        <di:waypoint x="380" y="220" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_N3_di" bpmnElement="Flow_N3">
+        <di:waypoint x="430" y="220" />
+        <di:waypoint x="480" y="220" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_N4_di" bpmnElement="Flow_N4">
+        <di:waypoint x="400" y="245" />
+        <di:waypoint x="400" y="348" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_N5_di" bpmnElement="Flow_N5">
+        <di:waypoint x="505" y="195" />
+        <di:waypoint x="505" y="120" />
+        <di:waypoint x="580" y="120" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_N6_di" bpmnElement="Flow_N6">
+        <di:waypoint x="530" y="195" />
+        <di:waypoint x="530" y="250" />
+        <di:waypoint x="580" y="250" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_N7_di" bpmnElement="Flow_N7">
+        <di:waypoint x="505" y="245" />
+        <di:waypoint x="505" y="380" />
+        <di:waypoint x="580" y="380" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_N8_di" bpmnElement="Flow_N8">
+        <di:waypoint x="680" y="120" />
+        <di:waypoint x="855" y="120" />
+        <di:waypoint x="855" y="195" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_N9_di" bpmnElement="Flow_N9">
+        <di:waypoint x="680" y="250" />
+        <di:waypoint x="855" y="250" />
+        <di:waypoint x="855" y="245" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_N10_di" bpmnElement="Flow_N10">
+        <di:waypoint x="680" y="380" />
+        <di:waypoint x="855" y="380" />
+        <di:waypoint x="855" y="245" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_N11_di" bpmnElement="Flow_N11">
+        <di:waypoint x="880" y="220" />
+        <di:waypoint x="930" y="220" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_N12_di" bpmnElement="Flow_N12">
+        <di:waypoint x="1030" y="220" />
+        <di:waypoint x="1080" y="220" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>
+"""
+
+CUSTOMER_SUPPORT = """<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+                  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+                  xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+                  id="Definitions_Support" targetNamespace="http://cndb.example/bpmn">
+  <bpmn:process id="Process_Support" name="客户工单" isExecutable="false">
+    <bpmn:startEvent id="Start_Ticket" name="收到工单">
+      <bpmn:outgoing>Flow_T1</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:userTask id="Task_Log" name="登记工单">
+      <bpmn:incoming>Flow_T1</bpmn:incoming>
+      <bpmn:outgoing>Flow_T2</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:exclusiveGateway id="Gateway_Type" name="工单类型？">
+      <bpmn:incoming>Flow_T2</bpmn:incoming>
+      <bpmn:outgoing>Flow_T3</bpmn:outgoing>
+      <bpmn:outgoing>Flow_T4</bpmn:outgoing>
+      <bpmn:outgoing>Flow_T5</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:userTask id="Task_Consult" name="咨询答复">
+      <bpmn:incoming>Flow_T3</bpmn:incoming>
+      <bpmn:outgoing>Flow_T6</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:userTask id="Task_Complaint" name="投诉处理">
+      <bpmn:incoming>Flow_T4</bpmn:incoming>
+      <bpmn:outgoing>Flow_T7</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:userTask id="Task_Incident" name="故障排查">
+      <bpmn:incoming>Flow_T5</bpmn:incoming>
+      <bpmn:outgoing>Flow_T8</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:exclusiveGateway id="Gateway_Merge" name="处置完成">
+      <bpmn:incoming>Flow_T6</bpmn:incoming>
+      <bpmn:incoming>Flow_T7</bpmn:incoming>
+      <bpmn:incoming>Flow_T8</bpmn:incoming>
+      <bpmn:outgoing>Flow_T9</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:userTask id="Task_Follow" name="客户回访">
+      <bpmn:incoming>Flow_T9</bpmn:incoming>
+      <bpmn:incoming>Flow_T13</bpmn:incoming>
+      <bpmn:outgoing>Flow_T10</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:exclusiveGateway id="Gateway_Ok" name="客户满意？">
+      <bpmn:incoming>Flow_T10</bpmn:incoming>
+      <bpmn:outgoing>Flow_T11</bpmn:outgoing>
+      <bpmn:outgoing>Flow_T12</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:endEvent id="End_Closed" name="已关闭">
+      <bpmn:incoming>Flow_T11</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:userTask id="Task_Escalate" name="升级处理">
+      <bpmn:incoming>Flow_T12</bpmn:incoming>
+      <bpmn:outgoing>Flow_T13</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:sequenceFlow id="Flow_T1" sourceRef="Start_Ticket" targetRef="Task_Log" />
+    <bpmn:sequenceFlow id="Flow_T2" sourceRef="Task_Log" targetRef="Gateway_Type" />
+    <bpmn:sequenceFlow id="Flow_T3" name="咨询" sourceRef="Gateway_Type" targetRef="Task_Consult" />
+    <bpmn:sequenceFlow id="Flow_T4" name="投诉" sourceRef="Gateway_Type" targetRef="Task_Complaint" />
+    <bpmn:sequenceFlow id="Flow_T5" name="故障" sourceRef="Gateway_Type" targetRef="Task_Incident" />
+    <bpmn:sequenceFlow id="Flow_T6" sourceRef="Task_Consult" targetRef="Gateway_Merge" />
+    <bpmn:sequenceFlow id="Flow_T7" sourceRef="Task_Complaint" targetRef="Gateway_Merge" />
+    <bpmn:sequenceFlow id="Flow_T8" sourceRef="Task_Incident" targetRef="Gateway_Merge" />
+    <bpmn:sequenceFlow id="Flow_T9" sourceRef="Gateway_Merge" targetRef="Task_Follow" />
+    <bpmn:sequenceFlow id="Flow_T10" sourceRef="Task_Follow" targetRef="Gateway_Ok" />
+    <bpmn:sequenceFlow id="Flow_T11" name="是" sourceRef="Gateway_Ok" targetRef="End_Closed" />
+    <bpmn:sequenceFlow id="Flow_T12" name="否" sourceRef="Gateway_Ok" targetRef="Task_Escalate" />
+    <bpmn:sequenceFlow id="Flow_T13" sourceRef="Task_Escalate" targetRef="Task_Follow" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="Definitions_Support_Diagram">
+    <bpmndi:BPMNPlane id="Definitions_Support_Plane" bpmnElement="Process_Support">
+      <bpmndi:BPMNShape id="Start_Ticket_di" bpmnElement="Start_Ticket">
+        <dc:Bounds x="150" y="202" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Log_di" bpmnElement="Task_Log">
+        <dc:Bounds x="230" y="180" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_Type_di" bpmnElement="Gateway_Type" isMarkerVisible="true">
+        <dc:Bounds x="380" y="195" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Consult_di" bpmnElement="Task_Consult">
+        <dc:Bounds x="480" y="70" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Complaint_di" bpmnElement="Task_Complaint">
+        <dc:Bounds x="480" y="200" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Incident_di" bpmnElement="Task_Incident">
+        <dc:Bounds x="480" y="330" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_Merge_di" bpmnElement="Gateway_Merge" isMarkerVisible="true">
+        <dc:Bounds x="640" y="195" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Follow_di" bpmnElement="Task_Follow">
+        <dc:Bounds x="740" y="180" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_Ok_di" bpmnElement="Gateway_Ok" isMarkerVisible="true">
+        <dc:Bounds x="890" y="195" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_Closed_di" bpmnElement="End_Closed">
+        <dc:Bounds x="990" y="202" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Escalate_di" bpmnElement="Task_Escalate">
+        <dc:Bounds x="890" y="320" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Flow_T1_di" bpmnElement="Flow_T1">
+        <di:waypoint x="186" y="220" />
+        <di:waypoint x="230" y="220" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_T2_di" bpmnElement="Flow_T2">
+        <di:waypoint x="330" y="220" />
+        <di:waypoint x="380" y="220" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_T3_di" bpmnElement="Flow_T3">
+        <di:waypoint x="392" y="195" />
+        <di:waypoint x="392" y="110" />
+        <di:waypoint x="480" y="110" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_T4_di" bpmnElement="Flow_T4">
+        <di:waypoint x="405" y="220" />
+        <di:waypoint x="480" y="240" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_T5_di" bpmnElement="Flow_T5">
+        <di:waypoint x="392" y="245" />
+        <di:waypoint x="392" y="370" />
+        <di:waypoint x="480" y="370" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_T6_di" bpmnElement="Flow_T6">
+        <di:waypoint x="580" y="110" />
+        <di:waypoint x="665" y="110" />
+        <di:waypoint x="665" y="195" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_T7_di" bpmnElement="Flow_T7">
+        <di:waypoint x="580" y="240" />
+        <di:waypoint x="665" y="240" />
+        <di:waypoint x="665" y="245" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_T8_di" bpmnElement="Flow_T8">
+        <di:waypoint x="580" y="370" />
+        <di:waypoint x="665" y="370" />
+        <di:waypoint x="665" y="245" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_T9_di" bpmnElement="Flow_T9">
+        <di:waypoint x="690" y="220" />
+        <di:waypoint x="740" y="220" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_T10_di" bpmnElement="Flow_T10">
+        <di:waypoint x="840" y="220" />
+        <di:waypoint x="890" y="220" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_T11_di" bpmnElement="Flow_T11">
+        <di:waypoint x="940" y="220" />
+        <di:waypoint x="990" y="220" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_T12_di" bpmnElement="Flow_T12">
+        <di:waypoint x="915" y="245" />
+        <di:waypoint x="915" y="320" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_T13_di" bpmnElement="Flow_T13">
+        <di:waypoint x="990" y="360" />
+        <di:waypoint x="1030" y="360" />
+        <di:waypoint x="1030" y="200" />
+        <di:waypoint x="840" y="200" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>
+"""
+
+CONTRACT_REVIEW = """<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+                  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+                  xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+                  id="Definitions_Contract" targetNamespace="http://cndb.example/bpmn">
+  <bpmn:process id="Process_Contract" name="合同评审" isExecutable="false">
+    <bpmn:startEvent id="Start_Draft" name="起草合同">
+      <bpmn:outgoing>Flow_C1</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:userTask id="Task_Draft" name="拟稿">
+      <bpmn:incoming>Flow_C1</bpmn:incoming>
+      <bpmn:incoming>Flow_C12</bpmn:incoming>
+      <bpmn:outgoing>Flow_C2</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:parallelGateway id="Gateway_Fork" name="并行会签">
+      <bpmn:incoming>Flow_C2</bpmn:incoming>
+      <bpmn:outgoing>Flow_C3</bpmn:outgoing>
+      <bpmn:outgoing>Flow_C4</bpmn:outgoing>
+      <bpmn:outgoing>Flow_C5</bpmn:outgoing>
+    </bpmn:parallelGateway>
+    <bpmn:userTask id="Task_Legal" name="法务审核">
+      <bpmn:incoming>Flow_C3</bpmn:incoming>
+      <bpmn:outgoing>Flow_C6</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:userTask id="Task_Finance" name="财务审核">
+      <bpmn:incoming>Flow_C4</bpmn:incoming>
+      <bpmn:outgoing>Flow_C7</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:userTask id="Task_Business" name="业务审核">
+      <bpmn:incoming>Flow_C5</bpmn:incoming>
+      <bpmn:outgoing>Flow_C8</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:parallelGateway id="Gateway_Join" name="会签汇总">
+      <bpmn:incoming>Flow_C6</bpmn:incoming>
+      <bpmn:incoming>Flow_C7</bpmn:incoming>
+      <bpmn:incoming>Flow_C8</bpmn:incoming>
+      <bpmn:outgoing>Flow_C9</bpmn:outgoing>
+    </bpmn:parallelGateway>
+    <bpmn:exclusiveGateway id="Gateway_Pass" name="全部通过？">
+      <bpmn:incoming>Flow_C9</bpmn:incoming>
+      <bpmn:outgoing>Flow_C10</bpmn:outgoing>
+      <bpmn:outgoing>Flow_C11</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:serviceTask id="Task_Sign" name="签署归档">
+      <bpmn:incoming>Flow_C10</bpmn:incoming>
+      <bpmn:outgoing>Flow_C13</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="End_Signed" name="已签署">
+      <bpmn:incoming>Flow_C13</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:userTask id="Task_Revise" name="修订后重新会签">
+      <bpmn:incoming>Flow_C11</bpmn:incoming>
+      <bpmn:outgoing>Flow_C12</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:sequenceFlow id="Flow_C1" sourceRef="Start_Draft" targetRef="Task_Draft" />
+    <bpmn:sequenceFlow id="Flow_C2" sourceRef="Task_Draft" targetRef="Gateway_Fork" />
+    <bpmn:sequenceFlow id="Flow_C3" sourceRef="Gateway_Fork" targetRef="Task_Legal" />
+    <bpmn:sequenceFlow id="Flow_C4" sourceRef="Gateway_Fork" targetRef="Task_Finance" />
+    <bpmn:sequenceFlow id="Flow_C5" sourceRef="Gateway_Fork" targetRef="Task_Business" />
+    <bpmn:sequenceFlow id="Flow_C6" sourceRef="Task_Legal" targetRef="Gateway_Join" />
+    <bpmn:sequenceFlow id="Flow_C7" sourceRef="Task_Finance" targetRef="Gateway_Join" />
+    <bpmn:sequenceFlow id="Flow_C8" sourceRef="Task_Business" targetRef="Gateway_Join" />
+    <bpmn:sequenceFlow id="Flow_C9" sourceRef="Gateway_Join" targetRef="Gateway_Pass" />
+    <bpmn:sequenceFlow id="Flow_C10" name="是" sourceRef="Gateway_Pass" targetRef="Task_Sign" />
+    <bpmn:sequenceFlow id="Flow_C11" name="否" sourceRef="Gateway_Pass" targetRef="Task_Revise" />
+    <bpmn:sequenceFlow id="Flow_C12" sourceRef="Task_Revise" targetRef="Task_Draft" />
+    <bpmn:sequenceFlow id="Flow_C13" sourceRef="Task_Sign" targetRef="End_Signed" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="Definitions_Contract_Diagram">
+    <bpmndi:BPMNPlane id="Definitions_Contract_Plane" bpmnElement="Process_Contract">
+      <bpmndi:BPMNShape id="Start_Draft_di" bpmnElement="Start_Draft">
+        <dc:Bounds x="150" y="202" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Draft_di" bpmnElement="Task_Draft">
+        <dc:Bounds x="230" y="180" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_Fork_di" bpmnElement="Gateway_Fork">
+        <dc:Bounds x="380" y="195" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Legal_di" bpmnElement="Task_Legal">
+        <dc:Bounds x="480" y="70" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Finance_di" bpmnElement="Task_Finance">
+        <dc:Bounds x="480" y="200" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Business_di" bpmnElement="Task_Business">
+        <dc:Bounds x="480" y="330" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_Join_di" bpmnElement="Gateway_Join">
+        <dc:Bounds x="640" y="195" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_Pass_di" bpmnElement="Gateway_Pass" isMarkerVisible="true">
+        <dc:Bounds x="790" y="195" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Sign_di" bpmnElement="Task_Sign">
+        <dc:Bounds x="940" y="180" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_Signed_di" bpmnElement="End_Signed">
+        <dc:Bounds x="1090" y="202" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Revise_di" bpmnElement="Task_Revise">
+        <dc:Bounds x="790" y="330" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Flow_C1_di" bpmnElement="Flow_C1">
+        <di:waypoint x="186" y="220" />
+        <di:waypoint x="230" y="220" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_C2_di" bpmnElement="Flow_C2">
+        <di:waypoint x="330" y="220" />
+        <di:waypoint x="380" y="220" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_C3_di" bpmnElement="Flow_C3">
+        <di:waypoint x="400" y="195" />
+        <di:waypoint x="400" y="110" />
+        <di:waypoint x="480" y="110" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_C4_di" bpmnElement="Flow_C4">
+        <di:waypoint x="405" y="220" />
+        <di:waypoint x="480" y="240" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_C5_di" bpmnElement="Flow_C5">
+        <di:waypoint x="400" y="245" />
+        <di:waypoint x="400" y="370" />
+        <di:waypoint x="480" y="370" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_C6_di" bpmnElement="Flow_C6">
+        <di:waypoint x="580" y="110" />
+        <di:waypoint x="665" y="110" />
+        <di:waypoint x="665" y="195" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_C7_di" bpmnElement="Flow_C7">
+        <di:waypoint x="580" y="240" />
+        <di:waypoint x="665" y="240" />
+        <di:waypoint x="665" y="245" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_C8_di" bpmnElement="Flow_C8">
+        <di:waypoint x="580" y="370" />
+        <di:waypoint x="665" y="370" />
+        <di:waypoint x="665" y="245" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_C9_di" bpmnElement="Flow_C9">
+        <di:waypoint x="690" y="220" />
+        <di:waypoint x="790" y="220" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_C10_di" bpmnElement="Flow_C10">
+        <di:waypoint x="840" y="220" />
+        <di:waypoint x="940" y="220" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_C11_di" bpmnElement="Flow_C11">
+        <di:waypoint x="815" y="245" />
+        <di:waypoint x="815" y="330" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_C12_di" bpmnElement="Flow_C12">
+        <di:waypoint x="790" y="370" />
+        <di:waypoint x="300" y="370" />
+        <di:waypoint x="300" y="260" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_C13_di" bpmnElement="Flow_C13">
+        <di:waypoint x="1040" y="220" />
+        <di:waypoint x="1090" y="220" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>
+"""
+
+EXPENSE_REIMBURSEMENT = """<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+                  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+                  xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+                  id="Definitions_Expense" targetNamespace="http://cndb.example/bpmn">
+  <bpmn:process id="Process_Expense" name="费用报销" isExecutable="false">
+    <bpmn:startEvent id="Start_Expense" name="提交报销">
+      <bpmn:outgoing>Flow_E1</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:userTask id="Task_Submit" name="填写报销单">
+      <bpmn:incoming>Flow_E1</bpmn:incoming>
+      <bpmn:outgoing>Flow_E2</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:serviceTask id="Task_Check" name="票据校验">
+      <bpmn:incoming>Flow_E2</bpmn:incoming>
+      <bpmn:outgoing>Flow_E3</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:exclusiveGateway id="Gateway_Amount" name="金额 ≥ 5000？">
+      <bpmn:incoming>Flow_E3</bpmn:incoming>
+      <bpmn:outgoing>Flow_E4</bpmn:outgoing>
+      <bpmn:outgoing>Flow_E5</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:userTask id="Task_Leader" name="直属上级审批">
+      <bpmn:incoming>Flow_E4</bpmn:incoming>
+      <bpmn:outgoing>Flow_E6</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:userTask id="Task_Finance" name="财务审批">
+      <bpmn:incoming>Flow_E5</bpmn:incoming>
+      <bpmn:outgoing>Flow_E7</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:exclusiveGateway id="Gateway_Merge" name="审批通过？">
+      <bpmn:incoming>Flow_E6</bpmn:incoming>
+      <bpmn:incoming>Flow_E7</bpmn:incoming>
+      <bpmn:outgoing>Flow_E8</bpmn:outgoing>
+      <bpmn:outgoing>Flow_E9</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:serviceTask id="Task_Pay" name="打款">
+      <bpmn:incoming>Flow_E8</bpmn:incoming>
+      <bpmn:outgoing>Flow_E10</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="End_Paid" name="已打款">
+      <bpmn:incoming>Flow_E10</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:endEvent id="End_Reject" name="退回补充">
+      <bpmn:incoming>Flow_E9</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="Flow_E1" sourceRef="Start_Expense" targetRef="Task_Submit" />
+    <bpmn:sequenceFlow id="Flow_E2" sourceRef="Task_Submit" targetRef="Task_Check" />
+    <bpmn:sequenceFlow id="Flow_E3" sourceRef="Task_Check" targetRef="Gateway_Amount" />
+    <bpmn:sequenceFlow id="Flow_E4" name="否" sourceRef="Gateway_Amount" targetRef="Task_Leader" />
+    <bpmn:sequenceFlow id="Flow_E5" name="是" sourceRef="Gateway_Amount" targetRef="Task_Finance" />
+    <bpmn:sequenceFlow id="Flow_E6" sourceRef="Task_Leader" targetRef="Gateway_Merge" />
+    <bpmn:sequenceFlow id="Flow_E7" sourceRef="Task_Finance" targetRef="Gateway_Merge" />
+    <bpmn:sequenceFlow id="Flow_E8" name="是" sourceRef="Gateway_Merge" targetRef="Task_Pay" />
+    <bpmn:sequenceFlow id="Flow_E9" name="否" sourceRef="Gateway_Merge" targetRef="End_Reject" />
+    <bpmn:sequenceFlow id="Flow_E10" sourceRef="Task_Pay" targetRef="End_Paid" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="Definitions_Expense_Diagram">
+    <bpmndi:BPMNPlane id="Definitions_Expense_Plane" bpmnElement="Process_Expense">
+      <bpmndi:BPMNShape id="Start_Expense_di" bpmnElement="Start_Expense">
+        <dc:Bounds x="150" y="202" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Submit_di" bpmnElement="Task_Submit">
+        <dc:Bounds x="230" y="180" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Check_di" bpmnElement="Task_Check">
+        <dc:Bounds x="380" y="180" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_Amount_di" bpmnElement="Gateway_Amount" isMarkerVisible="true">
+        <dc:Bounds x="530" y="195" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Leader_di" bpmnElement="Task_Leader">
+        <dc:Bounds x="630" y="90" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Finance_di" bpmnElement="Task_Finance">
+        <dc:Bounds x="630" y="260" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_Merge_di" bpmnElement="Gateway_Merge" isMarkerVisible="true">
+        <dc:Bounds x="790" y="195" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Pay_di" bpmnElement="Task_Pay">
+        <dc:Bounds x="890" y="180" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_Paid_di" bpmnElement="End_Paid">
+        <dc:Bounds x="1040" y="202" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_Reject_di" bpmnElement="End_Reject">
+        <dc:Bounds x="800" y="400" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Flow_E1_di" bpmnElement="Flow_E1">
+        <di:waypoint x="186" y="220" />
+        <di:waypoint x="230" y="220" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_E2_di" bpmnElement="Flow_E2">
+        <di:waypoint x="330" y="220" />
+        <di:waypoint x="380" y="220" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_E3_di" bpmnElement="Flow_E3">
+        <di:waypoint x="480" y="220" />
+        <di:waypoint x="530" y="220" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_E4_di" bpmnElement="Flow_E4">
+        <di:waypoint x="555" y="195" />
+        <di:waypoint x="555" y="130" />
+        <di:waypoint x="630" y="130" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_E5_di" bpmnElement="Flow_E5">
+        <di:waypoint x="555" y="245" />
+        <di:waypoint x="555" y="300" />
+        <di:waypoint x="630" y="300" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_E6_di" bpmnElement="Flow_E6">
+        <di:waypoint x="730" y="130" />
+        <di:waypoint x="765" y="130" />
+        <di:waypoint x="765" y="220" />
+        <di:waypoint x="790" y="220" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_E7_di" bpmnElement="Flow_E7">
+        <di:waypoint x="730" y="300" />
+        <di:waypoint x="765" y="300" />
+        <di:waypoint x="765" y="245" />
+        <di:waypoint x="790" y="245" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_E8_di" bpmnElement="Flow_E8">
+        <di:waypoint x="840" y="220" />
+        <di:waypoint x="890" y="220" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_E9_di" bpmnElement="Flow_E9">
+        <di:waypoint x="815" y="245" />
+        <di:waypoint x="815" y="418" />
+        <di:waypoint x="818" y="418" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_E10_di" bpmnElement="Flow_E10">
+        <di:waypoint x="990" y="220" />
+        <di:waypoint x="1040" y="220" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>
+"""
+
+VENDOR_ONBOARDING = """<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+                  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+                  xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+                  id="Definitions_Vendor" targetNamespace="http://cndb.example/bpmn">
+  <bpmn:process id="Process_Vendor" name="供应商准入" isExecutable="false">
+    <bpmn:startEvent id="Start_Apply" name="供应商申请">
+      <bpmn:outgoing>Flow_V1</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:userTask id="Task_Collect" name="收集资质资料">
+      <bpmn:incoming>Flow_V1</bpmn:incoming>
+      <bpmn:incoming>Flow_V6</bpmn:incoming>
+      <bpmn:outgoing>Flow_V2</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:serviceTask id="Task_Verify" name="资质核验">
+      <bpmn:incoming>Flow_V2</bpmn:incoming>
+      <bpmn:outgoing>Flow_V3</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:exclusiveGateway id="Gateway_Complete" name="资料完整？">
+      <bpmn:incoming>Flow_V3</bpmn:incoming>
+      <bpmn:outgoing>Flow_V4</bpmn:outgoing>
+      <bpmn:outgoing>Flow_V5</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:userTask id="Task_Assess" name="现场评估">
+      <bpmn:incoming>Flow_V4</bpmn:incoming>
+      <bpmn:outgoing>Flow_V7</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:endEvent id="End_Approved" name="已准入">
+      <bpmn:incoming>Flow_V9</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:userTask id="Task_Supplement" name="要求补充材料">
+      <bpmn:incoming>Flow_V5</bpmn:incoming>
+      <bpmn:outgoing>Flow_V6</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:exclusiveGateway id="Gateway_Pass" name="准入通过？">
+      <bpmn:incoming>Flow_V7</bpmn:incoming>
+      <bpmn:outgoing>Flow_V8</bpmn:outgoing>
+      <bpmn:outgoing>Flow_V10</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:serviceTask id="Task_Register" name="建档入库">
+      <bpmn:incoming>Flow_V8</bpmn:incoming>
+      <bpmn:outgoing>Flow_V9</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="End_Denied" name="不予准入">
+      <bpmn:incoming>Flow_V10</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="Flow_V1" sourceRef="Start_Apply" targetRef="Task_Collect" />
+    <bpmn:sequenceFlow id="Flow_V2" sourceRef="Task_Collect" targetRef="Task_Verify" />
+    <bpmn:sequenceFlow id="Flow_V3" sourceRef="Task_Verify" targetRef="Gateway_Complete" />
+    <bpmn:sequenceFlow id="Flow_V4" name="完整" sourceRef="Gateway_Complete" targetRef="Task_Assess" />
+    <bpmn:sequenceFlow id="Flow_V5" name="缺失" sourceRef="Gateway_Complete" targetRef="Task_Supplement" />
+    <bpmn:sequenceFlow id="Flow_V6" sourceRef="Task_Supplement" targetRef="Task_Collect" />
+    <bpmn:sequenceFlow id="Flow_V7" sourceRef="Task_Assess" targetRef="Gateway_Pass" />
+    <bpmn:sequenceFlow id="Flow_V8" name="是" sourceRef="Gateway_Pass" targetRef="Task_Register" />
+    <bpmn:sequenceFlow id="Flow_V9" sourceRef="Task_Register" targetRef="End_Approved" />
+    <bpmn:sequenceFlow id="Flow_V10" name="否" sourceRef="Gateway_Pass" targetRef="End_Denied" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="Definitions_Vendor_Diagram">
+    <bpmndi:BPMNPlane id="Definitions_Vendor_Plane" bpmnElement="Process_Vendor">
+      <bpmndi:BPMNShape id="Start_Apply_di" bpmnElement="Start_Apply">
+        <dc:Bounds x="150" y="202" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Collect_di" bpmnElement="Task_Collect">
+        <dc:Bounds x="230" y="180" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Verify_di" bpmnElement="Task_Verify">
+        <dc:Bounds x="380" y="180" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_Complete_di" bpmnElement="Gateway_Complete" isMarkerVisible="true">
+        <dc:Bounds x="530" y="195" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Assess_di" bpmnElement="Task_Assess">
+        <dc:Bounds x="640" y="180" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_Approved_di" bpmnElement="End_Approved">
+        <dc:Bounds x="1080" y="202" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Supplement_di" bpmnElement="Task_Supplement">
+        <dc:Bounds x="530" y="330" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_Pass_di" bpmnElement="Gateway_Pass" isMarkerVisible="true">
+        <dc:Bounds x="790" y="195" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Register_di" bpmnElement="Task_Register">
+        <dc:Bounds x="930" y="180" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_Denied_di" bpmnElement="End_Denied">
+        <dc:Bounds x="800" y="400" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Flow_V1_di" bpmnElement="Flow_V1">
+        <di:waypoint x="186" y="220" />
+        <di:waypoint x="230" y="220" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_V2_di" bpmnElement="Flow_V2">
+        <di:waypoint x="330" y="220" />
+        <di:waypoint x="380" y="220" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_V3_di" bpmnElement="Flow_V3">
+        <di:waypoint x="480" y="220" />
+        <di:waypoint x="530" y="220" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_V4_di" bpmnElement="Flow_V4">
+        <di:waypoint x="580" y="220" />
+        <di:waypoint x="640" y="220" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_V5_di" bpmnElement="Flow_V5">
+        <di:waypoint x="555" y="245" />
+        <di:waypoint x="555" y="330" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_V6_di" bpmnElement="Flow_V6">
+        <di:waypoint x="530" y="370" />
+        <di:waypoint x="280" y="370" />
+        <di:waypoint x="280" y="260" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_V7_di" bpmnElement="Flow_V7">
+        <di:waypoint x="740" y="220" />
+        <di:waypoint x="790" y="220" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_V8_di" bpmnElement="Flow_V8">
+        <di:waypoint x="840" y="220" />
+        <di:waypoint x="930" y="220" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_V9_di" bpmnElement="Flow_V9">
+        <di:waypoint x="1030" y="220" />
+        <di:waypoint x="1080" y="220" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_V10_di" bpmnElement="Flow_V10">
+        <di:waypoint x="815" y="245" />
+        <di:waypoint x="815" y="418" />
+        <di:waypoint x="818" y="418" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>
+"""
+
+DOCUMENT_ISSUE = """<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+                  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+                  xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+                  id="Definitions_Issue" targetNamespace="http://cndb.example/bpmn">
+  <bpmn:process id="Process_Issue" name="公文签发" isExecutable="false">
+    <bpmn:startEvent id="Start_Doc" name="起草公文">
+      <bpmn:outgoing>Flow_S1</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:userTask id="Task_Draft" name="拟稿">
+      <bpmn:incoming>Flow_S1</bpmn:incoming>
+      <bpmn:incoming>Flow_S12</bpmn:incoming>
+      <bpmn:outgoing>Flow_S2</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:userTask id="Task_Check" name="核稿">
+      <bpmn:incoming>Flow_S2</bpmn:incoming>
+      <bpmn:outgoing>Flow_S3</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:parallelGateway id="Gateway_Fork" name="并行会签">
+      <bpmn:incoming>Flow_S3</bpmn:incoming>
+      <bpmn:outgoing>Flow_S4</bpmn:outgoing>
+      <bpmn:outgoing>Flow_S5</bpmn:outgoing>
+    </bpmn:parallelGateway>
+    <bpmn:userTask id="Task_Dept" name="部门会签">
+      <bpmn:incoming>Flow_S4</bpmn:incoming>
+      <bpmn:outgoing>Flow_S6</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:userTask id="Task_Office" name="办公室审核">
+      <bpmn:incoming>Flow_S5</bpmn:incoming>
+      <bpmn:outgoing>Flow_S7</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:parallelGateway id="Gateway_Join" name="会签完成">
+      <bpmn:incoming>Flow_S6</bpmn:incoming>
+      <bpmn:incoming>Flow_S7</bpmn:incoming>
+      <bpmn:outgoing>Flow_S8</bpmn:outgoing>
+    </bpmn:parallelGateway>
+    <bpmn:exclusiveGateway id="Gateway_Sign" name="签发？">
+      <bpmn:incoming>Flow_S8</bpmn:incoming>
+      <bpmn:outgoing>Flow_S9</bpmn:outgoing>
+      <bpmn:outgoing>Flow_S11</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:serviceTask id="Task_Publish" name="下发与归档">
+      <bpmn:incoming>Flow_S9</bpmn:incoming>
+      <bpmn:outgoing>Flow_S10</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="End_Issued" name="已下发">
+      <bpmn:incoming>Flow_S10</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:userTask id="Task_Revise" name="退回修改">
+      <bpmn:incoming>Flow_S11</bpmn:incoming>
+      <bpmn:outgoing>Flow_S12</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:sequenceFlow id="Flow_S1" sourceRef="Start_Doc" targetRef="Task_Draft" />
+    <bpmn:sequenceFlow id="Flow_S2" sourceRef="Task_Draft" targetRef="Task_Check" />
+    <bpmn:sequenceFlow id="Flow_S3" sourceRef="Task_Check" targetRef="Gateway_Fork" />
+    <bpmn:sequenceFlow id="Flow_S4" sourceRef="Gateway_Fork" targetRef="Task_Dept" />
+    <bpmn:sequenceFlow id="Flow_S5" sourceRef="Gateway_Fork" targetRef="Task_Office" />
+    <bpmn:sequenceFlow id="Flow_S6" sourceRef="Task_Dept" targetRef="Gateway_Join" />
+    <bpmn:sequenceFlow id="Flow_S7" sourceRef="Task_Office" targetRef="Gateway_Join" />
+    <bpmn:sequenceFlow id="Flow_S8" sourceRef="Gateway_Join" targetRef="Gateway_Sign" />
+    <bpmn:sequenceFlow id="Flow_S9" name="是" sourceRef="Gateway_Sign" targetRef="Task_Publish" />
+    <bpmn:sequenceFlow id="Flow_S10" sourceRef="Task_Publish" targetRef="End_Issued" />
+    <bpmn:sequenceFlow id="Flow_S11" name="否" sourceRef="Gateway_Sign" targetRef="Task_Revise" />
+    <bpmn:sequenceFlow id="Flow_S12" sourceRef="Task_Revise" targetRef="Task_Draft" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="Definitions_Issue_Diagram">
+    <bpmndi:BPMNPlane id="Definitions_Issue_Plane" bpmnElement="Process_Issue">
+      <bpmndi:BPMNShape id="Start_Doc_di" bpmnElement="Start_Doc">
+        <dc:Bounds x="150" y="202" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Draft_di" bpmnElement="Task_Draft">
+        <dc:Bounds x="230" y="180" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Check_di" bpmnElement="Task_Check">
+        <dc:Bounds x="380" y="180" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_Fork_di" bpmnElement="Gateway_Fork">
+        <dc:Bounds x="530" y="195" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Dept_di" bpmnElement="Task_Dept">
+        <dc:Bounds x="630" y="100" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Office_di" bpmnElement="Task_Office">
+        <dc:Bounds x="630" y="270" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_Join_di" bpmnElement="Gateway_Join">
+        <dc:Bounds x="790" y="195" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_Sign_di" bpmnElement="Gateway_Sign" isMarkerVisible="true">
+        <dc:Bounds x="940" y="195" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Publish_di" bpmnElement="Task_Publish">
+        <dc:Bounds x="1040" y="180" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_Issued_di" bpmnElement="End_Issued">
+        <dc:Bounds x="1190" y="202" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Revise_di" bpmnElement="Task_Revise">
+        <dc:Bounds x="940" y="320" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Flow_S1_di" bpmnElement="Flow_S1">
+        <di:waypoint x="186" y="220" />
+        <di:waypoint x="230" y="220" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_S2_di" bpmnElement="Flow_S2">
+        <di:waypoint x="330" y="220" />
+        <di:waypoint x="380" y="220" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_S3_di" bpmnElement="Flow_S3">
+        <di:waypoint x="480" y="220" />
+        <di:waypoint x="530" y="220" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_S4_di" bpmnElement="Flow_S4">
+        <di:waypoint x="550" y="195" />
+        <di:waypoint x="550" y="140" />
+        <di:waypoint x="630" y="140" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_S5_di" bpmnElement="Flow_S5">
+        <di:waypoint x="550" y="245" />
+        <di:waypoint x="550" y="310" />
+        <di:waypoint x="630" y="310" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_S6_di" bpmnElement="Flow_S6">
+        <di:waypoint x="730" y="140" />
+        <di:waypoint x="815" y="140" />
+        <di:waypoint x="815" y="195" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_S7_di" bpmnElement="Flow_S7">
+        <di:waypoint x="730" y="310" />
+        <di:waypoint x="815" y="310" />
+        <di:waypoint x="815" y="245" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_S8_di" bpmnElement="Flow_S8">
+        <di:waypoint x="840" y="220" />
+        <di:waypoint x="940" y="220" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_S9_di" bpmnElement="Flow_S9">
+        <di:waypoint x="990" y="220" />
+        <di:waypoint x="1040" y="220" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_S10_di" bpmnElement="Flow_S10">
+        <di:waypoint x="1140" y="220" />
+        <di:waypoint x="1190" y="220" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_S11_di" bpmnElement="Flow_S11">
+        <di:waypoint x="965" y="245" />
+        <di:waypoint x="965" y="320" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_S12_di" bpmnElement="Flow_S12">
+        <di:waypoint x="940" y="360" />
+        <di:waypoint x="280" y="360" />
+        <di:waypoint x="280" y="260" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>
+"""
+
 __all__ = [
     "APPROVAL",
     "BUG_TRIAGE",
+    "CONTRACT_REVIEW",
+    "CUSTOMER_SUPPORT",
+    "DOCUMENT_ISSUE",
+    "EXPENSE_REIMBURSEMENT",
     "FEATURE_DELIVERY",
     "INCIDENT_ESCALATION",
     "LEAVE_REQUEST",
+    "ONBOARDING",
     "ORDER_TO_CASH",
     "PURCHASE_APPROVAL",
     "RELEASE_ROLLBACK",
     "SWIMLANE_COLLABORATION",
+    "VENDOR_ONBOARDING",
 ]
