@@ -284,12 +284,22 @@ test.describe("文档图表内嵌块", () => {
       );
       expect(importResp.status(), await importResp.text()).toBe(200);
 
-      const tree = await apiCall(page.request, token, "get", `/workspaces/${wid}/documents/tree`);
-      expect(tree.status).toBe(200);
-      const importedDoc = flatten(tree.body as { items: TreeNode[] }).find(
-        (n) => !n.is_folder && n.id !== docId && n.title.startsWith(importedTitle),
-      );
-      expect(importedDoc, "重导入的文档未落库").toBeTruthy();
+      // 轮询等待落库：文档树有 10s TTL 缓存 + 写前失效的窄窗口，
+      // 「导入接口成功」不等于「紧接着查树可见」（见 document-file-import.spec.ts 的注释）
+      let importedDoc: TreeNode | undefined;
+      await expect
+        .poll(
+          async () => {
+            const tree = await apiCall(page.request, token, "get", `/workspaces/${wid}/documents/tree`);
+            expect(tree.status).toBe(200);
+            importedDoc = flatten(tree.body as { items: TreeNode[] }).find(
+              (n) => !n.is_folder && n.id !== docId && n.title.startsWith(importedTitle),
+            );
+            return Boolean(importedDoc);
+          },
+          { timeout: 15_000, message: "重导入的文档未落库" },
+        )
+        .toBe(true);
       importedDocId = importedDoc!.id;
 
       const importedContent = await apiCall(

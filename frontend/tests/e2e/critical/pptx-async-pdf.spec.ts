@@ -51,10 +51,20 @@ async function importPptx(page: Page, title: string): Promise<number> {
     },
   });
   expect(resp.status(), await resp.text()).toBe(200);
-  const tree = await apiCall(page.request, token, "get", `/workspaces/${wid}/documents/tree`);
-  expect(tree.status).toBe(200);
-  const doc = flatten(tree.body as { items: TreeNode[] }).find((n) => !n.is_folder && n.title === title);
-  expect(doc, "PPTX 导入后未落库").toBeTruthy();
+  // 轮询等待落库（文档树 10s TTL 缓存 + 写前失效的窄窗口，见
+  // document-file-import.spec.ts 的注释）；「导入接口成功」不等于「紧接着查树可见」
+  let doc: TreeNode | undefined;
+  await expect
+    .poll(
+      async () => {
+        const tree = await apiCall(page.request, token, "get", `/workspaces/${wid}/documents/tree`);
+        expect(tree.status).toBe(200);
+        doc = flatten(tree.body as { items: TreeNode[] }).find((n) => !n.is_folder && n.title === title);
+        return Boolean(doc);
+      },
+      { timeout: 15_000, message: "PPTX 导入后未落库" },
+    )
+    .toBe(true);
   return doc!.id;
 }
 

@@ -70,11 +70,26 @@ test.describe("文档文件导入", () => {
     await expect(result).toBeVisible({ timeout: 20_000 });
     await expect(result).toContainText("新增 1 篇");
 
-    // 落库校验走 API：标题取内嵌一级标题、正文已剥离标题行并清理多余空白
-    const tree = await apiCall(page.request, token, "get", `/workspaces/${wid}/documents/tree`);
-    expect(tree.status).toBe(200);
-    const flat = flatten(tree.body as { items: TreeNode[] });
-    const doc = flat.find((n) => n.title === `单篇标题 ${stamp}`);
+    // 落库校验走 API：标题取内嵌一级标题、正文已剥离标题行并清理多余空白。
+    //
+    // **必须轮询**：文档树有 10s TTL 的进程内缓存，而写路径是在**提交前**清缓存
+    // （见 routers/documents.py::invalidate_tree_on_write 的注释 —— 并发读存在把旧树
+    // 写回缓存的毫秒级窄窗口）。前端提示「新增 1 篇」只代表导入请求成功，紧接着查树
+    // 可能命中那份旧缓存；2026-12-05 CI 因此出现 `1 flaky`（首跑未落库、重试才过）。
+    // 断言「最终一致」而不是「立刻一致」：导入本身是同步落库，最长等 15s（> TTL）必然可见。
+    let doc: TreeNode | undefined;
+    await expect
+      .poll(
+        async () => {
+          const tree = await apiCall(page.request, token, "get", `/workspaces/${wid}/documents/tree`);
+          expect(tree.status).toBe(200);
+          const flat = flatten(tree.body as { items: TreeNode[] });
+          doc = flat.find((n) => n.title === `单篇标题 ${stamp}`);
+          return Boolean(doc);
+        },
+        { timeout: 15_000, message: "单文件导入的文档未落库" },
+      )
+      .toBe(true);
     expect(doc, "单文件导入的文档未落库").toBeTruthy();
 
     const content = await apiCall(page.request, token, "get", `/workspaces/${wid}/documents/${doc!.id}/content`);
@@ -123,15 +138,22 @@ test.describe("文档文件导入", () => {
     await expect(result).toBeVisible({ timeout: 20_000 });
     await expect(result).toContainText("新增 2 篇");
 
-    // 落库校验走 API：目录树出现层级文件夹与文档；压缩包链路正文原样保留（不剥标题行）
-    const tree = await apiCall(page.request, token, "get", `/workspaces/${wid}/documents/tree`);
-    expect(tree.status).toBe(200);
-    const flat = flatten(tree.body as { items: TreeNode[] });
-    const overview = flat.find((n) => n.title === `总览 ${stamp}`);
-    const detail = flat.find((n) => n.title === `明细 ${stamp}`);
-    expect(overview, "总览文档未落库").toBeTruthy();
-    expect(detail, "明细文档未落库").toBeTruthy();
-    expect(flat.some((n) => n.is_folder && n.title === "季度报告")).toBe(true);
+    // 落库校验走 API：目录树出现层级文件夹与文档；压缩包链路正文原样保留（不剥标题行）。
+    // 同样必须轮询（文档树 10s TTL 缓存 + 写前失效的窄窗口，详见上一个用例的注释）。
+    let overview: TreeNode | undefined;
+    await expect
+      .poll(
+        async () => {
+          const tree = await apiCall(page.request, token, "get", `/workspaces/${wid}/documents/tree`);
+          expect(tree.status).toBe(200);
+          const flat = flatten(tree.body as { items: TreeNode[] });
+          overview = flat.find((n) => n.title === `总览 ${stamp}`);
+          const detail = flat.find((n) => n.title === `明细 ${stamp}`);
+          return Boolean(overview && detail && flat.some((n) => n.is_folder && n.title === "季度报告"));
+        },
+        { timeout: 15_000, message: "压缩包导入的文档/文件夹未落库" },
+      )
+      .toBe(true);
 
     const content = await apiCall(page.request, token, "get", `/workspaces/${wid}/documents/${overview!.id}/content`);
     expect(content.status).toBe(200);
