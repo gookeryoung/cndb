@@ -3,6 +3,9 @@
 遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
 ## [未发布]
+### 测试
+- e2e `grid.spec.ts` 的进表路径改为 API 解析 wid/tid 后直达（与 perf 口径一致）：原「点第一个工作区行 → 点侧栏『员工表』」依赖列表排序且四段跳转累计超时（2026-12-05 CI `1 flaky`：首跑 30.1s 超时、重试才过），修复后 1.1s。
+
 ### 性能
 - CI 新增依赖漏洞审计 job（`pip-audit`，判据为「不新增」+ 白名单）；E2E 加 `--fail-on-flaky-tests`，把「首次失败、重试才过」暴露出来而不是自动变绿。`make audit-deps` 可本地复跑。
 

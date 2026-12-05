@@ -2,30 +2,31 @@
 import { test, expect } from "../fixtures/auth";
 import type { Page } from "@playwright/test";
 
+import { getTableId, getWorkspaceId } from "../helpers/api";
+
 const ANON = ["setup", "chromium-anon"];
+/** seed 数据里固定存在的表（examples/datasets/工作区-某企业销售管理） */
+const WORKSPACE_NAME = "某企业销售管理";
+const TABLE_NAME = "员工表";
 
+/**
+ * 直达目标表页：**经 API 解析 wid / tid，不靠 UI 逐级点击**。
+ *
+ * 旧实现是「`/` → `/w` → 点第一个工作区行 → 点侧栏『员工表』」四段跳转，两个隐患：
+ * 1. 点的是「第一个」工作区行，而列表顺序由 `sortWorkspaces`（pinned / 自定义排序 / id）
+ *    决定 —— 一旦 seed 或偏好变化，点的就不是「某企业销售管理」，『员工表』根本不在侧栏；
+ * 2. 四段跳转各自等渲染，shard 并发下累计超过 30s 用例超时（2026-12-05 CI 实测
+ *    `1 flaky`：首跑 30.1s 超时、重试通过）。
+ *
+ * 与 `tests/e2e/perf/grid-lcp.spec.ts::gotoGrid` 同一口径：URL 由 API 解析，页面只加载一次。
+ * 本文件只验「表页渲染与数据」，入口链路（页签 / 侧栏）由 navigation.spec.ts 与
+ * workspace.spec.ts 负责，两类断言不再混在一条用例里。
+ */
 async function gotoGrid(page: Page) {
-  // 先进入应用根路径（登录后落到 /home 概览，需求 0206 C5）
-  await page.goto("/");
-  await page.waitForURL(/\/home$/);
-  // 概览页不列工作区行，显式转到 /w 工作区列表
-  await page.goto("/w");
-  await page.waitForURL(/\/w$/);
-
-  // 点第一个工作区行进入（GitHub 风格可折叠行列表）
-  const firstRow = page.locator('[data-testid^="workspace-row-"]').first();
-  await expect(firstRow).toBeVisible({ timeout: 10000 });
-  await firstRow.locator(".cn-ws-row-main").first().click();
-
-  // 现在应该在某个工作区下
-  await page.waitForURL(/\/w\/\d+/);
-
-  // 侧栏 Menu 点击 "员工表"
-  await page.getByRole("menuitem", { name: /员工表/ }).click();
-
-  // 等待 Grid 加载
-  await page.waitForURL(/\/tables\/\d+/);
-  await expect(page.getByRole("button", { name: /新增行/ })).toBeVisible();
+  const wid = await getWorkspaceId(page.request, WORKSPACE_NAME);
+  const tid = await getTableId(page.request, wid, TABLE_NAME);
+  await page.goto(`/w/${wid}/tables/${tid}`);
+  await expect(page.getByRole("button", { name: /新增行/ })).toBeVisible({ timeout: 20_000 });
 }
 
 test.describe("Grid 表格", () => {
