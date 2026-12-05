@@ -74,7 +74,35 @@ export interface WorkspaceStorageOverview {
   pending_workspace_count: number
 }
 
+/** 慢查询聚合（`/api/v1/admin/slow-queries`，2026-12-05 观测批次）.
+ *
+ * 进程内统计，**只在超过 `SLOW_QUERY_MS` 的语句上累加**，进程重启清零：
+ * 单机部署没有日志聚合，「哪个语句形态最慢、慢了几次」以前只能翻日志。
+ */
+export interface SlowQueryRow {
+  /** 归一化后的语句形态（字面量已抹成 `?`） */
+  statement: string
+  count: number
+  total_ms: number
+  avg_ms: number
+  max_ms: number
+  last_ms: number
+}
+
+export interface SlowQuerySnapshot {
+  total_slow_queries: number
+  total_slow_ms: number
+  tracked_statements: number
+  /** 语句形态数超上限时的淘汰次数（淘汰后明细消失，但总量仍在） */
+  evictions: number
+  top: SlowQueryRow[]
+}
+
 export const adminApi = {
+  /** 慢查询聚合 Top-N（进程内统计，仅超级管理员；单机排障用，重启清零） */
+  slowQueries: (limit = 10) =>
+    api.get<SlowQuerySnapshot>('/v1/admin/slow-queries', { params: { limit } }).then(r => r.data),
+
   /** 获取系统级信息（版本/数据库路径/数据目录等） */
   info: () => api.get<AdminSystemInfo>('/v1/admin/info').then(r => r.data),
 

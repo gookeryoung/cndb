@@ -66,6 +66,8 @@ export type {
   CoreEventQuery,
   WorkspaceStorageItem,
   WorkspaceStorageOverview,
+  SlowQueryRow,
+  SlowQuerySnapshot,
 } from './admin'
 export { systemApi } from './system'
 export type { SystemAbout } from './system'

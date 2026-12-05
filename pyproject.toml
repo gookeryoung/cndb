@@ -44,7 +44,15 @@ dependencies = [
     "pypdf>=5.0.0",
     "chardet>=7.6.0",
     "pyyaml>=6.0.3",
+    # 进程内限流的 key 表有界（core/ratelimit.py）：纯 Python，无平台差异
     "cachetools>=6.0.0",
+    # 依赖审计白名单里「可以单独抬版」的两项（其余受 Win7 兼容上限约束，见
+    # .github/dependency-audit-ignore.txt）。显式下限把版本钉在已修复版本之上，
+    # 避免整链 `uv add --upgrade` 把 sqlalchemy 顶到 Windows 不存在的 2.1.x：
+    # - certifi：CA 证书包（PYSEC-2026-4320 修复于 2026.10.18）
+    # - pyasn1：python-jose 传递依赖（CVE-2026-119194/5/6/7 修复于 0.6.5）
+    "certifi>=2026.10.18",
+    "pyasn1>=0.6.5",
 ]
 
 description     = "cndb - metadata-driven collaborative database platform (FastAPI + SQLAlchemy + Plugin architecture)"

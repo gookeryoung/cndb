@@ -27,6 +27,7 @@ import type { BackupManifest } from '@/api'
 import UsersPage from './UsersPage'
 import EventsPage from './EventsPage'
 import StoragePage from './StoragePage'
+import SlowQueriesPage from './SlowQueriesPage'
 import { ADMIN_SECTIONS, normalizeAdminSection, type AdminSectionKey } from './adminSections'
 import { useResponsive } from '@/hooks/useResponsive'
 import { formatSize } from '@/utils/formatSize'
@@ -421,6 +422,7 @@ export default function AdminPanel() {
     events: <EventsPage />,
     storage: <StoragePage />,
     info: infoTab,
+    'slow-queries': <SlowQueriesPage />,
     backup: backupTab,
     restore: restoreTab,
   }
