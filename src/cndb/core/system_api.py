@@ -87,6 +87,22 @@ def register_system_routes(app: FastAPI) -> None:
             "meta": meta_cache.stats().as_dict(),
         }
 
+    @router.get("/slow-queries")
+    def slow_queries_stats(
+        current_user: User | None = Depends(get_current_user),
+        limit: int = 10,
+    ) -> dict[str, Any]:
+        """慢查询聚合 Top-N（进程内统计，仅超级管理员）.
+
+        与 ``/api/v1/admin/cache/stats`` 同一用途：单机部署没有日志聚合，排障需要
+        「哪个语句形态最慢、慢了几次」而不用翻日志。统计只在超过
+        ``SLOW_QUERY_MS`` 的语句上累加，进程重启即清零（不落库，避免写放大器）。
+        """
+        _require_superuser(current_user)
+        from cndb.core.slow_query import slow_queries
+
+        return slow_queries.snapshot(limit=max(1, min(int(limit), 50)))
+
     @router.post("/cache/clear")
     def cache_clear(
         current_user: User | None = Depends(get_current_user),

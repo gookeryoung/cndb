@@ -134,6 +134,11 @@ def _after_cursor_execute(
             suffix,
             " ".join(statement.split())[:200],
         )
+        # 聚合统计（core/slow_query.py）：日志只留单条现场，Top-N 与总量供诊断端点读取。
+        # 只在慢查询路径调用，正常查询零开销。
+        from cndb.core.slow_query import slow_queries
+
+        slow_queries.record(statement, elapsed)
 
 
 def checkpoint_wal(target_engine: Any, *, mode: str = "TRUNCATE") -> bool:
@@ -170,6 +175,34 @@ def checkpoint_wal(target_engine: Any, *, mode: str = "TRUNCATE") -> bool:
     except Exception:
         logger.warning("WAL checkpoint(%s) 失败，跳过", mode, exc_info=True)
         return False
+
+
+def wal_size_bytes(target_engine: Any) -> dict[str, int]:
+    """读取 SQLite 主库与 ``-wal`` 文件体量（运维观测 / dry-run 报告用）.
+
+    非 SQLite 或无法解析路径时返回全 0，不抛错（观测代码不该把运维任务带崩）。
+    只读 ``PRAGMA database_list`` 拿到文件路径，不触碰任何表。
+    """
+    empty = {"db_bytes": 0, "wal_bytes": 0}
+    try:
+        if getattr(getattr(target_engine, "dialect", None), "name", "") != "sqlite":
+            return empty
+        with target_engine.connect() as conn:
+            row = conn.exec_driver_sql("PRAGMA database_list").first()
+        db_path = str(row[2]) if row is not None and row[2] else ""
+        if not db_path:
+            return empty  # 内存库
+        from pathlib import Path
+
+        path = Path(db_path)
+        wal = path.with_name(f"{path.name}-wal")
+        return {
+            "db_bytes": path.stat().st_size if path.exists() else 0,
+            "wal_bytes": wal.stat().st_size if wal.exists() else 0,
+        }
+    except Exception:
+        logger.debug("读取 SQLite 文件体量失败", exc_info=True)
+        return empty
 
 
 def db_readiness() -> dict[str, Any]:

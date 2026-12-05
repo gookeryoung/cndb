@@ -24,7 +24,7 @@ import uuid
 from collections.abc import Awaitable, Callable, Iterator, MutableMapping
 from contextlib import contextmanager
 from contextvars import ContextVar
-from typing import Any
+from typing import Any, override
 
 logger = logging.getLogger("cndb.access")
 
@@ -36,6 +36,73 @@ _QUIET_PREFIXES: tuple[str, ...] = ("/api/health", "/assets/", "/favicon")
 
 
 _LOG_FORMAT = "%(asctime)s %(levelname)s %(name)s %(message)s"
+
+#: JSON 日志字段（2026-12-05 观测批次）：固定列 + ``extra`` 里的任意附加字段。
+#: 为什么用标准库 formatter 而不是 structlog：调用点全是 ``logger.info("k=v ...")`` 的
+#: 既有写法，换门库要改几十处且失去 ``caplog`` 的现成断言；而「结构化」的真实需求只是
+#: 让日志能被采集器按字段过滤（level / logger / request_id / 耗时），标准库完全够用。
+_JSON_RESERVED = frozenset(
+    {
+        "name",
+        "msg",
+        "args",
+        "levelname",
+        "levelno",
+        "pathname",
+        "filename",
+        "module",
+        "exc_info",
+        "exc_text",
+        "stack_info",
+        "lineno",
+        "funcName",
+        "created",
+        "msecs",
+        "relativeCreated",
+        "thread",
+        "threadName",
+        "processName",
+        "process",
+        "taskName",
+    }
+)
+
+
+class JsonLogFormatter(logging.Formatter):
+    """把日志记录序列化成单行 JSON（生产采集用；开发仍用可读文本）.
+
+    设计取舍：
+
+    - **不解析 message**：既有写法是 ``"method=GET path=/x status=200"``，强行拆成字段
+      会失败在异常路径（含 SQL / 用户输入的 message 形态不固定）。这里保留 ``message``
+      原样，同时把 ``request_id`` 等**确定存在**的上下文作为顶层字段 —— 采集器按字段
+      过滤最常用的是 level / logger / 时间，这些都已结构化。
+    - **异常**：``exc_info`` 渲染成 ``exception`` 字符串（含 traceback），不丢栈。
+    - **单行**：换行会破坏多数采集器的行协议，所以 ``message`` 里的换行被转义（json 自带）。
+    """
+
+    @override
+    def format(self, record: logging.LogRecord) -> str:
+        import json
+
+        payload: dict[str, Any] = {
+            "ts": self.formatTime(record, "%Y-%m-%dT%H:%M:%S%z"),
+            "level": record.levelname,
+            "logger": record.name,
+            "message": record.getMessage(),
+        }
+        request_id = get_request_id()
+        if request_id:
+            payload["request_id"] = request_id
+        # 调用方通过 extra= 传入的附加字段（如 user_id / duration_ms）
+        for key, value in record.__dict__.items():
+            if key in _JSON_RESERVED or key.startswith("_") or key in payload:
+                continue
+            if isinstance(value, str | int | float | bool) or value is None:
+                payload[key] = value
+        if record.exc_info:
+            payload["exception"] = self.formatException(record.exc_info)
+        return json.dumps(payload, ensure_ascii=False, default=str)
 
 
 def configure_logging(*, access_log: bool | None = None) -> None:
@@ -50,9 +117,18 @@ def configure_logging(*, access_log: bool | None = None) -> None:
     pkg_logger = logging.getLogger("cndb")
     if not pkg_logger.handlers:
         handler = logging.StreamHandler(sys.stderr)
-        handler.setFormatter(logging.Formatter(_LOG_FORMAT))
+        # 生产（容器 / 采集器）用 JSON，开发与 CI 用可读文本：
+        # 默认按 LOG_FORMAT 配置，避免「本地调试时满屏 JSON」与「线上采集器靠正则匹配」。
+        handler.setFormatter(JsonLogFormatter() if settings_log_format() == "json" else logging.Formatter(_LOG_FORMAT))
         pkg_logger.addHandler(handler)
     pkg_logger.setLevel(logging.INFO if enabled else logging.WARNING)
+
+
+def settings_log_format() -> str:
+    """读取日志格式（``text`` / ``json``），延迟导入 settings 避免循环依赖."""
+    from cndb.core.config import settings
+
+    return str(getattr(settings, "LOG_FORMAT", "text")).strip().lower()
 
 
 def settings_access_log() -> bool:
@@ -172,6 +248,7 @@ class RequestObservabilityMiddleware:
 
 
 __all__ = [
+    "JsonLogFormatter",
     "RequestObservabilityMiddleware",
     "bind_request_id",
     "configure_logging",

@@ -25,6 +25,15 @@
   ],
   "chunks": [
     {
+      "name": "首屏总传输量（entry JS + CSS + 首屏字体）",
+      "resolve": "firstScreen",
+      "baseline": 379977,
+      "budget": 418000,
+      "reason": "perf(bundle): 单条 chunk 都有上限，但此前无人拦「首屏一共下载多少」——加十个小 chunk 各不超限、合计翻倍也能过门禁。本条按 2026-12-05 实测 371.07 KiB 收口基线，上限留约 10% 余量（418000 字节）",
+      "updatedAt": "2026-12-05",
+      "commit": ""
+    },
+    {
       "name": "主入口 index",
       "resolve": "entry",
       "baseline": 203042,

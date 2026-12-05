@@ -100,6 +100,10 @@ function readChunkModules() {
  *  - "entry"                 主入口 script（dist/index.html）
  *  - "entryCss"              主入口 <link rel=stylesheet> 的 CSS
  *  - "fonts"                 首屏入口 CSS 引用的 woff2（懒加载 chunk 的字体不计入首屏）
+ *  - "firstScreen"           **首屏总传输量**：entry JS + entry CSS + 首屏字体 + index.html 里
+ *                             `<link rel=modulepreload>` 的 chunk。单条 chunk 都有上限，但
+ *                            「首屏一共下载多少」此前无人拦 —— 加十个小 chunk 各不超限、
+ *                            合计把首屏翻倍也能过门禁（2026-12-05 观测批次补上这条聚合指标）。
  *  - { assetPattern }        文件名正则
  *  - { moduleMarker }        模块路径子串（按 chunk-modules.json 归属定位，避免 hash 改名失效）
  */
@@ -129,6 +133,36 @@ function resolveFiles(spec, name) {
     }
     const hits = [...referenced].filter((f) => assets.includes(f))
     if (!hits.length) fail(`${name}：首屏入口 CSS 内未找到 woff2 字体（构建是否启用了 @fontsource？）`)
+    return hits
+  }
+  if (spec === 'firstScreen') {
+    // 首屏 = 浏览器打开首页必须拿到的全部字节：
+    //   entry JS + entry CSS + index.html 里 `<link rel=preload as=font>` 的字体
+    //   + `<link rel=modulepreload>` 的 chunk（当前构建没有，保留以覆盖未来启用 preload 的情况）
+    // 单条 chunk 都有上限，但「首屏一共多少」此前无人拦：加十个小 chunk 各不超限、
+    // 合计把首屏翻倍也能过门禁（2026-12-05 观测批次补上这条聚合指标）。
+    const js = indexHtml.match(/src="\/assets\/([^"]+\.js)"/)?.[1]
+    const css = [...indexHtml.matchAll(/href="\/assets\/([^"]+\.css)"/g)].map((m) => m[1])
+    const preloadedFonts = [...indexHtml.matchAll(/<link[^>]+rel="preload"[^>]+as="font"[^>]*>/g)]
+      .map((m) => m[0].match(/href="\/assets\/([^"]+\.woff2)"/)?.[1])
+      .filter(Boolean)
+    // modulepreload 两种属性顺序都要覆盖（构建器版本差异会改变顺序）
+    const preloadChunks = [
+      ...indexHtml.matchAll(/rel="modulepreload"[^>]*href="\/assets\/([^"]+\.js)"/g),
+      ...indexHtml.matchAll(/href="\/assets\/([^"]+\.js)"[^>]*rel="modulepreload"/g),
+    ].map((m) => m[1])
+    const files = new Set([...(js ? [js] : []), ...css, ...preloadedFonts, ...preloadChunks])
+    // 入口 CSS 里 url() 引用的字体同样属于首屏（preload 只覆盖关键子集）
+    for (const file of [...files]) {
+      if (!file.endsWith('.css') || !assets.includes(file)) continue
+      const text = readFileSync(path.join(assetsDir, file), 'utf8')
+      for (const m of text.matchAll(/url\((?:\.\/)?([^)"']+\.woff2)\)/g)) {
+        const base = path.basename(m[1])
+        if (assets.includes(base)) files.add(base)
+      }
+    }
+    const hits = [...files].filter((f) => assets.includes(f))
+    if (!hits.length) fail(`${name}：无法解析首屏文件集合`)
     return hits
   }
   if (spec && typeof spec === 'object' && spec.assetPattern) {

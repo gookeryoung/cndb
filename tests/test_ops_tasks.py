@@ -372,3 +372,72 @@ class TestOrphanViews:
         ws, _view = self._orphan(ops_db)
         with pytest.raises(SystemExit, match="不存在数据表名称"):
             check_workspace_orphan_views(_ctx(ops_db, stage="check", write=False, workspace=str(ws.id), table="没有"))
+
+
+class TestDatabaseOptimize:
+    """`database.optimize`（2026-12-05 性能批次）：optimize + WAL 截断，幂等。
+
+    WAL 会随写入膨胀（本地实测 2.4 MB 主库曾带 683 KB WAL），而 ``PRAGMA optimize``
+    要扫索引统计、不适合放在请求路径或每次启动 —— 两者都是「按天跑一次」的运维动作。
+    """
+
+    def test_dry_run_reports_without_writing(self, ops_db: Session) -> None:
+        from cndb.cli.ops.tasks.repair import repair_database_optimize
+
+        report = repair_database_optimize(_ctx(ops_db, stage="repair", write=False))
+        assert report["dry_run"] is True
+        # dry-run 必须给出体量，便于判断「要不要真跑」
+        assert "db_bytes" in report and "wal_bytes" in report
+        assert "dry-run" in report["summary"]
+
+    def test_apply_optimizes_and_truncates_wal(self, ops_db: Session) -> None:
+        from cndb.cli.ops.tasks.repair import repair_database_optimize
+
+        report = repair_database_optimize(_ctx(ops_db, stage="repair", write=True))
+        assert report["dry_run"] is False
+        assert report["optimized"] is True
+        # checkpoint 在写锁忙时会返回 False（那时摘要要说明「忙，未截断」），两者都是合法结果
+        assert isinstance(report["wal_truncated"], bool)
+        assert report["wal_bytes_after"] <= max(report["wal_bytes_before"], 0)
+        assert report["summary"]
+
+    def test_is_idempotent(self, ops_db: Session) -> None:
+        """重复执行结果稳定（可安全放进 cron）."""
+        from cndb.cli.ops.tasks.repair import repair_database_optimize
+
+        first = repair_database_optimize(_ctx(ops_db, stage="repair", write=True))
+        second = repair_database_optimize(_ctx(ops_db, stage="repair", write=True))
+        assert first["optimized"] == second["optimized"] is True
+
+
+class TestWalSizeBytes:
+    def test_reads_sizes_for_file_db(self, tmp_path: Path) -> None:
+        from cndb.core.database import wal_size_bytes
+
+        db_path = tmp_path / "size.db"
+        engine = create_engine(f"sqlite:///{db_path}")
+        try:
+            sizes = wal_size_bytes(engine)
+        finally:
+            engine.dispose()
+        assert sizes["db_bytes"] >= 0
+        assert sizes["wal_bytes"] >= 0
+
+    def test_memory_db_returns_zero(self) -> None:
+        from cndb.core.database import wal_size_bytes
+
+        engine = create_engine("sqlite:///:memory:")
+        try:
+            assert wal_size_bytes(engine) == {"db_bytes": 0, "wal_bytes": 0}
+        finally:
+            engine.dispose()
+
+    def test_non_sqlite_returns_zero(self) -> None:
+        """非 SQLite 方言不该抛错（运维任务可能跑在 Postgres 上）."""
+        from unittest.mock import MagicMock
+
+        from cndb.core.database import wal_size_bytes
+
+        engine = MagicMock()
+        engine.dialect.name = "postgresql"
+        assert wal_size_bytes(engine) == {"db_bytes": 0, "wal_bytes": 0}

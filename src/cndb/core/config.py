@@ -211,6 +211,9 @@ class Settings(BaseSettings):
     ACCESS_LOG_ENABLED: bool = True
     SLOW_REQUEST_MS: int = 500
     SLOW_QUERY_MS: int = 200
+    # 日志格式：text（默认，本地 / CI 可读）| json（生产容器，便于采集器按字段过滤）。
+    # 只影响 cndb 命名空间的 handler，pytest caplog 与既有断言不受影响。
+    LOG_FORMAT: str = "text"
     # 请求体上限（字节，默认 64 MiB）：超限直接 413，不读入内存。
     # 与部署侧 nginx 的 client_max_body_size（512m）是两道闸：nginx 挡在边缘，
     # 这一道挡在应用内（直连端口 / 内网调用绕过 nginx 时仍然生效）。

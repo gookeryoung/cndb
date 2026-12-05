@@ -7,6 +7,10 @@
 - e2e `grid.spec.ts` 的进表路径改为 API 解析 wid/tid 后直达（与 perf 口径一致）：原「点第一个工作区行 → 点侧栏『员工表』」依赖列表排序且四段跳转累计超时（2026-12-05 CI `1 flaky`：首跑 30.1s 超时、重试才过），修复后 1.1s。
 
 ### 性能
+- bundle 预算新增「首屏总传输量」聚合门禁（entry JS + CSS + 首屏字体，实测 371.07 KiB / 上限 408.20 KiB）：此前 20+ 条 chunk 各有限额，但「首屏一共多少」无人拦。
+- 日志支持 JSON 格式（`LOG_FORMAT=json`，默认 text）：生产容器便于采集器按字段过滤；异常仍保留完整 traceback，本地/CI 保持可读文本。
+- 慢查询从「只打一条 warning」升级为进程内聚合 Top-N（语句归一化 + 有界表 + 总量指标），并新增 `GET /api/v1/admin/slow-queries` 供管理台/运维直接看，不用再翻日志。
+- 新增 `cndb ops repair --task database.optimize`：`PRAGMA optimize` 刷新查询计划统计 + WAL 截断（幂等，可进 cron），避免 WAL 随写入无限膨胀。
 - CI 新增依赖漏洞审计 job（`pip-audit`，判据为「不新增」+ 白名单）；E2E 加 `--fail-on-flaky-tests`，把「首次失败、重试才过」暴露出来而不是自动变绿。`make audit-deps` 可本地复跑。
 
 ### 修复
