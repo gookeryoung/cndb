@@ -75,6 +75,15 @@ wheels = [
 ]
 
 [[package]]
+name = "cachetools"
+version = "8.0.5"
+source = { registry = "https://mirrors.cloud.tencent.com/pypi/simple" }
+sdist = { url = "https://mirrors.cloud.tencent.com/pypi/packages/70/8f/a366660659cbbb76e9667021694495a74d4078074320cd6d757aeaa79fa2/cachetools-8.0.5.tar.gz", hash = "sha256:cc2dbc2ee6c37e275b479eb2d3600582ac084a2018c19d2365be32f039264300" }
+wheels = [
+    { url = "https://mirrors.cloud.tencent.com/pypi/packages/57/5b/ccd719f903d8b6afef153162b51d90fb39fd3fa839203f717b61b6bf1594/cachetools-8.0.5-py3-none-any.whl", hash = "sha256:bfde872a3964b249d4d8ff61a426010e44b2fa95c1984685831f84ceb678dca6" },
+]
+
+[[package]]
 name = "certifi"
 version = "2026.7.22"
 source = { registry = "https://mirrors.cloud.tencent.com/pypi/simple" }
@@ -290,6 +299,7 @@ source = { editable = "." }
 dependencies = [
     { name = "alembic" },
     { name = "bcrypt" },
+    { name = "cachetools" },
     { name = "chardet" },
     { name = "cryptography", version = "42.0.5", source = { registry = "https://mirrors.cloud.tencent.com/pypi/simple" }, marker = "sys_platform == 'win32'" },
     { name = "cryptography", version = "42.0.8", source = { registry = "https://mirrors.cloud.tencent.com/pypi/simple" }, marker = "sys_platform != 'win32'" },
@@ -349,6 +359,7 @@ requires-dist = [
     { name = "alembic", specifier = ">=1.14.0" },
     { name = "bcrypt", marker = "sys_platform != 'win32'", specifier = ">=3.2.2" },
     { name = "bcrypt", marker = "sys_platform == 'win32'", specifier = ">=3.2.2,<4.0.0" },
+    { name = "cachetools", specifier = ">=6.0.0" },
     { name = "chardet", specifier = ">=7.6.0" },
     { name = "cndb", extras = ["lint", "test"], marker = "extra == 'dev'" },
     { name = "cryptography", marker = "sys_platform != 'win32'", specifier = ">=42.0.4" },

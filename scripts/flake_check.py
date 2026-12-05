@@ -51,8 +51,7 @@ def main(argv: list[str]) -> int:
         )
         if result.returncode != 0:
             print(
-                f"[flake] failed on run {index}/{args.times}; fix the race "
-                "instead of retrying until green.",
+                f"[flake] failed on run {index}/{args.times}; fix the race instead of retrying until green.",
                 file=sys.stderr,
                 flush=True,
             )

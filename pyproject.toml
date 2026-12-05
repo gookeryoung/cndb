@@ -44,6 +44,7 @@ dependencies = [
     "pypdf>=5.0.0",
     "chardet>=7.6.0",
     "pyyaml>=6.0.3",
+    "cachetools>=6.0.0",
 ]
 
 description     = "cndb - metadata-driven collaborative database platform (FastAPI + SQLAlchemy + Plugin architecture)"

@@ -48,6 +48,11 @@ engine = create_engine(
     settings.DATABASE_URL,
     connect_args=_connect_args,
     echo=settings.DEBUG,
+    # 连接可用性预检：生产部署要经过容器网络 / 云 NAT，空闲连接会被中间设备静默掐断，
+    # 池里留下的「死连接」会让下一个请求拿到 OperationalError（表现为偶发 500）。
+    # pre_ping 在 checkout 时先探一次，失败则丢弃并重连（代价是一次极轻的往返）。
+    # SQLite 本地文件连接不存在这个场景，但开启无副作用，统一开启避免两套口径。
+    pool_pre_ping=True,
     **_pool_kwargs_for(settings.DATABASE_URL),
 )
 

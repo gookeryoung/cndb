@@ -211,6 +211,11 @@ class Settings(BaseSettings):
     ACCESS_LOG_ENABLED: bool = True
     SLOW_REQUEST_MS: int = 500
     SLOW_QUERY_MS: int = 200
+    # 请求体上限（字节，默认 64 MiB）：超限直接 413，不读入内存。
+    # 与部署侧 nginx 的 client_max_body_size（512m）是两道闸：nginx 挡在边缘，
+    # 这一道挡在应用内（直连端口 / 内网调用绕过 nginx 时仍然生效）。
+    # 导入大文件的场景请同时抬高这里的值与 nginx 常量。
+    MAX_REQUEST_BODY_BYTES: int = 64 * 1024 * 1024
 
     # ── 大模型能力平台（ADR 0020 P0）─────────────────────────
     # 单用户每分钟调用上限（进程内滑窗；多副本部署时按副本独立限流）

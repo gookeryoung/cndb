@@ -65,7 +65,7 @@ FRONTEND_DEPS := frontend/node_modules/.make-sync
 
 .PHONY: help env-guard sync free-dev-ports dev seed frontend-sync frontend-static frontend-coverage frontend-test frontend-build check-build \
         build build-budget clean test cov lint typecheck e2e e2e-dev bench gitkeep-check adr-check constraint-check \
-        check-fast check-docs check-backend check-frontend flow verify-changed verify-changed-plan retest test-flake test-durations gate-report \
+        check-fast check-docs audit-deps check-backend check-frontend flow verify-changed verify-changed-plan retest test-flake test-durations gate-report \
         preflight cov-changed adr-index context-split long-files changelog-add \
         e2e-affected e2e-reuse check bump pub push pack-doctor pack pack-cache-clean \n        ops ops-check ops-maintain ops-apply \
         docker-dev docker-dev-fg docker-dev-logs docker-dev-down docker-stop docker-build docker-export dd df dl ds ddd db de \
@@ -260,6 +260,9 @@ bench: env-guard ## Benchmark (10k-row import + query throughput on a temporary 
 	uv run python scripts/bench_10k_rows.py --rows $(ROWS)
 
 # L1 config changes / L0 documentation changes: governance checks only (no code, no tests)
+audit-deps: env-guard ## 依赖漏洞审计（新增公告即失败；白名单见 .github/dependency-audit-ignore.txt）
+	uv run python scripts/audit_deps.py
+
 check-docs: env-guard ## Documentation gate (use when only *.md changed)
 	uv run python scripts/gates.py --no-frontend --only-governance
 # 全量后端套件：**不再是日常内环**。CI 的 test job 每次都跑同一条命令，本地只在阶段收尾 /

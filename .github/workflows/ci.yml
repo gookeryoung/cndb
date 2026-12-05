@@ -170,6 +170,64 @@ jobs:
           uv run python scripts/adr_index.py --check
           uv run python scripts/context_split.py --check
 
+  # 依赖漏洞审计（2026-12-04 健壮性加固）。
+  #
+  # 为什么必须有：Dependabot 只做「有没有新版本」，不做「当前锁定的这版有没有已知 CVE」；
+  # 本项目为了 Win7/Win8 兼容把 fastapi / pydantic / cryptography / bcrypt 钉了上限，
+  # 恰恰最容易长期停在带洞的版本上。
+  #
+  # 判据 = **不新增**（baseline 白名单）：
+  # - 首次接入时实测有 72 条已知公告（cryptography 42.0.5 的 Win 上限、pillow、starlette、
+  #   python-jose 无修复版本等），其中多数无法在不破坏 Windows 兼容的前提下升级；
+  #   让它们常年判红会把门禁直接变成噪音。
+  # - 因此白名单 `.github/dependency-audit-ignore.txt` 记录「已评估、暂不修」的公告 ID，
+  #   新增的任何公告都会让 job 失败 —— 这才是「防新增」而不是「假装没问题」。
+  # - 白名单只增不减需要理由：每条都要在文件里写清为什么暂不修 / 何时能修。
+  #
+  # 复跑方式（本地同口径）：
+  #   uv export --frozen --no-emit-project --no-hashes --format requirements-txt > req.txt
+  #   uvx --from pip-audit pip-audit -r req.txt --ignore-vuln $(paste -sd, .github/dependency-audit-ignore.txt)
+  audit:
+    name: Dependency Audit
+    needs: changes
+    # 依赖面只在锁文件 / 依赖清单变动或全量触发时才有意义；纯代码改动跳过省 runner。
+    if: needs.changes.outputs.backend == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.4.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: "uv.lock"
+
+      # 判据与白名单只在 scripts/audit_deps.py 实现一次（CI 与本地同一份代码，
+      # 避免「CI 绿、本地红」或反过来）。该脚本内部：
+      #   uv export --frozen（锁文件同一份解析结果）→ pip-audit --format json（取全量）
+      #   → 本地按白名单过滤 → 打印新增 / 过期明细，新增即退出码 1。
+      #
+      # 网络抖动不应判红：外层重试 3 次；只有确实拿到「新增公告」才失败。
+      - name: Dependency audit (fail on new advisories)
+        run: |
+          for attempt in 1 2 3; do
+            if uv run python scripts/audit_deps.py > audit.log 2>&1; then
+              cat audit.log
+              exit 0
+            fi
+            cat audit.log
+            if grep -qiE 'Connection|timeout|Temporary failure|SSL|Could not find a version|No matching distribution|Failed to install|无法解析' audit.log; then
+              echo "第 ${attempt} 次因网络 / 索引失败，重试…"
+              sleep $((attempt * 5))
+              continue
+            fi
+            echo "::error::依赖审计发现**新增**漏洞公告；无法立即修复时请在 .github/dependency-audit-ignore.txt 追加该 ID 并写明理由"
+            exit 1
+          done
+          echo "::error::依赖审计连续 3 次网络失败，无法判定；请重跑 job"
+          exit 1
+
   lint:
     name: Lint & Typecheck
     needs: changes
@@ -679,10 +737,14 @@ jobs:
 
       # 参数须直接跟在脚本名后（`pnpm e2e --shard=...`）；写成 `-- --shard` 会被 pnpm 原样透传给
       # playwright，--shard/--grep-invert 被当位置参数忽略，分片与排除静默失效。
+      #
+      # --fail-on-flaky-tests：CI 保留 retries=2 吸收基础设施抖动，但「第一次失败、重试才过」
+      # 必须作为独立失败信号暴露 —— 2026-12-02/03 两次真实的 500（链接批准唯一键冲突）就是这样
+      # 被重试掩盖成「偶发红」的。真·一次性抖动会以 flaky 名义报红，由人来复核而不是自动变绿。
       - name: Run E2E (webServer 自动 seed + 起后端 :8000，不含 @perf)
         env:
           CI: "true"
-        run: cd frontend && pnpm e2e --shard=${{ matrix.shard }}/4 --grep-invert="@perf"
+        run: cd frontend && pnpm e2e --shard=${{ matrix.shard }}/4 --grep-invert="@perf" --fail-on-flaky-tests
 
       - name: Upload Playwright report on failure
         if: failure()
@@ -757,7 +819,7 @@ jobs:
       - name: Run perf 冒烟（串行独占）
         env:
           CI: "true"
-        run: cd frontend && pnpm e2e --project=chromium-authed tests/e2e/perf --workers=1
+        run: cd frontend && pnpm e2e --project=chromium-authed tests/e2e/perf --workers=1 --fail-on-flaky-tests
 
       # 性能旅程的结构化读数（test-results/perf/journeys.json）必须在成功时也上传：
       # ADR 0116 已知坑要求 `ci` 基线用 CI artifact 的真实读数回填、禁止手改数字。
@@ -775,7 +837,7 @@ jobs:
       - name: Run dev-mode E2E (vite dev，兜 dev-only 回归)
         env:
           CI: "true"
-        run: cd frontend && pnpm e2e:dev
+        run: cd frontend && pnpm e2e:dev --fail-on-flaky-tests
 
       - name: Upload Playwright report on failure
         if: failure()

@@ -59,16 +59,25 @@ async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
             f"  原始错误：{exc}"
         ) from exc
 
-    # 回收上一进程遗留的"进行中"导入任务（进程重启会把后台线程带走，
-    # 任务行会永远停在"运行中 5%"，前端因此表现为"卡住且无报错"）
+    # 回收上一进程遗留的"进行中"任务（进程重启会把后台线程带走，任务行会永远停在
+    # "运行中 5%"，前端因此表现为"卡住且无报错"）。三处同类任务各有兜底：
+    # 导入（import_tasks）/ 治理（core.task_recovery）/ 流水线运行（core.task_recovery）。
     try:
+        from cndb.core.task_recovery import reclaim_all_on_startup
         from cndb.plugins.tables.services.importing.import_tasks import reclaim_on_startup
 
         reclaimed = reclaim_on_startup()
         if reclaimed:
             logger.warning("启动时回收了 %d 个中断的导入任务（已标记失败并说明原因）", reclaimed)
+        others = reclaim_all_on_startup()
+        if others.get("governance") or others.get("pipeline"):
+            logger.warning(
+                "启动时回收中断任务：治理 %d 个、流水线运行 %d 个（已标记失败并说明原因）",
+                others.get("governance", 0),
+                others.get("pipeline", 0),
+            )
     except Exception:
-        logger.warning("启动时回收导入任务失败（忽略）", exc_info=True)
+        logger.warning("启动时回收中断任务失败（忽略）", exc_info=True)
 
     # 工作区存储用量快照的后台刷新线程（ADR 0024）：管理台「空间分配」等入口
     # 只读快照，用量改由后台按周期重算，避免请求内逐表逐行统计把页面拖住。
@@ -401,6 +410,34 @@ async def _scene_app_cors(request: Request, call_next: Callable[[Request], Await
         response.headers["Access-Control-Allow-Origin"] = SCENE_APP_ACAO
         response.headers["Vary"] = "Origin"
     return response
+
+
+# ── 请求体上限（2026-12-04 健壮性加固）──────────────────────────────
+# 部署侧 nginx 有 client_max_body_size，但那道闸只在走内置代理时存在：直连端口、
+# 内网调用、`cndb serve` 单机模式都绕得过去。这里在应用内再挡一次，避免超大 body
+# 把内存打满（上传 / 导入的合法大请求请调高 MAX_REQUEST_BODY_BYTES 与 nginx 常量）。
+@app.middleware("http")
+async def _limit_request_body(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
+    """声明了 Content-Length 且超限时直接 413；分块传输交由各端点自己的上限校验."""
+    if request.method in {"POST", "PUT", "PATCH"}:
+        raw_length = request.headers.get("content-length")
+        if raw_length is not None:
+            try:
+                length = int(raw_length)
+            except ValueError:
+                length = -1
+            if length > settings.MAX_REQUEST_BODY_BYTES:
+                return JSONResponse(
+                    status_code=413,
+                    content={
+                        "detail": (
+                            f"请求体超过上限（{length} > {settings.MAX_REQUEST_BODY_BYTES} 字节）；"
+                            "如需导入更大的文件，请联系管理员调整 MAX_REQUEST_BODY_BYTES"
+                        ),
+                        "code": "payload_too_large",
+                    },
+                )
+    return await call_next(request)
 
 
 # 请求观测中间件：最后注册 = 最外层，统计包含 CORS / GZip 在内的端到端耗时

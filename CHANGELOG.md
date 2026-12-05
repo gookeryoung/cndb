@@ -3,7 +3,14 @@
 遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
 ## [未发布]
+### 性能
+- CI 新增依赖漏洞审计 job（`pip-audit`，判据为「不新增」+ 白名单）；E2E 加 `--fail-on-flaky-tests`，把「首次失败、重试才过」暴露出来而不是自动变绿。`make audit-deps` 可本地复跑。
+
 ### 修复
+- 补齐治理任务与流水线运行的中断回收：容器重建后不再留下永远「运行中」的行（治理任务曾因此让该表再也建不了新任务），启动时统一标为 failed 并给出可读原因。
+- 应用内新增请求体上限（`MAX_REQUEST_BODY_BYTES`，默认 64 MiB，超限 413）：nginx 的 `client_max_body_size` 只在走内置代理时生效，直连端口/内网调用此前无任何闸门。
+- 数据库连接池开启 `pool_pre_ping`：云上 NAT 掐断空闲连接后不再把死连接交给下一个请求（偶发 500）。
+- 进程内限流的 key 表改为有界（cachetools TTLCache，容量 1 万 + 空闲淘汰），修掉「被爆破的随机用户名/IP 永久驻留」的无上界内存增长；淘汰方向只会更严格，不放宽拦截。
 - 修工作区链接批准在成员唯一键竞争下报 500：`grant_viewer_members` 用 savepoint 吞掉单行冲突，且不把已存在成员计入 `created_member_ids`（撤回不误删他人身份），补回归测试。
 
 
