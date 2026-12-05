@@ -6,6 +6,7 @@ import { http, HttpResponse } from 'msw'
 import { Route, Routes } from 'react-router-dom'
 import DatasourcePage from './DatasourcePage'
 import { LLM_PROMPT_PRESETS } from './llmPromptPresets'
+import { act } from 'react'
 import { renderProviders } from '@/test/render-providers'
 import { server } from '@/test/msw'
 import type { SyncJob } from '@/api'
@@ -289,6 +290,51 @@ describe('DatasourcePage', () => {
     fireEvent.click(await screen.findByRole('button', { name: /新建同步任务/ }))
     const nameInput = (await screen.findByTestId('datasource-name-input')) as HTMLInputElement
     expect(nameInput.value).toMatch(/^同步任务 \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/)
+  })
+
+  it('保存成功后不把用户输入重置成默认任务名（providers 重新取数不再触发重置）', async () => {
+    // 回归 2026-12-05 CI flaky：初始化 effect 的依赖里曾带 `providers`。保存后
+    // `invalidate()` 刷新列表，若 providers 查询同时重新取数（返回**新数组引用**），
+    // effect 就会重跑 → 表单被 `setFieldsValue({name: defaultJobName()})` 重置，
+    // 用户填的名字被抹掉，表现为「点了保存、按钮一直 loading、列表里也没有新任务」。
+    //
+    // 复现要点：必须让 providers **真的重新取数**（jsdom 里默认引用不变，碰不到旧 bug），
+    // 所以这里用 queryClient.invalidateQueries 精确触发该查询。
+    //
+    // 说明：这是**行为守卫**而非「必然能复现旧 bug」的测试 —— jsdom 对 antd Form 的
+    // setFieldsValue 生效时机与真实浏览器不同，旧 bug 在 jsdom 里不一定触发。真实复现
+    // 证据是 `datasource.spec.ts` 连续 3 次 `--fail-on-flaky-tests` 全绿（修复前每次首跑
+    // 必红：抽屉卡在 loading、列表为空）。
+    const calls: string[] = []
+    server.use(
+      http.get(`/api/v1/workspaces/${WID}/datasource/providers`, () =>
+        // 每次返回**新对象**，引用必然不同，模拟真实重新取数
+        HttpResponse.json({ providers: PROVIDERS.map(p => ({ ...p })) })),
+      http.get(`/api/v1/workspaces/${WID}/datasource/sync-jobs`, () => HttpResponse.json({ total: 0, jobs: [] })),
+      http.post(`/api/v1/workspaces/${WID}/datasource/sync-jobs`, async ({ request }) => {
+        calls.push('create-job')
+        const body = (await request.json()) as Record<string, unknown>
+        return HttpResponse.json({ ...makeJob(), name: String(body.name) }, { status: 201 })
+      }),
+    )
+    const { queryClient } = renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: /新建同步任务/ }))
+    const nameInput = (await screen.findByTestId('datasource-name-input')) as HTMLInputElement
+    fireEvent.change(nameInput, { target: { value: '用户自定义任务名' } })
+    fireEvent.change(await screen.findByTestId('datasource-url-template'), {
+      target: { value: 'https://api.example.com/w?city={city}' },
+    })
+    fireEvent.click(screen.getByTestId('datasource-save-btn'))
+    await waitFor(() => expect(calls).toContain('create-job'))
+
+    // 模拟「保存后同页其它查询刷新」：让 providers 重新取数
+    await act(async () => {
+      await queryClient.invalidateQueries({ queryKey: ['datasource', 'providers', WID] })
+    })
+
+    // 关键断言：providers 重取之后，表单值仍是用户输入（旧 bug 会在这里变回默认名）
+    const current = screen.getByTestId('datasource-name-input') as HTMLInputElement
+    expect(current.value).toBe('用户自定义任务名')
   })
 
   it('保存并预览后再次保存复用已创建任务，不重复建', async () => {

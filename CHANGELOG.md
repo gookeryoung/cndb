@@ -17,6 +17,7 @@
 - CI 新增依赖漏洞审计 job（`pip-audit`，判据为「不新增」+ 白名单）；E2E 加 `--fail-on-flaky-tests`，把「首次失败、重试才过」暴露出来而不是自动变绿。`make audit-deps` 可本地复跑。
 
 ### 修复
+- 修复数据同步抽屉的保存被表单重置打断：初始化 effect 的依赖里带 `providers`，保存后 invalidation 引发 providers 重新取数 → effect 重跑 → 表单被重置成默认任务名、按钮卡在 loading、列表不出现新任务（2026-12-05 CI e2e 首跑必红）。改为 ref 守卫「本次打开只初始化一次」，providers 晚到仅在用户未填写时补默认 provider。
 - 依赖审计白名单收口：`certifi` 定向抬到 2026.11.20、`pyasn1` 抬到 0.6.5（显式下限 pin，避免整链 upgrade 把 sqlalchemy 顶到 Windows 不存在的 2.1.x），白名单由 61 条降到 56 条。
 - 补齐治理任务与流水线运行的中断回收：容器重建后不再留下永远「运行中」的行（治理任务曾因此让该表再也建不了新任务），启动时统一标为 failed 并给出可读原因。
 - 应用内新增请求体上限（`MAX_REQUEST_BODY_BYTES`，默认 64 MiB，超限 413）：nginx 的 `client_max_body_size` 只在走内置代理时生效，直连端口/内网调用此前无任何闸门。

@@ -648,8 +648,29 @@ function JobDrawer({
   /** 旧任务包含 ADR 0104 已删除的声明：抽屉提示，保存时剔除 */
   const legacyConfig = useMemo(() => removedLegacyConfig(job), [job])
 
+  /**
+   * 抽屉初始化：**只在「打开」这一刻跑一次**，不要跟随 providers 等查询引用重跑。
+   *
+   * 曾经的 bug（2026-12-05 CI flaky 实证）：依赖数组里带 `providers`，而保存成功后会
+   * `invalidate()` 任务列表，若 providers 查询同时重新取数（返回新数组引用），effect 会
+   * 重跑 → 表单被重置成默认任务名、`savedJob` 被清空、`setSaving` 链路被打断 ——
+   * 表现是「点了保存、按钮一直 loading、列表里也没有新任务」（重试偶尔能过，因为
+   * 缓存命中时 providers 引用不变）。
+   *
+   * 现在用 ref 守住「本次打开只初始化一次」：providers 到货晚于打开时补一次默认值，
+   * 但绝不在用户已改动 / 已保存之后重置表单。
+   */
+  const initializedRef = useRef(false)
+  const providersAppliedRef = useRef(false)
+
   useEffect(() => {
-    if (!open) return
+    if (!open) {
+      initializedRef.current = false
+      providersAppliedRef.current = false
+      return
+    }
+    if (initializedRef.current) return
+    initializedRef.current = true
     setPreview(null)
     setSavedJob(null)
     setAppliedPreset(null)
@@ -728,6 +749,20 @@ function JobDrawer({
         rate_limit_ms: 0,
       })
     }
+  }, [open, job, form, providers])
+
+  /** providers 晚到（打开时还没拉到）：只在「用户还没动过表单」时补默认 provider. */
+  useEffect(() => {
+    if (!open || providersAppliedRef.current || providers.length === 0) return
+    providersAppliedRef.current = true
+    if (job) return  // 编辑态：providers 与已存配置无关
+    const hasValues = Boolean(form.getFieldValue('name'))
+    if (hasValues) return  // 用户已填过：不覆盖
+    const defaultProvider = providers[0]
+    form.setFieldsValue({
+      provider: defaultProvider?.name,
+      cursor_strategy: defaultProvider?.default_cursor ?? 'date',
+    })
   }, [open, job, form, providers])
 
   const buildRequestSpec = useCallback(
