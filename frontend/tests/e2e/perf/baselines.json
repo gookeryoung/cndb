@@ -1,5 +1,5 @@
 {
-  "$comment": "性能旅程基线（ADR 0116 C1）。按环境分 local / ci，键为旅程名，值为各指标基线；缺失的旅程或指标只记录不判 FAIL。回填方式：连续 3 次同环境读数取中位数后由 scripts/perf-baseline.mjs 写入，禁止手改数字。2026-12-01 LCP 测法修正（改为 page.goto 直达目标页，避免点击关闭 LCP 观测窗口）后 ci 段已清空，待 workflow_dispatch 跑 perf-baseline job 用真 runner 读数重采。",
+  "$comment": "性能旅程基线（ADR 0116 C1）。按环境分 local / ci，键为旅程名，值为各指标基线；缺失的旅程或指标只记录不判 FAIL。回填方式：连续 3 次同环境读数取中位数后由 scripts/perf-baseline.mjs 写入，禁止手改数字。2026-12-01 LCP 测法修正（page.goto 直达目标页，避免点击关闭 LCP 观测窗口）后，ci 段已于 2026-11-28 用真 runner 重采（perf-baseline job，3 轮取中位数），容差统一为 +15%（见 journeys.spec.ts 顶部注释）。",
   "local": {
     "coldGrid": {
       "lcp": 960,
