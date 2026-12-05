@@ -1,6 +1,6 @@
 /** 用户设置面板 — 用户资料（含修改密码）+ 主题（配色/字体）+ 表格（显示/操作）+ 大模型（个人连接配置）. */
 
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Modal, Button, Radio, Typography, Tabs, Select, Switch, Form, Input, App } from 'antd'
 import {
@@ -133,15 +133,23 @@ function ProfilePanel({ onClose }: { onClose: () => void }) {
   const [passwordForm] = Form.useForm<PasswordValues>()
   const [submitting, setSubmitting] = useState(false)
 
-  // 每次打开/用户变化时用 store 中最新值重置表单
+  /**
+   * 用 store 中的用户值回填资料表单。
+   *
+   * **按用户 id 收敛**，不随 `user` 对象引用变化重跑：保存资料后会 `refresh()` 重新拉
+   * me（新对象），若这里跟着重跑就会把用户**刚输入但尚未提交**的值覆盖掉
+   * （与 2026-12-05 数据同步抽屉的 flaky 同源）。换用户 / 首次加载时各回填一次即可。
+   */
+  const filledUserIdRef = useRef<number | string | null>(null)
   useEffect(() => {
-    if (user) {
-      profileForm.setFieldsValue({
-        username: user.username,
-        nickname: user.nickname ?? '',
-        email: user.email ?? '',
-      })
-    }
+    if (!user) return
+    if (filledUserIdRef.current === user.id) return
+    filledUserIdRef.current = user.id
+    profileForm.setFieldsValue({
+      username: user.username,
+      nickname: user.nickname ?? '',
+      email: user.email ?? '',
+    })
   }, [user, profileForm])
 
   const handleUpdate = async () => {

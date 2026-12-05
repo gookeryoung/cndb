@@ -11,7 +11,7 @@
 
 import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest'
 import { http, HttpResponse } from 'msw'
-import { screen, waitFor, fireEvent, render } from '@testing-library/react'
+import { act, screen, waitFor, fireEvent, render } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom'
 import { QueryClientProvider } from '@tanstack/react-query'
@@ -186,7 +186,7 @@ function renderContent(
     user: { id: 1, username: 'alice', email: null, role: 'system_admin', is_active: true },
     token: 'fake-token', loading: false,
   })
-  return render(
+  const utils = render(
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
         <MemoryRouter
@@ -201,6 +201,7 @@ function renderContent(
       </ThemeProvider>
     </QueryClientProvider>,
   )
+  return { ...utils, queryClient }
 }
 
 /** 等待工作区详情加载完成 —— 表单回填后才会解除禁用，避免用例与查询竞态 */
@@ -230,6 +231,27 @@ describe('WorkspaceSettingsContent 常规设置与保存', () => {
 
     expect(await screen.findByText('设置已保存')).toBeInTheDocument()
     expect(patched).toMatchObject({ name: '新名称' })
+  })
+
+  it('invalidate 重新取数不会冲掉未保存的输入（同一工作区内 detail 刷新不重置表单）', async () => {
+    // 回归：本页有多处 invalidate('workspace-detail')（保存 / 切编辑权限 / 加成员 / 改角色）。
+    // 回填 effect 曾依赖 `detail` 对象引用 → 每次 invalidate 都整体重置表单，
+    // 用户正在编辑但未保存的字段被静默丢弃（与 2026-12-05 数据同步抽屉的 flaky 同源）。
+    const { queryClient } = renderContent()
+    await waitDetailLoaded()
+
+    const nameInput = screen.getByLabelText('工作区名称') as HTMLInputElement
+    const user = userEvent.setup()
+    await user.clear(nameInput)
+    await user.type(nameInput, '尚未保存的名称')
+
+    // 触发一次 detail 重新取数（等价于「切了编辑权限开关」后的 invalidate）
+    await act(async () => {
+      await queryClient.invalidateQueries({ queryKey: ['workspace-detail', 10] })
+    })
+
+    // 关键断言：未保存的输入仍在（旧实现会变回服务端值「测试」）
+    expect((screen.getByLabelText('工作区名称') as HTMLInputElement).value).toBe('尚未保存的名称')
   })
 
   it('保存失败时提示后端错误信息', async () => {

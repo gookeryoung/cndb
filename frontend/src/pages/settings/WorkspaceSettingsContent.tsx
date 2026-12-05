@@ -12,7 +12,7 @@
  *  - embedded: 是否嵌入独立页面（非 Modal 模式），决定底部是否显示保存按钮
  */
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, useRef } from 'react'
 import {
   Tabs, Form, Input, Select, Switch, Tag, Button, Row, Col,
   Popconfirm, Card, Space, Avatar,
@@ -122,18 +122,31 @@ export default function WorkspaceSettingsContent({
     setAddMemberRole('editor')
   }, [initialTab, wid])
 
+  /**
+   * 回填基本信息表单 —— **只在「切到另一个工作区」时重置**，不随 detail 每次刷新重跑。
+   *
+   * 曾经的坑（与 2026-12-05 数据同步抽屉的 flaky 同源）：本页有多处 `invalidate('workspace-detail')`
+   * （保存基本信息 / 切换编辑权限 / 添加成员 / 改角色…）。若这里依赖 `detail` 对象引用，任何
+   * 一次 invalidate 都会让 effect 重跑并把表单**整体重置成服务端值** —— 用户正在编辑但还没
+   * 保存的其它字段会被静默丢弃。
+   *
+   * 现在用「工作区 id」做门槛：仅在 wid 变化（或首次拿到详情）时回填一次；
+   * 同一工作区内的 detail 刷新不动用户输入（保存成功后表单值本来就等于服务端值）。
+   */
+  const filledForWidRef = useRef<number | string | null>(null)
   useEffect(() => {
-    if (detail) {
-      form.setFieldsValue({
-        name: detail.name,
-        description: detail.description,
-        visibility: detail.visibility ?? 'member',
-        modules: normalizeModules(detail.modules),
-        tags: (detail.tags ?? []).join(', '),
-        team_id: detail.team_id ?? undefined,
-      })
-    }
-  }, [detail, form])
+    if (!detail) return
+    if (filledForWidRef.current === wid) return
+    filledForWidRef.current = wid
+    form.setFieldsValue({
+      name: detail.name,
+      description: detail.description,
+      visibility: detail.visibility ?? 'member',
+      modules: normalizeModules(detail.modules),
+      tags: (detail.tags ?? []).join(', '),
+      team_id: detail.team_id ?? undefined,
+    })
+  }, [detail, form, wid])
 
   // 当前用户角色（展示用；能力位未到达前回退详情里的角色，避免标签闪烁）
   const myRole = dataRole ?? detail?.current_user_role ?? null

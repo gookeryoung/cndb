@@ -18,7 +18,7 @@
  *   完整 error 放 Tooltip（不把模型错误全文铺在设置页）。
  */
 
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useRef } from 'react'
 import {
   Alert, App, AutoComplete, Button, Collapse, Empty, Form, Input, Select, Space, Table, Tag,
   Tooltip, Typography,
@@ -135,9 +135,18 @@ export default function LlmConfigPanel() {
       || '调用记录加载失败，请稍后重试'
     : null
 
-  // 读取到配置后回填表单；api_key 永远从空开始，只写不回显
+  /**
+   * 读取到配置后回填表单；api_key 永远从空开始，只写不回显。
+   *
+   * **只在首次拿到配置时回填一次，不随 `config` 引用变化重跑**：保存成功走
+   * `setQueryData(['llm-config'], saved)`（引用必变），若这里跟着重跑，用户保存后
+   * 紧接着改的地址 / 模型会被服务端值覆盖（与 2026-12-05 数据同步抽屉的 flaky 同源）。
+   * 表单是本页唯一编辑入口，服务端不会在他处改动，一次回填足够。
+   */
+  const filledRef = useRef(false)
   useEffect(() => {
-    if (!config) return
+    if (!config || filledRef.current) return
+    filledRef.current = true
     form.setFieldsValue({
       base_url: config.base_url || DEFAULT_BASE_URL,
       model: config.model || DEFAULT_MODEL,
