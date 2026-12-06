@@ -1,6 +1,6 @@
 # ADR 0218: 并发模型（先让多 worker 变安全，再谈开不开）
 
-Status: Proposed（P0/P1/P2 已落地，待人工确认转 Accepted）
+Status: Implemented
 Date: 2026-12-05
 Related: `src/cndb/cli/main.py`、`src/cndb/app.py`、`src/cndb/core/config.py`、`src/cndb/core/cache.py`、`src/cndb/core/ratelimit.py`、`src/cndb/core/task_runner.py`、`src/cndb/core/slow_query.py`、`src/cndb/core/database.py`、`deploy/Dockerfile.pdf-worker`、`docker-compose.prod.yml`、`docs/adr/0129-pptx-async-pdf-preview.md`、`docs/adr/0043-datasource-write-path-overhead.md`
 需求卡片: `docs/requirements/0218-concurrency-model.md`（需求原文与约束编号的唯一副本）
@@ -163,16 +163,16 @@ Related: `src/cndb/cli/main.py`、`src/cndb/app.py`、`src/cndb/core/config.py`�
 
 | 期 | 状态 | 代码落点 | 测试 | 提交 |
 |---|---|---|---|---|
-| P0 | 已落地 | `src/cndb/core/runtime_mode.py`（新增）、`src/cndb/app.py`、`src/cndb/core/config.py`、`src/cndb/cli/main.py` | `tests/test_runtime_mode.py` | `pending` |
-| P1 | 已落地 | `src/cndb/core/slow_query.py`、`src/cndb/core/database.py`、`src/cndb/core/system_api.py`、`frontend/src/pages/admin/AdminPanel.tsx`、`frontend/src/pages/admin/SlowQueriesPage.tsx` | `tests/test_slow_query_registry.py`、`frontend/src/pages/admin/SlowQueriesPage.test.tsx`、`frontend/src/pages/admin/AdminPanel.test.tsx` | `pending` |
-| P2 | 已落地 | `deploy/.env.prod.example`、`docs/DEPLOY_TENCENT.md`、`src/cndb/core/runtime_mode.py` | `tests/test_runtime_mode.py` | `pending` |
+| P0 | 已落地 | `src/cndb/core/runtime_mode.py`（新增）、`src/cndb/app.py`、`src/cndb/core/config.py`、`src/cndb/cli/main.py` | `tests/test_runtime_mode.py` | `23e3180f` |
+| P1 | 已落地 | `src/cndb/core/slow_query.py`、`src/cndb/core/database.py`、`src/cndb/core/system_api.py`、`frontend/src/pages/admin/AdminPanel.tsx`、`frontend/src/pages/admin/SlowQueriesPage.tsx` | `tests/test_slow_query_registry.py`、`frontend/src/pages/admin/SlowQueriesPage.test.tsx`、`frontend/src/pages/admin/AdminPanel.test.tsx` | `23e3180f` |
+| P2 | 已落地 | `deploy/.env.prod.example`、`docs/DEPLOY_TENCENT.md`、`src/cndb/core/runtime_mode.py` | `tests/test_runtime_mode.py` | `23e3180f` |
 
 > 状态只取「未开始 / 进行中 / 已落地」。标「已落地」的期必须有代码落点与测试文件；全期落地后由人确认 `Status` 是否改 `Accepted` / `Implemented`。`make adr-check` 会校验本表与代码、测试、CHANGELOG 的对应关系。
 
 ## 交接（会话结束更新）
 
-- 当前阶段：P0/P1/P2 全部落地，等人工确认后把 Status 改为 Accepted / Implemented
+- 当前阶段：P0/P1/P2 全部落地，Status=Implemented（需求方已确认 D1–D7，含「多 worker 只告警不阻断」）
 - 已完成：卡片与 ADR；P0（运行时形态判定 + 启动期 WARNING 自检 + `/health/ready` 诊断字段）；P1（写锁冲突单独归类 + 管理台「运行时形态」与「慢查询 → 锁冲突」展示）；P2（部署模板与排障文档 + `defer` 契约占位）
 - 下一步：评审确认后即可改 Status；长任务真正外置（202 派发 + 承接 worker）另立需求
 - 已知坑：⓪**P2 不实现 202 派发**（D5b）：`defer` 目前只是契约占位，激活前必须同时补派发实现与承接 worker，否则会变成「提交了没人处理」；①单例清单必须放代码（D7）；②数据源同步租约**不要**加进清单（它本来就跨进程安全）；③`--reload` 与 `LOCAL_MODE` 恒单 worker，自检不得误拦；④导入的「同表写闸」是进程内的，多 worker 下失效（Context #10），属于 C3 清单必列项；⑤`defer` 模式若没配外置端点必须能自检发现并回落 `inline`
-- 最近一次全绿：`make pre-push` @ `086f257b`（2026-12-05）
+- 最近一次全绿：`make pre-push` @ `23e3180f`（2026-12-05）
