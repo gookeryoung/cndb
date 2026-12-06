@@ -299,6 +299,10 @@ CNDB_DNS_PRIMARY=1.1.1.1 CNDB_DNS_SECONDARY=8.8.8.8 make docker-dev
 uv run python scripts/bench_10k_rows.py
 ```
 
+完整的性能基线（实测数字 / 复现命令 / **已被实测否决的优化方向**）见
+[docs/PERF_BASELINE.md](docs/PERF_BASELINE.md)；索引收益 A/B 用
+`uv run python scripts/bench_perf.py --rows 50000 --skip-startup --skip-import`。
+
 覆盖门禁阈值 95%，任何 PR 低于该值自动拒绝。
 
 AI 自动驱动开发流（需求意图 → 方案 → 代码 → 测试 → 部署）见 [docs/AI_DRIVEN_DEV_FLOW.md](docs/AI_DRIVEN_DEV_FLOW.md)。

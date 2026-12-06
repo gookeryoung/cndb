@@ -575,6 +575,95 @@ def bench_query_plans(ds: dict[str, Any]) -> list[dict[str, Any]]:
     return out
 
 
+def bench_index_gain(ds: dict[str, Any]) -> list[dict[str, Any]]:
+    """索引收益 A/B（ADR 0219 / 0221 的核心证据，2026-12-06 实测口径）.
+
+    同一个查询分别在「无索引」与「建索引后」跑同一批采样，输出加速比。
+    这是判断「要不要为这类查询建索引」的唯一依据 —— 凭直觉猜会出错：
+
+    - 等值 / 范围过滤：实测 20~99× 受益；
+    - ``LIKE '%x%'`` / ``LIKE 'x%'``：**0× 受益**（SQLite 默认
+      ``case_sensitive_like=OFF``，建了索引仍走 SCAN）；
+    - ``!=`` 在高基数字段上：可能**变慢**（选择性太好，索引反而多一次随机读）。
+
+    因此 ADR 0221 的白名单只收可下推的 op，``LIKE`` 系明确排除。
+    """
+    from sqlalchemy import create_engine, text
+
+    from cndb.core.database import SessionLocal, engine
+    from cndb.plugins.tables.models import DataTable
+
+    db = SessionLocal()
+    try:
+        t = db.query(DataTable).filter(DataTable.id == ds["big_table_id"]).one()
+        cols = {f.name: f.db_column_name for f in t.active_fields()}
+        table_name = t.db_table_name
+    finally:
+        db.close()
+    score = cols["分数"]
+    grp = cols["分组"]
+    note = cols["备注"]
+
+    tab = table_name
+
+    def _q(cond: str) -> str:
+        return 'SELECT * FROM "' + tab + '" WHERE ' + cond + " LIMIT 50"
+
+    cases = [
+        ("eq", _q('"' + grp + '" = ' + chr(39) + "G3" + chr(39)), grp),
+        ("range+order", _q('"' + score + '" >= 100 ORDER BY "' + score + '"'), score),
+        ("starts_with", _q('"' + note + '" LIKE ' + chr(39) + "关键字-7%" + chr(39)), note),
+        ("contains", _q('"' + note + '" LIKE ' + chr(39) + "%关键字-7%" + chr(39)), note),
+    ]
+
+    def measure(sql: str) -> tuple[float, str]:
+        """测一次：**每次采样用新连接**。
+
+        坑（2026-12-06 实测）：SQLAlchemy 连接池会复用连接，而 SQLite 在每个
+        连接上缓存查询计划 —— 同一条连接先跑过「无索引」版本后，即使中间
+        `CREATE INDEX`，后续 `EXPLAIN` 仍返回旧的 SCAN 计划。表现是
+        「加速比看起来对、但 uses_index 恒为 False」。
+        用 `NullPool` 语义（每次 connect 拿到新连接）才能让 DDL 生效。
+        """
+        from sqlalchemy.pool import NullPool
+
+        samples: list[float] = []
+        plan = ""
+        probe = create_engine(engine.url, poolclass=NullPool)
+        try:
+            with probe.connect() as conn:
+                plan = " | ".join(str(row[-1]) for row in conn.execute(text("EXPLAIN QUERY PLAN " + sql)).all())
+                for _ in range(5):
+                    t0 = time.perf_counter()
+                    conn.execute(text(sql)).all()
+                    samples.append(time.perf_counter() - t0)
+        finally:
+            probe.dispose()
+        return statistics.median(samples) * 1000, plan
+
+    out: list[dict[str, Any]] = []
+    for name, sql, column in cases:
+        before_ms, before_plan = measure(sql)
+        with engine.begin() as conn:
+            conn.exec_driver_sql(f'CREATE INDEX IF NOT EXISTS "ix_bench_{column}" ON "{table_name}" ("{column}")')
+        after_ms, after_plan = measure(sql)
+        with engine.begin() as conn:
+            conn.exec_driver_sql(f'DROP INDEX IF EXISTS "ix_bench_{column}"')
+        gain = (before_ms / after_ms) if after_ms > 0 else 0.0
+        out.append(
+            {
+                "case": name,
+                "before_ms": round(before_ms, 3),
+                "after_ms": round(after_ms, 3),
+                "gain_x": round(gain, 2),
+                "before_plan": before_plan,
+                "after_plan": after_plan,
+                "uses_index": "USING INDEX" in after_plan.upper() or "USING COVERING INDEX" in after_plan.upper(),
+            }
+        )
+    return out
+
+
 def bench_import(ds: dict[str, Any], import_rows: int) -> dict[str, Any]:
     from sqlalchemy import text
 
@@ -732,8 +821,9 @@ def main() -> int:
     ds = _seed_dataset(args.rows, args.small_rows, args.targets)
     report["dataset"] = ds
 
-    print("[3/5] 查询计划 ...")
+    print("[3/5] 查询计划 + 索引收益 ...")
     report["query_plans"] = bench_query_plans(ds)
+    report["index_gain"] = bench_index_gain(ds)
 
     print("[4/5] API 端到端 ...")
     report["api"] = bench_api(ds, args.repeats, args.warm_repeats)
@@ -751,6 +841,12 @@ def main() -> int:
     print("\n=== query plans (cold sql) ===")
     for item in report.get("query_plans", []):
         print(f"  {item['name']:16s} {item['p50_ms']:8.2f}ms  {item['plan']}")
+    print(chr(10) + "=== index gain (A/B, ADR 0219/0221) ===")
+    for item in report.get("index_gain", []):
+        print(
+            f"  {item['case']:14s} {item['before_ms']:7.2f}ms -> {item['after_ms']:7.2f}ms  "
+            f"{item['gain_x']:6.2f}x  uses_index={item['uses_index']}",
+        )
     print("\n=== api ===")
     for k, v in report["api"].items():
         if isinstance(v, dict) and "p50_ms" in v:
