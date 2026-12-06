@@ -337,6 +337,47 @@ describe('DatasourcePage', () => {
     expect(current.value).toBe('用户自定义任务名')
   })
 
+  it('providers 晚到 + 用户已填任务名时，仍要补上默认适配器（否则保存被校验静默拦下）', async () => {
+    // 回归 2026-12-05 第二次 CI flaky：上一条修复把「providers 晚到时补默认适配器」
+    // 的守卫写成了「用户填过 name 就跳过」。而 E2E 正是先填 name、再等 providers 到货，
+    // 于是适配器永远为空 → 点保存被表单校验静默拦下（抽屉不关、按钮转圈、**没有 POST**、
+    // 列表里没有新任务）。判据必须只看「适配器字段本身是否为空」。
+    const calls = setupHandlers([makeJob()])
+    let providersServed = false
+    let release: (() => void) | undefined
+    const gate = new Promise<void>(resolve => { release = resolve })
+    server.use(
+      http.get(`/api/v1/workspaces/${WID}/datasource/providers`, async () => {
+        await gate
+        providersServed = true
+        return HttpResponse.json({ providers: PROVIDERS })
+      }),
+      http.get(`/api/v1/workspaces/${WID}/datasource/sync-jobs`, () => HttpResponse.json({ total: 0, jobs: [] })),
+      http.post(`/api/v1/workspaces/${WID}/datasource/sync-jobs`, async ({ request }) => {
+        calls.push('create-job')
+        const body = (await request.json()) as Record<string, unknown>
+        return HttpResponse.json({ ...makeJob(), name: String(body.name) }, { status: 201 })
+      }),
+    )
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: /新建同步任务/ }))
+
+    // providers 还没到 → 用户先填 name 与 URL（E2E 的真实顺序）
+    const nameInput = (await screen.findByTestId('datasource-name-input')) as HTMLInputElement
+    fireEvent.change(nameInput, { target: { value: 'E2E 同步任务' } })
+    fireEvent.change(await screen.findByTestId('datasource-url-template'), {
+      target: { value: 'https://api.example.com/w?city={city}' },
+    })
+
+    // providers 到货（此时 name 已有值，旧写法会因此跳过补 provider）
+    release?.()
+    await waitFor(() => expect(providersServed).toBe(true))
+
+    fireEvent.click(screen.getByTestId('datasource-save-btn'))
+    // 关键断言：确实发出了创建请求（旧 bug 下被适配器必填校验拦下，永不出网）
+    await waitFor(() => expect(calls).toContain('create-job'), { timeout: 3000 })
+  })
+
   it('保存并预览后再次保存复用已创建任务，不重复建', async () => {
     const calls = setupHandlers([makeJob()])
     renderPage()

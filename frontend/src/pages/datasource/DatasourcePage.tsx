@@ -751,17 +751,31 @@ function JobDrawer({
     }
   }, [open, job, form, providers])
 
-  /** providers 晚到（打开时还没拉到）：只在「用户还没动过表单」时补默认 provider. */
+  /**
+   * providers 晚到（打开时还没拉到）：补默认适配器。
+   *
+   * **判据只能是「适配器字段本身是否为空」**，不能看用户有没有填过别的字段。
+   * 曾经的错误写法是「用户填过 name 就跳过补 provider」——而 E2E 正是先填 name
+   * 再等 providers 到货，于是 provider 永远为空：点保存被表单校验静默拦下
+   * （抽屉不关、按钮转圈、没有 POST 请求、列表里没有新任务）。
+   *
+   * 适配器是「没选过才给默认值」的语义：用户显式选过的值不会被覆盖（此时字段非空，
+   * 一样会跳过），因此这里既不会冲掉用户输入，也不会漏补默认值。
+   */
   useEffect(() => {
-    if (!open || providersAppliedRef.current || providers.length === 0) return
-    providersAppliedRef.current = true
-    if (job) return  // 编辑态：providers 与已存配置无关
-    const hasValues = Boolean(form.getFieldValue('name'))
-    if (hasValues) return  // 用户已填过：不覆盖
+    if (!open || job || providers.length === 0) return
+    if (form.getFieldValue('provider')) {
+      providersAppliedRef.current = true
+      return
+    }
     const defaultProvider = providers[0]
+    providersAppliedRef.current = true
     form.setFieldsValue({
       provider: defaultProvider?.name,
-      cursor_strategy: defaultProvider?.default_cursor ?? 'date',
+      // 游标策略同理：只在用户未选择时跟随适配器默认值
+      ...(form.getFieldValue('cursor_strategy')
+        ? {}
+        : { cursor_strategy: defaultProvider?.default_cursor ?? 'date' }),
     })
   }, [open, job, form, providers])
 

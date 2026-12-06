@@ -23,6 +23,7 @@
 - CI 新增依赖漏洞审计 job（`pip-audit`，判据为「不新增」+ 白名单）；E2E 加 `--fail-on-flaky-tests`，把「首次失败、重试才过」暴露出来而不是自动变绿。`make audit-deps` 可本地复跑。
 
 ### 修复
+- 修数据同步「保存并预览」被适配器必填校验静默拦下：上一轮为防表单被重置而加的守卫条件写成了「用户填过任务名就跳过补默认适配器」，而先填名再等 providers 到货正是常见顺序（也是 E2E 的顺序）→ 适配器为空 → 点保存不发请求、抽屉不关、按钮转圈、列表无新任务。判据改为只看「适配器字段本身是否为空」，并补一条能真正复现的回归单测（回退修复即红）。
 - 修 `make cov-changed` 的工具缺陷：它没有读取 `pyproject.toml` 的 `[tool.coverage.run].omit`，导致任何一次改 `cli/main.py` 都被误报「not imported by any test」（明明补了用例仍红）。改为与全量门禁同源读取 omit，并显式打印被跳过的文件。
 - 专项排查「表单初始化 effect 依赖查询结果」这一 flaky 根因模式：工作区设置页与「个人设置 → 用户资料」「大模型设置」三处回填 effect 改为按 id / 首次收敛（invalidate 重取数据不再把用户未保存的输入冲掉），并补行为守卫测试。
 - 修复数据同步抽屉的保存被表单重置打断：初始化 effect 的依赖里带 `providers`，保存后 invalidation 引发 providers 重新取数 → effect 重跑 → 表单被重置成默认任务名、按钮卡在 loading、列表不出现新任务（2026-12-05 CI e2e 首跑必红）。改为 ref 守卫「本次打开只初始化一次」，providers 晚到仅在用户未填写时补默认 provider。
