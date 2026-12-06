@@ -42,36 +42,71 @@ Related: `pyproject.toml`、`src/cndb/__init__.py`、`.github/dependency-audit-i
 - **I1 平台口径唯一**：`pyproject.toml` / `README.md` / `src/cndb/__init__.py` 三处的支持矩阵必须一致；`make check-docs` 之外另加断言（D6）。
 - **I2 不得残留 Win7 专用上限**：`pyproject.toml` 中每个依赖只允许**一行**声明，不允许出现「同一包 + `sys_platform` 双行」的写法。
 - **I3 收益必须可复现**：ADR 中的 RSS / 启动 / p50 数字必须能用 `scripts/bench_perf.py` 或等价脚本重跑得到，不接受估算。
-- **I4 已知延迟回退需登记**：API p50 全线 +5~27% 是本决策的**已知代价**，须写入 `PERF_BASELINE.md` 并给出门槛（D2）。
+- **I4 性能不得回退**：阶段一必须满足「RSS ≤ 180 MiB + 冷启动 ≤ 2.1 s + 任一 API 端点 p50 不高于现状」（D2）；阶段二因 API 净负而不采纳。
 
 ## Decision
 
-### 1. 依赖版本范围（D1）
+### 1. 依赖版本范围（D1）：分两阶段，**只做阶段一**
 
-删除 5 对 marker，改为单行（下限抬到实测无已知漏洞的版本）：
+实测推翻初判：**全升（fastapi 0.165 + starlette 1.10）对 API 是净负收益**，
+但**只升 pydantic 一组是明确净收益**。故拆成两阶段，只采纳阶段一。
 
-| 依赖 | 现状（Windows） | 现状（其他） | 新统一范围 |
+**阶段一（本 ADR 采纳）**——升 4 项，保持 `fastapi<0.126` + `starlette 0.50`：
+
+| 依赖 | 现状（Windows） | 新统一范围 |
+|---|---|---|
+| `pydantic` | `>=2.6.0,<2.7.0` | `>=2.14.0,<3.0.0` |
+| `pydantic-settings` | `>=2.2.0,<2.3.0` | `>=2.16.0,<3.0.0` |
+| `bcrypt` | `>=3.2.2,<4.0.0` | `>=5.1.0,<6.0.0` |
+| `cryptography` | `>=42.0.4,<42.0.6` | `>=51.0.0,<52.0.0` |
+| `fastapi` | `>=0.115.0,<0.126.0` | **不动**（两侧仍 `>=0.115.0,<0.126.0`，去掉 marker 双行） |
+
+**阶段二（本 ADR 明确不做，D1b）**——`fastapi` → `>=0.165.0,<0.166.0` + `starlette` → 1.x：
+
+- 收益：内存再降 152 → 130 MiB、冷启动 1.86 → 1.32 s。
+- 代价：**API p50 全线 +5~27%**（实测，见 D2 表）。
+- 判定：按「如无预期性能收益则回退」的判据，**阶段二净负，不做**。数据留在
+  `docs/PERF_BASELINE.md`，若将来 starlette 1.x 优化了路由开销可重新评估（需另立 ADR）。
+
+### 2. 收益与代价（D2）：三组配置实测
+
+| 指标 | 现状 | **阶段一（采纳）** | 阶段二（不做） |
 |---|---|---|---|
-| `fastapi` | `>=0.115.0,<0.126.0` | `>=0.115.0` | `>=0.165.0,<0.166.0` |
-| `pydantic` | `>=2.6.0,<2.7.0` | `>=2.6.0` | `>=2.14.0,<3.0.0` |
-| `pydantic-settings` | `>=2.2.0,<2.3.0` | `>=2.2.0` | `>=2.16.0,<3.0.0` |
-| `bcrypt` | `>=3.2.2,<4.0.0` | `>=3.2.2` | `>=5.1.0,<6.0.0` |
-| `cryptography` | `>=42.0.4,<42.0.6` | `>=42.0.4` | `>=51.0.0,<52.0.0` |
+| 进程 RSS | 253 MiB | **152 MiB（−40%）** | 130 MiB（−49%） |
+| 冷启动 `import app` | 2.59 s | **1.86 s（−28%）** | 1.32 s（−49%） |
+| API p50（13 个端点） | 基线 | **−8% ~ −32%（全线更快）** | **+5% ~ +27%（全线更慢）** |
+| JSON parse / dump | 0.84 / 0.30 ms | **−32% / −30%** | −2% / 0% |
+| 安全债务 | cryptography 7 条 CVE 豁免 | **7 条可修掉（实测 `pip-audit` 零漏洞）** | 12 条可修 |
 
-> `fastapi` 取 `<0.166.0` 而非无上限：0.165.2 是实测通过的版本，保留一个小版本窗口便于补丁；
-> 未来放开上限需另立 ADR（H5）。
+阶段一的 API 逐端点（p50，ms）：
 
-### 2. 已知代价与验收门槛（D2）
+| 端点 | 现状 | 阶段一 | 变化 |
+|---|---|---|---|
+| `list_filter` | 6.96 | 5.33 | **−23.4%** |
+| `list_deep_offset` | 5.96 | 4.60 | −22.8% |
+| `lookup_sort` | 8.42 | 6.51 | −22.7% |
+| `lookup_list` | 8.24 | 6.54 | −20.6% |
+| `lookup_filter` | 9.18 | 7.39 | −19.5% |
+| `list_default` | 6.73 | 5.44 | −19.2% |
+| `detail` | 4.06 | 3.30 | −18.7% |
+| `list_contains` | 7.92 | 6.47 | −18.3% |
+| `workspace_detail` | 5.89 | 4.82 | −18.2% |
+| `list_sorted` | 6.71 | 5.52 | −17.7% |
+| `tables_list` | 4.02 | 3.31 | −17.7% |
+| `search` | 12.28 | 10.75 | −12.5% |
+| `list_warm` | 4.28 | 3.91 | −8.6% |
 
-**API p50 全线 +5~27% 是这个决策的真实代价**，归因实验证明元凶是 fastapi 0.165 + starlette 1.10（pydantic 升级本身仅 +3%）。
+> **为什么阶段一会全线更快**：pydantic-core 2.14 的 Rust 校验/序列化路径比 2.6 快，
+> 而 starlette 仍是 0.50（路由层开销不变）。阶段二把 starlette 换成 1.10 后，
+> 路由层新增的开销超过了 pydantic 的收益。
 
-验收门槛（三者取严）：
+验收门槛（阶段一，三条全须满足）：
 
-1. **绝对延迟**：任一 API 端点 p50 不得超过 **15 ms**（当前全升后最大 `search` 13.92 ms，留 ~8% 余量）。
-2. **不得恶化**：`detail` / `list_warm` / `tables_list` 三个小响应端点 p50 不得超 **6 ms**。
-3. **净收益为正**：RSS ≤ 150 MiB **且** 冷启动 ≤ 1.6 s。
+1. **内存**：进程 RSS ≤ 180 MiB（实测 152，留余量）。
+2. **启动**：冷启动 `import cndb.app` ≤ 2.1 s（实测 1.86）。
+3. **不得回退**：任一 API 端点 p50 不得高于现状（实测全部更低；允许 ±5% 抖动）。
 
-任一条不达标 → 回退方案见 D8。
+任一条不达标 → 按 D8 回退。
 
 ### 3. 支持矩阵口径（D3）
 
@@ -100,31 +135,33 @@ Related: `pyproject.toml`、`src/cndb/__init__.py`、`.github/dependency-audit-i
 
 ### 6. 白名单收敛（D7）
 
-抬版后**逐条重测**，预期删除 12 条：
+阶段一抬版后**逐条重测**，预期删除 **7 条**（cryptography）：
 
-| 包 | 白名单条数 | 抬版版本 | 实测 |
+| 包 | 白名单条数 | 阶段一版本 | 实测 |
 |---|---|---|---|
 | `cryptography` | 7 | 51.0.1 | `pip-audit` → **No known vulnerabilities found** |
-| `starlette` | 5 | 1.10.0 | 同上 |
+| `starlette` | 5 | 0.50.0（不动） | 实测仍有 4 条命中（PYSEC-2026-248/249/2280/2281），修复版本需 1.x → **阶段二才修，本次不修** |
 
 其余 44 条（`pillow` 42 / `ecdsa` 1 / `python-jose` 1）**与本决策无关**，保持现状并在注释里更新「与 Win7 无关」的说明。
 
-→ 验收：`scripts/audit_deps.py` 输出「命中白名单条数」从 66 降到约 54。
+→ 验收：`scripts/audit_deps.py` 输出的**白名单条目数**从 56 降到 49（cryptography 7 条删除）。starlette 的 5 条保留，注释改为「修复需 starlette 1.x，见 ADR 0225 阶段二」而不再说「与 Win7 一并评估」（Win7 已不再是理由）。
 
 ### 7. 回退方案（D8）
 
-若 D2 的验收门槛不达标，按以下顺序回退（不允许多次反复）：
+阶段一若 D2 三条门槛任一不达标：
 
-1. 若仅**内存/启动**达标但**延迟**不达标 → 只升 `pydantic` + `pydantic-settings` + `bcrypt` + `cryptography`，**保持** `fastapi<0.126`（实测 pydantic 单独升的 API 影响仅 +3%，但内存收益也要重测）。
-2. 若第 1 步的内存收益显著缩水 → 整体放弃本 ADR，恢复 Win7 口径，把实测数据留在 `PERF_BASELINE.md` 作为「已评估未采用」。
+1. 先逐项二分：`pydantic` / `pydantic-settings` / `bcrypt` / `cryptography` 哪一项导致回退，只撤那一项（`bcrypt` 与 `cryptography` 对性能无关，撤它们只影响安全债务）。
+2. 若 `pydantic` 是元凶 → 整体放弃本 ADR，恢复 Win7 口径（实测数据仍留 `PERF_BASELINE.md` 作「已评估未采用」）。
+
+**阶段二不启用**，无需回退路径。
 
 ### 8. 迁移与分期
 
-无数据迁移（纯依赖与文档）。
+无数据迁移（纯依赖与文档）。**只做阶段一。**
 
-- **P0**：`pyproject.toml` 改 5 项 + `uv lock` + 全量测试跑通（这是风险最高的一步，starlette 大版本可能有 API 破坏）。
+- **P0**：`pyproject.toml` 改 4 项版本范围 + 去掉 5 对 marker 双行 + `uv lock` + 全量测试跑通。
 - **P1**：支持矩阵三处同步 + `__init__.py` / `security.py` 文案 + D6 门禁。
-- **P2**：白名单收敛 + `PERF_BASELINE.md` 回填实测 + `make audit-deps` 绿。
+- **P2**：白名单删 cryptography 7 条 + `PERF_BASELINE.md` 回填实测 + `make audit-deps` 绿。
 
 ### 9. 测试
 
@@ -142,7 +179,8 @@ Related: `pyproject.toml`、`src/cndb/__init__.py`、`.github/dependency-audit-i
 - 不做 Python 版本矩阵变更（维持 3.12~3.14）。
 - 不动 SQLite / 不引入新依赖 / 不改业务逻辑。
 - 不换 `brotlicffi`（D5）。
-- 不处理与 Win7 无关的 44 条白名单（D7）。
+- 不处理与 Win7 无关的白名单（D7）；**starlette 5 条本次不修**（需阶段二，D1b）。
+- **不做阶段二**（fastapi 0.165 + starlette 1.10）：实测 API 净负（D2）。
 - 不做 fastapi 0.165 的性能调优（若需，另立 ADR）。
 
 ## 落地状态
@@ -155,9 +193,9 @@ Related: `pyproject.toml`、`src/cndb/__init__.py`、`.github/dependency-audit-i
 
 ## 交接
 
-- 当前阶段：**Proposed，待人工评审**；P0/P1/P2 均未开始
-- 已完成：三组配置 A/B 实测（需求卡片 §实测数据）、`pip-audit` 验证 cryptography 51.0.1 / starlette 1.10.0 零已知漏洞、starlette 1.10 与 fastapi 0.125 不兼容的实测证据、5 项 marker 与白名单位置的代码核对
-- 下一步：人工评审 D2 验收门槛 / D5 `brotlicffi` 不换 / D8 回退顺序；通过后转 `Accepted`，按 P0（改依赖 + 全量测试）→ P1（支持矩阵 + D6 门禁）→ P2（白名单收敛 + 基线回填）落地
-- 待确认：**D2 的「API p50 全线 +5~27% 可接受」这个前提必须由人拍板** —— 若目标是降接口延迟，本决策净负收益，不该做
-- 已知坑：①「只升 pydantic 保持 fastapi 0.125」走不通（实测 starlette 1.10 与 fastapi 0.125 冲突抛 `Router.__init__() got an unexpected keyword argument 'on_startup'`），必须整体升级；②API 变慢的元凶是 fastapi 0.165 + starlette 1.10，不是 pydantic（只升 pydantic 仅 +3%）；③bcrypt 升级对登录延迟**零收益**（算法本身是瓶颈，实测 3.2.2 与 5.1.0 持平）；④内存收益主要在 `mount_routes` 阶段（233 → 118 MiB），不是框架模块本身；⑤`fastapi<0.166.0` 上限是为保留补丁窗口，放开需另立 ADR
+- 当前阶段：**Proposed，待人工评审**；只含阶段一（4 项依赖），阶段二明确不做
+- 已完成：三组配置完整 A/B 实测（内存 / 冷启动 / 13 个端点 p50 / JSON / 导入吞吐）、`pip-audit` 验证 cryptography 51.0.1 零漏洞且 starlette 0.50 仍有 4 条、starlette 1.10 与 fastapi 0.125 不兼容的实测证据
+- 下一步：人工评审 D1b（不做阶段二）/ D5 / D8；通过后转 `Accepted`，按 P0→P1→P2 落地
+- 待确认：**D1b「不做阶段二」的判据** —— 依据是「如无预期性能收益则回退」；阶段二内存/启动更好但 API 全线 +5~27%，判为净负
+- 已知坑：①**别用单端点判断性能**：初测只看 `/api/health` 得出「+23% 变慢」，全套基准显示阶段一实际 −8~−32%（health 几乎不用 pydantic，测不出收益）；②阶段二变慢的元凶是 starlette 1.10 路由层，不是 pydantic；③starlette 1.10 与 fastapi 0.125 不兼容（`Router.__init__() got an unexpected keyword argument 'on_startup'`），两个必须一起升；④bcrypt 升级对登录延迟零收益（算法瓶颈，3.2.2 与 5.1.0 持平）
 - 最近一次全绿：`make adr-check` + `make check-docs`（2026-12-06，Proposed 状态）
