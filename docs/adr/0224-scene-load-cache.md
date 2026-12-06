@@ -151,8 +151,8 @@ Related: `src/cndb/app.py`、`frontend/scene-app/vite.config.ts`、`frontend/src
 
 | 期 | 状态 | 代码落点 | 测试 | 提交 |
 |---|---|---|---|---|
-| P0 | 已落地 | `src/cndb/app.py` | `tests/test_scene_cache_headers.py` | `pending` |
-| P1 | 已落地 | `frontend/scene-app/vite.config.ts`、`frontend/scene-app/scripts/check-compat.mjs` | `frontend/scene-app/scripts/check-compat.mjs` | `pending` |
+| P0 | 已落地 | `src/cndb/app.py` | `tests/test_scene_cache_headers.py` | `c8dd0078` |
+| P1 | 已落地 | `frontend/scene-app/vite.config.ts`、`frontend/scene-app/scripts/check-compat.mjs` | `frontend/scene-app/scripts/check-compat.mjs` | `c8dd0078` |
 
 ## 交接
 
@@ -161,4 +161,4 @@ Related: `src/cndb/app.py`、`frontend/scene-app/vite.config.ts`、`frontend/src
 - 下一步：在浏览器 Network 面板确认 `chunk-subset-shared.chunk-*.js`（br 591 KiB）是否每次编辑都会加载。若是，则它比入口 JS 更大，应另立需求处理（延迟到首次用到「自定义字体」时再加载）
 - 待确认：P2（`chunk-subset-shared` 591 KiB br 是否每次加载）需在浏览器 Network 面板实测，不能猜
 - 已知坑：①`index.html` **绝不能**长缓存（否则发版后跑旧引擎）；②`index.js` 固定名时也不能长缓存；③改 `entryFileNames` 后体积门禁脚本会找不到入口，必须同步改；④`.br` 预压缩按扩展名遍历，改名后自动覆盖，无需改脚本
-- 最近一次全绿：`make pre-push` @ `c24b9b70`（2026-12-06）
+- 最近一次全绿：`make pre-push` @ `c8dd0078`（2026-12-06）
