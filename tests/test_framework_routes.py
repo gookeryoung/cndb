@@ -39,8 +39,23 @@ def test_navigation_endpoint(client: TestClient) -> None:
     assert isinstance(nav, list)
 
 
-def test_gzip_middleware_registered() -> None:
-    """app 应注册 GZipMiddleware（静态资源与 API JSON 统一 gzip，1KB 以下不压缩）."""
+def test_compression_middleware_registered() -> None:
+    """app 应注册协商式压缩中间件（ADR 0220，取代 GZipMiddleware）.
+
+    必须**同时**存在静态预压缩中间件：前者负责动态响应（br q5 / gzip 回退），
+    后者负责 `/assets/*` 的 `.br` 变体。少任何一个都会让 Brotli 静默失效
+    （压缩中间件在就只是没走 br；静态中间件缺就永远拿不到预压缩产物）。
+    """
+    from cndb.core.brotli_static import BrotliStaticMiddleware
+    from cndb.core.compression_middleware import NegotiatedCompressionMiddleware
+
+    classes = [m.cls for m in app.user_middleware]
+    assert NegotiatedCompressionMiddleware in classes
+    assert BrotliStaticMiddleware in classes
+
+
+def test_gzip_middleware_no_longer_used() -> None:
+    """旧 GZipMiddleware 必须移除，否则两层会重复加 Vary / 二次压缩."""
     from fastapi.middleware.gzip import GZipMiddleware
 
-    assert any(m.cls is GZipMiddleware for m in app.user_middleware)
+    assert not any(m.cls is GZipMiddleware for m in app.user_middleware)

@@ -210,6 +210,41 @@ if (!existsSync(exportPdfPath)) {
   }
 }
 
+// ── 5. Brotli 预压缩产物（ADR 0220 P1）─────────────────────────────
+// `.br` 由构建期的 precompress_static.py 生成。缺失时线上不会报错，只是
+// 「Brotli 静默没生效」—— 这种无声退化必须由门禁挡住，而不是靠人记得看。
+const PRECOMPRESS_EXTENSIONS = ['.js', '.css', '.svg', '.json', '.html', '.xml', '.txt']
+function assertPrecompressed(dir) {
+  if (!existsSync(dir)) return
+  const missing = []
+  let checked = 0
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name)
+    if (entry.isDirectory()) {
+      missing.push(...assertPrecompressed(full))
+      continue
+    }
+    const lower = entry.name.toLowerCase()
+    if (!PRECOMPRESS_EXTENSIONS.some((ext) => lower.endsWith(ext))) continue
+    checked += 1
+    if (!existsSync(`${full}.br`)) missing.push(path.relative(distDir, full))
+  }
+  if (missing.length) return missing
+  if (checked === 0 && dir === assetsDir) {
+    warn('assets 下没有可预压缩的文本资源（构建产物异常？）')
+  }
+  return []
+}
+{
+  const missing = assertPrecompressed(distDir)
+  if (missing.length) {
+    fail(
+      `Brotli 预压缩产物缺失 ${missing.length} 个（例：${missing.slice(0, 3).join(', ')}）：` +
+      '构建期的 precompress_static.py 没跑或失败，线上会静默退回 gzip',
+    )
+  }
+}
+
 // ── 输出 ─────────────────────────────────────────────────────────────
 for (const item of errors) console.error(`[compat] error: ${item}`)
 for (const item of warnings) console.warn(`[compat] warn:  ${item}`)

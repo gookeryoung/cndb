@@ -21,11 +21,12 @@ from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi_offline import FastAPIOffline
 
+from cndb.core.brotli_static import BrotliStaticMiddleware
+from cndb.core.compression_middleware import NegotiatedCompressionMiddleware
 from cndb.core.config import settings
 from cndb.core.errors import CndbError
 from cndb.core.events_api import register_event_routes
@@ -206,9 +207,21 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# gzip 压缩（注册在 CORS 之后成为最外层）：静态资源与 API JSON 统一压缩，
-# 1KB 以下小响应不压缩（压缩收益低于开销）
-app.add_middleware(GZipMiddleware, minimum_size=1024)
+# 协商式压缩（ADR 0220，注册在 CORS 之后成为最外层）：
+# - 客户端支持 br 且服务端可用 → brotli **q5**（实测比 gzip-6 更小且更快）；
+# - 否则 → gzip（与替换前的 GZipMiddleware 行为逐字节等价，见 ADR I1）；
+# - 1 KiB 以下小响应与已压缩格式（图片 / 字体 / pdf / zip）不压缩；
+# - `/assets/` 交给 BrotliStaticMiddleware（构建期已预压缩 q11），这里跳过，
+#   避免预压缩产物再被 gzip 一层。
+app.add_middleware(NegotiatedCompressionMiddleware, minimum_size=1024, excluded_paths=("/assets/",))
+
+# 静态资源 Brotli 预压缩（ADR 0220 P1）：比压缩中间件**更内层**，先于压缩判定
+# `/assets/*` 是否有 `.br` 变体。加在压缩之后 = 更内层，因为 Starlette 的
+# `add_middleware` 是「后加的在外层」——这里要的是「先被问到」，所以放在压缩之后。
+app.add_middleware(
+    BrotliStaticMiddleware,
+    static_root=Path(__file__).resolve().parent / "static",
+)
 
 
 @app.get("/api/health", tags=["framework"])

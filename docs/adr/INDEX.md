@@ -102,4 +102,4 @@
 | [0216](0216-wechat-login-and-binding.md) | 微信登录（PC 扫码）与已有账号绑定微信 | Implemented | 0216-wechat-login-and-binding.md | src/cndb/plugins/accounts/routers/auth.py, src/cndb/plugins/accounts/services/sessions.py |
 | [0218](0218-concurrency-model.md) | 并发模型（先让多 worker 变安全，再谈开不开） | Implemented | 0218-concurrency-model.md | src/cndb/cli/main.py, src/cndb/app.py |
 | [0219](0219-auto-index.md) | 动态表自动索引（把已有的两套手工索引收敛成统一策略 + 可观测） | Implemented | 0219-auto-index.md | src/cndb/plugins/tables/services/core/ddl.py, src/cndb/plugins/datasource/services/write.py |
-| [0220](0220-brotli.md) | Brotli 压缩（离线预压缩静态资源 + 运行时小响应按需压缩） | Proposed | 0220-brotli.md | src/cndb/app.py, src/cndb/core/config.py |
+| [0220](0220-brotli.md) | Brotli 压缩（离线预压缩静态资源 + 运行时小响应按需压缩） | Implemented | 0220-brotli.md | src/cndb/app.py, src/cndb/core/config.py |

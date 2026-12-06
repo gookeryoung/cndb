@@ -1,6 +1,6 @@
 # ADR 0220: Brotli 压缩（离线预压缩静态资源 + 运行时小响应按需压缩）
 
-Status: Proposed
+Status: Implemented
 Date: 2026-12-06
 Related: `src/cndb/app.py`、`src/cndb/core/config.py`、`pyproject.toml`、`deploy/Dockerfile.prod`、`deploy/nginx/snippets/cndb-proxy.conf`、`frontend/scripts/bundle-budget.mjs`、`frontend/scripts/check-browser-compat.mjs`、`docs/adr/0026-chrome81-compat.md`、`docs/adr/0218-concurrency-model.md`
 需求卡片: `docs/requirements/0220-brotli.md`（需求原文与约束编号的唯一副本）
@@ -96,7 +96,7 @@ Related: `src/cndb/app.py`、`src/cndb/core/config.py`、`pyproject.toml`、`dep
 | 全部 | `brotlicffi>=1.1.0` | CFFI 实现，**不需要 C 编译器**、不依赖 MSVC 运行时；与 bcrypt 3.x 同一条 Win7 安全路线 |
 | 不用 | `brotli`（C 扩展） | 上游 wheel 在 Win7 上有 `ProcessPrng` 一类缺失风险（与 bcrypt 4.x 同源问题）；本项目有明确的 Win7 钉版传统 |
 
-`brotlicffi` 提供 `brotli.compress/decompress` 兼容接口；代码只 import `brotli`，由 `brotlicffi` 提供同名模块。
+**实测更正**：`brotlicffi` **只**提供 `brotlicffi` 模块名，**不会**以 `brotli` 之名导入（社区常见误解 —— `brotli` 与 `brotlicffi` 是两个独立发行版，前者才是 C 扩展）。因此代码统一 `import brotlicffi as brotli`，且 **`brotli` 与本项目无关，不要装**（两者同时存在会让人误以为装错）。
 
 ### 5. API 变更
 
@@ -202,16 +202,16 @@ Related: `src/cndb/app.py`、`src/cndb/core/config.py`、`pyproject.toml`、`dep
 
 | 期 | 状态 | 代码落点 | 测试 | 提交 |
 |---|---|---|---|---|
-| P0 | 未开始 | `src/cndb/core/compression.py`（新增）、`src/cndb/app.py`、`src/cndb/core/config.py`、`pyproject.toml` | `tests/test_compression.py` | `<sha>` |
-| P1 | 未开始 | `scripts/precompress_static.py`（新增）、`src/cndb/core/brotli_static.py`（新增）、`Makefile`、`frontend/scripts/check-browser-compat.mjs` | `tests/test_brotli_static.py`、`tests/test_precompress_static.py` | `<sha>` |
-| P2 | 未开始 | `docs/DEPLOY_TENCENT.md`、本 ADR | 文档门禁 | `<sha>` |
+| P0 | 已落地 | `src/cndb/core/compression.py`（新增）、`src/cndb/app.py`、`src/cndb/core/config.py`、`pyproject.toml` | `tests/test_compression.py` | `pending` |
+| P1 | 已落地 | `scripts/precompress_static.py`（新增）、`src/cndb/core/brotli_static.py`（新增）、`Makefile`、`frontend/scripts/check-browser-compat.mjs` | `tests/test_brotli_static.py`、`tests/test_precompress_static.py` | `pending` |
+| P2 | 已落地 | `docs/DEPLOY_TENCENT.md`、本 ADR | `docs/DEPLOY_TENCENT.md`（文档本身即产物） | `pending` |
 
 > 状态只取「未开始 / 进行中 / 已落地」。标「已落地」的期必须有代码落点与测试文件；全期落地后由人确认 `Status` 是否改 `Accepted` / `Implemented`。
 
 ## 交接（会话结束更新）
 
-- 当前阶段：Proposed（等需求确认 + ADR 评审，未写实现代码）
+- 当前阶段：P0/P1/P2 全部落地，Status=Implemented（需求方已确认）
 - 已完成：现状核对 7 条；**实测数据**（top8 chunk：brotli 比 gzip 再省 235 KiB / 16.4%；q5 比 gzip-6 更快更小；q11 617 ms 只能离线用）；决策 8 条；分期 3 期
-- 下一步：评审通过后 P0 先落中间件替换（可独立验证「gzip 客户端零变更」）
-- 已知坑：①**q11 绝不能进请求路径**（617 ms/618 KiB）；②`brotlicffi` 与 `brotli` 提供同名模块，代码里 import `brotli` 即可，别同时装两个；③`.br` 是构建产物，别提交进 git；④nginx 的 `proxy_cache_key` 已含 `Accept-Encoding`，**不要**再动（动了会串变体）；⑤图片/字体不进压缩清单；⑥预算口径不改（D5），brotli 收益只体现在真实传输量
+- 下一步：无。若将来要更激进，可评估「静态资源同时产 gzip 预压缩」以彻底免除请求期压缩
+- 已知坑：①**q11 绝不能进请求路径**（617 ms/618 KiB）；②`brotlicffi` **不**提供 `brotli` 模块名（实测），代码统一 `import brotlicffi as brotli`；不要把 `brotli`（C 扩展）也装进来混淆；③`.br` 是构建产物，别提交进 git；④nginx 的 `proxy_cache_key` 已含 `Accept-Encoding`，**不要**再动（动了会串变体）；⑤图片/字体不进压缩清单；⑥预算口径不改（D5），brotli 收益只体现在真实传输量
 - 最近一次全绿：`make pre-push` @ `8a3be1c7`（2026-12-06）

@@ -53,6 +53,7 @@ dependencies = [
     # - pyasn1：python-jose 传递依赖（CVE-2026-119194/5/6/7 修复于 0.6.5）
     "certifi>=2026.10.18",
     "pyasn1>=0.6.5",
+    "brotlicffi>=1.1.0",
 ]
 
 description     = "cndb - metadata-driven collaborative database platform (FastAPI + SQLAlchemy + Plugin architecture)"

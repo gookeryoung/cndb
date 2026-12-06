@@ -759,6 +759,32 @@ SORT_INDEX_LIMIT=3          # 视图排序索引槽位
 > 排序索引与 lookup 索引是读路径前提，**不要**为了省写开销把它们调小；
 > 要调就调 `MATCH_KEYS_INDEX_LIMIT`（写路径，收益最低）。
 
+### 首屏再快一点：Brotli（ADR 0220）
+
+静态资源（`/assets/*`）在**构建期**已预压缩成 `.br`（q11），运行时只做内容协商选文件，
+不占 CPU；API 响应走 brotli q5（实测比 gzip-6 **更小且更快**）。
+
+实测（8 个最大 chunk）：gzip 1,471,480 B → brotli 1,230,486 B，**再省 235 KiB / 16.4%**。
+
+```bash
+# 验证线上确实发了 br（而不是悄悄退回 gzip）
+curl -sI -H 'Accept-Encoding: br' https://<域名>/assets/<某个带 hash 的 js> | grep -i content-encoding
+# 期望：content-encoding: br
+```
+
+**兼容性**：不支持 br 的客户端（老旧浏览器、脚本、curl 默认配置）自动拿 gzip，
+行为与升级前完全一致 —— 这条是硬承诺，不是尽力而为。
+
+**出问题时**：
+
+| 现象 | 检查 |
+|---|---|
+| 线上一直是 `content-encoding: gzip` | 构建时预压缩没跑：看 `make frontend-build` 输出有没有 `[precompress]` 行；CI 的 `check-browser-compat` 会直接报「Brotli 预压缩产物缺失 N 个」 |
+| 想临时关掉 br | 不需要环境变量：客户端不发 `Accept-Encoding: br` 即可（或前置代理剥掉该头） |
+| 构建机没有 Python | 预压缩会跳过并退回 gzip（会打 WARN）；CI 里是硬失败，因为 CI 一定有 Python |
+
+> `.br` 是构建产物，**不提交进 git**（`.gitignore` 已覆盖 `src/cndb/static/*`）。
+
 ### 反向代理起不来 / 80·443 打不开
 
 ```bash
