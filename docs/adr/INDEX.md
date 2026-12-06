@@ -101,3 +101,4 @@
 | [0215](0215-bpmn-template-library.md) | 流程图模板改为正式 BPMN 内置库（Excalidraw 只服务白板） | Implemented | 0215-bpmn-template-library.md | src/cndb/plugins/documents/services/scene_builtins.py, src/cndb/plugins/documents/services/scene_templates.py |
 | [0216](0216-wechat-login-and-binding.md) | 微信登录（PC 扫码）与已有账号绑定微信 | Implemented | 0216-wechat-login-and-binding.md | src/cndb/plugins/accounts/routers/auth.py, src/cndb/plugins/accounts/services/sessions.py |
 | [0218](0218-concurrency-model.md) | 并发模型（先让多 worker 变安全，再谈开不开） | Implemented | 0218-concurrency-model.md | src/cndb/cli/main.py, src/cndb/app.py |
+| [0219](0219-auto-index.md) | 动态表自动索引（把已有的两套手工索引收敛成统一策略 + 可观测） | Proposed | 0219-auto-index.md | src/cndb/plugins/tables/services/core/ddl.py, src/cndb/plugins/datasource/services/write.py |

@@ -7,6 +7,7 @@
 - ADR 0218 P0/P1/P2 落地：新增运行时形态判定与启动期自检（多 worker 只 WARNING 不阻断，显式 `CNDB_ALLOW_MULTI_WORKER=1` 才视为授权）、`/api/health/ready` 与 `/admin/info` 暴露 workers/singleton_state、慢查询新增写锁冲突单独归类（不计入 Top-N 排序）、管理台「系统信息 → 运行时」与「慢查询 → 锁冲突」展示、部署模板与「要不要开多 worker」排障文档。长任务 `defer` 仅为契约占位，未接线（ADR D5b）。
 
 ### 文档
+- ADR 0219（动态表自动索引）立项草案：不引入自动推断，改为收口已有的三套索引 —— 补数据源 match_keys 索引的数量上限（原本无上限、随同步任务数线性增长）、把排序索引淘汰判据从「最早创建」改为「最近未使用」、新增 `cndb ops repair --task tables.indexes` 诊断孤儿索引。
 - ADR 0218（并发模型）立项草案：默认保持单 worker，多 worker 需 `CNDB_ALLOW_MULTI_WORKER` 显式授权 + 启动期自检（缓存 / 限流 / 线程登记 / 单表写闸四类单例组件）；长任务外置只落开关与降级；锁冲突并入慢查询聚合。同时回填 0216 P3 的提交 sha。
 
 ### 测试
