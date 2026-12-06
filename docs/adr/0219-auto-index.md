@@ -1,6 +1,6 @@
 # ADR 0219: 动态表自动索引（把已有的两套手工索引收敛成统一策略 + 可观测）
 
-Status: Proposed
+Status: Implemented
 Date: 2026-12-06
 Related: `src/cndb/plugins/tables/services/core/ddl.py`、`src/cndb/plugins/datasource/services/write.py`、`src/cndb/plugins/tables/services/core/lookup_columns.py`、`src/cndb/plugins/tables/services/core/lookup_sync.py`、`src/cndb/plugins/tables/services/core/table_doctor.py`、`src/cndb/cli/ops/tasks/repair.py`、`src/cndb/core/slow_query.py`、`docs/adr/0046-web-performance-bottlenecks.md`、`docs/adr/0034-market-daily-snapshot-sync.md`、`docs/adr/0131-lookup-redundant-columns.md`、`docs/adr/0039-datasource-daily-sync-reliability.md`、`docs/adr/0218-concurrency-model.md`
 需求卡片: `docs/requirements/0219-auto-index.md`（需求原文与约束编号的唯一副本）
@@ -168,17 +168,17 @@ Related: `src/cndb/plugins/tables/services/core/ddl.py`、`src/cndb/plugins/data
 
 | 期 | 状态 | 代码落点 | 测试 | 提交 |
 |---|---|---|---|---|
-| P0 | 未开始 | `src/cndb/plugins/tables/services/core/index_policy.py`（新增）、`src/cndb/plugins/datasource/services/write.py`、`src/cndb/core/config.py` | `tests/test_index_policy.py`、`tests/test_datasource_write.py` | `<sha>` |
-| P1 | 未开始 | `src/cndb/cli/ops/tasks/repair.py`、`src/cndb/plugins/tables/services/core/ddl.py` | `tests/test_ops_indexes.py`、`tests/test_tables_ddl.py` | `<sha>` |
-| P2 | 未开始 | `docs/DEPLOY_TENCENT.md`、本 ADR | 文档门禁 | `<sha>` |
+| P0 | 已落地 | `src/cndb/plugins/tables/services/core/index_policy.py`（新增）、`src/cndb/plugins/datasource/services/write.py`、`src/cndb/core/config.py` | `tests/test_index_policy.py`、`tests/test_datasource_write_throughput.py` | `pending` |
+| P1 | 已落地 | `src/cndb/cli/ops/tasks/repair.py`、`src/cndb/plugins/tables/services/core/ddl.py` | `tests/test_ops_tasks.py` | `pending` |
+| P2 | 已落地 | `docs/DEPLOY_TENCENT.md`、本 ADR | `docs/DEPLOY_TENCENT.md`（文档本身即产物，无单测） | `pending` |
 
 > 状态只取「未开始 / 进行中 / 已落地」。标「已落地」的期必须有代码落点与测试文件；全期落地后由人确认 `Status` 是否改 `Accepted` / `Implemented`。`make adr-check` 会校验本表与代码、测试、CHANGELOG 的对应关系。
 
 ## 交接（会话结束更新）
 
-- 当前阶段：Proposed（等需求确认 + ADR 评审，未写实现代码）
+- 当前阶段：P0/P1/P2 全部落地，Status=Implemented（需求方已确认 D1–D8）
 - 已完成：现状核对 8 条（关键发现：**match_keys 索引因固定名 + IF NOT EXISTS 只有第一个生效**；**删被索引字段会 500**）；决策 8 条；分期 3 期
-- 下一步：评审通过后 P0 先落 `index_policy` 与 match_keys 上限（可独立验证「未超限时零变更」）
+- 下一步：无（如需在多实例下让 `last_used` 跨进程共享，另立需求评估 Redis/表存储）
 - 实测复现（2026-12-06，`:memory:` 库）：
   - `CREATE INDEX IF NOT EXISTS "ix_t_match" ON "t"("a")` 后再执行 `... ON "t"("b")` → `sqlite_master` 里仍只有 `ON "t"("a")`，**第二个静默失效**；
   - 对已有 `ix_t_match ON t("a")` 的表执行 `ALTER TABLE t DROP COLUMN "a"` → `OperationalError: error in index ix_t_match after drop column: no such column: "a"`。

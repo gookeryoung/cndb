@@ -381,9 +381,23 @@ def test_cov_changed_omit_matches_pyproject() -> None:
     assert not cov_changed.is_omitted("src/cndb/core/runtime_mode.py", patterns)
 
 
-def test_cov_changed_reports_skipped_omitted_files(capsys: pytest.CaptureFixture[str]) -> None:
-    """跳过必须**可见**：静默跳过会让人以为文件被覆盖到了。"""
+def test_cov_changed_reports_skipped_omitted_files(
+    tmp_path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """跳过必须**可见**：静默跳过会让人以为文件被覆盖到了.
+
+    不依赖真实工作区状态（那会让结果随「当前改了哪些文件」而变，是个脆弱测试）——
+    直接把 ``changed_files`` 打桩成固定集合。
+    """
+    monkeypatch.setattr(
+        cov_changed.verify_changed,
+        "changed_files",
+        lambda _base: ["src/cndb/cli/main.py", "src/cndb/core/runtime_mode.py"],
+    )
     code = cov_changed.main(["--dry-run"])
     out = capsys.readouterr().out
     assert code == 0
-    assert "skipped" in out or "no changed source file" in out
+    assert "skipped" in out
+    assert "src/cndb/cli/main.py" in out
+    # 未被 omit 的文件必须仍然进入测量清单
+    assert "src/cndb/core/runtime_mode.py" in out

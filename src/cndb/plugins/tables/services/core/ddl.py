@@ -366,11 +366,47 @@ def drop_column(engine: Any, table: DataTable, field: DataField) -> None:
             invalidate_reflected_table(table.db_table_name)
         return
 
+    # ADR 0219 D8：**必须先删引用该列的索引**，否则 SQLite 直接报错
+    # （实测：`error in index ix_t_match after drop column`），用户删字段得到 500。
+    # 历史实现只清了 lookup 的索引，match_keys / 排序索引都漏了。
+    _drop_indexes_covering_column(engine, table.db_table_name, field.db_column_name)
     sql = f'ALTER TABLE "{table.db_table_name}" DROP COLUMN "{field.db_column_name}"'
     with engine.begin() as conn:
         conn.execute(text(sql))
     invalidate_reflected_table(table.db_table_name)
     logger.info("物理表 %s 删除列: %s", table.db_table_name, field.db_column_name)
+
+
+def _drop_indexes_covering_column(engine: Any, table_name: str, column_name: str) -> list[str]:
+    """删除所有引用 ``column_name`` 的索引（ADR 0219 D8）；返回被删的索引名.
+
+    SQLite 的 ``ALTER TABLE ... DROP COLUMN`` 在遇到「索引引用了该列」时会**直接报错**
+    而不是自动清理，因此删列前必须显式 ``DROP INDEX``。这里统一处理，避免每类索引
+    （lookup / match_keys / sort）各自维护一份遗漏清单。
+
+    只看 SQLite 的 ``PRAGMA index_list`` + ``index_info``，不依赖 SQLAlchemy 反射缓存
+    （反射缓存可能在本次请求内已过期，导致漏删）。
+    """
+    dropped: list[str] = []
+    try:
+        with engine.begin() as conn:
+            rows = conn.exec_driver_sql(f'PRAGMA index_list("{table_name}")').fetchall()
+            for row in rows:
+                index_name = str(row[1])
+                columns = [
+                    str(info[2]) for info in conn.exec_driver_sql(f'PRAGMA index_info("{index_name}")').fetchall()
+                ]
+                if column_name not in columns:
+                    continue
+                conn.exec_driver_sql(f'DROP INDEX IF EXISTS "{index_name}"')
+                dropped.append(index_name)
+    except Exception:
+        # 删列是主操作；索引清理失败时把错误留给 ALTER TABLE 暴露（信息更完整）
+        logger.debug("清理列 %s 上的索引失败（继续删列）", column_name, exc_info=True)
+        return dropped
+    if dropped:
+        logger.info("删列 %s 前清理索引: %s", column_name, ", ".join(dropped))
+    return dropped
 
 
 # ── 关联物理表（link 字段的多对多存储） ───────────────
@@ -700,10 +736,19 @@ def ensure_sort_index(
 
     slot = next((n for n in range(1, SORT_INDEX_LIMIT + 1) if n not in existing), None)
     if slot is None:
-        # 槽位已满：淘汰槽位 1（建得最早），循环复用
-        slot = 1
+        # 槽位已满：按「最近未使用」淘汰（ADR 0219 D3）。
+        # 历史实现是固定淘汰槽位 1（= 创建最早的那个），会让冷门视图的索引
+        # 挤掉热点视图的索引 —— 热点查询反而退化成全表扫。
+        from cndb.plugins.tables.services.core.index_policy import index_usage
+
+        victim_slot = min(
+            existing,
+            key=lambda n: (index_usage.last_used(existing[n]), n),
+        )
+        slot = victim_slot
         with engine.begin() as conn:
             conn.execute(text(f'DROP INDEX IF EXISTS "{existing[slot]}"'))
+        logger.info("排序索引槽位已满，淘汰最久未用的槽位 %s（%s）", slot, existing[slot])
 
     index_name = f"{base}{slot}_{sig}"
     column_sql = ", ".join(f'"{col}" {"DESC" if d == "desc" else "ASC"}' for col, d in columns)
@@ -711,6 +756,9 @@ def ensure_sort_index(
     with engine.begin() as conn:
         conn.execute(statement)
     _sort_indexed.add(key)
+    from cndb.plugins.tables.services.core.index_policy import index_usage
+
+    index_usage.touch(index_name)
     logger.info("视图排序索引已创建: %s (%s)", index_name, column_sql)
     return index_name
 

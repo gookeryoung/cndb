@@ -6,9 +6,12 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 from cndb.cli.ops.registry import TaskContext, register
+
+logger = logging.getLogger(__name__)
 
 
 @register("documents.fts", "repair", "全量重建文档 FTS 主表 + trigram 影子表", destructive=False)
@@ -149,10 +152,168 @@ def repair_files_hash(ctx: TaskContext) -> dict[str, Any]:
     }
 
 
+@register(
+    "tables.indexes",
+    "repair",
+    "列出物理表索引（来源 / 列 / 体量 / 孤儿），--write 时清理孤儿索引",
+    scope=("workspace", "table"),
+    opt_in=True,
+    notes="默认只读（dry-run）；孤儿 = 引用了已不存在的列的索引。清理后查询仍正确，只是少一个索引。",
+)
+def repair_tables_indexes(ctx: TaskContext) -> dict[str, Any]:
+    """索引诊断与孤儿清理（ADR 0219 P1）.
+
+    回答运维最常问的三个问题：
+
+    1. 这张表现在有几个索引？分别是什么来源（lookup / match_keys / sort / 其他）？
+    2. 哪个是没人用的？（``last_used`` 来自进程内登记，**重启后归零**，
+       此时 ``last_used_known=False``，判断要结合慢查询聚合而不是只看这个字段）
+    3. 有没有孤儿索引？（引用了已被删除的列 —— 这类索引会让后续 ``INSERT`` 报错）
+
+    体量用 ``dbstat`` 虚表（SQLite ≥3.8.7 内置）；该虚表未编译时退化为
+    ``estimated=True`` 且不给字节数，**不猜** —— 猜错的数字比没有数字更误导。
+    """
+    from sqlalchemy import inspect as sa_inspect
+    from sqlalchemy import text as sa_text
+
+    from cndb.plugins.tables.services.core.index_policy import (
+        classify_index_name,
+        index_usage,
+        max_indexes_per_table,
+    )
+
+    db = ctx.db
+    engine = db.get_bind().engine
+    is_sqlite = getattr(getattr(engine, "dialect", None), "name", "") == "sqlite"
+
+    table_names = _target_physical_tables(ctx)
+    results: list[dict[str, Any]] = []
+    total_orphans = 0
+    dropped: list[str] = []
+
+    inspector = sa_inspect(engine)
+    dbstat_available = _dbstat_available(engine) if is_sqlite else False
+
+    for table_name in table_names:
+        try:
+            columns = {str(col["name"]) for col in inspector.get_columns(table_name)}
+            indexes = inspector.get_indexes(table_name)
+        except Exception as exc:
+            results.append({"table": table_name, "error": str(exc)})
+            continue
+
+        entries: list[dict[str, Any]] = []
+        for idx in indexes:
+            name = str(idx.get("name") or "")
+            cols = [str(col) for col in (idx.get("column_names") or [])]
+            orphans = _orphan_columns(cols, columns)
+            last_used = index_usage.last_used(name)
+            entry: dict[str, Any] = {
+                "name": name,
+                "columns": cols,
+                "source": classify_index_name(name),
+                "orphan": bool(orphans),
+                "orphan_columns": orphans,
+                "last_used_known": last_used > 0.0,
+            }
+            if dbstat_available:
+                entry["bytes"] = _index_bytes(engine, name)
+            else:
+                entry["bytes"] = None
+                entry["estimated"] = True
+            entries.append(entry)
+            if orphans:
+                total_orphans += 1
+
+        results.append(
+            {
+                "table": table_name,
+                "index_count": len(entries),
+                "over_limit": len(entries) > max_indexes_per_table(),
+                "indexes": entries,
+            }
+        )
+
+    if ctx.write and total_orphans:
+        for item in results:
+            for entry in item.get("indexes", []):
+                if not entry.get("orphan"):
+                    continue
+                try:
+                    with engine.begin() as conn:
+                        conn.execute(sa_text(f'DROP INDEX IF EXISTS "{entry["name"]}"'))
+                    dropped.append(entry["name"])
+                except Exception as exc:  # 单索引失败不阻塞其余
+                    logger.warning("清理孤儿索引 %s 失败: %s", entry["name"], exc)
+
+    payload: dict[str, Any] = {
+        "dry_run": not ctx.write,
+        "dbstat_available": dbstat_available,
+        "tables": results,
+        "scanned_tables": len(results),
+        "orphan_indexes": total_orphans,
+        "dropped": dropped,
+    }
+    if not ctx.write:
+        payload["summary"] = f"dry-run：扫描 {len(results)} 张表，{total_orphans} 个孤儿索引" + (
+            "（加 --write 清理）" if total_orphans else ""
+        )
+    else:
+        payload["summary"] = f"扫描 {len(results)} 张表，清理 {len(dropped)} 个孤儿索引（共发现 {total_orphans} 个）"
+    return payload
+
+
+def _orphan_columns(index_columns: list[str], table_columns: set[str]) -> list[str]:
+    """索引里引用了**表中不存在**的列（孤儿索引的判定核心）.
+
+    抽成独立函数是为了可单独测试：真实数据库里几乎造不出孤儿索引
+    （SQLite 的 ``DROP COLUMN`` 遇到引用该列的索引会直接报错，不会留下坏索引），
+    但历史版本遗留 / 手工 DDL 仍可能产生，因此判定逻辑必须可靠。
+    """
+    return [col for col in index_columns if col not in table_columns]
+
+
+def _target_physical_tables(ctx: TaskContext) -> list[str]:
+    """本次要扫描的物理表名（受 ``--workspace`` / ``--table`` 收窄）."""
+    from cndb.plugins.tables.models import DataTable
+
+    db = ctx.db
+    query = db.query(DataTable).filter(DataTable.trashed == False)  # noqa: E712
+    workspace_id, table_id = ctx.scope()
+    if workspace_id is not None:
+        query = query.filter(DataTable.workspace_id == workspace_id)
+    if table_id is not None:
+        query = query.filter(DataTable.id == table_id)
+    return [str(t.db_table_name) for t in query.order_by(DataTable.id).all()]
+
+
+def _dbstat_available(engine: Any) -> bool:
+    """``dbstat`` 虚表是否可用（部分发行版编译时未包含）."""
+    try:
+        with engine.connect() as conn:
+            conn.exec_driver_sql("SELECT count(*) FROM dbstat LIMIT 1").fetchone()
+        return True
+    except Exception:
+        return False
+
+
+def _index_bytes(engine: Any, index_name: str) -> int | None:
+    """单个索引占用的字节数（``dbstat``）；失败返回 ``None`` 而不是猜."""
+    try:
+        with engine.connect() as conn:
+            row = conn.exec_driver_sql(
+                "SELECT COALESCE(SUM(pgsize), 0) FROM dbstat WHERE name = ?", (index_name,)
+            ).fetchone()
+        return int(row[0]) if row else None
+    except Exception:
+        return None
+
+
 __all__ = [
     "repair_documents_fts",
     "repair_files_hash",
     "repair_tables_doctor",
+    "repair_tables_indexes",
     "repair_tables_lookup",
 ]
 

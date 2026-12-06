@@ -234,6 +234,14 @@ class Settings(BaseSettings):
     LONG_TASK_MODE: str = "inline"
     LONG_TASK_ENDPOINT: str = ""
 
+    # ── 物理表索引上限（ADR 0219）──────────────────────────
+    # 动态表的索引按「首次用到」自动创建（视图排序 / 数据源幂等键 / lookup 冗余列）。
+    # 三类索引成本结构不同，因此各有上限；总数再有硬上限兜底，防止「每加一个同步
+    # 任务就多一个索引」把写入拖慢。超出时按「最近未使用」淘汰，lookup 索引不参与。
+    TABLE_MAX_INDEXES: int = 12
+    MATCH_KEYS_INDEX_LIMIT: int = 6
+    SORT_INDEX_LIMIT: int = 3
+
     # ── 大模型能力平台（ADR 0020 P0）─────────────────────────
     # 单用户每分钟调用上限（进程内滑窗；多副本部署时按副本独立限流）
     LLM_CALLS_PER_MINUTE: int = 20

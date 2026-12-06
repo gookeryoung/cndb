@@ -441,3 +441,226 @@ class TestWalSizeBytes:
         engine = MagicMock()
         engine.dialect.name = "postgresql"
         assert wal_size_bytes(engine) == {"db_bytes": 0, "wal_bytes": 0}
+
+
+# ══════════════════════════════════════════════════════════════
+# repair: tables.indexes（ADR 0219 P1）
+# ══════════════════════════════════════════════════════════════
+
+
+class TestRepairTablesIndexes:
+    """索引诊断任务 —— dry-run 只读、write 清孤儿、体量字段诚实。
+
+    孤儿索引 = 引用了**已不存在的列**的索引。它在 SQLite 下会让后续 INSERT 直接
+    失败（不是「不生效」），所以要能被发现并清理。
+    """
+
+    def test_dry_run_reports_without_dropping(self, ops_db) -> None:
+        from cndb.cli.ops.tasks.repair import repair_tables_indexes
+
+        ws = _workspace(ops_db)
+        table = _table(ops_db, ws)
+        engine = ops_db.get_bind()
+        with engine.begin() as conn:
+            conn.exec_driver_sql(
+                f'CREATE INDEX "ix_{table.db_table_name}_match_abc12345" ON "{table.db_table_name}" ("id")'
+            )
+
+        payload = repair_tables_indexes(_ctx(ops_db, stage="repair", write=False))
+
+        assert payload["dry_run"] is True
+        assert payload["scanned_tables"] >= 1
+        assert payload["dropped"] == []
+        entry = next(item for item in payload["tables"] if item["table"] == table.db_table_name)
+        names = {idx["name"] for idx in entry["indexes"]}
+        assert f"ix_{table.db_table_name}_match_abc12345" in names
+
+    def test_index_metadata_is_classified(self, ops_db) -> None:
+        """来源分类让运维能分辨「读路径索引」与「写路径索引」。"""
+        from cndb.cli.ops.tasks.repair import repair_tables_indexes
+
+        ws = _workspace(ops_db)
+        table = _table(ops_db, ws)
+        engine = ops_db.get_bind()
+        with engine.begin() as conn:
+            conn.exec_driver_sql(
+                f'CREATE INDEX "ix_{table.db_table_name}_match_aaaabbbb" ON "{table.db_table_name}" ("id")'
+            )
+            conn.exec_driver_sql(
+                f'CREATE INDEX "ix_{table.db_table_name}_sort_9_ccccdddd" ON "{table.db_table_name}" ("id")'
+            )
+
+        payload = repair_tables_indexes(_ctx(ops_db, stage="repair", write=False))
+        entry = next(item for item in payload["tables"] if item["table"] == table.db_table_name)
+        by_name = {idx["name"]: idx for idx in entry["indexes"]}
+        assert by_name[f"ix_{table.db_table_name}_match_aaaabbbb"]["source"] == "match_keys"
+        assert by_name[f"ix_{table.db_table_name}_sort_9_ccccdddd"]["source"] == "sort"
+
+    def test_orphan_detection_logic(self) -> None:
+        """孤儿判定本身：索引列不在表的列集合里就算孤儿.
+
+        SQLite 在实践中几乎不会留下真孤儿（``ALTER TABLE DROP COLUMN`` 遇到引用
+        该列的索引会直接报错，而不是留下坏索引），所以这里直接测判定逻辑，
+        不去伪造 ``sqlite_master`` —— 伪造出来的状态在生产中不存在，
+        测它就等于测一个假场景。
+        """
+        from cndb.cli.ops.tasks.repair import _orphan_columns
+
+        assert _orphan_columns(["a", "b"], {"a", "b"}) == []
+        assert _orphan_columns(["a", "gone"], {"a", "b"}) == ["gone"]
+
+    def test_orphan_index_is_reported_and_dropped(self, ops_db, monkeypatch) -> None:
+        """发现孤儿 → dry-run 只报告；--write 时清掉.
+
+        通过 patch 让「物理列集合」少一列来模拟孤儿（真实发生的场景是旧版本遗留：
+        历史 ``drop_column`` 没清索引时，某些 SQLite 版本会容忍并留下坏索引）。
+        """
+        from cndb.cli.ops.tasks import repair as repair_module
+        from cndb.cli.ops.tasks.repair import repair_tables_indexes
+
+        ws = _workspace(ops_db)
+        table = _table(ops_db, ws)
+        engine = ops_db.get_bind()
+        index_name = f"ix_{table.db_table_name}_legacy_bad"
+        with engine.begin() as conn:
+            conn.exec_driver_sql(f'ALTER TABLE "{table.db_table_name}" ADD COLUMN "legacy_col" TEXT')
+            conn.exec_driver_sql(f'CREATE INDEX "{index_name}" ON "{table.db_table_name}" ("legacy_col")')
+
+        # 模拟「该列在元数据里已不存在」：让列集合里剔掉 legacy_col
+        real_orphan_columns = repair_module._orphan_columns
+        monkeypatch.setattr(
+            repair_module,
+            "_orphan_columns",
+            lambda cols, existing: real_orphan_columns(cols, existing - {"legacy_col"}),
+        )
+
+        dry = repair_tables_indexes(_ctx(ops_db, stage="repair", write=False))
+        entry = next(item for item in dry["tables"] if item["table"] == table.db_table_name)
+        orphan = next(idx for idx in entry["indexes"] if idx["name"] == index_name)
+        assert orphan["orphan"] is True
+        assert orphan["orphan_columns"] == ["legacy_col"]
+        assert dry["orphan_indexes"] >= 1
+        assert dry["dropped"] == []
+
+        applied = repair_tables_indexes(_ctx(ops_db, stage="repair", write=True))
+        assert index_name in applied["dropped"]
+        with engine.begin() as conn:
+            remaining = {
+                r[0]
+                for r in conn.exec_driver_sql(
+                    "SELECT name FROM sqlite_master WHERE type='index' AND name NOT LIKE 'sqlite_%'"
+                )
+            }
+        assert index_name not in remaining
+
+    def test_bytes_field_is_honest_about_availability(self, ops_db) -> None:
+        """`dbstat` 不可用时给 None + estimated=True，不猜数字。"""
+        from cndb.cli.ops.tasks.repair import repair_tables_indexes
+
+        ws = _workspace(ops_db)
+        _table(ops_db, ws)
+        payload = repair_tables_indexes(_ctx(ops_db, stage="repair", write=False))
+        assert "dbstat_available" in payload
+        for item in payload["tables"]:
+            for idx in item.get("indexes", []):
+                if payload["dbstat_available"]:
+                    assert "bytes" in idx
+                else:
+                    assert idx["bytes"] is None
+                    assert idx["estimated"] is True
+
+    def test_scope_narrows_tables(self, ops_db) -> None:
+        from cndb.cli.ops.tasks.repair import repair_tables_indexes
+
+        ws = _workspace(ops_db)
+        table = _table(ops_db, ws)
+        payload = repair_tables_indexes(_ctx(ops_db, stage="repair", write=False, workspace=ws.id, table=table.id))
+        assert [item["table"] for item in payload["tables"]] == [table.db_table_name]
+
+    def test_summary_says_how_to_clean(self, ops_db) -> None:
+        """dry-run 摘要要给出下一步动作，否则运维不知道 orphan 怎么处理。"""
+        from cndb.cli.ops.tasks.repair import repair_tables_indexes
+
+        ws = _workspace(ops_db)
+        _table(ops_db, ws)
+        payload = repair_tables_indexes(_ctx(ops_db, stage="repair", write=False))
+        assert "dry-run" in payload["summary"]
+
+    def test_table_reflection_error_is_reported_not_raised(self, ops_db, monkeypatch) -> None:
+        """单表反射失败只记一条 error，不让整次运维任务崩掉."""
+        from cndb.cli.ops.tasks.repair import repair_tables_indexes
+
+        ws = _workspace(ops_db)
+        table = _table(ops_db, ws)
+
+        class _BrokenInspector:
+            def get_columns(self, _name):
+                raise RuntimeError("反射失败")
+
+            def get_indexes(self, _name):
+                raise RuntimeError("反射失败")
+
+        monkeypatch.setattr("sqlalchemy.inspect", lambda _engine: _BrokenInspector())
+
+        payload = repair_tables_indexes(_ctx(ops_db, stage="repair", write=False))
+        entry = next(item for item in payload["tables"] if item["table"] == table.db_table_name)
+        assert "error" in entry
+        assert payload["orphan_indexes"] == 0
+
+    def test_dbstat_unavailable_falls_back_to_estimated(self, ops_db, monkeypatch) -> None:
+        """`dbstat` 未编译时给 None + estimated，不猜字节数."""
+        import cndb.cli.ops.tasks.repair as repair_module
+
+        monkeypatch.setattr(repair_module, "_dbstat_available", lambda _engine: False)
+        ws = _workspace(ops_db)
+        _table(ops_db, ws)
+        payload = repair_module.repair_tables_indexes(_ctx(ops_db, stage="repair", write=False))
+        assert payload["dbstat_available"] is False
+        for item in payload["tables"]:
+            for idx in item.get("indexes", []):
+                assert idx["bytes"] is None
+                assert idx["estimated"] is True
+
+    def test_drop_failure_is_logged_not_raised(self, ops_db, monkeypatch) -> None:
+        """单个索引清理失败不能中断整批（其余孤儿仍要清）."""
+        import cndb.cli.ops.tasks.repair as repair_module
+        from cndb.cli.ops.tasks.repair import repair_tables_indexes
+
+        ws = _workspace(ops_db)
+        table = _table(ops_db, ws)
+        engine = ops_db.get_bind()
+        index_name = f"ix_{table.db_table_name}_legacy_bad2"
+        with engine.begin() as conn:
+            conn.exec_driver_sql(f'ALTER TABLE "{table.db_table_name}" ADD COLUMN "legacy_col2" TEXT')
+            conn.exec_driver_sql(f'CREATE INDEX "{index_name}" ON "{table.db_table_name}" ("legacy_col2")')
+
+        real = repair_module._orphan_columns
+        monkeypatch.setattr(repair_module, "_orphan_columns", lambda c, e: real(c, e - {"legacy_col2"}))
+        # 让 DROP 抛错（模拟权限 / 锁）
+        real_begin = engine.begin
+
+        class _FailingCtx:
+            def __enter__(self):
+                raise RuntimeError("drop 失败")
+
+            def __exit__(self, *exc):
+                return False
+
+        def _failing_begin():
+            return _FailingCtx()
+
+        monkeypatch.setattr(engine, "begin", _failing_begin)
+        payload = repair_tables_indexes(_ctx(ops_db, stage="repair", write=True))
+        assert payload["dropped"] == []
+        monkeypatch.setattr(engine, "begin", real_begin)
+
+    def test_dbstat_helpers_degrade_on_error(self, ops_db) -> None:
+        """`dbstat` 查询失败时返回 False / None，不抛."""
+        import cndb.cli.ops.tasks.repair as repair_module
+
+        class _BadEngine:
+            def connect(self):
+                raise RuntimeError("连不上")
+
+        assert repair_module._dbstat_available(_BadEngine()) is False
+        assert repair_module._index_bytes(_BadEngine(), "ix_x") is None

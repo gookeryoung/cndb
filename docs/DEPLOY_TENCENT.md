@@ -729,6 +729,36 @@ curl -s -H "Authorization: Bearer $TOKEN"   'http://127.0.0.1:8000/api/v1/admin/
 > 长任务外置（`CNDB_LONG_TASK_MODE=defer`）当前**仅为契约占位，未接线**：
 > 即使配了也不会真的把导出 / 导入派发到外部 worker，请求仍在进程内执行。
 
+### 某张表写入变慢 / 想确认索引是否过多（ADR 0219）
+
+动态表的索引按「首次用到」自动创建，无需人工维护。但三类索引各有上限
+（单表 12 个二级索引 / match_keys 6 / 排序 3），超限按「最近未使用」淘汰。
+排查顺序：
+
+```bash
+# 1. 看这张表的索引清单（来源 / 列 / 体量 / 是否孤儿）
+cndb ops repair --task tables.indexes --workspace <wid> --table <tid>
+
+# 2. 清理孤儿索引（引用了已不存在的列 —— 这类索引会让 INSERT 直接失败）
+cndb ops repair --task tables.indexes --write
+```
+
+输出的 `last_used_known: false` 表示该索引在**本进程**内没被用过。注意它
+**重启后归零**，所以不能只看这个字段判断「没用」—— 结合管理台「慢查询」面板
+（有没有反复全表扫的语句）一起看。
+
+调上限：
+
+```bash
+# .env
+TABLE_MAX_INDEXES=12        # 单表二级索引总数
+MATCH_KEYS_INDEX_LIMIT=6    # 数据源幂等键索引（每个同步任务一套）
+SORT_INDEX_LIMIT=3          # 视图排序索引槽位
+```
+
+> 排序索引与 lookup 索引是读路径前提，**不要**为了省写开销把它们调小；
+> 要调就调 `MATCH_KEYS_INDEX_LIMIT`（写路径，收益最低）。
+
 ### 反向代理起不来 / 80·443 打不开
 
 ```bash

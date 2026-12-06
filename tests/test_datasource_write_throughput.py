@@ -126,7 +126,28 @@ class TestMatchKeysIndexCached:
 
         with db_engine.connect() as conn:
             index_names = {row[1] for row in conn.execute(text(f'PRAGMA index_list("{table.db_table_name}")'))}
-        assert f"ix_{table.db_table_name}_match" in index_names
+        # ADR 0219 D3：索引名必须带列签名（历史是常量 `ix_{table}_match`，导致同表
+        # 第二个 match_keys 静默失效）。这里断言「有且仅有一个 match 索引且带签名」。
+        match_indexes = [name for name in index_names if name.startswith(f"ix_{table.db_table_name}_match_")]
+        assert len(match_indexes) == 1, index_names
+
+    def test_different_match_keys_get_separate_indexes(self, db: Session, db_engine, monkeypatch):
+        """ADR 0219 D3 的核心回归：不同 match_keys 必须各建一个索引.
+
+        历史实现用常量索引名 + `CREATE INDEX IF NOT EXISTS`，第二个 match_keys 的
+        建索引语句因同名被静默跳过 —— 新任务的幂等键没有索引，upsert 的
+        「先查后写」退化成全表扫，而且因为进程内缓存已记「已建」，连日志都没有。
+        """
+        table = _make_sync_table(db, db_engine, name="同步宽表（多幂等键）")
+        monkeypatch.setattr(write, "_INDEXED_KEY_SETS", set())
+
+        write.ensure_match_keys_index(db, table, ["代码"])
+        write.ensure_match_keys_index(db, table, ["代码", "日期"])
+
+        with db_engine.connect() as conn:
+            index_names = {row[1] for row in conn.execute(text(f'PRAGMA index_list("{table.db_table_name}")'))}
+        match_indexes = [name for name in index_names if name.startswith(f"ix_{table.db_table_name}_match_")]
+        assert len(match_indexes) == 2, f"两套 match_keys 必须各有索引，实际: {index_names}"
 
     def test_upsert_after_cached_index_still_writes(self, db: Session, db_engine, monkeypatch):
         """索引命中缓存后落表照常工作（不因跳过 DDL 影响幂等匹配）."""
@@ -221,3 +242,68 @@ class TestBatchCommitAggregation:
             state.on_batch([{"代码": "sh600519", "日期": "2026-09-01", "收盘": 1500.0}])
 
         assert state.cursor_to == ""
+
+
+class TestMatchKeysIndexEviction:
+    """ADR 0219 P0：match_keys 索引达上限时按 LRU 淘汰（不碰 lookup 索引）."""
+
+    def test_no_eviction_when_under_limit(self, db: Session, db_engine, monkeypatch):
+        """未超限时**零额外 DDL** —— 这是「默认行为不变」的判定依据。"""
+        table = _make_sync_table(db, db_engine, name="同步宽表（未超限）")
+        monkeypatch.setattr(write, "_INDEXED_KEY_SETS", set())
+        with db_engine.connect() as conn:
+            before = {r[1] for r in conn.execute(text(f'PRAGMA index_list("{table.db_table_name}")'))}
+
+        write.ensure_match_keys_index(db, table, ["代码"])
+
+        with db_engine.connect() as conn:
+            after = {r[1] for r in conn.execute(text(f'PRAGMA index_list("{table.db_table_name}")'))}
+        assert len(after) == len(before) + 1, "未超限时只应新增一个索引，不淘汰任何东西"
+
+    def test_evicts_lru_when_quota_reached(self, db: Session, db_engine, monkeypatch):
+        """match_keys 达 6 个后，第 7 个触发淘汰最久未用的（不是最早创建的）。"""
+        from cndb.plugins.tables.services.core.index_policy import index_usage
+
+        table = _make_sync_table(db, db_engine, name="同步宽表（配额满）")
+        monkeypatch.setattr(write, "_INDEXED_KEY_SETS", set())
+
+        # 直接构造两个 match_keys 索引，再把其中一个标成「最久未用」
+        write.ensure_match_keys_index(db, table, ["代码"])
+        write.ensure_match_keys_index(db, table, ["日期"])
+        with db_engine.connect() as conn:
+            names = [r[1] for r in conn.execute(text(f'PRAGMA index_list("{table.db_table_name}")'))]
+        match_names = [n for n in names if n.startswith(f"ix_{table.db_table_name}_match_")]
+        assert len(match_names) == 2
+        # 让第一个看起来很久没用，第二个很新
+        stale = match_names[0]
+        with index_usage._lock:
+            index_usage._seen[stale] = 0.0
+            index_usage._seen[match_names[1]] = 10**9
+
+        from cndb.core.config import settings as real_settings
+
+        monkeypatch.setattr(real_settings, "MATCH_KEYS_INDEX_LIMIT", 2)
+
+        write.ensure_match_keys_index(db, table, ["代码", "日期"])
+        with db_engine.connect() as conn:
+            after = [r[1] for r in conn.execute(text(f'PRAGMA index_list("{table.db_table_name}")'))]
+        match_after = [n for n in after if n.startswith(f"ix_{table.db_table_name}_match_")]
+        assert len(match_after) <= 3, after
+        # 被淘汰的应该是那个「最久未用」的
+        assert stale not in match_after, f"最久未用的 {stale} 应被淘汰，实际: {match_after}"
+
+    def test_eviction_failure_does_not_block_write(self, db: Session, db_engine, monkeypatch):
+        """淘汰判定出错时仍要建索引 —— 索引只是加速，不是写正确性的前提."""
+        table = _make_sync_table(db, db_engine, name="同步宽表（判定出错）")
+        monkeypatch.setattr(write, "_INDEXED_KEY_SETS", set())
+
+        def boom(*_args, **_kwargs):
+            raise RuntimeError("反射失败")
+
+        monkeypatch.setattr("sqlalchemy.inspect", boom)
+
+        # 不抛异常即为通过（内部吞掉并 debug 记录）
+        write.ensure_match_keys_index(db, table, ["代码"])
+        with db_engine.connect() as conn:
+            names = [r[1] for r in conn.execute(text(f'PRAGMA index_list("{table.db_table_name}")'))]
+        assert any(n.startswith(f"ix_{table.db_table_name}_match_") for n in names)

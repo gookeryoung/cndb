@@ -149,6 +149,14 @@ def ensure_match_keys_index(db: Any, table: Any, match_keys: Sequence[str]) -> N
     进程内按 ``(物理表名, 列名元组)`` 缓存已建结果（ADR 0039 D5）：流式落表
     每批都会调用，重复 DDL 与提交是可避免的固定开销；缓存只活在本进程，
     重启或多进程各自首轮重建，``CREATE INDEX IF NOT EXISTS`` 保证幂等。
+
+    **索引名必须带列签名**（ADR 0219 D3）：历史上索引名是常量
+    ``ix_{table}_match``，配 ``IF NOT EXISTS`` 导致同一张表**只有第一个**
+    match_keys 的索引能建起来，第二个开始静默失效 —— 新任务的幂等键没有索引，
+    upsert 的「先查后写」退化成全表扫，且因为缓存已记「已建」，连日志都没有。
+
+    数量受 ``MATCH_KEYS_INDEX_LIMIT`` 约束；超限时按「最近未使用」淘汰同来源索引，
+    不触碰 lookup 索引（读路径前提，见 ``core/index_policy.py``）。
     """
     if not match_keys:
         return
@@ -157,17 +165,84 @@ def ensure_match_keys_index(db: Any, table: Any, match_keys: Sequence[str]) -> N
     for key in match_keys:
         item = fields.get(key)
         if item is not None:
-            columns.append(f'"{item.db_column_name}"')
+            columns.append(item.db_column_name)
     if not columns:
         return
-    cache_key = (str(table.db_table_name), tuple(columns))
+    table_name = str(table.db_table_name)
+    cache_key = (table_name, tuple(columns))
     if cache_key in _INDEXED_KEY_SETS:
         return
-    index_name = f"ix_{table.db_table_name}_match"
-    statement = text(f'CREATE INDEX IF NOT EXISTS "{index_name}" ON "{table.db_table_name}" ({", ".join(columns)})')
+
+    from cndb.plugins.tables.services.core.index_policy import (
+        SOURCE_MATCH_KEYS,
+        index_name_for,
+        index_usage,
+    )
+
+    index_name = index_name_for(table_name, SOURCE_MATCH_KEYS, columns)
+    # 上限判定（ADR 0219）：只在真的要新建索引时查一次现有索引，正常路径零额外开销
+    _apply_eviction(db, table_name, SOURCE_MATCH_KEYS, index_name)
+
+    column_sql = ", ".join(f'"{col}"' for col in columns)
+    statement = text(f'CREATE INDEX IF NOT EXISTS "{index_name}" ON "{table_name}" ({column_sql})')
     db.execute(statement)
     db.commit()
     _INDEXED_KEY_SETS.add(cache_key)
+    index_usage.touch(index_name)
+    logger.debug("幂等键索引已就绪: %s (%s)", index_name, column_sql)
+
+
+def _apply_eviction(db: Any, table_name: str, source: str, wanted_name: str) -> None:
+    """按 ADR 0219 的上限策略淘汰索引（只在超出上限时才动 DDL）.
+
+    读现有索引 + 判定 + 可能的 ``DROP INDEX`` 都收敛在这里，让
+    ``ensure_match_keys_index`` 的主路径保持可读。任何异常都不能阻断写入：
+    索引缺失只会让查询变慢，而写失败是数据问题。
+    """
+    from sqlalchemy import inspect as sa_inspect
+
+    from cndb.plugins.tables.services.core.index_policy import (
+        IndexInfo,
+        classify_index_name,
+        decide_eviction,
+        index_usage,
+        max_indexes_per_table,
+    )
+
+    try:
+        engine = db.get_bind()
+        existing_raw = sa_inspect(engine).get_indexes(table_name)
+        infos = [
+            IndexInfo(
+                name=str(idx.get("name") or ""),
+                columns=[str(col) for col in (idx.get("column_names") or [])],
+                source=classify_index_name(str(idx.get("name") or "")),
+                last_used=index_usage.last_used(str(idx.get("name") or "")),
+            )
+            for idx in existing_raw
+            if idx.get("name")
+        ]
+        # 名称已是目标索引 → 无需判定（幂等重入）
+        if any(item.name == wanted_name for item in infos):
+            return
+        # 只有达到任一上限才值得判定：避免每次建索引都算一遍 LRU
+        from cndb.plugins.tables.services.core.index_policy import match_keys_index_limit
+
+        source_count = sum(1 for item in infos if item.source == source)
+        if len(infos) < max_indexes_per_table() and source_count < match_keys_index_limit():
+            return
+        decision = decide_eviction(infos, source)
+        if decision.action == "reject":
+            logger.info("跳过建索引 %s：%s", wanted_name, decision.reason)
+            return
+        for victim in decision.evict:
+            db.execute(text(f'DROP INDEX IF EXISTS "{victim}"'))
+            logger.info("索引 %s 已按 LRU 淘汰（%s）", victim, decision.reason)
+        if decision.evict:
+            db.commit()
+    except Exception:
+        # 诊断 / 淘汰失败不得影响写入：索引只是加速，不是正确性前提
+        logger.debug("索引上限判定失败（忽略，继续建索引）", exc_info=True)
 
 
 __all__ = ["WriteOutcome", "ensure_match_keys_index", "upsert_rows"]
