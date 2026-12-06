@@ -5,6 +5,7 @@ import postcssLogical from 'postcss-logical'
 import chrome81Compat from './scripts/postcss-chrome81.mjs'
 import fs from 'node:fs'
 import { execFileSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
 import os from 'node:os'
 import path from 'node:path'
 import { BROWSER_BASELINE } from './scripts/browser-baseline.mjs'
@@ -12,6 +13,8 @@ import { BROWSER_BASELINE } from './scripts/browser-baseline.mjs'
 // ── 构建产物同步到 src/cndb/static（保留 .gitkeep 哨兵）────────────────
 // 直接用 outDir=static 且 emptyOutDir 会抹掉 .gitkeep 导致 hatchling 打包失败，
 // 故先构建到中间目录 dist，完成后再同步过去。
+const scriptDir = path.dirname(fileURLToPath(import.meta.url))
+
 function syncStaticPlugin(): Plugin {
   return {
     name: 'sync-static',
@@ -40,28 +43,15 @@ function syncStaticPlugin(): Plugin {
         fs.rmSync(full, { recursive: true, force: true })
       }
 
-      // 2.5) Brotli 预压缩（ADR 0220 P1）：必须在复制**之前**跑，让 .br 变体一起同步；
-      // 用 q11（最高档），只在构建期付费 —— 实测 index-*.js 的 q11 需要 ~617ms，
-      // 放到请求路径上会打死单 worker（ADR 0218）。失败即中断构建（不能悄悄不发 br）。
-      // 脚本在仓库 scripts/ 下，用 python 调用（构建机已有 uv 环境）。
-      try {
-        const precompress = path.resolve(repoRoot, 'scripts/precompress_static.py')
-        // 用 `uv run` 而不是裸 `python`：预压缩依赖 brotlicffi，只在项目的
-        // uv 环境里装过。裸 python 会「跑起来但 import 失败」，表现为 542 个文件
-        // 全失败却仍同步（ADR 0220 I3 的静默退化）。
-        const runner = process.env.CNDB_PRECOMPRESS_CMD
-          ? process.env.CNDB_PRECOMPRESS_CMD.split(' ')
-          : ['uv', 'run', 'python']
-        execFileSync(runner[0], [...runner.slice(1), precompress, distDir, '--quiet'], {
-          stdio: 'inherit',
-          cwd: repoRoot,
-        })
-      } catch (error) {
-        console.warn(
-          '[sync-static] Brotli 预压缩跳过（python 不可用？）：静态资源将退回 gzip。' +
-          '如需强制，请在构建机安装 Python 并重跑。',
-        )
-        if (process.env.CI) throw error
+      // 2.5) Brotli 预压缩（ADR 0220 P1）：必须在复制**之前**跑，让 .br 变体一起同步。
+      // 用 q11（最高档），只在构建期付费 —— 实测 618 KiB 的文件 q11 需 ~617ms，
+      // 放到请求路径上会打死单 worker（ADR 0218）。
+      // **必须用 Node 实现**：CI 的 Frontend Build job 是纯 Node 环境（没有 uv / Python），
+      // 最初写成 Python 脚本时 CI 直接 `spawnSync uv ENOENT`。
+      // 失败即中断构建：宁可构建红，也不要线上静默退回 gzip。
+      {
+        const precompressScript = path.join(scriptDir, 'scripts/precompress-static.mjs')
+        execFileSync(process.execPath, [precompressScript, distDir, '--quiet'], { stdio: 'inherit' })
       }
 
       // 3) 把 dist/* 复制过去

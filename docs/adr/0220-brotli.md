@@ -70,7 +70,7 @@ Related: `src/cndb/app.py`、`src/cndb/core/config.py`、`pyproject.toml`、`dep
 
 | 环节 | 做法 |
 |---|---|
-| 生成 | `frontend-build` 末尾用 `brotli --quality=11`（Python 脚本，复用同一份 `dist`）为每个 `.js` / `.css` / `.svg` / `.json` 生成 `<name>.br` |
+| 生成 | `vite.config.ts` 的 `sync-static` 插件在复制前用 `frontend/scripts/precompress-static.mjs`（Node 内置 `zlib.brotliCompressSync`，q11）为 `.js` / `.css` / `.svg` / `.json` 等生成 `<name>.br` |
 | 存储 | 与源文件同目录（`dist/assets/x.js` + `dist/assets/x.js.br`），同步进 `src/cndb/static` |
 | 选择 | 新中间件 `BrotliStaticMiddleware`：路径落在 `/assets/` 且 `Accept-Encoding` 含 `br` 且 `<path>.br` 存在 → 直接返回 `.br` 并设 `Content-Encoding: br`、`Vary: Accept-Encoding` |
 | 回退 | 其余情况**原样交给现有 `StaticFiles`**（含 gzip 中间件路径），行为不变 |
@@ -126,7 +126,7 @@ Related: `src/cndb/app.py`、`src/cndb/core/config.py`、`pyproject.toml`、`dep
 
 | 层 | 文件 | 改动 |
 |---|---|---|
-| 构建 | `Makefile`（`frontend-build` 目标） | 末尾调用 `scripts/precompress_static.py` 生成 `.br` |
+| 构建 | `Makefile`（`frontend-build` 目标） | 末尾调用 `frontend/scripts/precompress-static.mjs` 生成 `.br` |
 | 门禁 | `frontend/scripts/check-browser-compat.mjs` | 新增断言：`dist` 内每个 `.js`/`.css` 都有对应 `.br`（缺了说明预压缩步骤没跑） |
 | 预算 | `frontend/scripts/bundle-budget.mjs` | **不改口径**（I4）。仅在输出里额外打印一行 brotli 实测值（只读参考，不参与 FAIL） |
 
@@ -155,14 +155,14 @@ Related: `src/cndb/app.py`、`src/cndb/core/config.py`、`pyproject.toml`、`dep
 | 期 | 内容 | 风险 |
 |---|---|---|
 | **P0** | `NegotiatedCompressionMiddleware`（替换 GZip）+ `pick_encoding` 判定 + 单测 | 中（动到**所有**响应的压缩路径，必须证「gzip 客户端零变更」） |
-| **P1** | `precompress_static.py` + 构建接线 + `BrotliStaticMiddleware` + 前端门禁断言 | 中（静态资源是首屏关键路径） |
+| **P1** | `precompress-static.mjs` + 构建接线 + `BrotliStaticMiddleware` + 前端门禁断言 | 中（静态资源是首屏关键路径） |
 | **P2** | 部署文档 + 实测数据记录 + ADR 落地表回填 | 低 |
 
 ## 决策记录（唯一决策台账）
 
 | # | 议题 | 结论 | 依据 | 被否决项（及理由） | 代码落点 |
 |---|---|---|---|---|---|
-| D1 | 静态资源怎么压 | **构建期离线预压缩 q11**，请求期只选文件 | 请求期压缩是纯浪费（内容不变、每次重算）；q11 的 618 ms 只付一次 | 请求期 brotli（每次请求都烧 CPU，单 worker 下直接拖垮） | `scripts/precompress_static.py`、`core/brotli_static.py` |
+| D1 | 静态资源怎么压 | **构建期离线预压缩 q11**，请求期只选文件 | 请求期压缩是纯浪费（内容不变、每次重算）；q11 的 618 ms 只付一次 | 请求期 brotli（每次请求都烧 CPU，单 worker 下直接拖垮） | `frontend/scripts/precompress-static.mjs`、`core/brotli_static.py` |
 | D2 | 是否保留 gzip | **必须保留**，作为回退路径 | 兼容性是安全属性：任何不支持 br 的客户端（含用户脚本、旧爬虫、curl 默认配置）都必须拿到可读响应 | 只发 br（不支持的客户端会拿到二进制垃圾） | 中间件回退分支 |
 | D3 | 动态响应用哪一级 | **brotli q5** | 实测：比 gzip-6 小 6.5% 且快 35%（9.03 ms vs 13.82 ms） | q11（617 ms，慢 68 倍，与 ADR 0218 单 worker 现实冲突）；q1（更快但比 gzip 还大） | `core/compression.py` |
 | D4 | 用 `brotli` 还是 `brotlicffi` | **`brotlicffi`** | CFFI 实现无需编译器、不绑 MSVC 运行时；与 bcrypt 3.x 同一条 Win7 路线（项目已有此传统） | `brotli`（C 扩展 wheel 在 Win7 有 `ProcessPrng` 风险，与 bcrypt 4.x 同源） | `pyproject.toml` |
@@ -203,7 +203,7 @@ Related: `src/cndb/app.py`、`src/cndb/core/config.py`、`pyproject.toml`、`dep
 | 期 | 状态 | 代码落点 | 测试 | 提交 |
 |---|---|---|---|---|
 | P0 | 已落地 | `src/cndb/core/compression.py`（新增）、`src/cndb/app.py`、`src/cndb/core/config.py`、`pyproject.toml` | `tests/test_compression.py` | `8a3b4fa7` |
-| P1 | 已落地 | `scripts/precompress_static.py`（新增）、`src/cndb/core/brotli_static.py`（新增）、`Makefile`、`frontend/scripts/check-browser-compat.mjs` | `tests/test_brotli_static.py`、`tests/test_precompress_static.py` | `8a3b4fa7` |
+| P1 | 已落地 | `frontend/scripts/precompress-static.mjs`（新增）、`src/cndb/core/brotli_static.py`（新增）、`Makefile`、`frontend/scripts/check-browser-compat.mjs` | `tests/test_brotli_static.py`、`frontend/scripts/precompress-static.test.mjs` | `8a3b4fa7` |
 | P2 | 已落地 | `docs/DEPLOY_TENCENT.md`、本 ADR | `docs/DEPLOY_TENCENT.md`（文档本身即产物） | `8a3b4fa7` |
 
 > 状态只取「未开始 / 进行中 / 已落地」。标「已落地」的期必须有代码落点与测试文件；全期落地后由人确认 `Status` 是否改 `Accepted` / `Implemented`。

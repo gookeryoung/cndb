@@ -109,11 +109,17 @@ def _git(*args: str) -> str:
 
 
 def changed_files(base: str) -> list[str]:
-    """Return changed file paths since base (untracked files included), posix style."""
-    diffed = _git("diff", "--name-only", base)
+    """Return changed file paths since base (untracked files included), posix style.
+
+    **Deleted files are excluded** (``--diff-filter=d`` plus an existence check): they no longer
+    exist, so a plan that includes them can only fail with "no tests ran" (exit 5). This used to
+    make ``make pre-push`` unrunnable for any change that also deleted its own tests.
+    """
+    diffed = _git("diff", "--name-only", "--diff-filter=d", base)
     untracked = _git("ls-files", "--others", "--exclude-standard")
-    paths = {line.strip().replace("\\", "/") for line in (diffed + "\n" + untracked).splitlines()}
-    return sorted(p for p in paths if p)
+    combined = diffed + chr(10) + untracked
+    paths = {line.strip().replace(chr(92), "/") for line in combined.splitlines()}
+    return sorted(p for p in paths if p and Path(p).exists())
 
 
 def module_of(path: str) -> str | None:

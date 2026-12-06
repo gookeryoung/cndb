@@ -17,7 +17,7 @@
 
 | # | 需求句（原文片段） | 可实施约束 | 涉及模块 | 验收方式 |
 |---|---|---|---|---|
-| C1 | 「Brotli」 | 静态资源（`/assets/*`）走**构建期离线预压缩**（q11）产物；请求期只做内容协商选文件，不现场压缩 | `scripts/precompress_static.py`、`core/brotli_static.py` | 接口测试：响应字节数 == `.br` 文件大小（证明未现场压缩） |
+| C1 | 「Brotli」 | 静态资源（`/assets/*`）走**构建期离线预压缩**（q11）产物；请求期只做内容协商选文件，不现场压缩 | `frontend/scripts/precompress-static.mjs`、`core/brotli_static.py` | 接口测试：响应字节数 == `.br` 文件大小（证明未现场压缩） |
 | C2 | 「需过 Chromium 81 门禁」 | Brotli 自 Chrome 50 支持，不触碰 81 基线；但**必须保留 gzip 回退**（任何不支持 br 的客户端行为不变），并在前端门禁新增「`.br` 产物存在」断言 | `core/compression.py`、`frontend/scripts/check-browser-compat.mjs` | 单测：`Accept-Encoding: gzip` 下行为与现状逐字节等价；前端门禁缺 `.br` 即红 |
 | C3 | 「收益」 | 动态响应 ≥1 KiB 按需压缩，**默认 brotli q5**（实测比 gzip-6 更小且更快） | `core/compression.py` | 单测：编码选择矩阵；实测对比数据记入 ADR |
 | C4 | 「Win7 兼容」 | 用 `brotlicffi`（CFFI，无需编译器），不用 `brotli` C 扩展 | `pyproject.toml` | 依赖安装成功 + 压缩可解压往返 |

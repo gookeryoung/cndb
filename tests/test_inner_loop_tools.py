@@ -401,3 +401,36 @@ def test_cov_changed_reports_skipped_omitted_files(
     assert "src/cndb/cli/main.py" in out
     # 未被 omit 的文件必须仍然进入测量清单
     assert "src/cndb/core/runtime_mode.py" in out
+
+
+# ── verify_changed.py: 已删除文件不应进入测试计划 ──────────────────────
+
+
+def test_changed_files_excludes_deleted(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """删除一个源文件 + 它的测试后，变更集不能还带着那个已不存在的测试.
+
+    否则 `verify_changed` 会把 `tests/test_gone.py` 丢给 pytest，pytest 报
+    「no tests ran」并 exit 5 —— `make pre-push` 直接不可用。2026-12-06 把
+    `precompress_static.py` 改写成 Node 版时踩到过。
+    """
+    live = tmp_path / "tests" / "test_kept.py"
+    live.parent.mkdir(parents=True)
+    live.write_text("def test_x(): pass", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+
+    # 打桩 git：diff 列出一个存在文件 + 一个已删除文件；无 untracked
+    monkeypatch.setattr(
+        verify_changed,
+        "_git",
+        lambda *args: "tests/test_kept.py\ntests/test_gone.py\n" if "diff" in args else "",
+    )
+
+    result = verify_changed.changed_files("HEAD")
+    assert "tests/test_kept.py" in result
+    assert "tests/test_gone.py" not in result, "已删除的文件不该出现在变更集里"
+
+
+def test_plan_backend_returns_empty_for_deleted_only_change(monkeypatch: pytest.MonkeyPatch) -> None:
+    """只有删除时计划应为空而不是去跑一个不存在的文件."""
+    monkeypatch.setattr(verify_changed, "changed_files", lambda _base: ["docs/x.md"])
+    assert verify_changed.plan_backend(verify_changed.changed_files("HEAD")) == ([], "no backend Python change")

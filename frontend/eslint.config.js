@@ -139,6 +139,9 @@ export default tseslint.config(
       sourceType: 'module',
       globals: {
         console: 'readonly',
+        // Node 构建脚本会读环境变量 / 写二进制产物（ADR 0220 的预压缩脚本）
+        process: 'readonly',
+        Buffer: 'readonly',
       },
     },
   },

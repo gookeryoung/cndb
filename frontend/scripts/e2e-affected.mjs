@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-/* global process */
 /**
  * 只跑 affected E2E —— 按 git 变更筛选受影响的 spec（需求 0181 C7）.
  *

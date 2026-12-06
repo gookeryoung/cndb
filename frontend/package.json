@@ -17,7 +17,7 @@
     "typecheck": "tsc -b --noEmit --incremental",
     "lint": "eslint . --cache --cache-location .eslintcache",
     "lint:fix": "eslint . --fix",
-    "check": "pnpm check:patches && pnpm test:pure:check && pnpm typecheck && pnpm lint",
+    "check": "pnpm check:patches && pnpm test:scripts && pnpm test:pure:check && pnpm typecheck && pnpm lint",
     "e2e": "playwright test",
     "e2e:affected": "node scripts/e2e-affected.mjs",
     "e2e:setup": "playwright test --project=setup",
@@ -37,7 +37,8 @@
     "test:coverage:html": "vitest run --coverage --coverage.reporter=text --coverage.reporter=json-summary --coverage.reporter=html && node scripts/check-coverage.mjs",
     "check:patches": "node scripts/check-patches.mjs",
     "scene:build": "cd scene-app && vite build",
-    "build:main": "node scripts/check-patches.mjs && tsc -b && vite build && node scripts/check-browser-compat.mjs --strict"
+    "build:main": "node scripts/check-patches.mjs && tsc -b && vite build && node scripts/check-browser-compat.mjs --strict",
+    "test:scripts": "node --test scripts/*.test.mjs"
   },
   "dependencies": {
     "@ant-design/cssinjs": "^2.1.2",
