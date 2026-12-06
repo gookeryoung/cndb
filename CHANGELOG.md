@@ -3,6 +3,9 @@
 遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
 ## [未发布]
+### 文档
+- ADR 0221（过滤字段自动索引）立项草案，附本轮 50k 行实测：等值过滤 99×、范围+排序 20×，但 `LIKE` 系（`starts_with` / `contains`）建索引后**仍是全表扫**（SQLite 默认 collation 所致），因此白名单只收可下推 op，`LIKE` 系明确排除。设计要点：后台惰性建索引（请求线程只投递，避免 DDL 拖慢查询）、小表阈值 5000 行、4 个/表上限复用 ADR 0219 的 LRU 淘汰。
+
 
 ## 历史版本
 
