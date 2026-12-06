@@ -7,6 +7,7 @@
 - ADR 0218 P0/P1/P2 落地：新增运行时形态判定与启动期自检（多 worker 只 WARNING 不阻断，显式 `CNDB_ALLOW_MULTI_WORKER=1` 才视为授权）、`/api/health/ready` 与 `/admin/info` 暴露 workers/singleton_state、慢查询新增写锁冲突单独归类（不计入 Top-N 排序）、管理台「系统信息 → 运行时」与「慢查询 → 锁冲突」展示、部署模板与「要不要开多 worker」排障文档。长任务 `defer` 仅为契约占位，未接线（ADR D5b）。
 
 ### 文档
+- ADR 0220（Brotli）立项草案，附本轮实测：top8 chunk brotli 比 gzip 再省 235 KiB / 16.4%；**brotli q5 比 gzip-6 更小且更快**（9.03 ms vs 13.82 ms），故静态资源走构建期 q11 预压缩、动态响应走 q5；q11 在线压缩 617 ms/618 KiB 明确排除。用 `brotlicffi` 走 Win7 路线，gzip 回退保持不变，首屏预算口径不改。
 - ADR 0219 更正两处事实错误（调研实测推翻原判断）：match_keys 索引不是「无上限」，而是索引名固定 + `CREATE INDEX IF NOT EXISTS`，导致同表**只有第一个 match_keys 的索引会建起来**，其余静默失效、幂等键退化为全表扫；`drop_column` 只清 lookup 索引，删被 match_keys / 排序索引覆盖的字段时 SQLite 直接报错，用户得到 500「物理删列失败」——两项均为可复现的正确性 bug。
 - ADR 0219（动态表自动索引）立项草案：不引入自动推断，改为收口已有的三套索引 —— 补数据源 match_keys 索引的数量上限（原本无上限、随同步任务数线性增长）、把排序索引淘汰判据从「最早创建」改为「最近未使用」、新增 `cndb ops repair --task tables.indexes` 诊断孤儿索引。
 - ADR 0218（并发模型）立项草案：默认保持单 worker，多 worker 需 `CNDB_ALLOW_MULTI_WORKER` 显式授权 + 启动期自检（缓存 / 限流 / 线程登记 / 单表写闸四类单例组件）；长任务外置只落开关与降级；锁冲突并入慢查询聚合。同时回填 0216 P3 的提交 sha。
