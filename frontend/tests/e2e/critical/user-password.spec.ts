@@ -124,7 +124,12 @@ test("未配置微信时登录页不出现扫码入口，设置页「账号安�
     await admin.page.goto("/home");
     await admin.page.getByTestId("user-menu-trigger").click();
     await admin.page.getByRole("menuitem", { name: /个人设置/ }).click();
-    await admin.page.getByRole("tab", { name: /账号安全/ }).click();
+    // SettingsModal 是懒加载 chunk：必须先等弹窗挂载，再点 tab。
+    // 直接点 tab 会在机器慢时打在还不存在的元素上（2026-12-06 CI shard 3 实测 flaky）。
+    await expect(admin.page.getByRole("dialog")).toBeVisible({ timeout: 20_000 });
+    const securityTab = admin.page.getByRole("tab", { name: /账号安全/ });
+    await expect(securityTab).toBeVisible({ timeout: 20_000 });
+    await securityTab.click();
     await expect(admin.page.getByTestId("wechat-disabled")).toBeVisible({ timeout: 20_000 });
     await expect(admin.page.getByTestId("wechat-bind")).toHaveCount(0);
     await admin.close();

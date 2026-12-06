@@ -4,6 +4,7 @@
 
 ## [未发布]
 ### 修复
+- 同类修复补一处：e2e `user-password.spec.ts` 的「账号安全」tab 同样在懒加载 `SettingsModal` 挂载前就被点击（同一 shard 3 的 flaky 根因）。改为先等 `role=dialog` 与 tab 可见。全文已扫：其余 `getByRole("tab")` 处或已等待可见、或是工作区 tab（非弹窗），无同类残留。
 - 修 e2e `typography.spec.ts` 与懒加载弹窗的竞态：`openThemeTab` 点完「个人设置」立即点「主题」tab，而 `SettingsModal` 是 lazy chunk，机器慢时那次 click 打在还不存在的元素上（2026-12-06 CI shard 3 实测 flaky：首跑红、retry 通过，被 `--fail-on-flaky-tests` 正确报出）。改为先等 `role=dialog` 可见再点 tab。
 - `scripts/bench_perf.py` 新增索引收益 A/B 段（`bench_index_gain`）：同一查询在无索引 / 有索引下对比并标注是否用上索引，实测复现 ADR 0221 结论（范围+排序 7.6×、`LIKE` 系 0.8~0.9× 且仍 SCAN）。修基准脚本的连接复用缺陷：SQLAlchemy 池化连接会缓存 SQLite 查询计划，导致 `CREATE INDEX` 后 `EXPLAIN` 仍返回旧 SCAN 计划（表现为加速比对但 `uses_index` 恒 False），改为每次采样用 NullPool 新连接。
 - 补 `query.py` 的既有覆盖缺口（长期只有 88%，因从未进过 `make cov-changed` 改动集而未被发现）：新增 `tests/test_lookup_condition_branches.py` 覆盖 lookup 条件编译的 20+ 个操作符分支（多值/单值语义、`in` 空列表恒假、未知操作符恒不匹配等），覆盖率提到 96.5%。同时修 `classify_index_name` 的分类错误：物理表名含 `_filter_` 时（如 `t_filter`），其 lookup 索引会被误判为过滤索引，导致淘汰过滤索引时可能删掉 lookup 索引 —— 改为 `_lk_`/`_match_`/`_sort_` 先判、`_filter_` 最后。
