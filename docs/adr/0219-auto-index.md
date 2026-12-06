@@ -26,15 +26,20 @@ Related: `src/cndb/plugins/tables/services/core/ddl.py`、`src/cndb/plugins/data
 | # | 现状 | 位置 | 影响 | 与卡片的关系 |
 |---|---|---|---|---|
 | 1 | 视图排序索引，槽位上限 3，满了淘汰槽位 1 | `tables/services/core/ddl.py:619`（`SORT_INDEX_LIMIT=3`）、`:702` | 有上限（好）；但**淘汰策略是"最早建的那个"而非"最久没用的那个"**，热点视图的索引可能被冷门视图挤掉 | 确认（C2/C3） |
-| 2 | 数据源 match_keys 复合索引 | `datasource/services/write.py:151`（`ensure_match_keys_index`） | **没有数量上限**：同一张表被 N 个同步任务用不同 match_keys 写，就有 N 个索引 → 写放大随任务数线性增长 | 新增：本轮必须补上限（C2/C3） |
+| 2 | 数据源 match_keys 复合索引 | `datasource/services/write.py:155`（`ensure_match_keys_index`） | **索引名是常量但列是变量**（`ix_{table}_match` + `IF NOT EXISTS`）→ 同一张表只有**第一个** match_keys 的索引会建起来，其余静默失效；且**永不淘汰**（不是「无上限」，而是「上限 1 但形同虚设」） | 修正：这是正确性 bug，不只是写放大（C2/C3） |
 | 3 | lookup 冗余列索引（单列，`_lk_*_first`） | `tables/services/core/ddl.py:262` | 每个 lookup 字段恒建一个单列索引，无上限 | 确认（C3）：单列索引成本低，保留恒建，但要在诊断里可见 |
 | 4 | 进程内已建索引缓存（避免重复 DDL） | `datasource/services/write.py:38`、`tables/.../ddl.py:622` | 缓存活在进程内 → **多 worker 各自首轮重建**（`IF NOT EXISTS` 保证幂等，不会坏，只是重复 DDL） | 与 ADR 0218 关联：已在单例清单外，因为幂等 |
-| 5 | 字段删除时索引是否清理 | `ddl.py` 的 `drop_column` 路径 | 需核实；若无清理会留下指向不存在列的孤儿索引（`DB` 会报错或不生效） | 新增：本轮核实并补（C4） |
+| 5 | 字段删除时索引是否清理 | `ddl.py:346` `drop_column` | **只清了 lookup 的 `ix_{table}_{first}` 一个索引**，match_keys（`ix_{table}_match`）与排序索引（`ix_{table}_sort_*`）都没清 → SQLite `ALTER TABLE DROP COLUMN` 会直接**报错**（实测：`error in index ix_t_match after drop column`），用户删除这类字段得到 500「物理删列失败」，**字段删不掉** | 修正：这是可复现的阻断性 bug（C4） |
 | 6 | 已有的运维修复任务 | `cli/ops/tasks/repair.py` | 已有 `database.optimize`（`PRAGMA optimize`）等 4 个 repair 任务，新增索引诊断任务可复用同一框架 | 确认（C4） |
 | 7 | 慢查询聚合（2026-12-05） | `core/slow_query.py` | 可读「哪些语句慢」，但**读不出"是否因为缺索引"** | 新增：诊断任务要能对上（C4） |
 | 8 | SQLite 索引体量不可直接查 | — | SQLite 没有 `pg_relation_size`；只能用 `dbstat` 虚表或页数估算 | 新增：诊断实现要对 SQLite 现实（D4） |
 
-**核心缺陷**：索引能力是**三次独立演进**出来的（ADR 0046 视图排序 / ADR 0034 数据源 match_keys / ADR 0131 lookup 冗余列），各自有各自的策略，其中**只有一处有上限**。同时没有任何手段能回答运维最常问的三个问题：这张表现在有几个索引？哪个是没人用的？写慢是不是索引太多？
+**核心缺陷**：索引能力是**三次独立演进**出来的（ADR 0046 视图排序 / ADR 0034 数据源 match_keys / ADR 0131 lookup 冗余列），各自有各自的策略。调研中发现两个**可复现的正确性问题**，比「写放大」严重得多：
+
+1. **match_keys 索引只有第一个生效**：索引名固定为 `ix_{table}_match`，配 `CREATE INDEX IF NOT EXISTS`。同一张表先后被两个同步任务用**不同** match_keys 写时，第二次的语句因同名而静默跳过 —— 新任务的幂等键**根本没有索引**，退化为全表扫。且因为缓存键已记录「已建」，连日志都不会有。
+2. **删除被索引的字段会直接失败**：`drop_column` 只清了 lookup 的索引，match_keys / 排序索引都没清；SQLite `ALTER TABLE DROP COLUMN` 遇到引用该列的索引会报错，用户得到 500「物理删列失败」，**字段删不掉**。
+
+（实测脚本结论见交接节。）
 
 设计目标（不变量）：
 
@@ -124,12 +129,12 @@ Related: `src/cndb/plugins/tables/services/core/ddl.py`、`src/cndb/plugins/data
 |---|---|---|---|---|---|
 | D1 | 是否做"自动推断索引" | **不做**。只做「已按需创建的两套索引 + 上限 + 淘汰 + 可观测」 | 项目无从得知查询模式；猜错的代价是持久的写放大，且难以回收 | 按字段统计自动建索引（需要采样查询日志，噪声大且不可回滚） | 本期全部 |
 | D2 | 是否周期重建索引 | **不做**。只在首次用到时建 | 重建期间写放大 + 锁表；SQLite 单库尤其敏感 | cron 每日 REINDEX（收益不明确，风险明确） | 保持现状 |
-| D3 | 三类索引的上限 | 排序索引 3（沿用）、match_keys 6（新增）、lookup 恒建；单表二级索引总数 12（新增） | 排序索引是"用户会翻来覆去换排序"，需要几个；match_keys 是"每个同步任务一个"，与任务数挂钩；lookup 是读路径前提 | 统一一个上限（三类成本结构不同，一刀切要么限制读路径要么放任写放大） | `index_policy.py` |
+| D3 | 三类索引的上限 | 排序索引 3（沿用，淘汰判据改 LRU）、match_keys 6（新增，**索引名必须带列签名**）、lookup 恒建；单表二级索引总数 12（新增） | 排序索引是"用户会翻来覆去换排序"，需要几个；match_keys 是"每个同步任务一个"，与任务数挂钩；lookup 是读路径前提 | 统一一个上限（三类成本结构不同，一刀切要么限制读路径要么放任写放大） | `index_policy.py` |
 | D4 | 索引体量怎么算（SQLite 无 `pg_relation_size`） | 用 `dbstat` 虚表（SQLite ≥3.8.7 内置）；不可用时退化为「按索引列数 × 行数估算」并标注 `estimated: true` | 当前 SQLite 3.53 有 `dbstat`；但不能假设所有部署都编译了该虚表 | 直接 `SELECT COUNT(*)` 估行数（与真实字节差异大） | `cli/ops/tasks/repair.py` |
 | D5 | 是否做 PostgreSQL 适配 | **不做**。非 SQLite 方言降级为「只列索引名」 | 当前唯一生产形态是 SQLite（ADR 0001）；多方言索引诊断需要各自实现，收益为 0 | 本轮同时接 PG（无部署形态，纯投机） | 诊断任务的方言分支 |
 | D6 | `last_used` 存在哪 | **进程内 Map + 慢查询聚合反推**，不落库 | 落库要新表 + 每次索引命中写一次（把读路径的优化变成写路径的负担）；进程内 Map 重启丢失但可由慢查询的"无索引全扫"信号补回 | 新建 `table_index_usage` 表（写放大，与优化目标冲突） | `index_policy.py`、`core/slow_query.py` |
 | D7 | 是否进管理台 | **不进**。只做运维 CLI | 索引诊断是"发现问题后偶尔用"的动作；进 UI 会诱使人频繁查看并误以为需要人工维护 | 管理台加索引面板（信息密度低，使用频率极低） | 无 |
-| D8 | 字段删除时的孤儿索引 | 在 `drop_column` 路径显式 `DROP INDEX` 受影响的索引；历史遗留由 `tables.indexes --write` 清理 | 指向不存在列的索引在 SQLite 下会导致 INSERT 失败，属真 bug 而非洁癖 | 只靠诊断任务清理（新删的字段会立刻留下坏索引） | `ddl.py`、`repair.py` |
+| D8 | 字段删除时的孤儿索引 | 在 `drop_column` 路径**先 `DROP` 所有引用该列的索引**再删列（match_keys / 排序索引 / lookup 都要覆盖）；历史遗留由 `tables.indexes --write` 清理 | 实测：SQLite `ALTER TABLE DROP COLUMN` 遇到引用该列的索引会**直接报错**，用户看到 500「物理删列失败」，字段根本删不掉。这是阻断性 bug | 只靠诊断任务清理（删字段当场就 500，用户无法自救） | `ddl.py`、`repair.py` |
 
 门禁：`Proposed` → `Accepted` 前本表不得有「待定」；结论只在本书出现，别处只引用编号。
 
@@ -172,7 +177,10 @@ Related: `src/cndb/plugins/tables/services/core/ddl.py`、`src/cndb/plugins/data
 ## 交接（会话结束更新）
 
 - 当前阶段：Proposed（等需求确认 + ADR 评审，未写实现代码）
-- 已完成：现状核对 8 条（关键发现：**只有视图排序索引有上限，数据源 match_keys 索引无上限**）；决策 8 条；分期 3 期
+- 已完成：现状核对 8 条（关键发现：**match_keys 索引因固定名 + IF NOT EXISTS 只有第一个生效**；**删被索引字段会 500**）；决策 8 条；分期 3 期
 - 下一步：评审通过后 P0 先落 `index_policy` 与 match_keys 上限（可独立验证「未超限时零变更」）
+- 实测复现（2026-12-06，`:memory:` 库）：
+  - `CREATE INDEX IF NOT EXISTS "ix_t_match" ON "t"("a")` 后再执行 `... ON "t"("b")` → `sqlite_master` 里仍只有 `ON "t"("a")`，**第二个静默失效**；
+  - 对已有 `ix_t_match ON t("a")` 的表执行 `ALTER TABLE t DROP COLUMN "a"` → `OperationalError: error in index ix_t_match after drop column: no such column: "a"`。
 - 已知坑：①`last_used` 不落库（D6），重启丢失后靠慢查询聚合反推，别指望它精确；②`dbstat` 虚表不一定编译进来（D4 有降级分支）；③lookup 索引**不能**参与淘汰（读路径前提）；④多 worker 各自首轮重复 DDL 是预期行为（`IF NOT EXISTS` 幂等）；⑤`SORT_INDEX_LIMIT` 的"淘汰槽位 1"要改成 LRU，否则热点视图索引会被冷门视图挤掉
 - 最近一次全绿：`make pre-push` @ `af1acba3`（2026-12-06）

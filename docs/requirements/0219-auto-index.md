@@ -28,10 +28,10 @@
 | # | 疑似受影响能力 | 候选位置 | 备注 |
 |---|---|---|---|
 | 1 | 视图排序索引（有上限 3，按槽位淘汰） | `tables/services/core/ddl.py:619`、`:702` | 淘汰判据是「最早创建」而非「最久未用」 |
-| 2 | 数据源 match_keys 复合索引 | `datasource/services/write.py:151` | **无数量上限**，随同步任务数线性增长 |
+| 2 | 数据源 match_keys 复合索引 | `datasource/services/write.py:155` | 索引名固定 `ix_{table}_match` + `IF NOT EXISTS` → 同表**只有第一个 match_keys 生效**，其余静默失效 |
 | 3 | lookup 冗余列索引（单列恒建） | `tables/services/core/ddl.py:262` | 读路径前提，保留但需在诊断里可见 |
 | 4 | 进程内已建索引缓存 | `datasource/services/write.py:38`、`ddl.py:622` | 多 worker 各自首轮重建，`IF NOT EXISTS` 幂等 |
-| 5 | 字段删除路径 | `ddl.py` `drop_column` | 需核实是否清理受影响的索引 |
+| 5 | 字段删除路径 | `ddl.py:346` `drop_column` | 只清 lookup 索引；match_keys / 排序索引未清 → 删被索引字段时 SQLite 直接报错，用户得到 500 |
 | 6 | 运维修复任务框架 | `cli/ops/tasks/repair.py` | 已有 4 个 repair 任务，新增可复用 |
 | 7 | 慢查询聚合 | `core/slow_query.py` | 读得出「哪条慢」，读不出「是否缺索引」 |
 
