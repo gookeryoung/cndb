@@ -202,9 +202,9 @@ Related: `src/cndb/app.py`、`src/cndb/core/config.py`、`pyproject.toml`、`dep
 
 | 期 | 状态 | 代码落点 | 测试 | 提交 |
 |---|---|---|---|---|
-| P0 | 已落地 | `src/cndb/core/compression.py`（新增）、`src/cndb/app.py`、`src/cndb/core/config.py`、`pyproject.toml` | `tests/test_compression.py` | `pending` |
-| P1 | 已落地 | `scripts/precompress_static.py`（新增）、`src/cndb/core/brotli_static.py`（新增）、`Makefile`、`frontend/scripts/check-browser-compat.mjs` | `tests/test_brotli_static.py`、`tests/test_precompress_static.py` | `pending` |
-| P2 | 已落地 | `docs/DEPLOY_TENCENT.md`、本 ADR | `docs/DEPLOY_TENCENT.md`（文档本身即产物） | `pending` |
+| P0 | 已落地 | `src/cndb/core/compression.py`（新增）、`src/cndb/app.py`、`src/cndb/core/config.py`、`pyproject.toml` | `tests/test_compression.py` | `8a3b4fa7` |
+| P1 | 已落地 | `scripts/precompress_static.py`（新增）、`src/cndb/core/brotli_static.py`（新增）、`Makefile`、`frontend/scripts/check-browser-compat.mjs` | `tests/test_brotli_static.py`、`tests/test_precompress_static.py` | `8a3b4fa7` |
+| P2 | 已落地 | `docs/DEPLOY_TENCENT.md`、本 ADR | `docs/DEPLOY_TENCENT.md`（文档本身即产物） | `8a3b4fa7` |
 
 > 状态只取「未开始 / 进行中 / 已落地」。标「已落地」的期必须有代码落点与测试文件；全期落地后由人确认 `Status` 是否改 `Accepted` / `Implemented`。
 
@@ -214,4 +214,4 @@ Related: `src/cndb/app.py`、`src/cndb/core/config.py`、`pyproject.toml`、`dep
 - 已完成：现状核对 7 条；**实测数据**（top8 chunk：brotli 比 gzip 再省 235 KiB / 16.4%；q5 比 gzip-6 更快更小；q11 617 ms 只能离线用）；决策 8 条；分期 3 期
 - 下一步：无。若将来要更激进，可评估「静态资源同时产 gzip 预压缩」以彻底免除请求期压缩
 - 已知坑：①**q11 绝不能进请求路径**（617 ms/618 KiB）；②`brotlicffi` **不**提供 `brotli` 模块名（实测），代码统一 `import brotlicffi as brotli`；不要把 `brotli`（C 扩展）也装进来混淆；③`.br` 是构建产物，别提交进 git；④nginx 的 `proxy_cache_key` 已含 `Accept-Encoding`，**不要**再动（动了会串变体）；⑤图片/字体不进压缩清单；⑥预算口径不改（D5），brotli 收益只体现在真实传输量
-- 最近一次全绿：`make pre-push` @ `8a3be1c7`（2026-12-06）
+- 最近一次全绿：`make pre-push` @ `8a3b4fa7`（2026-12-06）
