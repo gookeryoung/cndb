@@ -69,6 +69,34 @@ describe('AdminPanel 系统管理台', () => {
     expect(await screen.findByText('无权访问系统管理台')).toBeInTheDocument()
   })
 
+  it('系统信息展示运行时形态：默认单 worker 显示绿色「单 worker」', async () => {
+    server.use(http.get('/api/v1/admin/info', () => HttpResponse.json({ ...INFO, workers: 1, singleton_state: 'ok', long_task_mode: 'inline' })))
+    renderPanel(mockUser, '/admin?section=info')
+
+    expect(await screen.findByTestId('admin-runtime-workers')).toHaveTextContent('workers=1')
+    expect(screen.getByTestId('admin-runtime-state')).toHaveTextContent('单 worker')
+    // inline 模式不显示「长任务外置」标签
+    expect(screen.queryByTestId('admin-runtime-long-task')).not.toBeInTheDocument()
+  })
+
+  it('多 worker 未授权时红标签提示降级（进程内状态已失效）', async () => {
+    server.use(http.get('/api/v1/admin/info', () =>
+      HttpResponse.json({ ...INFO, workers: 4, singleton_state: 'degraded', long_task_mode: 'inline' })))
+    renderPanel(mockUser, '/admin?section=info')
+
+    expect(await screen.findByTestId('admin-runtime-workers')).toHaveTextContent('workers=4')
+    expect(screen.getByTestId('admin-runtime-state')).toHaveTextContent('多 worker（未授权）')
+  })
+
+  it('多 worker 已显式授权时橙标签说明代价；defer 模式额外标注长任务外置', async () => {
+    server.use(http.get('/api/v1/admin/info', () =>
+      HttpResponse.json({ ...INFO, workers: 2, singleton_state: 'forced', long_task_mode: 'defer' })))
+    renderPanel(mockUser, '/admin?section=info')
+
+    expect(await screen.findByTestId('admin-runtime-state')).toHaveTextContent('多 worker（已授权）')
+    expect(screen.getByTestId('admin-runtime-long-task')).toHaveTextContent('长任务外置')
+  })
+
   it('管理员加载并展示系统运行信息', async () => {
     server.use(http.get('/api/v1/admin/info', () => HttpResponse.json(INFO)))
     renderPanel(mockUser, '/admin?section=info')

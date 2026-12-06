@@ -141,6 +141,33 @@ def _after_cursor_execute(
         slow_queries.record(statement, elapsed)
 
 
+@event.listens_for(engine, "handle_error")
+def _record_lock_conflicts(context: Any) -> None:
+    """把 SQLite 写锁冲突（``database is locked``）单独计数（ADR 0218 D6）.
+
+    多 worker / 多进程部署下写锁竞争会先于「语句变慢」成为主要症状，而它混在慢查询
+    Top-N 里会把排查方向带偏（看到短 UPDATE 排在榜首，误判成 SQL 写法问题）。
+    ``handle_error`` 在异常已确定、尚未回滚时触发，只做一次字符串匹配 + 计数，
+    开销可忽略；非锁冲突异常直接返回。
+    """
+    exc = context.original_exception
+    if exc is None:
+        return
+    # sqlite3.OperationalError("database is locked")：不同 Python 版本 / 包装层
+    # 消息略有差异，用大小写无关的子串匹配最稳（不依赖异常类型，避免引入 sqlite3 依赖）
+    if "database is locked" not in str(exc).lower():
+        return
+    statement = context.statement or ""
+    if not statement:
+        return
+    try:
+        from cndb.core.slow_query import slow_queries
+
+        slow_queries.record_lock_error(statement)
+    except Exception:  # pragma: no cover - 诊断统计不得影响错误处理本身
+        logger.debug("记录写锁冲突失败", exc_info=True)
+
+
 def checkpoint_wal(target_engine: Any, *, mode: str = "TRUNCATE") -> bool:
     """把 WAL 落回主库并截断 WAL 文件（ADR 0043 D4，同步收尾用）.
 

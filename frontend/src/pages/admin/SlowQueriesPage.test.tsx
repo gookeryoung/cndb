@@ -2,7 +2,7 @@
  * SlowQueriesPage 单测 —— 管理台「慢查询」面板（2026-12-05 观测批次）.
  *
  * 覆盖：Top-N 渲染与耗时格式化、总量指标、空态文案（含「属正常现象」）、
- * 「再看更多」分页上限、以及 AdminPanel 里该分项可达。
+ * 「再看更多」分页上限、**写锁冲突单独可见**（ADR 0218 D6）、以及 AdminPanel 里该分项可达。
  */
 import { describe, expect, it } from 'vitest'
 import { http, HttpResponse } from 'msw'
@@ -17,6 +17,7 @@ const SNAPSHOT = {
   total_slow_ms: 3120.5,
   tracked_statements: 2,
   evictions: 0,
+  total_lock_errors: 0,
   top: [
     {
       statement: 'SELECT * FROM table_x WHERE status = ?',
@@ -25,6 +26,7 @@ const SNAPSHOT = {
       avg_ms: 288.9,
       max_ms: 812.5,
       last_ms: 300.2,
+      lock_errors: 0,
     },
     {
       statement: 'SELECT count(*) FROM accounts_user',
@@ -33,6 +35,7 @@ const SNAPSHOT = {
       avg_ms: 173.5,
       max_ms: 400.0,
       last_ms: 120.0,
+      lock_errors: 0,
     },
   ],
 }
@@ -42,6 +45,7 @@ const EMPTY = {
   total_slow_ms: 0,
   tracked_statements: 0,
   evictions: 0,
+  total_lock_errors: 0,
   top: [],
 }
 
@@ -126,5 +130,39 @@ describe('SlowQueriesPage', () => {
     renderProviders(<SlowQueriesPage />)
     await screen.findByText('SELECT * FROM table_x WHERE status = ?')
     expect(screen.getByTestId('admin-slow-queries-summary')).toHaveTextContent('已淘汰形态')
+  })
+})
+
+describe('SlowQueriesPage 写锁冲突（ADR 0218 D6）', () => {
+  it('锁冲突 >0 时总量指标出现，且按语句形态单独展示', async () => {
+    mock({
+      ...SNAPSHOT,
+      total_lock_errors: 7,
+      top: [
+        {
+          statement: 'UPDATE table_x SET status = ? WHERE id = ?',
+          count: 2,
+          total_ms: 900.0,
+          avg_ms: 450.0,
+          max_ms: 500.0,
+          last_ms: 400.0,
+          lock_errors: 7,
+        },
+      ],
+    })
+    renderProviders(<SlowQueriesPage />)
+
+    // 总量指标（只在 >0 时出现，避免常驻一个恒为 0 的噪音数字）
+    expect(await screen.findByTestId('slow-query-total-lock-errors')).toBeInTheDocument()
+    // 明细行上的锁冲突标签
+    expect(await screen.findByTestId('slow-query-lock-errors')).toHaveTextContent('7')
+  })
+
+  it('锁冲突为 0 时不显示总量指标（不制造噪音）', async () => {
+    mock({ ...SNAPSHOT, total_lock_errors: 0 })
+    renderProviders(<SlowQueriesPage />)
+
+    await screen.findByText(/SELECT \* FROM table_x/)
+    expect(screen.queryByTestId('slow-query-total-lock-errors')).not.toBeInTheDocument()
   })
 })

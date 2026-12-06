@@ -16,9 +16,12 @@ This script keeps the semantics and narrows the denominator:
 3. read the report and require **the changed files only** to reach ``--threshold`` (default 95),
    using exactly the same line / branch / exclude rules as ``[tool.coverage.report]``.
 
-It never widens the threshold, never touches the omit list and never skips a test: it answers
-"did *my* change stay above the bar" instead of "is the whole project still above the bar". The
-full ``fail_under`` gate stays in ``make cov`` / CI (H10 unchanged).
+It never widens the threshold, never skips a test and **honours the same omit list** as
+``[tool.coverage.run]`` in ``pyproject.toml``: a file the full gate deliberately excludes
+(``cli/main.py`` depends on a real environment, ``gui/**`` needs a desktop) must not be reported
+as "changed but uncovered" here either — that would make every touch of an entry point look like
+a coverage regression. It answers "did *my* change stay above the bar" instead of "is the whole
+project still above the bar". The full ``fail_under`` gate stays in ``make cov`` / CI (H10 unchanged).
 
 Usage::
 
@@ -51,22 +54,56 @@ import verify_changed  # noqa: E402
 DEFAULT_THRESHOLD = 95.0
 
 
+def omitted_patterns() -> list[str]:
+    """Read ``[tool.coverage.run].omit`` so this gate and the full gate agree.
+
+    Duplicating the list here would drift; reading it means there is exactly one source
+    of truth (``pyproject.toml``). Parsed with :mod:`tomllib` (stdlib, 3.11+).
+    """
+    try:
+        import tomllib
+
+        with (ROOT / "pyproject.toml").open("rb") as handle:
+            config = tomllib.load(handle)
+        omit = config.get("tool", {}).get("coverage", {}).get("run", {}).get("omit", [])
+        return [str(item) for item in omit]
+    except Exception:  # pragma: no cover - config read failure must not block the gate
+        return []
+
+
+def is_omitted(path: str, patterns: list[str]) -> bool:
+    """True when ``path`` matches an omit pattern (``*`` / ``**`` globs, repo-relative)."""
+    from fnmatch import fnmatch
+
+    for pattern in patterns:
+        # coverage 的 omit 用 shell 风格 glob；`src/cndb/cli/seed/**` 需同时匹配目录下所有文件
+        if fnmatch(path, pattern) or (pattern.endswith("/**") and path.startswith(pattern[:-2] + "/")):
+            return True
+    return False
+
+
 def _rel(path: str) -> str:
     """Coverage json reports paths relative to the cwd; normalise to repo-relative posix."""
     return Path(path).as_posix().replace("\\", "/").lstrip("./")
 
 
-def changed_sources(changed: list[str]) -> list[str]:
+def changed_sources(changed: list[str], patterns: list[str] | None = None) -> list[str]:
     """Source files among the change set that coverage can actually measure.
 
     Test files are excluded on purpose: they are verified by being run, and the project has never
     required test files themselves to be covered.
+
+    Files in ``[tool.coverage.run].omit`` are excluded too — the full gate never measures them,
+    so requiring a percentage here would flag every touch of an entry point as a regression.
     """
+    omit = omitted_patterns() if patterns is None else patterns
     sources = []
     for path in changed:
         if not path.startswith("src/cndb/") or not path.endswith(".py"):
             continue
         if verify_changed.module_of(path) is None:
+            continue
+        if is_omitted(path, omit):
             continue
         sources.append(path)
     return sources
@@ -120,6 +157,10 @@ def main(argv: list[str] | None = None) -> int:
     if not targets:
         print("[cov-changed] no changed source file under src/cndb — nothing to measure (H10 full gate still applies)")
         return 0
+
+    skipped = [p for p in changed_sources(changed, patterns=[]) if is_omitted(p, omitted_patterns())]
+    if skipped:
+        print(f"[cov-changed] skipped (in [tool.coverage.run].omit): {', '.join(skipped)}")
 
     print(f"[cov-changed] {len(targets)} changed source file(s) must reach {args.threshold:g}% lines:")
     for path in targets:

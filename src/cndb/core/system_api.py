@@ -42,6 +42,20 @@ def _require_superuser(current_user: User | None) -> None:
         raise HTTPException(status_code=403, detail="需要系统管理员权限")
 
 
+def _runtime_shape() -> dict[str, Any]:
+    """运行时形态诊断字段（ADR 0218 P1）；读取失败不影响系统信息主体."""
+    try:
+        from cndb.core.runtime_mode import long_task_mode, singleton_state, worker_count
+
+        return {
+            "workers": worker_count(),
+            "singleton_state": singleton_state(),
+            "long_task_mode": long_task_mode(),
+        }
+    except Exception:  # pragma: no cover - 诊断字段失败不影响主载荷
+        return {"workers": 1, "singleton_state": "ok", "long_task_mode": "inline"}
+
+
 class SystemAbout(BaseModel):
     """普通用户可查看的系统基本信息（不含服务器路径等管理敏感字段）."""
 
@@ -129,6 +143,9 @@ def register_system_routes(app: FastAPI) -> None:
             "data_dir": str(DATA_DIR),
             "auth_enabled": settings.AUTH_ENABLED,
             "timezone": "UTC",
+            # 运行时形态（ADR 0218 P1）：多 worker 时进程内缓存 / 限流 / 后台任务会
+            # 各自独立，管理台需要能一眼看到「当前是单 worker 还是已降级」。
+            **_runtime_shape(),
         }
 
     @router.get("/workspaces/storage")

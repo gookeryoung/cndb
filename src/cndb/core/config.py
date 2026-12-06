@@ -220,6 +220,20 @@ class Settings(BaseSettings):
     # 导入大文件的场景请同时抬高这里的值与 nginx 常量。
     MAX_REQUEST_BODY_BYTES: int = 64 * 1024 * 1024
 
+    # ── 并发模型（ADR 0218）────────────────────────────────
+    # 多 worker 的唯一闸门：默认 False，= True 表示「已知代价并接受」（启动期
+    # 自检据此从 WARNING 升级为「已授权」措辞；两种情况都不阻断启动）。
+    # 只抬 --workers 而不设本开关时，自检会明确提示这是误操作。
+    ALLOW_MULTI_WORKER: bool = Field(
+        default=False,
+        validation_alias=AliasChoices("CNDB_ALLOW_MULTI_WORKER", "ALLOW_MULTI_WORKER"),
+        description="显式授权多 worker（多 worker 会让进程内缓存 / 限流 / 后台任务降级）",
+    )
+    # 长任务处理形态（ADR 0218 D5）：inline（默认，请求内执行）| defer（外置执行）。
+    # defer 需要同时配置 LONG_TASK_ENDPOINT，否则启动期自检发现并回落 inline。
+    LONG_TASK_MODE: str = "inline"
+    LONG_TASK_ENDPOINT: str = ""
+
     # ── 大模型能力平台（ADR 0020 P0）─────────────────────────
     # 单用户每分钟调用上限（进程内滑窗；多副本部署时按副本独立限流）
     LLM_CALLS_PER_MINUTE: int = 20

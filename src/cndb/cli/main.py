@@ -124,12 +124,23 @@ def serve(args: argparse.Namespace) -> None:
     _silence_proactor_reset_noise()
     if host == "0.0.0.0":
         print(f"[run] 局域网可访问: http://{_lan_ip()}:{args.port}")
+
+    # 实际 worker 数写入运行时形态（ADR 0218）：--reload / 单机模式恒为 1
+    # （reload 靠子进程重启，单机模式免登录且只绑回环，二者都不该多开）。
+    effective_workers = 1 if (args.reload or local_requested) else max(1, int(args.workers))
+    from cndb.core.runtime_mode import check_runtime_safety, set_worker_count
+
+    set_worker_count(effective_workers)
+    # 这里的自检发生在进程内（workers>1 时 uvicorn 会再 fork / spawn，
+    # 子进程跑 lifespan 时还会自检一次）；提前一次是为了父进程控制台能立刻看到提示。
+    check_runtime_safety()
+
     uvicorn.run(
         "cndb.app:app",
         host=host,
         port=args.port,
         reload=args.reload,
-        workers=1 if args.reload else args.workers,
+        workers=effective_workers,
     )
 
 

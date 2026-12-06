@@ -1,6 +1,6 @@
 # ADR 0218: 并发模型（先让多 worker 变安全，再谈开不开）
 
-Status: Proposed（待评审）
+Status: Proposed（P0/P1/P2 已落地，待人工确认转 Accepted）
 Date: 2026-12-05
 Related: `src/cndb/cli/main.py`、`src/cndb/app.py`、`src/cndb/core/config.py`、`src/cndb/core/cache.py`、`src/cndb/core/ratelimit.py`、`src/cndb/core/task_runner.py`、`src/cndb/core/slow_query.py`、`src/cndb/core/database.py`、`deploy/Dockerfile.pdf-worker`、`docker-compose.prod.yml`、`docs/adr/0129-pptx-async-pdf-preview.md`、`docs/adr/0043-datasource-write-path-overhead.md`
 需求卡片: `docs/requirements/0218-concurrency-model.md`（需求原文与约束编号的唯一副本）
@@ -115,7 +115,7 @@ Related: `src/cndb/cli/main.py`、`src/cndb/app.py`、`src/cndb/core/config.py`�
 |---|---|---|
 | **P0** | `core/runtime_mode.py` + 启动期自检 + `/health/ready` 诊断字段 + 单测 | 低（默认路径行为不变，只多一次自检） |
 | **P1** | 慢查询锁冲突归类 + 管理台两处展示 + 前端单测 | 低 |
-| **P2** | `CNDB_LONG_TASK_MODE` 开关与 `defer` 降级路径（导出 / 导入返回 202）+ 部署文档 | 中（新增一条请求路径，必须保证 `inline` 零回归） |
+| **P2** | `LONG_TASK_MODE` 契约与自检 + 部署文档；**不改导出 / 导入请求路径**（D5b） | 低（只加配置与文档，主路径零改动） |
 
 ## 决策记录（唯一决策台账）
 
@@ -125,9 +125,12 @@ Related: `src/cndb/cli/main.py`、`src/cndb/app.py`、`src/cndb/core/config.py`�
 | D2 | 本轮落哪个方案 | **A 案**：长任务外置开关 + 启动期自检 + 观测先行 | 三项都是「让未来能安全扩」的前置条件，且都能在单 worker 下零回归验证 | 直接上 B（Redis）或 C（只读副本）（当前无多实例需求，纯增运维成本） | 本期全部 |
 | D3 | 多 worker 的默认行为 | **拒绝启动**，除非 `CNDB_ALLOW_MULTI_WORKER=1` | 阈值失效 / 任务重复 / 写闸失灵是最难反推的故障类型，宁可不启动 | 允许启动 + 只打 WARNING（生产上没人看启动日志） | `core/runtime_mode.py`、`app.py` |
 | D4 | B / C 案的触发条件 | ①**B（Redis）**：需要多实例水平扩，或限流必须跨进程一致；②**C（只读副本）**：读 QPS 成为瓶颈且写已不是瓶颈 | 把「什么时候才值得引 Redis」写成可判定条件，避免下次又从头讨论 | 现在就引（无实际需求，且 `core/cache.py` 已留 `RedisBackendPlaceholder` 接入点） | 文档（本节） |
-| D5 | 长任务外置的范围 | 只做**开关 + 降级路径**，不重写导出实现；`defer` 需显式配置外置端点，否则自检发现并回落 `inline` | 重写导出要动 reportlab / python-docx 大量代码，风险远超收益；先把「可切换」建起来 | 本轮直接把导出搬到独立进程（改面大，且当前无吞吐压力证据） | `core/runtime_mode.py`、`services/export`、`routers/documents.py` |
+| D5 | 长任务外置的范围 | **只落「开关 + 契约 + 自检」，不落 202 派发**：`LONG_TASK_MODE=defer` 在没有外置 worker 时**自动回落 `inline`**（见 D5a） | 重写导出要动 reportlab / python-docx 大量代码，风险远超收益；且**没有真实外置 worker 时返回 202 等于「提交了但没人处理」**，比不做更糟 | ①本轮直接把导出搬到独立进程（改面大，无吞吐压力证据）；②本轮就返回 202（无 worker 承接 = 静默丢任务） | `core/runtime_mode.py`、`services/export`（不改） |
 | D6 | 锁冲突观测方式 | 并入既有慢查询聚合（`lock_errors` 字段），不新建指标系统 | `slow_query.py` 已有归一化 + 有界表 + 管理台面板（2026-12-05 落地），复用它成本最低 | 新建 Prometheus 指标（需要额外依赖与采集链路） | `core/slow_query.py`、`core/system_api.py` |
 | D7 | 单例组件清单放哪 | **代码常量**（`runtime_mode.singleton_components()`），不放文档 | 放文档必然漂移；放代码则新增组件时会被 code review 提醒登记（I3） | 写在 ADR / README（漂移后自检漏判） | `core/runtime_mode.py` |
+
+| D5a | `defer` 的可激活条件 | 仅在 **`LONG_TASK_MODE=defer` 且 `LONG_TASK_ENDPOINT` 非空**时 `long_task_mode()` 才返回 `defer`；否则回落 `inline` 并 WARNING。**本轮没有任何代码读这个值去派发任务** —— 它是给下一期的契约占位，激活前必须同时补上派发实现与承接 worker | 防止「配了开关就以为外置了」；也防止本轮落下一条 202 但无人承接的静默失败路径 | 本轮实现 202 派发（无 worker 承接，任务丢失） | `core/runtime_mode.py:long_task_mode` |
+| D5b | 本轮 P2 的交付物 | 观测与契约先行：常量化 `defer` 语义、自检告警、部署示例与文档；**导出 / 导入请求路径零改动** | `inline` 是唯一真跑过的路径，动它就是拿主路径换一个还没人用的能力 | 本轮改 `routers/documents.py` 加 202 分支（无收益、有风险） | `deploy/.env.prod.example`、`docs/DEPLOY_TENCENT.md`、`tests/test_runtime_mode.py` |
 
 门禁：`Proposed` → `Accepted` 前本表不得有「待定」；结论只在本书出现，别处只引用编号。
 
@@ -160,16 +163,16 @@ Related: `src/cndb/cli/main.py`、`src/cndb/app.py`、`src/cndb/core/config.py`�
 
 | 期 | 状态 | 代码落点 | 测试 | 提交 |
 |---|---|---|---|---|
-| P0 | 未开始 | `src/cndb/core/runtime_mode.py`（新增）、`src/cndb/app.py`、`src/cndb/core/config.py` | `tests/test_runtime_mode.py` | `<sha>` |
-| P1 | 未开始 | `src/cndb/core/slow_query.py`、`src/cndb/core/system_api.py`、`frontend/src/pages/admin/AdminPanel.tsx`、`frontend/src/pages/admin/SlowQueriesPage.tsx` | `tests/test_slow_query_registry.py`、`frontend/src/pages/admin/SlowQueriesPage.test.tsx` | `<sha>` |
-| P2 | 未开始 | `src/cndb/core/runtime_mode.py`、`src/cndb/routers/documents.py`（导出 202 分支）、`deploy/.env.prod.example`、`docs/DEPLOY_TENCENT.md` | `tests/test_long_task_mode.py`、`frontend/tests/e2e/critical/export-templates.spec.ts` | `<sha>` |
+| P0 | 已落地 | `src/cndb/core/runtime_mode.py`（新增）、`src/cndb/app.py`、`src/cndb/core/config.py`、`src/cndb/cli/main.py` | `tests/test_runtime_mode.py` | `pending` |
+| P1 | 已落地 | `src/cndb/core/slow_query.py`、`src/cndb/core/database.py`、`src/cndb/core/system_api.py`、`frontend/src/pages/admin/AdminPanel.tsx`、`frontend/src/pages/admin/SlowQueriesPage.tsx` | `tests/test_slow_query_registry.py`、`frontend/src/pages/admin/SlowQueriesPage.test.tsx`、`frontend/src/pages/admin/AdminPanel.test.tsx` | `pending` |
+| P2 | 已落地 | `deploy/.env.prod.example`、`docs/DEPLOY_TENCENT.md`、`src/cndb/core/runtime_mode.py` | `tests/test_runtime_mode.py` | `pending` |
 
 > 状态只取「未开始 / 进行中 / 已落地」。标「已落地」的期必须有代码落点与测试文件；全期落地后由人确认 `Status` 是否改 `Accepted` / `Implemented`。`make adr-check` 会校验本表与代码、测试、CHANGELOG 的对应关系。
 
 ## 交接（会话结束更新）
 
-- 当前阶段：Proposed（等需求确认 + ADR 评审，未写实现代码）
-- 已完成：卡片与 ADR 草案（现状核对 11 条 / 决策 7 条 / 分期 3 期）
-- 下一步：评审通过后按 P0 → P1 → P2 实施；P0 先落 `runtime_mode` 与自检（默认路径零回归，可独立验证）
-- 已知坑：①单例清单必须放代码（D7）；②数据源同步租约**不要**加进清单（它本来就跨进程安全）；③`--reload` 与 `LOCAL_MODE` 恒单 worker，自检不得误拦；④导入的「同表写闸」是进程内的，多 worker 下失效（Context #10），属于 C3 清单必列项；⑤`defer` 模式若没配外置端点必须能自检发现并回落 `inline`
+- 当前阶段：P0/P1/P2 全部落地，等人工确认后把 Status 改为 Accepted / Implemented
+- 已完成：卡片与 ADR；P0（运行时形态判定 + 启动期 WARNING 自检 + `/health/ready` 诊断字段）；P1（写锁冲突单独归类 + 管理台「运行时形态」与「慢查询 → 锁冲突」展示）；P2（部署模板与排障文档 + `defer` 契约占位）
+- 下一步：评审确认后即可改 Status；长任务真正外置（202 派发 + 承接 worker）另立需求
+- 已知坑：⓪**P2 不实现 202 派发**（D5b）：`defer` 目前只是契约占位，激活前必须同时补派发实现与承接 worker，否则会变成「提交了没人处理」；①单例清单必须放代码（D7）；②数据源同步租约**不要**加进清单（它本来就跨进程安全）；③`--reload` 与 `LOCAL_MODE` 恒单 worker，自检不得误拦；④导入的「同表写闸」是进程内的，多 worker 下失效（Context #10），属于 C3 清单必列项；⑤`defer` 模式若没配外置端点必须能自检发现并回落 `inline`
 - 最近一次全绿：`make pre-push` @ `086f257b`（2026-12-05）

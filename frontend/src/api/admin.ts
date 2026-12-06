@@ -10,6 +10,15 @@ export interface AdminSystemInfo {
   data_dir: string
   auth_enabled: boolean
   timezone: string
+  /**
+   * 运行时 worker 数（ADR 0218 P1）。默认 1；多 worker 时进程内缓存 / 限流 /
+   * 后台任务会各自独立（管理台需要能一眼看到，而不是翻启动日志）。
+   */
+  workers?: number
+  /** 单实例语义状态：ok（单 worker）/ degraded（多 worker 未授权）/ forced（已授权） */
+  singleton_state?: 'ok' | 'degraded' | 'forced'
+  /** 长任务处理形态：inline（请求内）| defer（外置） */
+  long_task_mode?: 'inline' | 'defer'
 }
 
 export interface BackupManifest {
@@ -87,6 +96,11 @@ export interface SlowQueryRow {
   avg_ms: number
   max_ms: number
   last_ms: number
+  /**
+   * 该语句形态命中写锁冲突（`database is locked`）的次数（ADR 0218 D6）。
+   * 与 `count` 独立：锁冲突的语句不一定慢，慢语句也不一定被锁。
+   */
+  lock_errors: number
 }
 
 export interface SlowQuerySnapshot {
@@ -95,6 +109,8 @@ export interface SlowQuerySnapshot {
   tracked_statements: number
   /** 语句形态数超上限时的淘汰次数（淘汰后明细消失，但总量仍在） */
   evictions: number
+  /** 累计写锁冲突次数（多 worker / 多进程部署的主要症状，ADR 0218 D6） */
+  total_lock_errors: number
   top: SlowQueryRow[]
 }
 

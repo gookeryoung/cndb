@@ -162,3 +162,127 @@ class TestAdminEndpoint:
         res = client.get("/api/v1/admin/slow-queries?limit=999", headers=superuser_headers)
         assert res.status_code == 200
         assert len(res.json()["top"]) <= 50
+
+
+class TestLockErrors:
+    """写锁冲突单独归类（ADR 0218 D6）.
+
+    判据：锁冲突与「语句慢」是两码事 —— 混在一起会把排查方向带偏
+    （看到短 UPDATE 排在 Top-N 榜首，误判成 SQL 写法问题，实际是写锁排队）。
+    """
+
+    def test_lock_errors_counted_separately_from_slow_queries(self) -> None:
+        registry = SlowQueryRegistry()
+        registry.record("UPDATE t SET v = 1 WHERE id = 2", 0.4)
+        registry.record_lock_error("UPDATE t SET v = 1 WHERE id = 2")
+        registry.record_lock_error("UPDATE t SET v = 1 WHERE id = 2")
+
+        snapshot = registry.snapshot(10)
+        assert snapshot["total_slow_queries"] == 1
+        assert snapshot["total_lock_errors"] == 2
+
+    def test_lock_errors_attach_to_statement_form(self) -> None:
+        """按语句形态聚合：不同字面量必须落到同一条目。"""
+        registry = SlowQueryRegistry()
+        registry.record_lock_error("UPDATE t SET v = 1 WHERE id = 2")
+        registry.record_lock_error("UPDATE t SET v = 9 WHERE id = 77")
+
+        top = registry.top(10)
+        assert len(top) == 1
+        assert top[0]["lock_errors"] == 2
+        # 锁冲突不冒充慢查询次数
+        assert top[0]["count"] == 0
+
+    def test_lock_errors_do_not_change_top_n_ordering(self) -> None:
+        """锁冲突不进排序键：短事务等锁再多，也不能把真慢 SQL 挤下去。"""
+        registry = SlowQueryRegistry()
+        registry.record("SELECT slow_one FROM a", 2.0)
+        for _ in range(50):
+            registry.record_lock_error("UPDATE tiny SET v = 1 WHERE id = 2")
+
+        top = registry.top(10)
+        assert top[0]["statement"] == "SELECT slow_one FROM a"
+
+    def test_lock_error_creates_entry_without_slow_count(self) -> None:
+        registry = SlowQueryRegistry()
+        registry.record_lock_error("INSERT INTO t (a) VALUES (1)")
+        snapshot = registry.snapshot(10)
+        assert snapshot["total_slow_queries"] == 0
+        assert snapshot["total_lock_errors"] == 1
+        assert snapshot["top"][0]["lock_errors"] == 1
+
+    def test_reset_clears_lock_errors(self) -> None:
+        registry = SlowQueryRegistry()
+        registry.record_lock_error("UPDATE t SET v = 1")
+        registry.reset()
+        assert registry.snapshot(10)["total_lock_errors"] == 0
+
+
+class TestLockErrorDetection:
+    """引擎事件层的锁冲突识别（ADR 0218 D6）.
+
+    走 :func:`_record_lock_conflicts` 的真实判定分支，含三类不应计数的输入：
+    非锁异常、空语句、大小写 / 包装差异。
+    """
+
+    @staticmethod
+    def _fake_context(message: str, statement: str = "UPDATE t SET v = 1") -> object:
+        from types import SimpleNamespace
+
+        return SimpleNamespace(
+            original_exception=RuntimeError(message),
+            statement=statement,
+        )
+
+    def test_database_is_locked_is_counted(self) -> None:
+        from cndb.core.database import _record_lock_conflicts
+        from cndb.core.slow_query import slow_queries
+
+        slow_queries.reset()
+        _record_lock_conflicts(self._fake_context("(sqlite3.OperationalError) database is locked"))
+        assert slow_queries.snapshot(10)["total_lock_errors"] == 1
+
+    def test_message_match_is_case_insensitive(self) -> None:
+        from cndb.core.database import _record_lock_conflicts
+        from cndb.core.slow_query import slow_queries
+
+        slow_queries.reset()
+        _record_lock_conflicts(self._fake_context("Database Is Locked"))
+        assert slow_queries.snapshot(10)["total_lock_errors"] == 1
+
+    def test_other_errors_are_ignored(self) -> None:
+        from cndb.core.database import _record_lock_conflicts
+        from cndb.core.slow_query import slow_queries
+
+        slow_queries.reset()
+        _record_lock_conflicts(self._fake_context("no such table: t"))
+        _record_lock_conflicts(self._fake_context("UNIQUE constraint failed"))
+        assert slow_queries.snapshot(10)["total_lock_errors"] == 0
+
+    def test_missing_exception_is_ignored(self) -> None:
+        from types import SimpleNamespace
+
+        from cndb.core.database import _record_lock_conflicts
+
+        _record_lock_conflicts(SimpleNamespace(original_exception=None, statement="SELECT 1"))
+
+    def test_empty_statement_is_ignored(self) -> None:
+        """没有语句形态就没法归集，计数会变成无信息的总量。"""
+        from cndb.core.database import _record_lock_conflicts
+        from cndb.core.slow_query import slow_queries
+
+        slow_queries.reset()
+        _record_lock_conflicts(self._fake_context("database is locked", statement=""))
+        assert slow_queries.snapshot(10)["total_lock_errors"] == 0
+
+    def test_snapshot_exposes_total_lock_errors(self, client, superuser_headers) -> None:
+        """管理台读的端点必须带上该字段（否则前端无从展示）。"""
+        from cndb.core.slow_query import slow_queries
+
+        slow_queries.reset()
+        slow_queries.record_lock_error("UPDATE t SET v = 1 WHERE id = 2")
+        res = client.get("/api/v1/admin/slow-queries?limit=5", headers=superuser_headers)
+        assert res.status_code == 200, res.text
+        body = res.json()
+        assert body["total_lock_errors"] == 1
+        assert body["top"][0]["lock_errors"] == 1

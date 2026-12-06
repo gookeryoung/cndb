@@ -13,7 +13,7 @@ import { useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import {
   Card, Descriptions, Button, Switch, Upload, Alert, App as AntApp, Progress,
-  Typography, Space, Popconfirm, Tag, Result, Select,
+  Typography, Space, Popconfirm, Tag, Result, Select, Tooltip,
 } from 'antd'
 import {
   DatabaseOutlined, CloudDownloadOutlined,
@@ -411,6 +411,30 @@ export default function AdminPanel() {
               {info.auth_enabled ? <Tag color="green">已启用</Tag> : <Tag>未启用（开放访问）</Tag>}
             </Descriptions.Item>
             <Descriptions.Item label="时区">{info.timezone}</Descriptions.Item>
+            {/* 运行时形态（ADR 0218 P1）：多 worker 会让进程内缓存 / 限流 / 后台任务
+                各自独立（限流阈值实际 ×N、后台任务重复执行）。这类降级没有报错，
+                只能靠这里显式提示，否则运维无从察觉。 */}
+            <Descriptions.Item label="运行时">
+              <Space size={4} wrap>
+                <Tag data-testid="admin-runtime-workers">workers={info.workers ?? 1}</Tag>
+                {info.singleton_state === 'forced' ? (
+                  <Tooltip title="已显式授权多 worker（CNDB_ALLOW_MULTI_WORKER=1）。进程内缓存命中率约 1/N、限流阈值实际 ×N、后台任务会 N 份并发">
+                    <Tag color="orange" data-testid="admin-runtime-state">多 worker（已授权）</Tag>
+                  </Tooltip>
+                ) : info.singleton_state === 'degraded' ? (
+                  <Tooltip title="检测到多 worker 但未设置 CNDB_ALLOW_MULTI_WORKER=1：进程内状态已降级，请确认这是否是想要的形态">
+                    <Tag color="red" data-testid="admin-runtime-state">多 worker（未授权）</Tag>
+                  </Tooltip>
+                ) : (
+                  <Tag color="green" data-testid="admin-runtime-state">单 worker</Tag>
+                )}
+                {info.long_task_mode === 'defer' && (
+                  <Tooltip title="长任务（导出 / 导入）已外置到独立 worker 执行">
+                    <Tag color="blue" data-testid="admin-runtime-long-task">长任务外置</Tag>
+                  </Tooltip>
+                )}
+              </Space>
+            </Descriptions.Item>
           </Descriptions>
         )}
       </Card>

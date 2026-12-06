@@ -356,3 +356,34 @@ def test_plan_frontend_direct_uses_test_files_verbatim() -> None:
 
 def test_plan_frontend_direct_without_ts_files_is_none() -> None:
     assert verify_changed.plan_frontend_direct(["frontend/package.json"]) is None
+
+
+# ── cov_changed.py: omit 与全量门禁同源 ─────────────────────────────────
+
+
+def test_cov_changed_honours_coverage_omit_list() -> None:
+    """`cli/main.py` 在 pyproject 的 omit 里（依赖真实环境），全量门禁从不测它。
+
+    若 cov-changed 不读这份 omit，**任何一次改 CLI 入口都会被报成覆盖率回归**
+    —— 2026-12-05 改 `serve` 的 worker 推导时踩到过：明明补了 5 个用例，
+    仍显示「not imported by any test」。
+    """
+    changed = ["src/cndb/cli/main.py", "src/cndb/core/runtime_mode.py"]
+    assert cov_changed.changed_sources(changed) == ["src/cndb/core/runtime_mode.py"]
+
+
+def test_cov_changed_omit_matches_pyproject() -> None:
+    """omit 只有一个来源（pyproject.toml），脚本里不许硬编码副本。"""
+    patterns = cov_changed.omitted_patterns()
+    assert "src/cndb/cli/main.py" in patterns
+    # 目录级 glob 也要能命中（seed/** 这类入口）
+    assert cov_changed.is_omitted("src/cndb/cli/seed/basic.py", patterns)
+    assert not cov_changed.is_omitted("src/cndb/core/runtime_mode.py", patterns)
+
+
+def test_cov_changed_reports_skipped_omitted_files(capsys: pytest.CaptureFixture[str]) -> None:
+    """跳过必须**可见**：静默跳过会让人以为文件被覆盖到了。"""
+    code = cov_changed.main(["--dry-run"])
+    out = capsys.readouterr().out
+    assert code == 0
+    assert "skipped" in out or "no changed source file" in out

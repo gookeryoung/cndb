@@ -146,8 +146,8 @@ def _serve_args(**kw) -> argparse.Namespace:
     return argparse.Namespace(
         host=kw.get("host"),
         port=8000,
-        reload=False,
-        workers=1,
+        reload=kw.get("reload", False),
+        workers=kw.get("workers", 1),
         local=kw.get("local", False),
     )
 
@@ -223,3 +223,80 @@ class TestCliServiceLocal:
 
         with pytest.raises(ValueError, match="单机模式"):
             svc.enable("0.0.0.0", 8000, local=True)
+
+
+class TestCliServeWorkers:
+    """`serve` 的 worker 数推导与运行时形态写入（ADR 0218 P0）.
+
+    规则：`--reload` 与单机模式恒为 1（前者靠子进程重启、后者免登录只绑回环，
+    都不该多开），其余按 `--workers` 透传。实际值要写进运行时形态，
+    因为 `uvicorn --workers` spawn 出来的子进程读不到父进程的模块级状态，
+    只能靠环境变量传递（否则子进程的自检会误以为自己是单 worker）。
+    """
+
+    def test_workers_passed_through_when_network_mode(self, monkeypatch, patched_uvicorn):
+        monkeypatch.setattr(settings, "LOCAL_MODE", False)
+        from cndb.cli import main as cli_main
+        from cndb.core.runtime_mode import WORKERS_ENV, reset_worker_count, worker_count
+
+        try:
+            cli_main.serve(_serve_args(workers=4, local=False))
+            assert patched_uvicorn["workers"] == 4
+            assert worker_count() == 4
+            assert __import__("os").environ[WORKERS_ENV] == "4"
+        finally:
+            reset_worker_count()
+
+    def test_reload_forces_single_worker(self, monkeypatch, patched_uvicorn):
+        """`--reload` 靠 uvicorn 自己起子进程重启，不能再乘 workers。"""
+        monkeypatch.setattr(settings, "LOCAL_MODE", False)
+        from cndb.cli import main as cli_main
+        from cndb.core.runtime_mode import reset_worker_count, worker_count
+
+        try:
+            cli_main.serve(argparse.Namespace(host=None, port=8000, reload=True, workers=8, local=False))
+            assert patched_uvicorn["workers"] == 1
+            assert worker_count() == 1
+        finally:
+            reset_worker_count()
+
+    def test_local_mode_forces_single_worker(self, local_mode, patched_uvicorn):
+        """单机模式免登录 + 只绑回环，多 worker 没有任何收益。"""
+        from cndb.cli import main as cli_main
+        from cndb.core.runtime_mode import reset_worker_count, worker_count
+
+        try:
+            cli_main.serve(_serve_args(workers=4, local=True))
+            assert patched_uvicorn["workers"] == 1
+            assert worker_count() == 1
+        finally:
+            reset_worker_count()
+
+    def test_zero_workers_is_clamped_to_one(self, monkeypatch, patched_uvicorn):
+        monkeypatch.setattr(settings, "LOCAL_MODE", False)
+        from cndb.cli import main as cli_main
+        from cndb.core.runtime_mode import reset_worker_count
+
+        try:
+            cli_main.serve(_serve_args(workers=0, local=False))
+            assert patched_uvicorn["workers"] == 1
+        finally:
+            reset_worker_count()
+
+    def test_multi_worker_self_check_does_not_block_startup(self, monkeypatch, patched_uvicorn, caplog):
+        """评审结论（ADR 0218 D3）：多 worker 只 WARNING，**不阻断启动**。"""
+        import logging
+
+        monkeypatch.setattr(settings, "LOCAL_MODE", False)
+        monkeypatch.setattr(settings, "ALLOW_MULTI_WORKER", False)
+        from cndb.cli import main as cli_main
+        from cndb.core.runtime_mode import reset_worker_count
+
+        try:
+            with caplog.at_level(logging.WARNING, logger="cndb.core.runtime_mode"):
+                cli_main.serve(_serve_args(workers=3, local=False))
+            # 没有抛异常 = 起了；日志里能看到误操作提示
+            assert patched_uvicorn["workers"] == 3
+            assert any("CNDB_ALLOW_MULTI_WORKER" in r.getMessage() for r in caplog.records)
+        finally:
+            reset_worker_count()

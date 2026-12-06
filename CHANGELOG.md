@@ -3,6 +3,9 @@
 遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
 ## [未发布]
+### feat
+- ADR 0218 P0/P1/P2 落地：新增运行时形态判定与启动期自检（多 worker 只 WARNING 不阻断，显式 `CNDB_ALLOW_MULTI_WORKER=1` 才视为授权）、`/api/health/ready` 与 `/admin/info` 暴露 workers/singleton_state、慢查询新增写锁冲突单独归类（不计入 Top-N 排序）、管理台「系统信息 → 运行时」与「慢查询 → 锁冲突」展示、部署模板与「要不要开多 worker」排障文档。长任务 `defer` 仅为契约占位，未接线（ADR D5b）。
+
 ### 文档
 - ADR 0218（并发模型）立项草案：默认保持单 worker，多 worker 需 `CNDB_ALLOW_MULTI_WORKER` 显式授权 + 启动期自检（缓存 / 限流 / 线程登记 / 单表写闸四类单例组件）；长任务外置只落开关与降级；锁冲突并入慢查询聚合。同时回填 0216 P3 的提交 sha。
 
@@ -20,6 +23,7 @@
 - CI 新增依赖漏洞审计 job（`pip-audit`，判据为「不新增」+ 白名单）；E2E 加 `--fail-on-flaky-tests`，把「首次失败、重试才过」暴露出来而不是自动变绿。`make audit-deps` 可本地复跑。
 
 ### 修复
+- 修 `make cov-changed` 的工具缺陷：它没有读取 `pyproject.toml` 的 `[tool.coverage.run].omit`，导致任何一次改 `cli/main.py` 都被误报「not imported by any test」（明明补了用例仍红）。改为与全量门禁同源读取 omit，并显式打印被跳过的文件。
 - 专项排查「表单初始化 effect 依赖查询结果」这一 flaky 根因模式：工作区设置页与「个人设置 → 用户资料」「大模型设置」三处回填 effect 改为按 id / 首次收敛（invalidate 重取数据不再把用户未保存的输入冲掉），并补行为守卫测试。
 - 修复数据同步抽屉的保存被表单重置打断：初始化 effect 的依赖里带 `providers`，保存后 invalidation 引发 providers 重新取数 → effect 重跑 → 表单被重置成默认任务名、按钮卡在 loading、列表不出现新任务（2026-12-05 CI e2e 首跑必红）。改为 ref 守卫「本次打开只初始化一次」，providers 晚到仅在用户未填写时补默认 provider。
 - 依赖审计白名单收口：`certifi` 定向抬到 2026.11.20、`pyasn1` 抬到 0.6.5（显式下限 pin，避免整链 upgrade 把 sqlalchemy 顶到 Windows 不存在的 2.1.x），白名单由 61 条降到 56 条。

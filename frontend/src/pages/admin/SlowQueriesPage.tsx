@@ -7,7 +7,9 @@
  * 三个刻意的设计：
  * 1. **只在超阈值时累加**（`SLOW_QUERY_MS`），所以这里为空是**好事**，空态文案要说清；
  * 2. 语句已归一化（字面量抹成 `?`），同类语句聚成一格，不会每行数据一条；
- * 3. 明细表形态（语句形态被淘汰后总量仍在），所以顶部保留「累计/总耗时/形态数」三项。
+ * 3. 明细表形态（语句形态被淘汰后总量仍在），所以顶部保留「累计/总耗时/形态数」三项；
+ * 4. **写锁冲突单独一列**（ADR 0218 D6）：`database is locked` 与「语句本身慢」是两码事，
+ *    混在一张表里会让人把短 UPDATE 当成 SQL 写法问题，实际是写锁排队。
  */
 import { useState } from 'react'
 import { Alert, Button, Card, Empty, Space, Statistic, Table, Tag, Tooltip, Typography } from 'antd'
@@ -51,6 +53,18 @@ export default function SlowQueriesPage() {
     { title: '平均', dataIndex: 'avg_ms', width: 100, render: fmtMs },
     { title: '最大', dataIndex: 'max_ms', width: 100, render: fmtMs },
     { title: '最近一次', dataIndex: 'last_ms', width: 110, render: fmtMs },
+    {
+      title: (
+        <Tooltip title="命中 SQLite 写锁冲突（database is locked）的次数；与「慢」独立，多 worker / 多进程部署时升高">
+          <span>锁冲突</span>
+        </Tooltip>
+      ),
+      dataIndex: 'lock_errors',
+      width: 90,
+      render: (value: number) => (value > 0
+        ? <Tag color="orange" data-testid="slow-query-lock-errors">{value}</Tag>
+        : <Text type="secondary">0</Text>),
+    },
   ]
 
   return (
@@ -78,6 +92,17 @@ export default function SlowQueriesPage() {
         <Statistic title="累计慢查询" value={data?.total_slow_queries ?? 0} suffix="次" />
         <Statistic title="累计耗时" value={fmtMs(data?.total_slow_ms ?? 0)} />
         <Statistic title="跟踪的语句形态" value={data?.tracked_statements ?? 0} suffix="条" />
+        {(data?.total_lock_errors ?? 0) > 0 && (
+          <Tooltip title="SQLite 写锁排队次数。持续 >0 说明写并发超过单进程能承受的量：先看是否开了多 worker，再看写事务是否过长">
+            <Statistic
+              title={<span style={{ color: '#d46b08' }}>写锁冲突</span>}
+              value={data?.total_lock_errors ?? 0}
+              suffix="次"
+              valueStyle={{ color: '#d46b08' }}
+              data-testid="slow-query-total-lock-errors"
+            />
+          </Tooltip>
+        )}
         {(data?.evictions ?? 0) > 0 && (
           <Tooltip title="语句形态超过上限时按 LRU 淘汰；明细消失但总量统计仍保留">
             <Statistic title="已淘汰形态" value={data?.evictions ?? 0} suffix="次" />

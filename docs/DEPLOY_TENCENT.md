@@ -692,6 +692,43 @@ curl -v http://127.0.0.1:8000/api/health # 绕过外网定位问题
 | 日志刷 `no such column` | schema 漂移。应用启动时会自愈补列；若持续报错，备份后重建库                         |
 | 附件 404               | 卷挂载异常，`docker volume inspect cndb-data` 确认 Mountpoint 有数据 |
 
+### 性能不够：要不要开多 worker（ADR 0218）
+
+**先别急着开。** 默认单 worker 是有原因的：进程内缓存、限流滑窗、后台线程登记表、
+导入的「同表写闸」都只在单进程里成立。多 worker 下它们各自独立，故障形态是
+「没有报错，但行为不对」：
+
+| 降级项 | 多 worker 下的表现 |
+|---|---|
+| 进程内缓存 | 命中率约 1/N，写后读到旧值的窗口变大（仍有 TTL 兜底） |
+| 限流滑窗 | 各算各的，**实际阈值 ×N**，防爆破 / 防刷实际失效 |
+| 后台线程 | 同一任务 N 份并发（存储快照、FTS 校验、帮助图示会重复写库） |
+| 导入同表写闸 | 跨进程失效，同表并发导入不再互斥 |
+
+**先按这个顺序确认瓶颈**（大多时候瓶颈不在 worker 数）：
+
+```bash
+# 1. 慢 SQL 在哪（管理台「慢查询」面板同步可见）
+curl -s -H "Authorization: Bearer $TOKEN"   'http://127.0.0.1:8000/api/v1/admin/slow-queries?limit=20' | jq '.top[] | {statement, count, max_ms, lock_errors}'
+
+# 2. 缓存命中率（低 = 反复走库，加 worker 只会更差）
+curl -s -H "Authorization: Bearer $TOKEN"   'http://127.0.0.1:8000/api/v1/admin/cache/stats' | jq
+
+# 3. 是否真有写锁排队（>0 说明写并发已经超了，加 worker 会加重）
+curl -s -H "Authorization: Bearer $TOKEN"   'http://127.0.0.1:8000/api/v1/admin/slow-queries' | jq '.total_lock_errors'
+```
+
+**确认要用多 worker 时**，三处必须同时改，缺一不可：
+
+1. 启动命令加 `--workers N`（`deploy/docker-compose.prod.yml` 的 command）；
+2. `.env` 设 `CNDB_ALLOW_MULTI_WORKER=1`（只改 1 不改 2 时，启动日志会明确说这是误操作）；
+3. 管理台「系统信息 → 运行时」核对标签变成橙色「多 worker（已授权）」，红色是未授权。
+
+启动日志与管理台都会列出被降级的组件清单。**回退只需去掉这两个改动**，不涉及数据迁移。
+
+> 长任务外置（`CNDB_LONG_TASK_MODE=defer`）当前**仅为契约占位，未接线**：
+> 即使配了也不会真的把导出 / 导入派发到外部 worker，请求仍在进程内执行。
+
 ### 反向代理起不来 / 80·443 打不开
 
 ```bash

@@ -12,6 +12,14 @@
 - 对外暴露 Top-N（按总耗时）与总量指标，供 ``/api/health/ready`` 之外的诊断端点读取；
 - 统计本身要极便宜：只在**超过阈值**的语句上累加，正常查询零开销。
 
+**写锁冲突单独归类**（ADR 0218 D6）：SQLite 多 worker / 多进程下 ``database is locked``
+会随并发写入升高而变多，但它与「语句本身慢」是两码事 —— 混在 Top-N 里会让排查方向跑偏
+（看到 ``UPDATE ...`` 排在榜首，误以为是 SQL 写法问题，实际是写锁排队）。因此：
+
+- 锁冲突**单独计数**（:attr:`SlowQueryRegistry.total_lock_errors`），并按语句形态记到
+  同一条目的 ``lock_errors`` 字段上，便于「这条语句既慢又被锁」一眼看出；
+- 锁冲突**不参与** Top-N 排序（排序仍按耗时），避免短事务的等待把真正的慢 SQL 挤下去。
+
 为什么不做全量统计（所有语句都计数）：那会给每条 SQL 加两次字典操作，而真正的排障信号
 只在高耗时语句里；全量计数还会让「快但高频」的语句长期占据 Top-N，掩盖真实慢点。
 """
@@ -59,6 +67,9 @@ class QueryStats:
     max_seconds: float = 0.0
     last_seconds: float = 0.0
     last_seen: float = field(default_factory=time.monotonic)
+    #: 该语句形态命中 ``database is locked`` 的次数（ADR 0218 D6）。
+    #: 与 ``count``（慢查询次数）独立：锁冲突的语句不一定慢，慢语句也不一定被锁。
+    lock_errors: int = 0
 
     @property
     def avg_seconds(self) -> float:
@@ -72,6 +83,7 @@ class QueryStats:
             "avg_ms": round(self.avg_seconds * 1000, 1),
             "max_ms": round(self.max_seconds * 1000, 1),
             "last_ms": round(self.last_seconds * 1000, 1),
+            "lock_errors": self.lock_errors,
         }
 
 
@@ -93,17 +105,24 @@ class SlowQueryRegistry:
         self.total_slow = 0
         self.total_seconds = 0.0
         self.evictions = 0
+        #: 累计写锁冲突（``database is locked``）次数，ADR 0218 D6
+        self.total_lock_errors = 0
+
+    def _entry_for(self, key: str) -> QueryStats:
+        """取（或新建）某语句形态的统计条目；调用方必须已持锁."""
+        stats = self._entries.get(key)
+        if stats is None:
+            if len(self._entries) >= self._entries.maxsize:
+                self.evictions += 1
+            stats = QueryStats(statement=key)
+            self._entries[key] = stats
+        return stats
 
     def record(self, statement: str, elapsed: float) -> None:
         """记录一次超阈值的 SQL（只在慢查询路径调用，正常查询零开销）."""
         key = normalize_statement(statement)
         with self._lock:
-            stats = self._entries.get(key)
-            if stats is None:
-                if len(self._entries) >= self._entries.maxsize:
-                    self.evictions += 1
-                stats = QueryStats(statement=key)
-                self._entries[key] = stats
+            stats = self._entry_for(key)
             stats.count += 1
             stats.total_seconds += elapsed
             stats.last_seconds = elapsed
@@ -111,6 +130,19 @@ class SlowQueryRegistry:
             stats.max_seconds = max(stats.max_seconds, elapsed)
             self.total_slow += 1
             self.total_seconds += elapsed
+
+    def record_lock_error(self, statement: str) -> None:
+        """记录一次写锁冲突（``database is locked``，ADR 0218 D6）.
+
+        与 :meth:`record` 分开统计：锁冲突的语句**不一定慢**（短 UPDATE 等锁也可能
+        超过阈值），慢语句**不一定被锁**。混在一起会让 Top-N 的排查方向跑偏。
+        不计入 ``total_slow`` / ``total_seconds``，也不影响 Top-N 排序。
+        """
+        key = normalize_statement(statement)
+        with self._lock:
+            stats = self._entry_for(key)
+            stats.lock_errors += 1
+            self.total_lock_errors += 1
 
     def top(self, limit: int = 10, *, order: str = "total") -> list[dict[str, object]]:
         """按总耗时（默认）或最大值取 Top-N."""
@@ -127,17 +159,24 @@ class SlowQueryRegistry:
             total_slow = self.total_slow
             total_seconds = self.total_seconds
             evictions = self.evictions
+            total_lock_errors = self.total_lock_errors
         return {
             "total_slow_queries": total_slow,
             "total_slow_ms": round(total_seconds * 1000, 1),
             "tracked_statements": tracked,
             "evictions": evictions,
+            # ADR 0218 D6：写锁冲突单独可读（多 worker / 多进程部署的主要症状）
+            "total_lock_errors": total_lock_errors,
             "top": self.top(limit),
         }
 
     def reset(self) -> None:  # pragma: no cover - 测试 / 运维重启用
         with self._lock:
             self._entries.clear()
+            self.total_slow = 0
+            self.total_seconds = 0.0
+            self.evictions = 0
+            self.total_lock_errors = 0
             self.total_slow = 0
             self.total_seconds = 0.0
             self.evictions = 0

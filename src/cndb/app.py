@@ -46,6 +46,16 @@ async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
     确保 schema 处于最新版本。首次运行的全新数据库会自动 create_all。
     迁移失败时给出可操作指引（备份恢复/重建），而非裸 traceback。
     """
+    # 运行时形态自检（ADR 0218 D3）：多 worker / defer 长任务模式的代价必须
+    # 在启动日志里可见。**不阻断启动**（评审结论），但会 WARNING 并在
+    # /api/health/ready 暴露 singleton_state 供运维核对。
+    try:
+        from cndb.core.runtime_mode import check_runtime_safety
+
+        check_runtime_safety()
+    except Exception:
+        logger.warning("运行时形态自检失败（忽略，按默认单 worker 运行）", exc_info=True)
+
     try:
         ensure_db_migrated()
     except Exception as exc:
@@ -217,6 +227,14 @@ def health_ready() -> JSONResponse:
     from cndb.core.database import db_readiness
 
     snapshot = db_readiness()
+    # 运行时形态（ADR 0218 P0）：workers / singleton_state 只作诊断，
+    # **不参与就绪判定** —— 多 worker 是「受限」而不是「不健康」。
+    try:
+        from cndb.core.runtime_mode import singleton_state, worker_count
+
+        snapshot = {**snapshot, "workers": worker_count(), "singleton_state": singleton_state()}
+    except Exception:  # pragma: no cover - 诊断字段失败不影响就绪
+        logger.debug("读取运行时形态失败", exc_info=True)
     if not snapshot["db"]:
         return JSONResponse(
             status_code=503,
