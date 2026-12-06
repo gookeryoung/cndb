@@ -79,9 +79,30 @@ Related: `src/cndb/app.py`、`frontend/scene-app/vite.config.ts`、`frontend/src
 
 **(a) 的前提**：`SCENE_APP_PATH` 仍是 `/scene/index.html`（I3 不变）。宿主 iframe 加载 HTML，HTML 内部引用带 hash 的 JS —— 路径稳定性由 HTML 承担。
 
-### 4. API 变更
+### 4. `/scene/` 的压缩协商（实施期发现的第二个遗漏）
 
-无端点变更，只有响应头变化。
+实测发现比缓存更严重的问题：**`/scene/*` 压根没有被压缩**。
+
+- br 客户端能命中 `BrotliStaticMiddleware` 的 `.br` 产物（362 KiB）；
+- **gzip 客户端拿到 1371 KiB 裸文件** —— 因为 `/scene/` 走 SPA fallback 的
+  `FileResponse`，而 `_spa_fallback` 是 `BaseHTTPMiddleware` 直接 `return`，
+  **不经过 `call_next`**，绕过了内层的协商式压缩。
+
+修法（D7）：在 `_spa_fallback` 的 `FileResponse` 分支里显式做 gzip 回退
+（`_accepts_gzip_only` + `_gzip_unless_small`），并把 `BrotliStaticMiddleware`
+的前缀扩展到 `/scene/`。
+
+实测三条路径：
+
+| 客户端 | Content-Encoding | 传输量 |
+|---|---|---|
+| `br` | `br` | **362 KiB** |
+| `gzip` | `gzip` | 457 KiB |
+| `identity`（明确不压缩） | 无 | 1371 KiB（符合语义） |
+
+### 5. API 变更
+
+无端点变更，只有响应头与编码变化。
 
 ### 5. 边界与例外
 
@@ -125,6 +146,7 @@ Related: `src/cndb/app.py`、`frontend/scene-app/vite.config.ts`、`frontend/src
 | D4 | 是否拆 Excalidraw 引擎 chunk | **不** | 拆包要改 Excalidraw 的打包方式，风险高于收益；带 hash 后引擎也能被缓存，收益已拿到 | 拆引擎（收益边际，风险实在） | — |
 | D5 | 是否清 mermaid 家族死重 | **不**（记录） | 按需 chunk 不加载不耗流量，只占镜像体积 | 本轮清理（与加载速度无关） | — |
 | D6 | 服务方式 | 维持 `FileResponse` | 与 SPA fallback 同一路径，便于统一加头 | — | `app.py` |
+| D7 | `/scene/` 压缩 | 在 `_spa_fallback` 内显式 gzip 回退 + 扩展 `BrotliStaticMiddleware` 前缀 | 实测 gzip 客户端拿到 1371 KiB 裸文件；`BaseHTTPMiddleware` 直接 return 会绕过内层压缩，属结构性缺陷，只能在返回处补 | 把 `/scene/` 从 `excluded_paths` 移除就够（实测无效：绕过的不是这一层） | `app.py`、`core/brotli_static.py` |
 
 ## Consequences
 
@@ -157,8 +179,8 @@ Related: `src/cndb/app.py`、`frontend/scene-app/vite.config.ts`、`frontend/src
 ## 交接
 
 - 当前阶段：P0/P1 已落地，Status=Implemented；P2（`chunk-subset-shared` 是否每次加载）待浏览器实测
-- 已完成：P0 分层缓存（`scene_cache_control`）+ P1 入口 JS 带 hash（`entryFileNames: assets/[name]-[hash].js`）+ 门禁脚本改为从 `index.html` 解析入口 + 15 条单测
+- 已完成：P0 分层缓存（`scene_cache_control`）+ **P0b `/scene/` 压缩协商**（gzip 客户端此前拿 1371 KiB 裸文件）+ P1 入口 JS 带 hash（`entryFileNames: assets/[name]-[hash].js`）+ 门禁脚本改为从 `index.html` 解析入口 + 15 条单测
 - 下一步：在浏览器 Network 面板确认 `chunk-subset-shared.chunk-*.js`（br 591 KiB）是否每次编辑都会加载。若是，则它比入口 JS 更大，应另立需求处理（延迟到首次用到「自定义字体」时再加载）
 - 待确认：P2（`chunk-subset-shared` 591 KiB br 是否每次加载）需在浏览器 Network 面板实测，不能猜
-- 已知坑：①`index.html` **绝不能**长缓存（否则发版后跑旧引擎）；②`index.js` 固定名时也不能长缓存；③改 `entryFileNames` 后体积门禁脚本会找不到入口，必须同步改；④`.br` 预压缩按扩展名遍历，改名后自动覆盖，无需改脚本
+- 已知坑：①`index.html` **绝不能**长缓存（否则发版后跑旧引擎）；②`index.js` 固定名时也不能长缓存；③改 `entryFileNames` 后体积门禁脚本会找不到入口，必须同步改；④`.br` 预压缩按扩展名遍历，改名后自动覆盖，无需改脚本；⑤**`BaseHTTPMiddleware` 里直接 `return FileResponse` 会绕过内层压缩** —— `/scene/` 的 gzip 回退必须写在返回处，改中间件层级无效
 - 最近一次全绿：`make pre-push` @ `c8dd0078`（2026-12-06）

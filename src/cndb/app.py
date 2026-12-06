@@ -214,7 +214,16 @@ app.add_middleware(
 # - 1 KiB 以下小响应与已压缩格式（图片 / 字体 / pdf / zip）不压缩；
 # - `/assets/` 交给 BrotliStaticMiddleware（构建期已预压缩 q11），这里跳过，
 #   避免预压缩产物再被 gzip 一层。
-app.add_middleware(NegotiatedCompressionMiddleware, minimum_size=1024, excluded_paths=("/assets/",))
+# - **`/scene/` 不能排除**（2026-12-06 实测）：它没有独立 StaticFiles 挂载，
+#   走 SPA fallback 的 FileResponse。若排除在此，既不压缩、预压缩中间件又只在
+#   客户端接受 br 时才生效 —— 结果是 gzip 客户端拿到 **1371 KiB 裸文件**。
+#   这里的中间件已能识别「响应带 Content-Encoding 就透传」，所以 `br` 产物不会被
+#   二次压缩，其余自然回落 gzip。
+app.add_middleware(
+    NegotiatedCompressionMiddleware,
+    minimum_size=1024,
+    excluded_paths=("/assets/",),
+)
 
 # 静态资源 Brotli 预压缩（ADR 0220 P1）：比压缩中间件**更内层**，先于压缩判定
 # `/assets/*` 是否有 `.br` 变体。加在压缩之后 = 更内层，因为 Starlette 的
@@ -371,6 +380,38 @@ def scene_cache_control(path: str) -> str | None:
     return "no-cache"
 
 
+def _accepts_gzip_only(request: Request) -> bool:
+    """客户端接受 gzip 但不接受 br（需要走 gzip 回退）."""
+    from cndb.core.compression import pick_encoding
+
+    accept = request.headers.get("accept-encoding", "")
+    return pick_encoding(accept) == "gzip"
+
+
+def _gzip_unless_small(fp: Path, minimum: int = 1024) -> bytes | None:
+    """把文件 gzip 后返回；太小或已压缩格式返回 ``None``（交给原样响应）."""
+    import gzip
+
+    from cndb.core.compression import is_precompressed_format
+
+    if is_precompressed_format(str(fp), None):
+        return None
+    try:
+        raw = fp.read_bytes()
+    except OSError:
+        return None
+    if len(raw) < minimum:
+        return None
+    return gzip.compress(raw, compresslevel=6)
+
+
+def _guess_media_type(fp: Path) -> str:
+    import mimetypes
+
+    guessed, _ = mimetypes.guess_type(str(fp))
+    return guessed or "application/octet-stream"
+
+
 def should_spa_fallback(path: str, accept_header: str) -> bool:
     """判断是否应该对 404 请求回退 index.html.
 
@@ -440,8 +481,22 @@ if _SPA_READY:  # pragma: no cover - 需要前端构建产物
             # 白板子应用（/scene/**）在这里补缓存头（ADR 0224）：它没有独立挂载，
             # 也就不会被上面的 /assets/ 分支覆盖，此前一个头都不带。
             scene_cache = scene_cache_control(path)
-            if scene_cache:
-                return FileResponse(str(fp), headers={"Cache-Control": scene_cache})
+            headers = {"Cache-Control": scene_cache} if scene_cache else None
+            # **压缩回退在 /scene/ 上不生效**（2026-12-06 实测）：本中间件是
+            # `BaseHTTPMiddleware`，它直接 `return FileResponse(...)`，不经过
+            # `call_next`，因此绕过了更内层的协商式压缩 —— br 客户端能命中
+            # BrotliStaticMiddleware 的预压缩产物，但 **gzip 客户端会拿到
+            # 1371 KiB 裸文件**（入口 JS）。这里显式给它 gzip。
+            if scene_cache and _accepts_gzip_only(request):
+                gz = _gzip_unless_small(fp)
+                if gz is not None:
+                    return Response(
+                        content=gz,
+                        media_type=_guess_media_type(fp),
+                        headers={**(headers or {}), "Content-Encoding": "gzip", "Vary": "Accept-Encoding"},
+                    )
+            if headers:
+                return FileResponse(str(fp), headers=headers)
             return FileResponse(str(fp))
         # 用纯函数判断是否需要 fallback
         if should_spa_fallback(path, request.headers.get("accept", "")):

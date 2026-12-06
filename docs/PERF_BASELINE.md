@@ -83,6 +83,22 @@ SQLite 的 `synchronous` 档位实测**无明显差异**（NORMAL 69.7k / OFF 65
 
 静态资源 Brotli 相对 gzip：top8 chunk **再省 16.4%**（235.3 KiB）。
 
+### 白板编辑器（`/scene/` 子应用，ADR 0224）
+
+首次进入白板编辑的实测网络请求（Playwright 抓包，11 个）：
+
+| 资源 | br 体积 | 可缓存 |
+|---|---|---|
+| `assets/index-<hash>.js`（含 Excalidraw 引擎） | **354 KiB** | ✅ immutable（ADR 0224 起带 hash） |
+| `assets/index-<hash>.css` | 19 KiB | ✅ immutable |
+| 6 个按需小 chunk（file-open / directory-open / file-save / zh-CN / roundRect 等） | 合计 < 30 KiB | ✅ immutable |
+| 3 个 Excalidraw 手绘字体 `Assistant-*.woff2` | 合计 ≈ 59 KiB | ✅ immutable |
+
+**`chunk-subset-shared`（br 591 KiB）实测零请求** —— 它是「自定义字体」的懒加载 worker，设计正确。
+
+> ADR 0224 之前 `/scene/*` **完全没有 Cache-Control**，每次编辑都重下 354 + 19 KiB
+> 并重解析 1371 KiB。现在第二次起只需一次几百字节的 HTML 协商。
+
 ### entry chunk 的构成（原始字节，已无可拆项）
 
 | 模块 | 体积 | 说明 |
@@ -107,14 +123,19 @@ SQLite 的 `synchronous` 档位实测**无明显差异**（NORMAL 69.7k / OFF 65
 | **woff2 再 br 压缩** | ❌ 无收益 | 实测 99.8%（已压缩格式） |
 | **`LIKE` 系建索引** | ❌ 0 收益 | 见 §2，建了仍 SCAN |
 
-## 7. 仍开放的方向
+## 7. 逐项实测后否决的方向（2026-12-06 补测）
 
-| 方向 | 预期 | 风险 |
+下面这些「看起来还能优化」的点，都在本轮逐项量化过后判定**不值得做**。
+记录在此，避免下次重新评估。
+
+| 方向 | 实测结论 | 判定 |
 |---|---|---|
-| `index.css` 剩余 176 个 `[style*=]` 属性选择器 | 属性选择器匹配开销 + CSS 体积 | 已清掉 105 条（ADR 0223）。剩余部分覆盖的颜色（`#e5e7eb` / `#f0f0f0` 等）在组件里**仍有**真实硬编码，或来自 antd 内部渲染 —— 需先改那些组件才能删 |
-| 深翻页 OFFSET | 5.17 ms（20k 行） | 已支持 keyset 游标（需求 0148），但含 lookup 筛选时不可用 |
-| `tables_list` 的 14 条 SQL | 表多时叠加 | ADR 0046 D5 已 UNION ALL 合并，表少时无收益 |
-| HTTP/2 | 边际（Brotli 后 entry 仅 169 KiB） | 生产 nginx 是否启用待确认（按需求本轮不做） |
+| `index.css` 剩余 176 个 `[style*=]` 属性选择器 | 全部是 `body.theme-<dark> [style*=...]` 后代选择器，只在 4 个**深色**主题下进入匹配；默认主题（modern）**直接剪枝，零开销**。深色下也只有「带 inline style 的元素」（<5%）被检查 | ❌ 不值得（收益接近零，改组件硬编码的风险实在） |
+| 深翻页 OFFSET | `OFFSET 40000` 实测 **5.17 ms**（20k 行）；keyset 游标（需求 0148）已覆盖纯物理列排序，仅「含 lookup 筛选/排序」不可用 | ❌ 不值得（5 ms 不是瓶颈，前端也很少翻到 4 万行） |
+| `tables_list` 的 14 条 SQL | p50 **3.84 ms**；行数统计已由 ADR 0046 D5 的 UNION ALL 合并，剩余是权限 / 字段 / 视图的元数据查询 | ❌ 不值得 |
+| HTTP/2 | 生产模板只有 `listen 80`（`http2 on` 仅出现在 `extra/ssl.conf.example`）；Brotli 后 entry 仅 169 KiB，多路复用收益边际 | ⏸ 未做（若生产走 SSL 可考虑，但不是性能优先项） |
+| Excalidraw 手绘字体（4 × ~20 KiB） | 白板会请求 3 个 ≈ 59 KiB；woff2 已压缩，`.br` 再压无收益（实测 99.8%）；只加载实际字重属 Excalidraw 内部行为 | ❌ 不值得（79 KiB 相对 354 KiB 入口不算大头） |
+| `chunk-subset-shared`（br 591 KiB） | **实测零请求**：只在用户真正用「自定义字体」时才加载（懒加载 worker 设计正确） | ✅ 已验证无问题，无需改动 |
 
 ## 8. 单实例并发上限（ADR 0218）
 
@@ -151,4 +172,5 @@ SQLite 的 `synchronous` 档位实测**无明显差异**（NORMAL 69.7k / OFF 65
 | Brotli q5 动态压缩 | 比 gzip-6 更快且更小 | 0220 |
 | 慢查询聚合 + 写锁冲突观测 | 排障能力（原来只能翻日志） | 0218 / 0220 |
 | 深色主题兜底层收口 | 删 105 条 `[style*=]` 选择器，CSS −5.4 KiB | 0223 |
+| 白板加载分层缓存 | `/scene/` 从无缓存头 → 入口 no-cache + 带 hash 产物 immutable；第二次起省 354+19 KiB 下载与 1371 KiB 解析 | 0224 |
 | 限流表有界 / `pool_pre_ping` / 请求体上限 | 健壮性 | — |

@@ -38,15 +38,30 @@ CONTENT_TYPES = {
 
 #: 走本中间件的路径前缀
 ASSET_PREFIX = "/assets/"
+#: 白板子应用前缀（ADR 0224；同样需要 `.br` 变体，否则会按原文件传输）
+SCENE_PREFIX = "/scene/"
 
 
 class BrotliStaticMiddleware:
-    """为 ``/assets/*`` 提供 ``.br`` 变体（存在才用）."""
+    """为静态前缀（``/assets/`` 与 ``/scene/``）提供 ``.br`` 变体（存在才用）.
 
-    def __init__(self, app: ASGIApp, *, static_root: Path, asset_prefix: str = ASSET_PREFIX) -> None:
+    **`/scene/` 为什么要一起处理**（2026-12-06 实测）：白板子应用没有独立
+    `StaticFiles` 挂载，走 SPA fallback 的 `FileResponse`，因而**绕过了压缩中间件**
+    —— 实测 `/scene/assets/index-*.js` 的 `Content-Encoding` 是 `None`，
+    意味着 354 KiB（br）的入口实际按 **1371 KiB 原文件**传输。这比缓存缺失
+    （ADR 0224）影响更大，属同一处遗漏的两个面。
+    """
+
+    def __init__(
+        self,
+        app: ASGIApp,
+        *,
+        static_root: Path,
+        prefixes: tuple[str, ...] = (ASSET_PREFIX, SCENE_PREFIX),
+    ) -> None:
         self.app = app
         self.static_root = static_root
-        self.asset_prefix = asset_prefix
+        self.prefixes = prefixes
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http" or scope.get("method") not in ("GET", "HEAD"):
@@ -54,7 +69,8 @@ class BrotliStaticMiddleware:
             return
 
         path = scope.get("path", "")
-        if not path.startswith(self.asset_prefix):
+        prefix = next((p for p in self.prefixes if path.startswith(p)), None)
+        if prefix is None:
             await self.app(scope, receive, send)
             return
 
@@ -68,7 +84,7 @@ class BrotliStaticMiddleware:
             await self.app(scope, receive, send)
             return
 
-        source = self._resolve(path)
+        source = self._resolve(path, prefix)
         if source is None:
             await self.app(scope, receive, send)
             return
@@ -80,16 +96,25 @@ class BrotliStaticMiddleware:
 
         await self._serve(scope, send, source_path=path, compressed_path=compressed)
 
-    def _resolve(self, request_path: str) -> Path | None:
-        """把 URL 路径映射到磁盘文件；越界 / 非目标类型返回 ``None``."""
-        relative = request_path[len(self.asset_prefix) :]
+    def _resolve(self, request_path: str, prefix: str) -> Path | None:
+        """把 URL 路径映射到磁盘文件；越界 / 非目标类型返回 ``None``.
+
+        映射规则（URL 去掉前缀后，与磁盘布局对齐）：
+
+        - ``/assets/x.js``      → ``<static>/assets/x.js``
+        - ``/scene/x.js``       → ``<static>/scene/x.js``（子应用根下的 chunk）
+        - ``/scene/assets/x.js``→ ``<static>/scene/assets/x.js``
+        """
+        relative = request_path[len(prefix) :]
         if not relative or ".." in relative:
             return None
-        candidate = (self.static_root / "assets" / relative).resolve()
+        # 前缀去掉首尾斜杠作为磁盘子目录名：`/assets/` → `assets`，`/scene/` → `scene`
+        base = self.static_root / prefix.strip("/")
+        candidate = (base / relative).resolve()
         try:
-            candidate.relative_to((self.static_root / "assets").resolve())
+            candidate.relative_to(base.resolve())
         except ValueError:
-            # 路径穿越（编码后的 ../）：不处理，交给下游的 StaticFiles 拒绝
+            # 路径穿越（编码后的 ../）：不处理，交给下游拒绝
             return None
         if not candidate.is_file():
             return None
@@ -119,4 +144,4 @@ class BrotliStaticMiddleware:
         await send({"type": "http.response.body", "body": data, "more_body": False})
 
 
-__all__ = ["ASSET_PREFIX", "CONTENT_TYPES", "BrotliStaticMiddleware"]
+__all__ = ["ASSET_PREFIX", "CONTENT_TYPES", "SCENE_PREFIX", "BrotliStaticMiddleware"]

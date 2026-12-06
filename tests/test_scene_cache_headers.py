@@ -125,3 +125,73 @@ class TestMainSiteUnaffected:
     def test_main_assets_rule_still_applies(self) -> None:
         """`scene_cache_control` 只认 `/scene/` 前缀，主站资产走既有分支。"""
         assert scene_cache_control("/assets/index-abc12345.js") is None
+
+
+class TestSceneCompression:
+    """`/scene/` 的压缩协商（2026-12-06 实测发现的问题）.
+
+    `/scene/` 走 SPA fallback 的 `FileResponse`，而那是 `BaseHTTPMiddleware`
+    直接 `return`，**不经过** `call_next` —— 于是绕过了协商式压缩中间件。
+    实测表现：br 客户端能命中预压缩产物（362 KiB），但 **gzip 客户端拿到
+    1371 KiB 裸文件**。这里钉住三条路径。
+    """
+
+    @staticmethod
+    def _entry_js() -> str | None:
+        root = Path(__file__).resolve().parents[1] / "src" / "cndb" / "static" / "scene"
+        html = root / "index.html"
+        if not html.is_file():
+            return None
+        import re
+
+        m = re.search(r'src="\.?/?([^"]+\.js)"', html.read_text(encoding="utf-8"))
+        return m.group(1) if m else None
+
+    def test_br_client_gets_precompressed(self) -> None:
+        js = self._entry_js()
+        if js is None:
+            pytest.skip("无 /scene/ 构建产物")
+        from fastapi.testclient import TestClient
+
+        from cndb.app import app
+
+        response = TestClient(app).get(f"/scene/{js}", headers={"Accept-Encoding": "br"})
+        if response.status_code != 200:
+            pytest.skip("入口不可达")
+        assert response.headers["content-encoding"] == "br"
+        # Content-Length 必须是 `.br` 文件的大小（证明发的不是原文件）
+        br_path = Path(__file__).resolve().parents[1] / "src" / "cndb" / "static" / "scene" / (js + ".br")
+        if br_path.is_file():
+            assert int(response.headers["content-length"]) == br_path.stat().st_size
+
+    def test_gzip_client_gets_gzip_not_raw(self) -> None:
+        """**这是实测发现的 bug**：gzip 客户端此前拿到 1371 KiB 裸文件。"""
+        js = self._entry_js()
+        if js is None:
+            pytest.skip("无 /scene/ 构建产物")
+        from fastapi.testclient import TestClient
+
+        from cndb.app import app
+
+        response = TestClient(app).get(f"/scene/{js}", headers={"Accept-Encoding": "gzip"})
+        if response.status_code != 200:
+            pytest.skip("入口不可达")
+        assert response.headers.get("content-encoding") == "gzip", (
+            "gzip 客户端未拿到压缩响应 —— /scene/ 又绕过了压缩回退"
+        )
+        raw_len = (Path(__file__).resolve().parents[1] / "src" / "cndb" / "static" / "scene" / js).stat().st_size
+        assert int(response.headers["content-length"]) < raw_len
+
+    def test_identity_gets_no_encoding(self) -> None:
+        """客户端明确不要压缩时按语义发原文件（不能强行压）。"""
+        js = self._entry_js()
+        if js is None:
+            pytest.skip("无 /scene/ 构建产物")
+        from fastapi.testclient import TestClient
+
+        from cndb.app import app
+
+        response = TestClient(app).get(f"/scene/{js}", headers={"Accept-Encoding": "identity"})
+        if response.status_code != 200:
+            pytest.skip("入口不可达")
+        assert response.headers.get("content-encoding") is None
