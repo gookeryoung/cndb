@@ -32,10 +32,17 @@ export default defineConfig({
     assetsDir: 'assets',
     rollupOptions: {
       output: {
-        // 固定入口名，宿主 iframe 用稳定路径加载（带 hash 的产物由 manifest 不便在运行时解析）
-        entryFileNames: 'index.js',
+        // **入口也带 hash**（ADR 0224 D3）：文件名稳定时浏览器没法长缓存它，
+        // 而它正是最大单件（1371 KiB / br 354 KiB，含 Excalidraw 引擎）——
+        // 每次编辑白板都要重新下载 + 重新解析。
+        //
+        // 路径稳定性由 `index.html` 承担：宿主 iframe 固定加载 `/scene/index.html`
+        // （`SCENE_APP_PATH` 不变），HTML 内部引用带 hash 的 JS，而 HTML 本身是
+        // `no-cache`，所以发版后立即拿到新引用。代价：多一次 HTML 协商（几百字节）。
+        entryFileNames: 'assets/[name]-[hash].js',
         chunkFileNames: 'chunk-[name]-[hash].js',
-        assetFileNames: 'assets/[name][extname]',
+        // 样式也带 hash：CI 的 scene 体积门禁按 html 里的引用定位，不受影响
+        assetFileNames: 'assets/[name]-[hash][extname]',
       },
     },
   },

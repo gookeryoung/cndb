@@ -106,3 +106,4 @@
 | [0221](0221-filter-index.md) | 过滤字段自动索引（把「越用越慢」的过滤查询变成索引命中） | Implemented | 0221-filter-index.md | src/cndb/plugins/tables/services/core/index_policy.py, src/cndb/plugins/tables/services/core/ddl.py |
 | [0222](0222-inter-variable-font.md) | Inter 改用 variable 字体（一次会话少下 47 KiB）+ 首屏字体预算口径修正 | Implemented |  | frontend/src/main.tsx, frontend/src/index.css |
 | [0223](0223-theme-override-cleanup.md) | 收口深色主题的「属性选择器兜底层」（组件改用 CSS 变量，删 105 条覆盖选择器） | Implemented |  | frontend/src/index.css, frontend/src/components/AuthedFile.tsx |
+| [0224](0224-scene-load-cache.md) | 白板编辑器加载提速（`/scene/` 分层缓存 + 入口资源长缓存化） | Implemented |  | src/cndb/app.py, frontend/scene-app/vite.config.ts |

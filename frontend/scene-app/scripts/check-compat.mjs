@@ -38,8 +38,25 @@ const argValue = (flag) => {
 const doUpdate = argv.includes('--update')
 const reason = argValue('--reason')
 
-if (!existsSync(path.join(outDir, 'index.js'))) {
-  console.error('[scene-compat] 未找到子应用产物（frontend/public/scene/index.js），请先执行 pnpm scene:build')
+/** 入口脚本路径：**从 index.html 解析**（ADR 0224 起入口也带 hash，不再固定 index.js）。
+ *
+ *  写死 `index.js` 会让门禁在「入口带 hash」后直接失效（找不到文件就退出），
+ *  而它正是只跑在 CI 尾部的体积门禁 —— 失效会静默放过体积回归。 */
+function resolveEntryScript() {
+  const htmlPath = path.join(outDir, 'index.html')
+  if (!existsSync(htmlPath)) return null
+  const html = readFileSync(htmlPath, 'utf8')
+  const m = /<script[^>]+src="\.?\/?([^"]+\.js)"/.exec(html)
+  if (!m) return null
+  const candidate = path.join(outDir, m[1].replace(/^\.\//, ''))
+  return existsSync(candidate) ? candidate : null
+}
+
+const entryScript = resolveEntryScript()
+if (!entryScript) {
+  console.error(
+    '[scene-compat] 未找到子应用入口产物（frontend/public/scene/index.html + 其引用的 JS），请先执行 pnpm scene:build',
+  )
   process.exit(1)
 }
 
@@ -84,7 +101,7 @@ if (cssErrors.length) {
 /** 只统计**入口闭包必须下载**的部分：入口 JS + 全部 CSS。
  *  按需 chunk（引擎的 mermaid 方言 / 语言包 / 字体）不计入——它们只在用到时才请求。 */
 const gz = (file) => gzipSync(readFileSync(file)).length
-const entryBytes = gz(path.join(outDir, 'index.js'))
+const entryBytes = gz(entryScript)
 const cssBytes = cssFiles.reduce((sum, file) => sum + gz(file), 0)
 const actual = entryBytes + cssBytes
 

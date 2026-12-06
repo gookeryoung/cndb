@@ -15,6 +15,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -340,6 +341,36 @@ def is_scene_app_path(path: str) -> bool:
     return path.startswith(SCENE_APP_PREFIX)
 
 
+#: 带内容 hash 的产物文件名（`chunk-foo-<8+ 位 base64url>.js` / `assets/x-<hash>.css`）。
+#: 白板子应用 121 个 JS 里 120 个符合；入口 `index.js` / `index.html` 不符合。
+_HASHED_ASSET_RE = re.compile(r"-[A-Za-z0-9_-]{8,}\.(?:js|css|woff2?|svg|png|json)$")
+
+
+def scene_cache_control(path: str) -> str | None:
+    """`/scene/**` 的 Cache-Control（ADR 0224）；非 `/scene/` 返回 ``None``.
+
+    白板子应用每次编辑都要在 iframe 里重新加载整个 sub-app。此前 `/scene/`
+    **完全没有缓存头**，浏览器每次都重新下载入口 JS（br 后 354 KiB）并重新解析
+    1371 KiB —— 这是「每次进白板都要等」的直接原因。
+
+    分层策略（见 ADR 0224 D1）：
+
+    - ``index.html`` / 无 hash 的入口 JS：``no-cache``（改内容名字不变，不能长缓存；
+      入口若被长缓存，发版后用户仍会跑旧引擎）
+    - 带内容 hash 的产物（``chunk-*-<hash>.js`` / ``assets/*-<hash>.css`` 等）：
+      ``immutable`` 一年缓存
+    """
+    if not path.startswith(SCENE_APP_PREFIX):
+        return None
+    filename = path.rsplit("/", 1)[-1]
+    if path.endswith(".html") or filename in ("index.js", "index.css"):
+        return "no-cache, must-revalidate"
+    if _HASHED_ASSET_RE.search(path):
+        return "public, max-age=31536000, immutable"
+    # 其余（字体清单 / 未带 hash 的小文件）：交给协商缓存，避免发版后不刷新
+    return "no-cache"
+
+
 def should_spa_fallback(path: str, accept_header: str) -> bool:
     """判断是否应该对 404 请求回退 index.html.
 
@@ -406,6 +437,11 @@ if _SPA_READY:  # pragma: no cover - 需要前端构建产物
         # 404 路径 —— 优先尝试直接命中静态文件（favicon.svg 等顶层资源）
         fp = _STATIC / path.lstrip("/")
         if fp.is_file():
+            # 白板子应用（/scene/**）在这里补缓存头（ADR 0224）：它没有独立挂载，
+            # 也就不会被上面的 /assets/ 分支覆盖，此前一个头都不带。
+            scene_cache = scene_cache_control(path)
+            if scene_cache:
+                return FileResponse(str(fp), headers={"Cache-Control": scene_cache})
             return FileResponse(str(fp))
         # 用纯函数判断是否需要 fallback
         if should_spa_fallback(path, request.headers.get("accept", "")):
