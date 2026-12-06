@@ -3,6 +3,9 @@
 遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
 ## [未发布]
+### 文档
+- ADR 0218（并发模型）立项草案：默认保持单 worker，多 worker 需 `CNDB_ALLOW_MULTI_WORKER` 显式授权 + 启动期自检（缓存 / 限流 / 线程登记 / 单表写闸四类单例组件）；长任务外置只落开关与降级；锁冲突并入慢查询聚合。同时回填 0216 P3 的提交 sha。
+
 ### 测试
 - e2e 导入类用例改为轮询等待文档树落库（3 个 spec / 4 处）：文档树 10s TTL 缓存 + 写前失效存在并发窄窗口，「导入接口成功」不等于「紧接着查树可见」，2026-12-05 CI 因此在 `document-file-import` 出现 `1 flaky`。
 - e2e `grid.spec.ts` 的进表路径改为 API 解析 wid/tid 后直达（与 perf 口径一致）：原「点第一个工作区行 → 点侧栏『员工表』」依赖列表排序且四段跳转累计超时（2026-12-05 CI `1 flaky`：首跑 30.1s 超时、重试才过），修复后 1.1s。
