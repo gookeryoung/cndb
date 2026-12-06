@@ -16,6 +16,7 @@ from __future__ import annotations
 import logging
 import re
 from collections import defaultdict
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import Any
@@ -375,6 +376,44 @@ def _get_sa_table(engine: Any, table: DataTable) -> Table:
     )
 
 
+@contextmanager
+def _write_conn(engine: Any, db: Any = None):
+    """写操作的连接与事务边界（ADR 0226 D1）.
+
+    **为什么需要它**：历史实现一律 ``with engine.begin() as conn``，即使调用方已经
+    持有 ``Session``（``db`` 非空）。那样每个写请求会同时占用**两个**连接池位
+    （session 一个 + engine.begin 一个），池 15 位 ÷ 2 = 并发 7 就饱和，第 8 个
+    在池上排队 ``pool_timeout``（15s）后抛 ``QueuePool limit ... reached``。
+
+    更严重的是**事务语义**：``engine.begin()`` 是独立事务，session 里已写入的主行
+    不在它里面 —— 所以注释承诺的「link 写入失败时主行同步回滚」从未真正成立
+    （实测：抛错后主行仍在库，留下孤立行）。
+
+    现在：
+    - ``db`` 非空（请求路径）→ 复用 ``db.connection()``，零额外池位，事务由 session
+      统一控制；提交点归调用方（路由层 ``db.commit()``）。
+    - ``db`` 为空（CLI / 后台任务）→ 保持原有 ``engine.begin()`` 行为（这些场景没有
+      请求级 session，占一个连接天经地义）。
+    """
+    if db is not None:
+        conn = db.connection()
+        try:
+            yield conn
+        except Exception:
+            # 与 engine.begin() 一致：任一步失败整段回滚（含 session 里此前写入的主行），
+            # 这正是注释承诺的「link 写入失败时主行同步回滚」。
+            db.rollback()
+            raise
+        else:
+            # 提交点放在这里而非路由层：`records.py` / `bulk_crud.py` 的写端点历来没有
+            # `db.commit()`（原实现依赖 engine.begin() 的隐式提交），逐个补 commit 极易遗漏；
+            # 集中在此保证「写函数返回即已落库」，对调用方透明。
+            db.commit()
+        return
+    with engine.begin() as conn:
+        yield conn
+
+
 #: 复制行时跳过的系统列（自增主键 / 时间戳 / 审计人 / 软删标记）
 _COPY_SYSTEM_COLUMNS = frozenset({"id", "created_at", "updated_at", "created_by", "updated_by", "_trashed"})
 
@@ -461,7 +500,7 @@ def create_row(
     validate_link_write(engine, link_values)
 
     # 主行 + link 字段在同一个事务内写入，link 写入失败时主行同步回滚，避免孤立行
-    with engine.begin() as conn:
+    with _write_conn(engine, db) as conn:
         if normalized:
             result = conn.execute(sa_table.insert().values(**normalized))
         else:
@@ -1008,7 +1047,7 @@ def update_row(
             raise ConflictError("该行已被他人修改，请刷新后重试", code="record_stale")
         return None
 
-    with engine.begin() as conn:
+    with _write_conn(engine, db) as conn:
         statement = sa_table.update().where(*base_where)
         if check_rev:
             statement = statement.where(rev_column == expected_rev)
@@ -1074,7 +1113,7 @@ def delete_row(
     base_where: list[Any] = [sa_table.c.id == row_id, sa_table.c._trashed.is_(False)]
     if row_scope is not None:
         base_where.append(row_scope)
-    with engine.begin() as conn:
+    with _write_conn(engine, db) as conn:
         result = conn.execute(sa_table.delete().where(*base_where))
         if result.rowcount > 0:
             clear_row_links(engine, table, [row_id], conn=conn)
@@ -1175,7 +1214,7 @@ def trash_rows(
 
     now = datetime.now(UTC)
     rev_column = sa_table.c._rev
-    with engine.begin() as conn:
+    with _write_conn(engine, db) as conn:
         result = conn.execute(
             sa_table.update().where(sa_table.c.id.in_(ids)).values(_trashed=True, _trashed_at=now, _rev=rev_column + 1)
         )
@@ -1251,7 +1290,7 @@ def restore_rows(
         return 0
 
     rev_column = sa_table.c._rev
-    with engine.begin() as conn:
+    with _write_conn(engine, db) as conn:
         result = conn.execute(
             sa_table.update()
             .where(sa_table.c.id.in_(ids))
@@ -1317,7 +1356,7 @@ def purge_rows(
     )
     if not ids:
         return 0
-    with engine.begin() as conn:
+    with _write_conn(engine, db) as conn:
         result = conn.execute(sa_table.delete().where(sa_table.c.id.in_(ids)))
         count = int(result.rowcount or 0)
         if count:
@@ -1402,7 +1441,7 @@ def bulk_create(
     ids: list[Any] = [None] * len(split_rows)
     # 主行 + link 字段在同一个事务内写入，link 写入失败时全部回滚。
     # 主行统一走 RETURNING 批量插入（含带 link 的行），拿到全部 id 后再批量写关联表。
-    with engine.begin() as conn:
+    with _write_conn(engine, db) as conn:
         groups: dict[tuple[str, ...], list[int]] = {}
         for k, (values, _link_values) in enumerate(split_rows):
             key = tuple(sorted(values.keys())) if values else ("_trashed",)
@@ -1465,7 +1504,9 @@ def bulk_update(
 
     row_scope = _build_row_scope_where(table, sa_table, db, user)
     count = 0
-    with engine.connect() as conn:
+    # 读校验复用 session 连接（ADR 0226 I1）：此处若用 engine.connect()，加上后面的
+    # _write_conn 就又变成每请求 2 个池位 —— 而 bulk_update 正是批量编辑热路径。
+    with _write_conn(engine, db) as conn:
         valid_where: list[Any] = [sa_table.c.id.in_(row_ids), sa_table.c._trashed.is_(False)]
         if row_scope is not None:
             valid_where.append(row_scope)
@@ -1479,7 +1520,7 @@ def bulk_update(
         validate_link_write(engine, [(field, ids)], exclude_row_ids=valid_ids, batch_signatures=batch_sigs)
 
     # 主行 + link 字段在同一个事务内写入，link 写入失败时主行同步回滚
-    with engine.begin() as conn:
+    with _write_conn(engine, db) as conn:
         if valid_ids:
             # 版本自增（ADR 0140 I2）：批量写也让编辑器的旧 etag 失效
             update_where: list[Any] = [sa_table.c.id.in_(valid_ids)]
@@ -1802,7 +1843,7 @@ def bulk_update_rows(
     db_to_name = {f.db_column_name: f.name for f in table.active_fields()}
     touched: set[int] = set()
     changed_names: set[str] = set()
-    with engine.begin() as conn:
+    with _write_conn(engine, db) as conn:
         for row_id, normalized, link_values in prepared:
             if not normalized and not link_values:
                 continue

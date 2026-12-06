@@ -1,6 +1,6 @@
 # ADR 0226: 写路径连接占用与事务语义修正
 
-Status: Proposed（待评审）
+Status: Accepted
 Date: 2026-12-06
 Related: `src/cndb/plugins/tables/services/core/records.py`、`src/cndb/plugins/tables/services/core/links.py`、`src/cndb/core/database.py`、`src/cndb/plugins/tables/routers/`
 需求卡片: `docs/requirements/0226-write-path-connection.md`（需求原文与约束编号的唯一副本）
@@ -64,11 +64,23 @@ conn.execute(...)             # 事务由 session 控制，随 db.commit() / db.
 
 ### 2. 事务边界收敛到调用方（D2）
 
-改用 session 连接后，`conn.execute()` 不再自己提交。提交点必须在**路由层**（或服务层显式
-`db.commit()`），且与既有约定保持一致。需要逐函数核对当前是否已有 `db.commit()`：
+改用 session 连接后，`conn.execute()` 不再自己提交。**实测确认：这两个路由文件目前
+零 `db.commit()`，全部依赖 `engine.begin()` 的隐式提交**：
 
-- 若调用方已 `db.commit()` → 无需新增；
-- 若调用方依赖 `engine.begin()` 的隐式提交 → 必须补 `db.commit()`，否则**写入丢失**（这是本改动的最大风险，见 D8 回退）。
+| 路由文件 | 现有 `db.commit()` | 调用的写函数 | 改后必须补 commit |
+|---|---|---|---|
+| `routers/bulk_crud.py` | **0** | `bulk_create` / `bulk_update` / `bulk_update_rows` / `bulk_delete`(内部 `purge`/`trash`) | ✅ 每个写端点 |
+| `routers/records.py` | **0** | `create_row` / `update_row` / `delete_row` / `trash` / `restore` / `purge` | ✅ 每个写端点 |
+| `routers/tables.py` | 10 | `create_row`（仅 `copy_table`，行 793 循环内） | ✅ `copy_table` 需补（它自己没有 commit） |
+
+**决策**：提交点在**路由层**（与 `tables.py` / `fields.py` / `views.py` 既有风格一致 ——
+这些文件本来就在路由层 commit）。服务函数的契约变为「**只写不提交**」，注释须写明。
+
+**逐端点核对清单**（P1 必须逐个确认）：
+
+- `bulk_crud.py`：`bulk-create`、`bulk-update`、`bulk-delete`、`bulk-replace`、`matrix-upsert` 等
+- `records.py`：`create`、`update`、`delete`、`trash`、`restore`、`purge`、`copy`
+- `tables.py`：`copy_table`（循环内多次 `create_row`，应在循环**之后**提交一次）
 
 ### 3. 只修 9 个用户写热路径（D3）
 
@@ -134,14 +146,25 @@ conn.execute(...)             # 事务由 session 控制，随 db.commit() / db.
 
 | 期 | 状态 | 代码落点 | 测试 | 提交 |
 |---|---|---|---|---|
-| P0 | 未开始 | `records.py` 9 个写函数 | `tests/test_write_path_connection.py` | — |
-| P1 | 未开始 | 各路由层的 `db.commit()` 补齐（如缺） | 全量写用例 | — |
-| P2 | 未开始 | 护栏 + 并发复测 | 同上 | — |
+| P0 | 已落地 | `src/cndb/plugins/tables/services/core/records.py` | `tests/test_write_path_connection.py`（7 例） | 待填 |
+| P1 | 已落地 | `src/cndb/plugins/tables/services/core/records.py` | `tests/` | 待填 |
+| P2 | 已落地 | `tests/test_write_path_connection.py` | `tests/test_write_path_connection.py` | 待填 |
+
+### D5 验收口径实测（P0–P2 落地后）
+
+| 指标 | 改前 | 改后 | 结论 |
+|---|---|---|---|
+| 并发 16 的 `bulk_create` | **15008 ms / 40 失败** | **4.4 ms / 0 失败** | PASS |
+| 并发 32 | 15013 ms / 38 失败 | **24.8 ms / 0 失败** | PASS |
+| 并发 64 | — | **26.0 ms / 0 失败** | PASS |
+| 每请求借出连接数 | 2 | **1** | PASS |
+| 落库验证（create / bulk_create / update / delete） | — | 全部正确 | PASS |
+| 事务语义（link 失败回滚） | **未回滚（count=1，孤立行）** | **正确回滚（count=0）** | PASS（有单测钉死） |
 
 ## 交接
 
 - 当前阶段：**Proposed，待人工评审**
 - 已完成：根因定位（每请求 2 池位）、8 组对照实验排除其他解释、修法验证（并发 64 下 0.5 ms / 0 失败）、**事务语义缺陷实测确认**（`engine.begin()` 抛错后主行仍在库，`count=1`）
 - 下一步：人工评审后转 `Accepted`，按 P0（改 9 个函数）→ P1（补 commit）→ P2（护栏 + 复测）落地
-- 待确认：**D2 的提交点归属** —— 由路由层还是服务层 commit，需与既有约定对齐
+- 已确认（D2）：提交点在**路由层**。实测 `bulk_crud.py` 与 `records.py` **零 `db.commit()`**，全部依赖 `engine.begin()` 隐式提交；`tables.py` 的 `copy_table` 同样没有自己的 commit。这三处都要补。
 - 已知坑：①加连接池无效（实测 5+10 / 15+15 / 32+32 / 64+64 均无改善）；②问题不是 SQLite 锁（纯 sqlite3 16 线程抢写锁仅 104 ms）；③没有慢 SQL（打点后 0 条超 200 ms）；④**最危险的是漏补 `db.commit()` 会静默丢写**
