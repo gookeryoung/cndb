@@ -3,6 +3,9 @@
 遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
 ## [未发布]
+### 文档
+- 立项需求 0225 / ADR 0225《放弃 Win7 兼容》（Proposed，待评审）：基于三组配置 A/B 实测给出收益与代价 —— 进程内存 253 → 130 MiB（−49%）、冷启动 2.59 → 1.32 s（−49%，其中 `mount_routes` −77%）、`openapi.json` 首次生成 −62%；**实测否决**三项预期收益（bcrypt 3.2.2 vs 5.1.0 持平、JWT 无差异、导入吞吐 −3.6%）；代价是 API p50 全线 +5~27%，归因实验证明元凶是 fastapi 0.165 + starlette 1.10 而非 pydantic（只升 pydantic 仅 +3%），且 starlette 1.10 与 fastapi 0.125 实测不兼容，「只升 pydantic 保持低风险」这条路不存在。同时实测确认 cryptography 51.0.1 + starlette 1.10.0 零已知漏洞，白名单里因 Win7 上限而豁免的 12 条 CVE 可真正修复。附 D2 验收门槛与 D8 回退顺序待人工拍板。
+
 
 ## 历史版本
 

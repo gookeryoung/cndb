@@ -63,6 +63,8 @@
 | H72 | 标题编号单一权威：一次导出的标题序号只能由一个层产生——正文（含内容模板骨架）出现显式序号时导出模板编号必须让位，不得叠加、不得报错、不得改动用户正文；是否让位只由正文标题块判定（全篇 all-or-nothing，与模板配置 / 文档状态 / 权限无关）；判定只发生在 docx / pdf 渲染期，`format=md` 与压缩包导出不写序号；判定失败按「不叠加」静默降级（记 debug 日志，不中断导出） | `make test` | ADR 0186 I1 |
 | H76 | 体裁判定单一入口：`content_type` → kind 的映射只在 `documents/kinds.py::kind_of()` 一处定义；写 / 读 / 索引 / 导出 / 导入任何路径只许读 kind，禁止再写裸 `content_type == "…"` 分支（每加一个新体裁都要把所有比较式改一遍，漏一处就是跨体裁互相覆盖，例如导入同名 Markdown 把流程图正文换成文本） | `make test` | ADR 0203 I1 |
 | H77 | 未知体裁 fail-safe：后端遇到不认识的 `content_type` 一律拒绝写入（400），不得静默当成 markdown；前端遇到不认识的 `content_type` 一律按只读渲染，禁止回落 Markdown 编辑器（发布时后端先、前端后，旧前端把新体裁当未知只读是 fail-safe 而非 bug） | `make test` | ADR 0203 I2 |
+| H78 | 依赖平台口径唯一：`pyproject.toml` 中每个依赖只允许**一行**声明，禁止「同包双行 + `sys_platform` marker」的写法；平台差异只能来自真实差异（如 Windows 专有包），不得再为某个旧 OS 版本保留上限 | `make check-fast` | ADR 0225 I2 |
+| H79 | 支持矩阵三处一致：`pyproject.toml` / `README.md` / `src/cndb/__init__.py` 声明的 OS 与 Python 支持范围必须一致，任何一处改动都须同步其余两处 | `make check-docs` | ADR 0225 I1 |
 
 ## 权限与安全
 
