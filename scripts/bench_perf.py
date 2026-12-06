@@ -528,6 +528,18 @@ def bench_api(ds: dict[str, Any], repeats: int, warm_repeats: int) -> dict[str, 
 
 
 def bench_query_plans(ds: dict[str, Any]) -> list[dict[str, Any]]:
+    """**裸 SQL 的查询计划 —— 不代表生产路径**（重要，别误读）.
+
+    这里的 SQL 是手写的，**不经过应用层**，因此：
+
+    - 不会触发 ADR 0221 的过滤索引自动创建（那是在 `records.list_rows` 里按用户
+      实际用过的过滤条件惰性建的）；
+    - 所以即使显示 `SCAN`，也不说明生产查询没走索引 —— 想验证索引收益请看
+      `bench_index_gain`（它自己做 A/B），想验证接入点请跑
+      `tests/test_filter_index_api.py`。
+
+    本函数存在的意义是**给「最坏情况」留基线**：假设一个索引都没有，这些查询各要多久。
+    """
     from sqlalchemy import text
 
     from cndb.core.database import SessionLocal, engine

@@ -65,6 +65,9 @@
 | H77 | 未知体裁 fail-safe：后端遇到不认识的 `content_type` 一律拒绝写入（400），不得静默当成 markdown；前端遇到不认识的 `content_type` 一律按只读渲染，禁止回落 Markdown 编辑器（发布时后端先、前端后，旧前端把新体裁当未知只读是 fail-safe 而非 bug） | `make test` | ADR 0203 I2 |
 | H78 | 依赖平台口径唯一：`pyproject.toml` 中每个依赖只允许**一行**声明，禁止「同包双行 + `sys_platform` marker」的写法；平台差异只能来自真实差异（如 Windows 专有包），不得再为某个旧 OS 版本保留上限 | `make check-fast` | ADR 0225 I2 |
 | H79 | 支持矩阵三处一致：`pyproject.toml` / `README.md` / `src/cndb/__init__.py` 声明的 OS 与 Python 支持范围必须一致，任何一处改动都须同步其余两处 | `make check-docs` | ADR 0225 I1 |
+| H80 | 写路径一请求一连接：持有 `Session` 的写路径，任何时刻借出的连接数 ≤ 1；禁止「session 在手上又 `engine.begin()` / `engine.connect()`」的写法（池 15 位 ÷ 每请求 2 位 = 并发 7 即饱和，第 8 个卡 15 s 后 500） | `make test` | ADR 0226 I1 |
+| H81 | 写事务单一：一次写操作的「主行 + link + lookup 冗余列」必须在同一事务内提交或回滚，不得拆成两个独立事务（否则失败时留下孤立行，且长期不可见） | `make test` | ADR 0226 I2 |
+| H82 | 连接池配置不得用于掩盖连接泄漏：不得通过加大 `pool_size` / `max_overflow` / `pool_timeout` 解决「每请求多占连接」问题（实测 5+10 / 15+15 / 32+32 / 64+64 均无改善） | `make test` | ADR 0226 I3 |
 
 ## 权限与安全
 
