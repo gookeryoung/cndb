@@ -1,6 +1,6 @@
 # ADR 0225: 放弃 Win7 兼容（依赖统一抬版）
 
-Status: Accepted
+Status: Implemented
 Date: 2026-12-06
 Related: `pyproject.toml`、`src/cndb/__init__.py`、`.github/dependency-audit-ignore.txt`、`README.md`、`docs/adr/0220-brotli.md`、`docs/PERF_BASELINE.md`
 需求卡片: `docs/requirements/0225-drop-win7-compat.md`（需求原文与约束编号的唯一副本）
@@ -187,9 +187,9 @@ Related: `pyproject.toml`、`src/cndb/__init__.py`、`.github/dependency-audit-i
 
 | 期 | 状态 | 代码落点 | 测试 | 提交 |
 |---|---|---|---|---|
-| P0 | 已落地 | `pyproject.toml`（4 项范围 + 删 5 对 marker）、`uv.lock` | `tests/`（全量 8768 passed） | 待填 |
-| P1 | 已落地 | `README.md`、`src/cndb/__init__.py`、`src/cndb/core/security.py`、`scripts/check_deps_policy.py`、`scripts/gates.py`、`Makefile` | `tests/test_check_deps_policy.py`（12 例） | 待填 |
-| P2 | 已落地 | `.github/dependency-audit-ignore.txt`（删 cryptography 7 条）、`docs/PERF_BASELINE.md` | `tests/test_bench_perf.py`、审计脚本实测 49 条通过 | 待填 |
+| P0 | 已落地 | `pyproject.toml`（4 项范围 + 删 5 对 marker）、`uv.lock` | `tests/`（全量 8768 passed） | `30f9e86a` |
+| P1 | 已落地 | `README.md`、`src/cndb/__init__.py`、`src/cndb/core/security.py`、`scripts/check_deps_policy.py`、`scripts/gates.py`、`Makefile` | `tests/test_check_deps_policy.py`（12 例） | `30f9e86a` |
+| P2 | 已落地 | `.github/dependency-audit-ignore.txt`（删 cryptography 7 条）、`docs/PERF_BASELINE.md` | `tests/test_bench_perf.py`、审计脚本实测 49 条通过 | `30f9e86a` |
 
 ### D2 门槛实测（落地后，真机）
 

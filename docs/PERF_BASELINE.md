@@ -134,6 +134,7 @@ SQLite 的 `synchronous` 档位实测**无明显差异**（NORMAL 69.7k / OFF 65
 | 深翻页 OFFSET | `OFFSET 40000` 实测 **5.17 ms**（20k 行）；keyset 游标（需求 0148）已覆盖纯物理列排序，仅「含 lookup 筛选/排序」不可用 | ❌ 不值得（5 ms 不是瓶颈，前端也很少翻到 4 万行） |
 | `tables_list` 的 14 条 SQL | p50 **3.84 ms**；行数统计已由 ADR 0046 D5 的 UNION ALL 合并，剩余是权限 / 字段 / 视图的元数据查询 | ❌ 不值得 |
 | HTTP/2 | 生产模板只有 `listen 80`（`http2 on` 仅出现在 `extra/ssl.conf.example`）；Brotli 后 entry 仅 169 KiB，多路复用收益边际 | ⏸ 未做（若生产走 SSL 可考虑，但不是性能优先项） |
+| fastapi 0.165 + starlette 1.10（阶段二） | 内存 155 → 130 MiB、启动 1.71 → 1.32 s 更好，但 **API p50 全线 +5~27%**（starlette 1.10 路由层开销超过 pydantic 收益） | ❌ 按「无预期收益则回退」判据回退（ADR 0225 D1b） |
 | Excalidraw 手绘字体（4 × ~20 KiB） | 白板会请求 3 个 ≈ 59 KiB；woff2 已压缩，`.br` 再压无收益（实测 99.8%）；只加载实际字重属 Excalidraw 内部行为 | ❌ 不值得（79 KiB 相对 354 KiB 入口不算大头） |
 | `chunk-subset-shared`（br 591 KiB） | **实测零请求**：只在用户真正用「自定义字体」时才加载（懒加载 worker 设计正确） | ✅ 已验证无问题，无需改动 |
 
@@ -174,4 +175,5 @@ SQLite 的 `synchronous` 档位实测**无明显差异**（NORMAL 69.7k / OFF 65
 | 深色主题兜底层收口 | 删 105 条 `[style*=]` 选择器，CSS −5.4 KiB | 0223 |
 | 白板加载分层缓存 | `/scene/` 从无缓存头 → 入口 no-cache + 带 hash 产物 immutable；第二次起省 354+19 KiB 下载与 1371 KiB 解析 | 0224 |
 | **白板 gzip 回退** | gzip 客户端从 **1371 → 457 KiB**（−67%）；此前 `/scene/` 绕过了压缩中间件 | 0224 D7 |
+| **依赖抬版（ADR 0225 阶段一）** | 进程内存 **253 → 155 MiB（−39%）**、冷启动 2.594 → **1.712 s（−34%）**、**13 个 API 端点 p50 全线 −6.2% ~ −32.1%**（JSON parse −32% / dump −30%）；依赖审计白名单 56 → 49 条（cryptography 7 条 CVE 真正修掉） | 0225 |
 | 限流表有界 / `pool_pre_ping` / 请求体上限 | 健壮性 | — |

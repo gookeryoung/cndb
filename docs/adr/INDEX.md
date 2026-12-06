@@ -107,4 +107,4 @@
 | [0222](0222-inter-variable-font.md) | Inter 改用 variable 字体（一次会话少下 47 KiB）+ 首屏字体预算口径修正 | Implemented |  | frontend/src/main.tsx, frontend/src/index.css |
 | [0223](0223-theme-override-cleanup.md) | 收口深色主题的「属性选择器兜底层」（组件改用 CSS 变量，删 105 条覆盖选择器） | Implemented |  | frontend/src/index.css, frontend/src/components/AuthedFile.tsx |
 | [0224](0224-scene-load-cache.md) | 白板编辑器加载提速（`/scene/` 分层缓存 + 入口资源长缓存化） | Implemented |  | src/cndb/app.py, frontend/scene-app/vite.config.ts |
-| [0225](0225-drop-win7-compat.md) | 放弃 Win7 兼容（依赖统一抬版） | Accepted | 0225-drop-win7-compat.md | pyproject.toml, src/cndb/__init__.py |
+| [0225](0225-drop-win7-compat.md) | 放弃 Win7 兼容（依赖统一抬版） | Implemented | 0225-drop-win7-compat.md | pyproject.toml, src/cndb/__init__.py |
