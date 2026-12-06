@@ -213,8 +213,8 @@ FILTER_INDEX_LIMIT=4
 
 | 期 | 状态 | 代码落点 | 测试 | 提交 |
 |---|---|---|---|---|
-| P0 | 已落地 | `src/cndb/plugins/tables/services/core/filter_index.py`（新增）、`src/cndb/plugins/tables/services/core/index_policy.py`、`src/cndb/core/config.py` | `tests/test_filter_index.py` | `pending` |
-| P1 | 已落地 | `src/cndb/plugins/tables/services/core/query.py`、`src/cndb/plugins/tables/services/core/records.py` | `tests/test_filter_index_api.py` | `pending` |
+| P0 | 已落地 | `src/cndb/plugins/tables/services/core/filter_index.py`（新增）、`src/cndb/plugins/tables/services/core/index_policy.py`、`src/cndb/core/config.py` | `tests/test_filter_index.py` | `788d7d58` |
+| P1 | 已落地 | `src/cndb/plugins/tables/services/core/query.py`、`src/cndb/plugins/tables/services/core/records.py` | `tests/test_filter_index_api.py` | `788d7d58` |
 | P2 | 未开始 | `src/cndb/cli/ops/tasks/repair.py`、`docs/DEPLOY_TENCENT.md`、`scripts/bench_filter_index.py` | `tests/test_ops_tasks.py` | `<sha>` |
 
 > 状态只取「未开始 / 进行中 / 已落地」。标「已落地」的期必须有代码落点与测试文件；全期落地后由人确认 `Status` 是否改 `Accepted` / `Implemented`。
@@ -226,4 +226,4 @@ FILTER_INDEX_LIMIT=4
 - 下一步：无。若将来要覆盖 `LIKE` 前缀查询，需先评估改 collation 的全库影响（D6 已否决）
 - 实测补充（2026-12-06 实现期发现）：`classify_index_name` 曾把 `t_filter` 表上的 lookup 索引 `ix_t_filter__lk_ref_first` 误判成 filter（表名含 `_filter_`），会导致淘汰过滤索引时删掉 lookup 索引。已改为「`_lk_`/`_match_`/`_sort_` 先判，`_filter_` 最后」，并加回归测试。
 - 已知坑：①**`LIKE` 系建索引无效**（实测 SCAN），别为「一致性」把它们加进白名单；②建索引必须后台化，同步 DDL 会把快查询拖成慢查询；③`!=` 要按基数抑制，否则选择性差的字段建了更慢；④`trashed = 0` 不是 partial index 的理由（用户也会查回收站）；⑤多 worker 下会重复投递，`IF NOT EXISTS` 保证幂等
-- 最近一次全绿：`make check` @ `777913dd`（2026-12-06）
+- 最近一次全绿：`make pre-push` @ `788d7d58`（2026-12-06）
