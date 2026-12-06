@@ -108,4 +108,4 @@
 | [0223](0223-theme-override-cleanup.md) | 收口深色主题的「属性选择器兜底层」（组件改用 CSS 变量，删 105 条覆盖选择器） | Implemented |  | frontend/src/index.css, frontend/src/components/AuthedFile.tsx |
 | [0224](0224-scene-load-cache.md) | 白板编辑器加载提速（`/scene/` 分层缓存 + 入口资源长缓存化） | Implemented |  | src/cndb/app.py, frontend/scene-app/vite.config.ts |
 | [0225](0225-drop-win7-compat.md) | 放弃 Win7 兼容（依赖统一抬版） | Implemented | 0225-drop-win7-compat.md | pyproject.toml, src/cndb/__init__.py |
-| [0226](0226-write-path-connection.md) | 写路径连接占用与事务语义修正 | Accepted | 0226-write-path-connection.md | src/cndb/plugins/tables/services/core/records.py, src/cndb/plugins/tables/services/core/links.py |
+| [0226](0226-write-path-connection.md) | 写路径连接占用与事务语义修正 | Implemented | 0226-write-path-connection.md | src/cndb/plugins/tables/services/core/records.py, src/cndb/plugins/tables/services/core/links.py |

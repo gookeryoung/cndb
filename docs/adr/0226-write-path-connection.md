@@ -1,6 +1,6 @@
 # ADR 0226: 写路径连接占用与事务语义修正
 
-Status: Accepted
+Status: Implemented
 Date: 2026-12-06
 Related: `src/cndb/plugins/tables/services/core/records.py`、`src/cndb/plugins/tables/services/core/links.py`、`src/cndb/core/database.py`、`src/cndb/plugins/tables/routers/`
 需求卡片: `docs/requirements/0226-write-path-connection.md`（需求原文与约束编号的唯一副本）
@@ -146,9 +146,9 @@ conn.execute(...)             # 事务由 session 控制，随 db.commit() / db.
 
 | 期 | 状态 | 代码落点 | 测试 | 提交 |
 |---|---|---|---|---|
-| P0 | 已落地 | `src/cndb/plugins/tables/services/core/records.py` | `tests/test_write_path_connection.py`（7 例） | 待填 |
-| P1 | 已落地 | `src/cndb/plugins/tables/services/core/records.py` | `tests/` | 待填 |
-| P2 | 已落地 | `tests/test_write_path_connection.py` | `tests/test_write_path_connection.py` | 待填 |
+| P0 | 已落地 | `src/cndb/plugins/tables/services/core/records.py` | `tests/test_write_path_connection.py`（7 例） | `c4884326` |
+| P1 | 已落地 | `src/cndb/plugins/tables/services/core/records.py` | `tests/` | `c4884326` |
+| P2 | 已落地 | `tests/test_write_path_connection.py` | `tests/test_write_path_connection.py` | `c4884326` |
 
 ### D5 验收口径实测（P0–P2 落地后）
 
