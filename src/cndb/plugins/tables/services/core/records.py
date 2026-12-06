@@ -604,6 +604,43 @@ class _QueryPlan:
     lk_sorts: list[dict[str, str]]
 
 
+def _maybe_index_for_filters(engine: Any, table: DataTable, filters: Any) -> None:
+    """对用户业务过滤逐个触发索引判定（ADR 0221）.
+
+    嵌套组（``__or__`` / ``__and__``）会递归展开；``__query__`` 展开的 OR contains
+    组在判定时会被白名单直接挡掉（``LIKE`` 系不建索引），无需特判。
+    """
+    if engine is None or not filters:
+        return
+    try:
+        from cndb.plugins.tables.services.core.filter_index import maybe_schedule_index
+
+        fields = {f.name: f for f in table.active_fields()}
+
+        def walk(items: Any) -> None:
+            if isinstance(items, dict):
+                items = [items]
+            if not isinstance(items, (list, tuple)):
+                return
+            for item in items:
+                if not isinstance(item, dict):
+                    continue
+                for group_key in ("__or__", "__and__", "__query_or__"):
+                    if group_key in item:
+                        walk(item[group_key])
+                name = item.get("field_name") or item.get("field")
+                if not name:
+                    continue
+                field = fields.get(str(name))
+                if field is None:
+                    continue
+                maybe_schedule_index(engine, table, str(name), field, item.get("op") or item.get("operator") or "=")
+
+        walk(filters)
+    except Exception:
+        logger.debug("过滤索引判定异常（忽略，不影响查询）", exc_info=True)
+
+
 def _build_query_plan(
     table: DataTable,
     sa_table: Any,
@@ -615,8 +652,13 @@ def _build_query_plan(
     db: Any,
     user: Any,
     only_trashed: bool = False,
+    engine: Any = None,
 ) -> _QueryPlan:
-    """构建 trashed + 行级权限 + 业务过滤的 WHERE（list_rows 与 count_rows 唯一来源）."""
+    """构建 trashed + 行级权限 + 业务过滤的 WHERE（list_rows 与 count_rows 唯一来源）.
+
+    ``engine`` 仅用于过滤字段索引判定（ADR 0221）；传 ``None`` 时判定自动跳过，
+    因此既有调用点无需改动。
+    """
     from cndb.plugins.tables.services.core.lookups import lookup_field_names, split_lookup_filters
     from cndb.plugins.tables.services.core.query import compile_filters
 
@@ -661,6 +703,10 @@ def _build_query_plan(
     business_where: Any | None = None
     if sql_filters:
         business_where = compile_filters(table, sa_table, sql_filters, filter_logic)
+        # 过滤字段自动索引（ADR 0221）：只对**用户业务过滤**触发判定，
+        # 不含 trashed / 行级权限等系统条件（那些不随用户查询变化，索引无意义）。
+        # 判定内部极快、非阻塞、失败静默 —— 不改变本函数的返回语义。
+        _maybe_index_for_filters(engine, table, sql_filters)
 
     final_where: list[Any] = list(base_where)
     if business_where is not None:
@@ -706,6 +752,7 @@ def count_rows(
         only_trashed=only_trashed,
         db=db,
         user=user,
+        engine=engine,
     )
     if plan.needs_post:
         return None
@@ -795,6 +842,7 @@ def list_rows(
         only_trashed=only_trashed,
         db=db,
         user=user,
+        engine=engine,
     )
     needs_post = plan.needs_post
     lk_filters = plan.lk_filters

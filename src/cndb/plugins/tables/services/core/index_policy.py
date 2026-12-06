@@ -33,14 +33,17 @@ from cndb.core.config import settings
 SOURCE_MATCH_KEYS = "match_keys"
 SOURCE_SORT = "sort"
 SOURCE_LOOKUP = "lookup"
+#: 过滤字段索引（ADR 0221）：用户实际用过的过滤条件按需建，写路径属性
+SOURCE_FILTER = "filter"
 SOURCE_OTHER = "other"
 
 #: 不允许被淘汰的来源（读路径前提，且成本固定）
 _PROTECTED_SOURCES = frozenset({SOURCE_LOOKUP})
 
-#: 索引名前缀（与 ddl.py / write.py 现有命名保持兼容）
+#: 索引名前缀（与 ddl.py / write.py / filter_index.py 现有命名保持兼容）
 _MATCH_KEYS_PREFIX = "ix_{table}_match"
 _SORT_PREFIX = "ix_{table}_sort_"
+_FILTER_PREFIX = "ix_{table}_filter"
 
 
 def _column_signature(columns: list[str] | tuple[str, ...]) -> str:
@@ -59,6 +62,7 @@ def index_name_for(table_name: str, source: str, columns: list[str] | tuple[str,
 
     - ``match_keys`` → ``ix_{table}_match_{sig}``
     - ``sort``       → ``ix_{table}_sort_{sig}``（槽位由 ddl.py 追加，本函数不含槽位）
+    - ``filter``     → ``ix_{table}_filter_{sig}``（ADR 0221）
     - 其他来源        → ``ix_{table}_{source}_{sig}``
     """
     sig = _column_signature(columns)
@@ -66,6 +70,8 @@ def index_name_for(table_name: str, source: str, columns: list[str] | tuple[str,
         return f"{_MATCH_KEYS_PREFIX.format(table=table_name)}_{sig}"
     if source == SOURCE_SORT:
         return f"{_SORT_PREFIX.format(table=table_name)}_{sig}"
+    if source == SOURCE_FILTER:
+        return f"{_FILTER_PREFIX.format(table=table_name)}_{sig}"
     return f"ix_{table_name}_{source}_{sig}"
 
 
@@ -78,13 +84,23 @@ def classify_index_name(index_name: str) -> str:
     - ``ix_table_ab12_match_2c54892c``（数据源幂等键）
     - ``ix_table_ab12_sort_1_1758190d``（视图排序，槽位 + 方向签名）
     """
+    # 判定顺序有意义：**带来源标记的都先于裸 `_filter_` 判定**。
+    #
+    # 踩过的坑（2026-12-06 单测实证）：物理表名本身可能含 `_filter_`，例如
+    # `t_filter` 表上的 lookup 索引 `ix_t_filter__lk_ref_first` —— 若按
+    # `"_filter_" in name` 优先匹配，它会被误判成 filter 索引而参与过滤索引的
+    # 配额与淘汰，于是「淘汰过滤索引」时可能删掉 lookup 索引，破坏读路径。
+    #
+    # 规则：`_lk_` / `_match_` / `_sort_` 是**来源专属**标记，先判；
+    # `_filter_` 是唯一可能与表名撞车的，放最后。
+    if "_lk_" in index_name:
+        return SOURCE_LOOKUP
     if "_match_" in index_name:
         return SOURCE_MATCH_KEYS
     if "_sort_" in index_name:
         return SOURCE_SORT
-    # lookup 冗余列索引：`_lk_` 前缀（`lookup_column_names` 生成 `_lk_{col}_first` 等）
-    if "_lk_" in index_name:
-        return SOURCE_LOOKUP
+    if "_filter_" in index_name:
+        return SOURCE_FILTER
     return SOURCE_OTHER
 
 
@@ -127,6 +143,28 @@ def sort_index_limit() -> int:
     return max(1, int(getattr(settings, "SORT_INDEX_LIMIT", 3)))
 
 
+def filter_index_limit() -> int:
+    """单表过滤字段索引上限（ADR 0221 D3）.
+
+    一张表常见的过滤字段就几个；超过这个数说明用户在乱用过滤，
+    继续建只会让写入变慢而查询收益递减。
+    """
+    return max(1, int(getattr(settings, "FILTER_INDEX_LIMIT", 4)))
+
+
+def filter_index_min_rows() -> int:
+    """表行数达到该值才值得建过滤索引（ADR 0221 I4）.
+
+    小表全表扫本来就快（5000 行约 0.1 ms），建索引的成本大于收益。
+    """
+    return max(0, int(getattr(settings, "FILTER_INDEX_MIN_ROWS", 5000)))
+
+
+def filter_index_enabled() -> bool:
+    """过滤索引总开关（ADR 0221）."""
+    return bool(getattr(settings, "FILTER_INDEX_ENABLED", True))
+
+
 def _lru_first(candidates: list[IndexInfo]) -> IndexInfo | None:
     """最久未使用的那个（``last_used`` 小者优先；为 0 的优先淘汰）."""
     if not candidates:
@@ -160,6 +198,8 @@ def decide_eviction(existing: list[IndexInfo], source: str) -> Eviction:
         quota = match_keys_index_limit()
     elif source == SOURCE_SORT:
         quota = sort_index_limit()
+    elif source == SOURCE_FILTER:
+        quota = filter_index_limit()
 
     # 1) 来源配额已满 → 同来源内按 LRU 淘汰一个
     if quota is not None and len(same_source) >= quota:
@@ -235,6 +275,7 @@ index_usage = IndexUsage()
 
 
 __all__ = [
+    "SOURCE_FILTER",
     "SOURCE_LOOKUP",
     "SOURCE_MATCH_KEYS",
     "SOURCE_OTHER",
@@ -244,6 +285,9 @@ __all__ = [
     "IndexUsage",
     "classify_index_name",
     "decide_eviction",
+    "filter_index_enabled",
+    "filter_index_limit",
+    "filter_index_min_rows",
     "index_name_for",
     "index_usage",
     "match_keys_index_limit",

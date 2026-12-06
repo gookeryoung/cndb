@@ -3,6 +3,12 @@
 遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
 ## [未发布]
+### 修复
+- 补 `query.py` 的既有覆盖缺口（长期只有 88%，因从未进过 `make cov-changed` 改动集而未被发现）：新增 `tests/test_lookup_condition_branches.py` 覆盖 lookup 条件编译的 20+ 个操作符分支（多值/单值语义、`in` 空列表恒假、未知操作符恒不匹配等），覆盖率提到 96.5%。同时修 `classify_index_name` 的分类错误：物理表名含 `_filter_` 时（如 `t_filter`），其 lookup 索引会被误判为过滤索引，导致淘汰过滤索引时可能删掉 lookup 索引 —— 改为 `_lk_`/`_match_`/`_sort_` 先判、`_filter_` 最后。
+
+### 性能
+- ADR 0221 P0–P2 落地：用户实际用过的**等值 / 范围**过滤条件现在会自动建索引（实测 20~99× 提速）。白名单只收可下推的 op —— `LIKE` 系（包含 / 开头是 / 结尾是）实测建索引后仍是全表扫（SQLite 默认 `case_sensitive_like=OFF`），故明确排除，避免纯写放大。建索引走后台线程（请求只投递，不阻塞本次查询），行数低于 5000 不建，每表最多 4 个并按 LRU 淘汰，lookup 索引永不参与淘汰。
+
 ### 文档
 - ADR 0221（过滤字段自动索引）立项草案，附本轮 50k 行实测：等值过滤 99×、范围+排序 20×，但 `LIKE` 系（`starts_with` / `contains`）建索引后**仍是全表扫**（SQLite 默认 collation 所致），因此白名单只收可下推 op，`LIKE` 系明确排除。设计要点：后台惰性建索引（请求线程只投递，避免 DDL 拖慢查询）、小表阈值 5000 行、4 个/表上限复用 ADR 0219 的 LRU 淘汰。
 

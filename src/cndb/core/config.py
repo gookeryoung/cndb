@@ -241,6 +241,12 @@ class Settings(BaseSettings):
     TABLE_MAX_INDEXES: int = 12
     MATCH_KEYS_INDEX_LIMIT: int = 6
     SORT_INDEX_LIMIT: int = 3
+    # 过滤字段索引（ADR 0221）：用户**实际用过**的过滤条件按需建索引。只在能下推的
+    # op 上建（= / 范围 / in / between），LIKE 系实测建了也用不上故排除。
+    # 行数低于阈值的表不建（小表全扫本来就快），上限与 LRU 淘汰复用上面的机制。
+    FILTER_INDEX_ENABLED: bool = True
+    FILTER_INDEX_MIN_ROWS: int = 5000
+    FILTER_INDEX_LIMIT: int = 4
 
     # ── 大模型能力平台（ADR 0020 P0）─────────────────────────
     # 单用户每分钟调用上限（进程内滑窗；多副本部署时按副本独立限流）

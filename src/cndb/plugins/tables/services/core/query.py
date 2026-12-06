@@ -277,11 +277,48 @@ def _build_condition(
     field_name: str,
     op: str,
     value: Any,
+    *,
+    engine: Any = None,
 ) -> Any:
     """把 {field_name, op, value} 转为 SQLAlchemy column expression.
 
     field_name 是用户可见名（DataField.name），内部映射到 db_column_name.
+
+    ``engine`` 传入时顺手触发「过滤字段索引」判定（ADR 0221）：判定极快、
+    非阻塞、失败静默，因此可以放在这条热路径上。
     """
+
+    clause = _build_condition_clause(table, sa_table, field_name, op, value)
+    if clause is not None and engine is not None:
+        _maybe_index_for_filter(engine, table, field_name, op)
+    return clause
+
+
+def _maybe_index_for_filter(engine: Any, table: DataTable, field_name: str, op: str) -> None:
+    """触发过滤字段索引判定（ADR 0221）；**任何异常都不得冒泡**.
+
+    索引缺失只会让查询变慢，绝不能让查询失败 —— 这是本函数的唯一契约。
+    """
+    try:
+        from cndb.plugins.tables.services.core.filter_index import maybe_schedule_index
+
+        fields = {f.name: f for f in table.active_fields()}
+        field = fields.get(field_name)
+        if field is None:
+            return
+        maybe_schedule_index(engine, table, field_name, field, op)
+    except Exception:
+        logger.debug("过滤索引判定异常（忽略，不影响查询）", exc_info=True)
+
+
+def _build_condition_clause(
+    table: DataTable,
+    sa_table: Table,
+    field_name: str,
+    op: str,
+    value: Any,
+) -> Any:
+    """实际的条件编译（拆出来是为了让 :func:`_build_condition` 有唯一出口挂钩索引判定）."""
     field_map: dict[str, DataField] = {f.name: f for f in table.fields}
     f = field_map.get(field_name)
     if f is None:

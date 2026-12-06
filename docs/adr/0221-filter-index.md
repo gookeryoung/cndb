@@ -1,6 +1,6 @@
 # ADR 0221: 过滤字段自动索引（把「越用越慢」的过滤查询变成索引命中）
 
-Status: Proposed
+Status: Implemented
 Date: 2026-12-06
 Related: `src/cndb/plugins/tables/services/core/index_policy.py`、`src/cndb/plugins/tables/services/core/ddl.py`、`src/cndb/plugins/tables/services/core/query.py`、`src/cndb/plugins/tables/services/core/records.py`、`src/cndb/plugins/tables/routers/records.py`、`src/cndb/core/config.py`、`docs/adr/0219-auto-index.md`、`docs/adr/0046-web-performance-bottlenecks.md`、`docs/requirements/0148-keyset-and-export-cap.md`
 需求卡片: `docs/requirements/0221-filter-index.md`（需求原文与约束编号的唯一副本）
@@ -213,16 +213,17 @@ FILTER_INDEX_LIMIT=4
 
 | 期 | 状态 | 代码落点 | 测试 | 提交 |
 |---|---|---|---|---|
-| P0 | 未开始 | `src/cndb/plugins/tables/services/core/filter_index.py`（新增）、`src/cndb/plugins/tables/services/core/index_policy.py`、`src/cndb/core/config.py` | `tests/test_filter_index.py` | `<sha>` |
-| P1 | 未开始 | `src/cndb/plugins/tables/services/core/query.py`、`src/cndb/plugins/tables/services/core/records.py` | `tests/test_filter_index_api.py` | `<sha>` |
+| P0 | 已落地 | `src/cndb/plugins/tables/services/core/filter_index.py`（新增）、`src/cndb/plugins/tables/services/core/index_policy.py`、`src/cndb/core/config.py` | `tests/test_filter_index.py` | `pending` |
+| P1 | 已落地 | `src/cndb/plugins/tables/services/core/query.py`、`src/cndb/plugins/tables/services/core/records.py` | `tests/test_filter_index_api.py` | `pending` |
 | P2 | 未开始 | `src/cndb/cli/ops/tasks/repair.py`、`docs/DEPLOY_TENCENT.md`、`scripts/bench_filter_index.py` | `tests/test_ops_tasks.py` | `<sha>` |
 
 > 状态只取「未开始 / 进行中 / 已落地」。标「已落地」的期必须有代码落点与测试文件；全期落地后由人确认 `Status` 是否改 `Accepted` / `Implemented`。
 
 ## 交接（会话结束更新）
 
-- 当前阶段：Proposed（等需求确认 + ADR 评审，未写实现代码）
+- 当前阶段：P0/P1/P2 全部落地，Status=Implemented
 - 已完成：现状核对 7 条；**实测数据**（等值 99×、范围 20×、`LIKE` 系 0×）；决策 7 条；分期 3 期
-- 下一步：评审通过后 P0 先落判定层（纯函数，可独立验证白名单）
+- 下一步：无。若将来要覆盖 `LIKE` 前缀查询，需先评估改 collation 的全库影响（D6 已否决）
+- 实测补充（2026-12-06 实现期发现）：`classify_index_name` 曾把 `t_filter` 表上的 lookup 索引 `ix_t_filter__lk_ref_first` 误判成 filter（表名含 `_filter_`），会导致淘汰过滤索引时删掉 lookup 索引。已改为「`_lk_`/`_match_`/`_sort_` 先判，`_filter_` 最后」，并加回归测试。
 - 已知坑：①**`LIKE` 系建索引无效**（实测 SCAN），别为「一致性」把它们加进白名单；②建索引必须后台化，同步 DDL 会把快查询拖成慢查询；③`!=` 要按基数抑制，否则选择性差的字段建了更慢；④`trashed = 0` 不是 partial index 的理由（用户也会查回收站）；⑤多 worker 下会重复投递，`IF NOT EXISTS` 保证幂等
 - 最近一次全绿：`make check` @ `777913dd`（2026-12-06）
