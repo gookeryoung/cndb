@@ -16,6 +16,7 @@ from cndb.plugins.tables.field_types import (
     FieldTypeConfig,
     FormulaFieldConfig,
     LinkFieldConfig,
+    LookupFieldConfig,
     default_registry,
     normalize_field_type,
 )
@@ -247,7 +248,9 @@ def _validate_field_config(
     if field_type == "lookup":
         source_field_id = (payload_config or {}).get("source_field_id")
         source = db.get(DataField, source_field_id) if isinstance(source_field_id, int) else None
-        if source is not None:
+        # 显式窄化到 LookupFieldConfig：基类 FieldTypeConfig 没有 source_field_type
+        # 这个字段，动态赋值会让类型检查器无从判定（pydantic 2.14 起注解更严格）。
+        if source is not None and isinstance(cfg, LookupFieldConfig):
             cfg.source_field_type = source.field_type
 
     if field_type == "formula":

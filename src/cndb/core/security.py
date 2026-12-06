@@ -2,7 +2,7 @@
 
 提供密码哈希 + JWT 令牌签发两个核心能力。
 bcrypt / python-jose 已在 pyproject.toml 主依赖中；运行时探测是为了在 C 扩展加载失败
-（如 Win7 下 bcrypt 4.x 的 Rust 模块因 ProcessPrng API 缺失无法加载）时给出清晰提示。
+（如 Windows 缺失 MSVC 运行时、或 wheel 与解释器 ABI 不匹配）时给出清晰提示。
 """
 
 from __future__ import annotations
@@ -22,8 +22,9 @@ def _check_auth_deps() -> None:
     """探测 bcrypt / jose 能否正常 import.
 
     虽然两者是 pyproject.toml 主依赖，但 CFFI / Rust 编译的 C 扩展（bcrypt._bcrypt、
-    cryptography._rust 等）在老系统上可能因缺少系统 API 而加载失败，此时 Python
-    层会报 ImportError。我们在这里把原始异常包成带上下文的 RuntimeError，便于排障。
+    cryptography._rust 等）可能因缺少 MSVC 运行时或 wheel 与解释器 ABI 不匹配而加载
+    失败，此时 Python 层会报 ImportError。我们在这里把原始异常包成带上下文的
+    RuntimeError，便于排障。
     """
     try:
         import bcrypt  # noqa: F401 (运行时探测)
@@ -31,7 +32,7 @@ def _check_auth_deps() -> None:
     except ImportError as exc:  # pragma: no cover - 依赖探测分支
         raise RuntimeError(
             f"认证依赖导入失败：{exc}\n"
-            "可能原因：C 扩展加载失败（如 Win7 上 bcrypt 4.x Rust 模块缺少 ProcessPrng API）。\n"
+            "可能原因：C 扩展加载失败（如 Windows 缺少 MSVC 运行库，或 wheel 与 Python 版本不匹配）。\n"
             "请确认依赖版本兼容当前系统，或联系维护者检查打包配置。"
         ) from exc
 

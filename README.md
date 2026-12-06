@@ -6,7 +6,8 @@
 [![Coverage](https://img.shields.io/badge/coverage-%E2%89%A595%25-brightgreen.svg)](#开发)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](#许可证)
 
-> **Python 支持矩阵**：3.12 ~ 3.14。其中 Windows 仅 3.12（Win7/8 兼容的依赖钉版只在该版本验证）；Linux / macOS 无平台钉版。
+> **Python 支持矩阵**：3.12 ~ 3.14，全平台一致（不再有 Windows 专用钉版）。
+> **操作系统**：Windows 10+ / Windows Server 2016+、Linux、macOS。**不再支持 Windows 7 / 8 / 8.1**（ADR 0225）。
 
 > **浏览器基线**：Chrome / Edge **81+**（Chromium 81+ 内核；360、QQ 等按内核版本对齐）。不承诺 Firefox / Safari。
 > 构建目标、静态门禁与老内核冒烟共用同一常量（`frontend/scripts/browser-baseline.mjs`），口径见 [ADR 0026](docs/adr/0026-chrome81-compat.md)。

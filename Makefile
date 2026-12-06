@@ -64,7 +64,7 @@ UVX_INDEX := --default-index https://mirrors.cloud.tencent.com/pypi/simple
 FRONTEND_DEPS := frontend/node_modules/.make-sync
 
 .PHONY: help env-guard sync free-dev-ports dev seed frontend-sync frontend-static frontend-coverage frontend-test frontend-build check-build \
-        build build-budget clean test cov lint typecheck e2e e2e-dev bench gitkeep-check adr-check constraint-check \
+        build build-budget clean test cov lint typecheck e2e e2e-dev bench gitkeep-check adr-check constraint-check deps-policy-check \
         check-fast check-docs audit-deps check-backend check-frontend flow verify-changed verify-changed-plan retest test-flake test-durations gate-report \
         preflight cov-changed adr-index context-split long-files changelog-add \
         e2e-affected e2e-reuse check bump pub push pack-doctor pack pack-cache-clean \n        ops ops-check ops-maintain ops-apply \
@@ -182,6 +182,9 @@ context-split: ## Regenerate docs/context/*.md glossary shards from CONTEXT.md (
 
 constraint-check: ## Verify hard-constraint ledger format, unique ids, source ADR and make targets (ADR 0119)
 	uv run python scripts/check_constraints.py
+
+deps-policy-check: ## Verify dependency declarations have no duplicate/marker-split lines (H78 / ADR 0225)
+	uv run python scripts/check_deps_policy.py
 
 # 超长文件清单：按需生成，**不落盘成文档**。曾手工维护在 .agents/backlog.md，
 # 实测 2026-11-05 的快照到 2026-11-30 已全面失真（后端 4/5 抽查行数偏差 2%~57%，

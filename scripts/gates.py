@@ -58,6 +58,7 @@ sys.path.insert(0, str(SCRIPTS))
 import adr_index  # noqa: E402
 import check_adr_landing  # noqa: E402
 import check_constraints  # noqa: E402
+import check_deps_policy  # noqa: E402
 import check_gitkeep  # noqa: E402
 import context_split  # noqa: E402
 
@@ -165,10 +166,15 @@ def _governance_steps() -> list[Step]:
     def constraints() -> int:
         return check_constraints.main([])
 
+    def deps_policy() -> int:
+        # H78 / ADR 0225 I2：禁止「同包双行 + sys_platform marker」的依赖声明回流
+        return check_deps_policy.main([])
+
     return [
         Step(name="gitkeep", run=gitkeep),
         Step(name="adr", run=adr),
         Step(name="constraint", run=constraints),
+        Step(name="deps-policy", run=deps_policy),
     ]
 
 

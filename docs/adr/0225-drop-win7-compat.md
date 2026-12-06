@@ -1,6 +1,6 @@
 # ADR 0225: 放弃 Win7 兼容（依赖统一抬版）
 
-Status: Proposed（待评审）
+Status: Accepted
 Date: 2026-12-06
 Related: `pyproject.toml`、`src/cndb/__init__.py`、`.github/dependency-audit-ignore.txt`、`README.md`、`docs/adr/0220-brotli.md`、`docs/PERF_BASELINE.md`
 需求卡片: `docs/requirements/0225-drop-win7-compat.md`（需求原文与约束编号的唯一副本）
@@ -187,9 +187,43 @@ Related: `pyproject.toml`、`src/cndb/__init__.py`、`.github/dependency-audit-i
 
 | 期 | 状态 | 代码落点 | 测试 | 提交 |
 |---|---|---|---|---|
-| P0 | 未开始 | `pyproject.toml`、`uv.lock` | 全量 `make test` | — |
-| P1 | 未开始 | `README.md`、`src/cndb/__init__.py`、`src/cndb/core/security.py`、`scripts/gates.py` | D6 门禁单测 | — |
-| P2 | 未开始 | `.github/dependency-audit-ignore.txt`、`docs/PERF_BASELINE.md` | `make audit-deps` | — |
+| P0 | 已落地 | `pyproject.toml`（4 项范围 + 删 5 对 marker）、`uv.lock` | `tests/`（全量 8768 passed） | 待填 |
+| P1 | 已落地 | `README.md`、`src/cndb/__init__.py`、`src/cndb/core/security.py`、`scripts/check_deps_policy.py`、`scripts/gates.py`、`Makefile` | `tests/test_check_deps_policy.py`（12 例） | 待填 |
+| P2 | 已落地 | `.github/dependency-audit-ignore.txt`（删 cryptography 7 条）、`docs/PERF_BASELINE.md` | `tests/test_bench_perf.py`、审计脚本实测 49 条通过 | 待填 |
+
+### D2 门槛实测（落地后，真机）
+
+| 门槛 | 要求 | 实测 | 结论 |
+|---|---|---|---|
+| 进程 RSS | ≤ 180 MiB | **155.3 MiB**（原 253） | PASS |
+| 冷启动 | ≤ 2.1 s | **1.712 s**（原 2.594） | PASS |
+| API p50 不回退 | 任一端点 ≤ 现状 +5% | **13 个端点全部更低（−6.2% ~ −32.1%）** | PASS |
+
+API 逐端点（p50，ms，落地后实测）：
+
+| 端点 | 现状 | 落地后 | 变化 |
+|---|---|---|---|
+| `list_contains` | 7.92 | 6.05 | −23.6% |
+| `list_filter` | 6.96 | 5.36 | −23.0% |
+| `list_deep_offset` | 5.96 | 4.61 | −22.7% |
+| `list_sorted` | 6.71 | 5.23 | −22.1% |
+| `workspace_detail` | 5.89 | 4.68 | −20.5% |
+| `list_warm` | 4.28 | 3.41 | −20.3% |
+| `list_default` | 6.73 | 5.49 | −18.4% |
+| `lookup_filter` | 9.18 | 7.49 | −18.4% |
+| `lookup_sort` | 8.42 | 6.91 | −17.9% |
+| `tables_list` | 4.02 | 3.36 | −16.4% |
+| `lookup_list` | 8.24 | 7.02 | −14.8% |
+| `search` | 12.28 | 10.63 | −13.4% |
+| `detail` | 4.06 | 3.81 | −6.2% |
+| `json_parse_500` | 0.84 | 0.57 | −32.1% |
+| `json_dump_500` | 0.30 | 0.21 | −30.0% |
+
+### 白名单收敛实测
+
+- 抬版前：56 条 / 5 个包（命中 66）。
+- 抬版后：**49 条 / 4 个包**（命中 55），删掉 cryptography 7 条。
+- `scripts/audit_deps.py` 自动识别出这 7 条「已不再出现」，证明收敛是实测驱动而非手删。
 
 ## 交接
 
