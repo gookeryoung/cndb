@@ -144,7 +144,7 @@ Related: `frontend/src/main.tsx`、`frontend/src/index.css`、`frontend/src/them
 
 | 期 | 状态 | 代码落点 | 测试 | 提交 |
 |---|---|---|---|---|
-| 单期 | 已落地 | `frontend/src/main.tsx`、`frontend/src/index.css`、`frontend/src/theme/tokens.ts`、`frontend/vite.config.ts`、`frontend/scripts/bundle-budget.mjs`、`frontend/package.json` | `frontend/src/theme/fontAssets.test.ts`、`frontend/src/theme/tokens.test.ts` | `pending` |
+| 单期 | 已落地 | `frontend/src/main.tsx`、`frontend/src/index.css`、`frontend/src/theme/tokens.ts`、`frontend/vite.config.ts`、`frontend/scripts/bundle-budget.mjs`、`frontend/package.json` | `frontend/src/theme/fontAssets.test.ts`、`frontend/src/theme/tokens.test.ts` | `6330fa4b` |
 
 ## 交接
 
@@ -152,4 +152,4 @@ Related: `frontend/src/main.tsx`、`frontend/src/index.css`、`frontend/src/them
 - 已完成：Inter variable 化（−47.4 KiB/会话）；预算口径修正（消除 191 KiB 误报）；删除静态包；preload 匹配规则同步
 - 下一步：无。若将来要覆盖 `latin-ext`（波兰语 / 越南语等），当前已按需下载，无需额外工作
 - 已知坑：①**preload 匹配规则必须与字体文件名同步改**，否则 preload 会静默消失（用总量优化换来启动变慢）；②`dist` 里 Inter 文件变多不等于传输变多（看 `unicode-range`）；③不要为了「统一」把 Outfit 也 variable 化（实测反而 +4 KiB）；④woff2 已压缩，别指望 br 再省（实测 99.8%）
-- 最近一次全绿：`make pre-push` @ `fb78cdd2`（2026-12-06）
+- 最近一次全绿：`make pre-push` @ `6330fa4b`（2026-12-06）
