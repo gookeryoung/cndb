@@ -123,7 +123,7 @@ Related: `frontend/src/index.css`、`frontend/src/components/AuthedFile.tsx`、`
 
 | 期 | 状态 | 代码落点 | 测试 | 提交 |
 |---|---|---|---|---|
-| 单期 | 已落地 | `frontend/src/components/AuthedFile.tsx`、`frontend/src/pages/fields/FieldManager/index.tsx`、`frontend/src/pages/grid/layout/RowDetailDrawer.tsx`、`frontend/src/index.css` | `frontend/src/theme/fontAssets.test.ts`、`frontend/src/theme/tokens.test.ts`、`frontend/src/pages/fields/FieldManager/FieldManager.test.tsx`、`frontend/src/pages/grid/layout/RowDetailDrawer.test.tsx` | `pending` |
+| 单期 | 已落地 | `frontend/src/components/AuthedFile.tsx`、`frontend/src/pages/fields/FieldManager/index.tsx`、`frontend/src/pages/grid/layout/RowDetailDrawer.tsx`、`frontend/src/index.css` | `frontend/src/theme/fontAssets.test.ts`、`frontend/src/theme/tokens.test.ts`、`frontend/src/pages/fields/FieldManager/FieldManager.test.tsx`、`frontend/src/pages/grid/layout/RowDetailDrawer.test.tsx` | `db5efb39` |
 
 ## 交接
 
@@ -131,4 +131,4 @@ Related: `frontend/src/index.css`、`frontend/src/components/AuthedFile.tsx`、`
 - 已完成：10 处组件硬编码改变量；删除 105 条死选择器；CSS −5.4 KiB
 - 下一步：剩余 176 条 `[style*=]` 需要先改对应组件的硬编码才能删。清单：`#fafafa`（`AiResultDrawer` / `MarkdownLiveEditor` / `MarkdownPreview` —— 都是 `var(..., #fafafa)` 兜底形式，实际可安全删）+ `#e5e7eb` / `#f0f0f0` 等（需逐一核实来源，含 antd 内部渲染）
 - 已知坑：①**不要用正则删 CSS 选择器行**，混合块会被弄坏（实测两次 CSS 语法报错），必须按规则块粒度；②`--cn-bg-warning-subtle` 早就存在于全部 10 个主题块，别再新建同义变量；③主题预设文件里的颜色**不该**被 token 化（那是主题定义）；④本轮没有视觉回归 e2e，删选择器前务必跑「颜色残留」验证脚本
-- 最近一次全绿：`make pre-push` @ `56b8cf8b`（2026-12-06）
+- 最近一次全绿：`make pre-push` @ `db5efb39`（2026-12-06）
