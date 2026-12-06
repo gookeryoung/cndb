@@ -168,9 +168,9 @@ Related: `src/cndb/plugins/tables/services/core/ddl.py`、`src/cndb/plugins/data
 
 | 期 | 状态 | 代码落点 | 测试 | 提交 |
 |---|---|---|---|---|
-| P0 | 已落地 | `src/cndb/plugins/tables/services/core/index_policy.py`（新增）、`src/cndb/plugins/datasource/services/write.py`、`src/cndb/core/config.py` | `tests/test_index_policy.py`、`tests/test_datasource_write_throughput.py` | `pending` |
-| P1 | 已落地 | `src/cndb/cli/ops/tasks/repair.py`、`src/cndb/plugins/tables/services/core/ddl.py` | `tests/test_ops_tasks.py` | `pending` |
-| P2 | 已落地 | `docs/DEPLOY_TENCENT.md`、本 ADR | `docs/DEPLOY_TENCENT.md`（文档本身即产物，无单测） | `pending` |
+| P0 | 已落地 | `src/cndb/plugins/tables/services/core/index_policy.py`（新增）、`src/cndb/plugins/datasource/services/write.py`、`src/cndb/core/config.py` | `tests/test_index_policy.py`、`tests/test_datasource_write_throughput.py` | `8a3be1c7` |
+| P1 | 已落地 | `src/cndb/cli/ops/tasks/repair.py`、`src/cndb/plugins/tables/services/core/ddl.py` | `tests/test_ops_tasks.py` | `8a3be1c7` |
+| P2 | 已落地 | `docs/DEPLOY_TENCENT.md`、本 ADR | `docs/DEPLOY_TENCENT.md`（文档本身即产物，无单测） | `8a3be1c7` |
 
 > 状态只取「未开始 / 进行中 / 已落地」。标「已落地」的期必须有代码落点与测试文件；全期落地后由人确认 `Status` 是否改 `Accepted` / `Implemented`。`make adr-check` 会校验本表与代码、测试、CHANGELOG 的对应关系。
 
@@ -183,4 +183,4 @@ Related: `src/cndb/plugins/tables/services/core/ddl.py`、`src/cndb/plugins/data
   - `CREATE INDEX IF NOT EXISTS "ix_t_match" ON "t"("a")` 后再执行 `... ON "t"("b")` → `sqlite_master` 里仍只有 `ON "t"("a")`，**第二个静默失效**；
   - 对已有 `ix_t_match ON t("a")` 的表执行 `ALTER TABLE t DROP COLUMN "a"` → `OperationalError: error in index ix_t_match after drop column: no such column: "a"`。
 - 已知坑：①`last_used` 不落库（D6），重启丢失后靠慢查询聚合反推，别指望它精确；②`dbstat` 虚表不一定编译进来（D4 有降级分支）；③lookup 索引**不能**参与淘汰（读路径前提）；④多 worker 各自首轮重复 DDL 是预期行为（`IF NOT EXISTS` 幂等）；⑤`SORT_INDEX_LIMIT` 的"淘汰槽位 1"要改成 LRU，否则热点视图索引会被冷门视图挤掉
-- 最近一次全绿：`make pre-push` @ `af1acba3`（2026-12-06）
+- 最近一次全绿：`make pre-push` @ `8a3be1c7`（2026-12-06）
