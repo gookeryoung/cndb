@@ -2,7 +2,6 @@
   "_readme": "关键 chunk 体积基线与上限（gzip 字节）。由 frontend/scripts/bundle-budget.mjs 读写，请勿手改 —— 基线统一用 `node scripts/bundle-budget.mjs --update --reason \"...\"`（只动 baseline），上限用 `--set-budget --only <chunk> --reason \"...\"`（只动 budget），理由会落盘到 reason/updatedAt/commit，让体积增长在 review 时可追溯。语义（需求卡片 0090）：baseline 是 warn 参照（超基线未超上限 = 慢涨 warn），budget 是 FAIL 硬上限 —— 小步增量只 warn，超上限才拦 CI。resolve: 'entry'=从 dist/index.html 取主入口 script；'entryCss'=主入口样式表；'fonts'=全部 woff2 传输量；{assetPattern}=在 dist/assets 内按正则匹配 chunk 文件；{moduleMarker}=按 dist/.vite/chunk-modules.json 的模块归属定位 chunk（hash 改名后仍有效，可命中多个 chunk 时求和）。tolerance=该项单独容差(%)，仅在未声明 budget 时用于「基线+容差」回退口径。",
   "tolerancePct": 5,
   "history": [
-    "2026-11-26 [set-budget] help: 教程正文为散文内容而非 UI chunk，无 lazy 可拆；ADR 0177 P0/P2 改写导出模板口径与补内容模板说明后 31.32 KiB 已超原上限 32000，上调至 33500（约 1.4 KiB 余量）",
     "2026-11-27 fix(bundle): 96a6528a 给帮助示例加「机械设计示例」工作区下载入口后 chunk 涨到 3.57KiB，基线未同步；本提交只记录实测基线，不抬上限",
     "2026-11-27 [set-budget] fix(bundle): 96a6528a 的帮助示例新增「机械设计示例」11 份 .cnmd 下载入口（ExamplesSection 内联文件清单），实测 3.57KiB 超原上限 3.32KiB；散文+清单无按需可拆，按 H32 抬上限至 3.71KiB（+11.8%，<20%）",
     "2026-11-27 docs(help): ADR 0186 新增「标题编号为什么不重复」小节并把去号口径补进内容模板小节",
@@ -21,17 +20,18 @@
     "2026-12-03 feat(documents): ADR 0212 P3 Mermaid 引擎按实测收口（145.04 KiB gzip）",
     "2026-12-05 feat(admin): 管理台新增「慢查询」分项（Top-N 面板 + API 封装），随管理台 chunk 进入首屏依赖图；只记录实测基线，不抬上限",
     "2026-12-06 perf(fonts): ADR 0222 Inter 改 variable 字体（单文件覆盖 100-900 字重），实测首屏 -46.83 KiB / 字体 -47.29 KiB；同时修首屏字体口径：带 unicode-range 且不含基本拉丁的 @font-face 不再计入首屏（variable 字体的 cyrillic/greek/latin-ext 声明此前被误算，误报约 191 KiB）",
-    "2026-12-06 perf(fonts): ADR 0222 Inter 改 variable 字体（首屏 -46.83 KiB）+ 首屏字体口径修正（unicode-range 非基本拉丁子集不计首屏）"
+    "2026-12-06 perf(fonts): ADR 0222 Inter 改 variable 字体（首屏 -46.83 KiB）+ 首屏字体口径修正（unicode-range 非基本拉丁子集不计首屏）",
+    "2026-12-06 perf(theme): ADR 0223 收口深色主题兜底层，删除 105 条 [style*=] 选择器（index.css 189.3→183.9 KiB）"
   ],
   "chunks": [
     {
       "name": "首屏总传输量（entry JS + CSS + 首屏字体）",
       "resolve": "firstScreen",
-      "baseline": 332064,
+      "baseline": 331534,
       "budget": 418000,
-      "reason": "perf(fonts): ADR 0222 Inter 改 variable 字体（首屏 -46.83 KiB）+ 首屏字体口径修正（unicode-range 非基本拉丁子集不计首屏）",
+      "reason": "perf(theme): ADR 0223 收口深色主题兜底层，删除 105 条 [style*=] 选择器（index.css 189.3→183.9 KiB）",
       "updatedAt": "2026-12-06",
-      "commit": "fb78cdd2"
+      "commit": "56b8cf8b"
     },
     {
       "name": "主入口 index",

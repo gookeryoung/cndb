@@ -8,6 +8,7 @@
 - 补 `query.py` 的既有覆盖缺口（长期只有 88%，因从未进过 `make cov-changed` 改动集而未被发现）：新增 `tests/test_lookup_condition_branches.py` 覆盖 lookup 条件编译的 20+ 个操作符分支（多值/单值语义、`in` 空列表恒假、未知操作符恒不匹配等），覆盖率提到 96.5%。同时修 `classify_index_name` 的分类错误：物理表名含 `_filter_` 时（如 `t_filter`），其 lookup 索引会被误判为过滤索引，导致淘汰过滤索引时可能删掉 lookup 索引 —— 改为 `_lk_`/`_match_`/`_sort_` 先判、`_filter_` 最后。
 
 ### 性能
+- 收口深色主题的「属性选择器兜底层」（ADR 0223）：3 个组件共 10 处硬编码颜色改用既有 CSS 变量（`--cn-bg-subtle` / `--cn-border-soft` / `--cn-bg-warning-subtle`，后者早已在 10 个主题块里定义），相应删除 105 条已死的 `[style*=]` 覆盖选择器（281→176），`index.css` 189.3 → 183.9 KiB。删除前用脚本验证「被删选择器覆盖的 12 个颜色在组件里已无纯硬编码残留」。剩余 176 条所覆盖的颜色仍有真实硬编码（含 antd 内部渲染），需先改对应组件才能删。
 - Inter 改用 variable 字体（ADR 0222）：一个 47.1 KiB 的 `wght` 文件覆盖 100-900 全部字重，替代 4 个静态字重（94.5 KiB），一次会话少下载 47.4 KiB（−50%）；首屏总传输 371.11 → 324.28 KiB。同时修掉首屏字体预算的口径缺陷：带 `unicode-range` 且不含基本拉丁的 `@font-face`（cyrillic / greek / latin-ext 等）不再计入首屏，此前 variable 字体的多语言声明被误算，误报约 191 KiB。
 - ADR 0221 P0–P2 落地：用户实际用过的**等值 / 范围**过滤条件现在会自动建索引（实测 20~99× 提速）。白名单只收可下推的 op —— `LIKE` 系（包含 / 开头是 / 结尾是）实测建索引后仍是全表扫（SQLite 默认 `case_sensitive_like=OFF`），故明确排除，避免纯写放大。建索引走后台线程（请求只投递，不阻塞本次查询），行数低于 5000 不建，每表最多 4 个并按 LRU 淘汰，lookup 索引永不参与淘汰。
 

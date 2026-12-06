@@ -497,8 +497,8 @@ export default function FieldManager({ open, wid, tid, fields, onClose, onChange
           display: 'flex',
           alignItems: 'center',
           gap: 12,
-          borderBottom: '1px solid #f5f5f5',
-          background: isSkipped ? '#fffbeb' : 'transparent',
+          borderBottom: '1px solid var(--cn-border-soft)',
+          background: isSkipped ? 'var(--cn-bg-warning-subtle)' : 'transparent',
         }}
       >
         {/* 源字段 */}
@@ -765,7 +765,7 @@ export default function FieldManager({ open, wid, tid, fields, onClose, onChange
                 {matched.map(renderSuggestionRow)}
                 {hasLowConfidence && (
                   <>
-                    <div style={{ padding: '6px 12px', background: '#fffbeb', borderBottom: '1px solid #f0f0f0' }}>
+                    <div style={{ padding: '6px 12px', background: 'var(--cn-bg-warning-subtle)', borderBottom: '1px solid var(--cn-border-soft)' }}>
                       <Tag color="orange" style={{ margin: 0 }}>未能自动对应 {lowConfidence.length} 个（默认将引入为新字段，可改名或跳过）</Tag>
                     </div>
                     {lowConfidence.map(renderSuggestionRow)}

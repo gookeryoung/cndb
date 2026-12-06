@@ -32,7 +32,7 @@ export function AuthedImage({
     return (
       <span
         aria-hidden
-        style={{ display: 'inline-block', width, height, background: '#f1f5f9', borderRadius: 4, ...style }}
+        style={{ display: 'inline-block', width, height, background: 'var(--cn-bg-subtle)', borderRadius: 4, ...style }}
       />
     )
   }

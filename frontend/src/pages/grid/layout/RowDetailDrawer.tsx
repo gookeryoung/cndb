@@ -309,11 +309,11 @@ export default function RowDetailDrawer({ open, row, fields: fieldsProp, wid, ti
           {/* 反向引用 */}
           {references.length > 0 && (
             <>
-              <hr style={{ border: 'none', borderTop: '1px solid #f1f5f9', margin: '16px 0' }} />
+              <hr style={{ border: 'none', borderTop: '1px solid var(--cn-border-soft)', margin: '16px 0' }} />
               <Title level={5}><LinkOutlined /> 被引用 ({references.length})</Title>
               <div style={{ maxHeight: 200, overflowY: 'auto' }}>
                 {references.map(ref => (
-                  <div key={`${ref.table_id}-${ref.row_id}`} style={{ padding: '6px 0', borderBottom: '1px solid #f8fafc' }}>
+                  <div key={`${ref.table_id}-${ref.row_id}`} style={{ padding: '6px 0', borderBottom: '1px solid var(--cn-border-soft)' }}>
                     <Tag color="blue">{ref.table_name || `表 #${ref.table_id}`}</Tag>
                     <Text>{ref.row_summary || `行 #${ref.row_id}`}</Text>
                   </div>
@@ -323,7 +323,7 @@ export default function RowDetailDrawer({ open, row, fields: fieldsProp, wid, ti
           )}
 
           {/* 字段级变更历史（需求 0144）：可逐版本恢复 */}
-          <hr style={{ border: 'none', borderTop: '1px solid #f1f5f9', margin: '16px 0' }} />
+          <hr style={{ border: 'none', borderTop: '1px solid var(--cn-border-soft)', margin: '16px 0' }} />
           <Title level={5}><HistoryOutlined /> 字段变更历史</Title>
           {revisions.length === 0 ? (
             <Text type="secondary" italic>暂无字段级历史</Text>
@@ -367,7 +367,7 @@ export default function RowDetailDrawer({ open, row, fields: fieldsProp, wid, ti
           )}
 
           {/* 操作历史 */}
-          <hr style={{ border: 'none', borderTop: '1px solid #f1f5f9', margin: '16px 0' }} />
+          <hr style={{ border: 'none', borderTop: '1px solid var(--cn-border-soft)', margin: '16px 0' }} />
           <Title level={5}><HistoryOutlined /> 操作历史</Title>
           {audit.length === 0 ? (
             <Text type="secondary" italic>暂无历史记录</Text>
