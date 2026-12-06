@@ -9,10 +9,10 @@ import App from './App'
 // - Outfit：仅展示位（品牌/KPI/拉丁大标题）实际使用 600/700
 // - JetBrains Mono：代码块只用常规字重
 // 中文不由 web font 覆盖，交由浏览器按系统字体逐字回退
-import '@fontsource/inter/latin-400.css'
-import '@fontsource/inter/latin-500.css'
-import '@fontsource/inter/latin-600.css'
-import '@fontsource/inter/latin-700.css'
+// Inter 用 variable 字体（ADR 0222）：一个 wght 文件覆盖 100-900 全部字重。
+// 实测 4 个静态字重 94.5 KiB → variable 47.1 KiB，**省 47.4 KiB**，且以后
+// 想用 800/900 也不用再加文件。带 unicode-range，中文仍走系统字体回退。
+import '@fontsource-variable/inter/wght.css'
 import '@fontsource/outfit/latin-600.css'
 import '@fontsource/outfit/latin-700.css'
 import '@fontsource/jetbrains-mono/latin-400.css'

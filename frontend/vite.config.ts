@@ -156,9 +156,14 @@ function sceneAppCorsPlugin(): Plugin {
 
 // ── 首屏字体 preload ─────────────────────────────────────────────────
 // 字体由入口 CSS 的 @font-face 间接发现，浏览器要先解析 CSS 才知道要下载字体，
-// 关键路径多一跳。这里在构建产物 index.html 的 <head> 注入 Inter 400/500 的
-// preload（正文与界面最常用字重），让字体与入口 JS/CSS 并行下载。
-// 只 preload latin 子集的两个字重，其余字重仍按需发现，避免过度预取。
+// 关键路径多一跳。这里在构建产物 index.html 的 <head> 注入 Inter 的 preload，
+// 让字体与入口 JS/CSS 并行下载。
+//
+// **ADR 0222 起改成 variable 字体**：一个 `inter-latin-wght-normal-*.woff2`
+// （47.1 KiB）覆盖 100-900 全部字重，替代原来 4 个静态字重（94.5 KiB）。
+// 因此这里只 preload 这一个文件 —— 匹配规则若还写着 `inter-latin-(400|500)-normal`
+// 就永远匹配不到，preload 会**静默消失**（首屏字体变成「等 CSS 解析完才发现」，
+// 多一跳，等于用总量优化换来启动变慢）。
 function fontPreloadPlugin(): Plugin {
   return {
     name: 'font-preload',
@@ -171,7 +176,7 @@ function fontPreloadPlugin(): Plugin {
       if (!htmlAsset || htmlAsset.type !== 'asset' || typeof htmlAsset.source !== 'string') return
 
       const fonts = Object.keys(bundle)
-        .filter((fileName) => /(?:^|\/)inter-latin-(?:400|500)-normal-.*\.woff2$/.test(fileName))
+        .filter((fileName) => /(?:^|\/)inter-latin-wght-normal-.*\.woff2$/.test(fileName))
         .sort()
       if (fonts.length === 0) return
 

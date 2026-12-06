@@ -2,8 +2,6 @@
   "_readme": "关键 chunk 体积基线与上限（gzip 字节）。由 frontend/scripts/bundle-budget.mjs 读写，请勿手改 —— 基线统一用 `node scripts/bundle-budget.mjs --update --reason \"...\"`（只动 baseline），上限用 `--set-budget --only <chunk> --reason \"...\"`（只动 budget），理由会落盘到 reason/updatedAt/commit，让体积增长在 review 时可追溯。语义（需求卡片 0090）：baseline 是 warn 参照（超基线未超上限 = 慢涨 warn），budget 是 FAIL 硬上限 —— 小步增量只 warn，超上限才拦 CI。resolve: 'entry'=从 dist/index.html 取主入口 script；'entryCss'=主入口样式表；'fonts'=全部 woff2 传输量；{assetPattern}=在 dist/assets 内按正则匹配 chunk 文件；{moduleMarker}=按 dist/.vite/chunk-modules.json 的模块归属定位 chunk（hash 改名后仍有效，可命中多个 chunk 时求和）。tolerance=该项单独容差(%)，仅在未声明 budget 时用于「基线+容差」回退口径。",
   "tolerancePct": 5,
   "history": [
-    "2026-11-25 perf(bundle): AnalyticsResultView / AnalyticsManagerDrawer 拆出按需 chunk 后按实测收口基线（22.74→19.84 KiB）",
-    "2026-11-26 help: 教程正文改写导出模板口径（原文案称模板预设导出格式/范围属事实错误）并补内容模板复制/拖拽说明（ADR 0177 P0/P2），属内容增长",
     "2026-11-26 [set-budget] help: 教程正文为散文内容而非 UI chunk，无 lazy 可拆；ADR 0177 P0/P2 改写导出模板口径与补内容模板说明后 31.32 KiB 已超原上限 32000，上调至 33500（约 1.4 KiB 余量）",
     "2026-11-27 fix(bundle): 96a6528a 给帮助示例加「机械设计示例」工作区下载入口后 chunk 涨到 3.57KiB，基线未同步；本提交只记录实测基线，不抬上限",
     "2026-11-27 [set-budget] fix(bundle): 96a6528a 的帮助示例新增「机械设计示例」11 份 .cnmd 下载入口（ExamplesSection 内联文件清单），实测 3.57KiB 超原上限 3.32KiB；散文+清单无按需可拆，按 H32 抬上限至 3.71KiB（+11.8%，<20%）",
@@ -21,17 +19,19 @@
     "2026-12-03 feat(documents): ADR 0212 P2 引擎样式按实测收口（6.17 KiB gzip）",
     "2026-12-03 feat(documents): ADR 0212 P2 Modeler chunk 按实测收口（105.5 KiB gzip）",
     "2026-12-03 feat(documents): ADR 0212 P3 Mermaid 引擎按实测收口（145.04 KiB gzip）",
-    "2026-12-05 feat(admin): 管理台新增「慢查询」分项（Top-N 面板 + API 封装），随管理台 chunk 进入首屏依赖图；只记录实测基线，不抬上限"
+    "2026-12-05 feat(admin): 管理台新增「慢查询」分项（Top-N 面板 + API 封装），随管理台 chunk 进入首屏依赖图；只记录实测基线，不抬上限",
+    "2026-12-06 perf(fonts): ADR 0222 Inter 改 variable 字体（单文件覆盖 100-900 字重），实测首屏 -46.83 KiB / 字体 -47.29 KiB；同时修首屏字体口径：带 unicode-range 且不含基本拉丁的 @font-face 不再计入首屏（variable 字体的 cyrillic/greek/latin-ext 声明此前被误算，误报约 191 KiB）",
+    "2026-12-06 perf(fonts): ADR 0222 Inter 改 variable 字体（首屏 -46.83 KiB）+ 首屏字体口径修正（unicode-range 非基本拉丁子集不计首屏）"
   ],
   "chunks": [
     {
       "name": "首屏总传输量（entry JS + CSS + 首屏字体）",
       "resolve": "firstScreen",
-      "baseline": 380015,
+      "baseline": 332064,
       "budget": 418000,
-      "reason": "feat(admin): 管理台新增「慢查询」分项（Top-N 面板 + API 封装），随管理台 chunk 进入首屏依赖图；只记录实测基线，不抬上限",
-      "updatedAt": "2026-12-05",
-      "commit": "331ad86d"
+      "reason": "perf(fonts): ADR 0222 Inter 改 variable 字体（首屏 -46.83 KiB）+ 首屏字体口径修正（unicode-range 非基本拉丁子集不计首屏）",
+      "updatedAt": "2026-12-06",
+      "commit": "fb78cdd2"
     },
     {
       "name": "主入口 index",
@@ -296,11 +296,11 @@
     {
       "name": "首屏字体（woff2 传输）",
       "resolve": "fonts",
-      "baseline": 145878,
+      "baseline": 97455,
       "budget": 153600,
-      "reason": "feat(perf): ADR 0116 P1 字体裁剪到 7 个字重（Inter 4 + Outfit 2 + Mono 1），233→142 KiB（C4）",
-      "updatedAt": "2026-11-06",
-      "commit": "3ebf4b1"
+      "reason": "perf(fonts): ADR 0222 Inter 改 variable 字体（单文件覆盖 100-900 字重），实测首屏 -46.83 KiB / 字体 -47.29 KiB；同时修首屏字体口径：带 unicode-range 且不含基本拉丁的 @font-face 不再计入首屏（variable 字体的 cyrillic/greek/latin-ext 声明此前被误算，误报约 191 KiB）",
+      "updatedAt": "2026-12-06",
+      "commit": "fb78cdd2"
     },
     {
       "name": "DocumentEditorPage（文档页）",

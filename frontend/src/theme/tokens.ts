@@ -129,7 +129,9 @@ export const LINE = {
 /** 字体族：正文 / 展示 / 等宽。CSS 与 antd token 共用同一份，避免组件与正文分叉。 */
 export const FONT = {
   /** 正文与 UI */
-  sans: "'Inter', system-ui, sans-serif",
+  // Inter 用 variable 字体（ADR 0222）：family 名带 "Variable" 后缀。
+  // 保留裸 'Inter' 作为回退，兼容系统已装 Inter 的环境。
+  sans: "'Inter Variable', 'Inter', system-ui, sans-serif",
   /** 展示位（品牌字、KPI 数字、纯拉丁大标题）；中文由系统字体回退 */
   display: "'Outfit', system-ui, sans-serif",
   /** 代码、编号列、等宽场景 */

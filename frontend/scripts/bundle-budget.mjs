@@ -107,6 +107,32 @@ function readChunkModules() {
  *  - { assetPattern }        文件名正则
  *  - { moduleMarker }        模块路径子串（按 chunk-modules.json 归属定位，避免 hash 改名失效）
  */
+/**
+ * 列出某份 CSS 中**会被实际下载**的 woff2 字体。
+ *
+ * variable 字体（如 @fontsource-variable/inter）的 CSS 里同时声明 cyrillic /
+ * greek / latin-ext 等多个子集，每个 @font-face 都带 unicode-range。中文与英文
+ * 用户永远不会下载非基本拉丁子集 —— 把它们计入首屏会把「同一份文件的多语言
+ * 声明」误判成体积膨胀（实测 false positive 约 191 KiB，比真实首屏还大）。
+ *
+ * 判据：带 unicode-range 且**不含** U+0000-00FF 的 @font-face 不计入 —— 任何页面
+ * 渲染都必然用到基本拉丁（数字 / 标点 / 英文标识），这些子集一定会被下载。
+ */
+function downloadableFontsIn(cssFile) {
+  const found = []
+  if (!assets.includes(cssFile)) return found
+  const text = readFileSync(path.join(assetsDir, cssFile), 'utf8')
+  for (const block of text.matchAll(/@font-face\s*\{([^}]*)\}/g)) {
+    const body = block[1]
+    const src = /url\((?:.\/)?([^)"']+\.woff2)\)/.exec(body)
+    if (!src) continue
+    const range = /unicode-range:\s*([^;}]+)/.exec(body)
+    if (range && !/U\+0000-00FF/i.test(range[1])) continue
+    found.push(path.basename(src[1]))
+  }
+  return found
+}
+
 function resolveFiles(spec, name) {
   if (spec === 'entry') {
     const m = indexHtml.match(/src="\/assets\/([^"]+\.js)"/)
@@ -122,13 +148,28 @@ function resolveFiles(spec, name) {
   if (spec === 'fonts') {
     // 只统计「首屏入口 CSS」真正引用的字体；设置面板 / 编辑器 chunk 里按需加载的字体
     // 不应算进首屏预算（否则每加一套编辑器字体都会误判为首屏体积膨胀）。
+    //
+    // **ADR 0222：只算会被实际下载的子集。** variable 字体（如
+    // `@fontsource-variable/inter`）的 CSS 里同时声明了 cyrillic / greek /
+    // latin-ext 等子集，每个 `@font-face` 都带 `unicode-range` —— 中文与英文
+    // 用户永远不会下载它们。把它们计入首屏会把「同一份文件的多语言声明」
+    // 误判成体积膨胀（实测 false positive 约 191 KiB，比真实首屏还大）。
+    //
+    // 判定：带 `unicode-range` 且**不含** U+0000-00FF 的 `@font-face` 不计首屏 ——
+    // 任何页面渲染都必然用到基本拉丁（数字 / 标点 / 英文标识），这些子集一定
+    // 会被下载；其余子集只在特定语言下才下载。
     const cssLinks = [...indexHtml.matchAll(/href="\/assets\/([^"]+\.css)"/g)].map((m) => m[1])
     const referenced = new Set()
     for (const css of cssLinks) {
       if (!assets.includes(css)) continue
       const text = readFileSync(path.join(assetsDir, css), 'utf8')
-      for (const m of text.matchAll(/url\((?:\.\/)?([^)"']+\.woff2)\)/g)) {
-        referenced.add(path.basename(m[1]))
+      for (const block of text.matchAll(/@font-face\s*\{([^}]*)\}/g)) {
+        const body = block[1]
+        const src = /url\((?:.\/)?([^)"']+\.woff2)\)/.exec(body)
+        if (!src) continue
+        const range = /unicode-range:\s*([^;}]+)/.exec(body)
+        if (range && !/U\+0000-00FF/i.test(range[1])) continue
+        referenced.add(path.basename(src[1]))
       }
     }
     const hits = [...referenced].filter((f) => assets.includes(f))
@@ -152,13 +193,13 @@ function resolveFiles(spec, name) {
       ...indexHtml.matchAll(/href="\/assets\/([^"]+\.js)"[^>]*rel="modulepreload"/g),
     ].map((m) => m[1])
     const files = new Set([...(js ? [js] : []), ...css, ...preloadedFonts, ...preloadChunks])
-    // 入口 CSS 里 url() 引用的字体同样属于首屏（preload 只覆盖关键子集）
+    // 入口 CSS 里 url() 引用的字体同样属于首屏（preload 只覆盖关键子集）。
+    // 用共享判定：只算会被实际下载的子集，否则 variable 字体的多语言声明会被
+    // 误算成首屏（ADR 0222 踩过：误报约 191 KiB）。
     for (const file of [...files]) {
-      if (!file.endsWith('.css') || !assets.includes(file)) continue
-      const text = readFileSync(path.join(assetsDir, file), 'utf8')
-      for (const m of text.matchAll(/url\((?:\.\/)?([^)"']+\.woff2)\)/g)) {
-        const base = path.basename(m[1])
-        if (assets.includes(base)) files.add(base)
+      if (!file.endsWith('.css')) continue
+      for (const font of downloadableFontsIn(file)) {
+        if (assets.includes(font)) files.add(font)
       }
     }
     const hits = [...files].filter((f) => assets.includes(f))

@@ -104,3 +104,4 @@
 | [0219](0219-auto-index.md) | 动态表自动索引（把已有的两套手工索引收敛成统一策略 + 可观测） | Implemented | 0219-auto-index.md | src/cndb/plugins/tables/services/core/ddl.py, src/cndb/plugins/datasource/services/write.py |
 | [0220](0220-brotli.md) | Brotli 压缩（离线预压缩静态资源 + 运行时小响应按需压缩） | Implemented | 0220-brotli.md | src/cndb/app.py, src/cndb/core/config.py |
 | [0221](0221-filter-index.md) | 过滤字段自动索引（把「越用越慢」的过滤查询变成索引命中） | Implemented | 0221-filter-index.md | src/cndb/plugins/tables/services/core/index_policy.py, src/cndb/plugins/tables/services/core/ddl.py |
+| [0222](0222-inter-variable-font.md) | Inter 改用 variable 字体（一次会话少下 47 KiB）+ 首屏字体预算口径修正 | Implemented |  | frontend/src/main.tsx, frontend/src/index.css |

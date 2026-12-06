@@ -2,7 +2,7 @@
 
 /* ═══════════════════════════════════════════════════════════════════════════
  * 字体（全部 SIL Open Font License — 允许商用、允许分发）
- *   Inter          — 拉丁/UI 无衬线（@fontsource/inter，只导 latin 子集）
+ *   Inter          — 拉丁/UI 无衬线（@fontsource-variable/inter，单文件覆盖 100-900 字重）
  *   Outfit         — 展示位（品牌字 / KPI / 纯拉丁大标题）
  *   JetBrains Mono — 等宽（代码块 / 编号列）
  *
@@ -166,7 +166,7 @@ body {
   /* 控件高度（需求 0190 C6：顶栏高度从内联 style 收进标尺） */
   --cn-control-header: 44px;
 
-  --cn-font-sans: 'Inter', system-ui, sans-serif;
+  --cn-font-sans: 'Inter Variable', 'Inter', system-ui, sans-serif;
   --cn-font-display: 'Outfit', system-ui, sans-serif;
   --cn-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --cn-tracking-display: -0.02em;
