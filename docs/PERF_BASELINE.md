@@ -17,6 +17,11 @@ uv run python scripts/bench_perf.py --rows 50000 --skip-startup --skip-import
 # 前端体积 / 首屏预算
 make frontend-build
 cd frontend && pnpm bundle:budget
+
+# 首屏时间（**必须限速**，本地不限速测不出差异：DCL 仅 92 ms）
+# 用 Playwright + CDP：Network.emulateNetworkConditions(Fast 3G) +
+# Emulation.setCPUThrottlingRate(4)，再读 performance.getEntriesByType("paint")
+# 注意：连续 evaluate 轮询会阻塞主线程，污染 performance.now() —— 用 tracing 或只取终值
 ```
 
 脚本在系统临时目录建独立 SQLite，**不碰** `data/cndb.db`。
@@ -99,6 +104,39 @@ SQLite 的 `synchronous` 档位实测**无明显差异**（NORMAL 69.7k / OFF 65
 > ADR 0224 之前 `/scene/*` **完全没有 Cache-Control**，每次编辑都重下 354 + 19 KiB
 > 并重解析 1371 KiB。现在第二次起只需一次几百字节的 HTML 协商。
 
+### 首屏时间的真实构成（2026-12-06 实测，CDP 限速）
+
+**测法**：Playwright + CDP `Network.emulateNetworkConditions`（Fast 3G = 1.6 Mbps 下行 /
+750 kbps 上行 / 150 ms RTT）+ `Emulation.setCPUThrottlingRate(4)` 模拟中低端设备。
+未限速时本地 `DOMContentLoaded` 仅 92 ms，**测不出差异，必须限速**。
+
+| 场景 | first-paint | FCP | DCL | 备注 |
+|---|---|---|---|---|
+| 正常 | **804 ms** | 未上报 | 1633 ms | 首帧已是完整登录表单 |
+| 屏蔽 entry JS | 672 ms | — | 565 ms | 首帧空（root 无子元素） |
+| 屏蔽 CSS | 1632 ms | 1632 ms | 1543 ms | 反而更慢 |
+| **注入骨架屏** | **784 ms** | 784 ms | 1549 ms | **只省 20 ms（2.5%）** |
+
+关键结论：
+
+1. **没有白屏**。首帧（804 ms）画出的已经是完整表单，不是空白。
+   > 曾经的误判：从 `index.html` 里 `<div id="root"></div>` 是空的，推断「首屏 848 ms
+   > 纯白屏」。这是**未验证的推断** —— 实测首帧发生在 React 渲染之后。
+2. **JS 不是 first-paint 的主因**。屏蔽 entry JS 只让 first-paint 提前 132 ms
+   （804 → 672），说明 ~672 ms 是「TTFB + HTML/CSS/字体」的固定成本。
+3. **屏蔽 CSS 反而更慢**（1632 ms）。无样式时浏览器要先解析完整个 DOM 才肯绘制，
+   证明 CSS 在这条链上是**收益项而非成本项**。
+
+**固定成本的分解**（Fast 3G）：
+
+| 环节 | 耗时 | 可否优化 |
+|---|---|---|
+| TTFB | 43 ms | 已足够快 |
+| entry JS 下载 | 1348 ms（与 CSS/字体并行） | 体积已压到极限（见 §5 构成表） |
+| CSS 下载 | 481 ms（并行） | 21.9 KiB br，已压到极限 |
+| 字体下载 | 764 ms（并行） | 47.4 KiB，variable 化后已减半 |
+| JS 解析执行 | ~132 ms（4x CPU 降速下） | 只能减代码量 |
+
 ### entry chunk 的构成（原始字节，已无可拆项）
 
 | 模块 | 体积 | 说明 |
@@ -134,6 +172,9 @@ SQLite 的 `synchronous` 档位实测**无明显差异**（NORMAL 69.7k / OFF 65
 | 深翻页 OFFSET | `OFFSET 40000` 实测 **5.17 ms**（20k 行）；keyset 游标（需求 0148）已覆盖纯物理列排序，仅「含 lookup 筛选/排序」不可用 | ❌ 不值得（5 ms 不是瓶颈，前端也很少翻到 4 万行） |
 | `tables_list` 的 14 条 SQL | p50 **3.84 ms**；行数统计已由 ADR 0046 D5 的 UNION ALL 合并，剩余是权限 / 字段 / 视图的元数据查询 | ❌ 不值得 |
 | HTTP/2 | 生产模板只有 `listen 80`（`http2 on` 仅出现在 `extra/ssl.conf.example`）；Brotli 后 entry 仅 169 KiB，多路复用收益边际 | ⏸ 未做（若生产走 SSL 可考虑，但不是性能优先项） |
+| **首屏骨架屏 / SSR 骨架** | 实测只让 first-paint 804 → 784 ms（**省 20 ms / 2.5%**）。原因：渲染阻塞在 CSS 下载 + JS 执行，骨架屏写进 HTML 不会让 CSS 更早到达；且首帧本来就不是白屏 | ❌ 不值得（ADR 未立项，实测直接否决） |
+| **entry JS 拆成多个并行 chunk** | 数学上「2 × 85 KiB 并行 = 2x」不成立：ES module 依赖链强制串行（react → react-dom → router），拆出来的每一块都是下一块的前置依赖 | ❌ 不可行（依赖关系决定，非工程问题） |
+| **HTML 内联 CSS + 关键 JS（单请求）** | 理论可省 2 个 RTT（~300 ms），但 HTML 会变成 ~250 KiB 且**不可缓存**，发版即全量失效，与现有 `immutable` 分层缓存（ADR 0224）直接冲突 | ❌ 不值得（缓存收益远大于 300 ms） |
 | fastapi 0.165 + starlette 1.10（阶段二） | 内存 155 → 130 MiB、启动 1.71 → 1.32 s 更好，但 **API p50 全线 +5~27%**（starlette 1.10 路由层开销超过 pydantic 收益） | ❌ 按「无预期收益则回退」判据回退（ADR 0225 D1b） |
 | Excalidraw 手绘字体（4 × ~20 KiB） | 白板会请求 3 个 ≈ 59 KiB；woff2 已压缩，`.br` 再压无收益（实测 99.8%）；只加载实际字重属 Excalidraw 内部行为 | ❌ 不值得（79 KiB 相对 354 KiB 入口不算大头） |
 | `chunk-subset-shared`（br 591 KiB） | **实测零请求**：只在用户真正用「自定义字体」时才加载（懒加载 worker 设计正确） | ✅ 已验证无问题，无需改动 |
