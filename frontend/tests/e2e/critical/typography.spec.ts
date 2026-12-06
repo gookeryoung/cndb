@@ -12,11 +12,24 @@ import { test, expect } from "../fixtures/auth"
 const ANON = ["setup", "chromium-anon"]
 const WID = 1
 
-/** 打开个人设置 → 主题分页 */
+/** 打开个人设置 → 主题分页。
+ *
+ * `SettingsModal` 是 **lazy** chunk（`MainLayout` 里 `lazy(() => import(...))`）：
+ * 点「个人设置」后要等 chunk 下载 + 挂载完成，弹窗里的 tab 才会出现。
+ * 原实现直接 `click()` tab，等于假设弹窗已渲染 —— 机器慢时（CI 冷启动）
+ * 那次 click 会打在还不存在的元素上，表现为 `font-bold-switch` 找不到
+ * （2026-12-06 CI shard 3 实测 flaky：首跑红、retry 通过）。
+ *
+ * 改为**等待弹窗真正挂载**（`role=dialog` 可见）再点 tab，消除与 chunk 加载的竞态。
+ */
 const openThemeTab = async (page: any) => {
   await page.getByTestId("user-menu-trigger").click()
   await page.getByRole("menuitem", { name: "个人设置" }).click()
-  await page.getByRole("tab", { name: "主题" }).click()
+  // 等懒加载的弹窗挂载（而不是直接假设它已渲染）
+  await expect(page.getByRole("dialog")).toBeVisible({ timeout: 15_000 })
+  const themeTab = page.getByRole("tab", { name: "主题" })
+  await expect(themeTab).toBeVisible()
+  await themeTab.click()
 }
 
 test.describe("字体口径", () => {
