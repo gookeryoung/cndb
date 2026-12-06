@@ -235,3 +235,33 @@ def test_strict_targeted_allows_a_docs_only_change(
 
     assert verify_changed.main(["--strict-targeted"]) == 0
     assert "nothing to run" in capsys.readouterr().out
+
+
+# ── plan_e2e：e2e 改动必须被提示，不得静默跳过 ──────────────────────────
+def test_plan_e2e_reports_changed_specs() -> None:
+    """**回归**：改了 e2e 却什么提示都没有，改动者会误以为已验证。"""
+    specs, why = verify_changed.plan_e2e(["frontend/tests/e2e/critical/workspace-modules.spec.ts"])
+    assert specs == ["tests/e2e/critical/workspace-modules.spec.ts"]
+    assert "workspace-modules.spec.ts" in why
+
+
+def test_plan_e2e_ignores_non_spec_files() -> None:
+    specs, why = verify_changed.plan_e2e(["frontend/tests/e2e/fixtures/auth.ts", "frontend/tests/e2e/helpers/api.ts"])
+    assert specs == []
+    assert why == ""
+
+
+def test_plan_e2e_lists_multiple_specs() -> None:
+    specs, _ = verify_changed.plan_e2e(
+        [
+            "frontend/tests/e2e/critical/a.spec.ts",
+            "frontend/tests/e2e/critical/b.spec.ts",
+        ]
+    )
+    assert len(specs) == 2
+
+
+def test_plan_e2e_empty_without_e2e_change() -> None:
+    specs, why = verify_changed.plan_e2e(["src/cndb/core/config.py"])
+    assert specs == []
+    assert why == ""

@@ -196,6 +196,23 @@ def plan_backend(changed: list[str]) -> tuple[list[str] | None, str]:
     return sorted(selected), f"hit via import prefix {', '.join(sorted(set(keys)))}"
 
 
+def plan_e2e(changed: list[str]) -> tuple[list[str], str]:
+    """e2e 改动 → 列出受影响的 spec 文件（**只提示不自动跑**，理由见下）.
+
+    为什么不像 vitest 那样自动执行：Playwright 需要先起后端 + 前端 dev server（`pnpm e2e`
+    的 webServer 配置），单靠 `verify-changed` 的「选文件」能力起不来；而且 e2e 的
+    flaky 排查需要连跑多次，不适合塞进 60 s 的 F1 内环。
+
+    但**不能静默跳过**：改了 e2e 却在本地什么提示都没有，改动者会误以为已验证。
+    故这里显式列出文件并给出可复制命令。
+    """
+    specs = [p for p in changed if p.startswith("frontend/tests/e2e/") and p.endswith(".spec.ts")]
+    if not specs:
+        return [], ""
+    rel = [p[len("frontend/") :] for p in specs]
+    return rel, f"e2e specs changed: {', '.join(rel)}"
+
+
 def plan_frontend(changed: list[str]) -> tuple[list[str] | None, str]:
     """Return (related entry files, or None for the full suite, reason)."""
     if not any(p.startswith("frontend/") for p in changed):
@@ -263,6 +280,7 @@ def main(argv: list[str]) -> int:
 
     backend_tests, backend_why = plan_backend(changed)
     frontend_entries, frontend_why = plan_frontend(changed)
+    e2e_specs, e2e_why = plan_e2e(changed)
 
     jobs = os.environ.get("PYTEST_JOBS", "8")
     commands: list[tuple[str, list[str], Path]] = []
@@ -298,8 +316,18 @@ def main(argv: list[str]) -> int:
     else:
         print(f"[verify-changed] frontend: skipped ({frontend_why})")
 
+    if e2e_specs:
+        # 不自动执行：Playwright 需要 webServer（后端 + dev server），超出本脚本职责；
+        # 但必须显式提示，避免「改了 e2e 却毫无反馈」。
+        print(f"[verify-changed] e2e: {len(e2e_specs)} spec(s) changed ({e2e_why})")
+        print("[verify-changed] e2e 不在此自动运行（需 webServer）。请手动跑：")
+        print(f"    cd frontend && pnpm e2e --project=chromium-authed {' '.join(e2e_specs)}")
+
     if not commands:
-        print("[verify-changed] nothing to run (docs-only or non-code change; use make check-docs / check-fast).")
+        if e2e_specs:
+            print("[verify-changed] nothing auto-run; e2e specs changed — 请按上面命令手动跑 e2e。")
+        else:
+            print("[verify-changed] nothing to run (docs-only or non-code change; use make check-docs / check-fast).")
         return 0
 
     if args.dry_run:

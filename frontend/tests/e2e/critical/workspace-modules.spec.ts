@@ -80,10 +80,24 @@ test.describe("工作区模块勾选与导航门控", () => {
     const docCard = page.getByTestId("module-card-documents");
     await expect(docCard).toBeVisible({ timeout: 20_000 });
     await expect(docCard).toHaveAttribute("data-checked", "true");
+
+    // **等 PATCH 真正完成再断言导航**（2026-12-06 CI shard 4 flaky 修复）。
+    // 原写法点完卡片就断言 data-checked="false"、点保存后只等 toast：
+    // 机器慢时（同一 shard 排队 + 前面用例拖慢）点击/保存的时序会错位，
+    // 表现为「已点但属性没变」或「toast 已出但服务端 modules 还是旧值」。
+    // 现在把断言锚在**网络层**：点击后必有一次状态变更，保存后必有一次 PATCH 成功。
     await docCard.click();
     await expect(docCard).toHaveAttribute("data-checked", "false");
 
+    const patched = page.waitForResponse(
+      (r) => r.url().includes(`/workspaces/${wid}`) && r.request().method() === "PATCH",
+      { timeout: 20_000 },
+    );
     await page.getByRole("button", { name: /保存设置/ }).click();
+    const resp = await patched;
+    expect(resp.status(), "PATCH 工作区应成功").toBe(200);
+    // 直接核对服务端返回的模块集合，不依赖前端缓存刷新的快慢
+    expect((await resp.json() as { modules: string[] }).modules).not.toContain("documents");
     await expect(page.getByText("设置已保存")).toBeVisible({ timeout: 20_000 });
 
     // 保存后访问文档段：已不开放，自动重定向到数据表
