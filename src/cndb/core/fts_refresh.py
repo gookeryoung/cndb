@@ -66,9 +66,18 @@ class _FtsRefresher:
     def _run(self) -> None:
         if self._delay and self._wakeup.wait(timeout=self._delay):
             return
+        from cndb.core.singleton_lease import single_flight
+
         while not self._stop.is_set():
             try:
-                self.verify_once()
+                # ADR 0227 D4 / H85：多 worker 下同一轮只校验一次（否则重复全量重建）
+                with single_flight("fts-refresh", ttl_seconds=max(60.0, self._interval * 3)) as got:
+                    if got:
+                        self.verify_once()
+                    else:
+                        # **不能 continue**：下面还有 interval<=0 的 break 与等待逻辑，
+                        # 跳过会让 interval=0 时死循环、或忙轮询
+                        logger.debug("[fts-refresh] 另一 worker 正在校验，跳过本轮")
             except Exception:  # 后台线程不得因单轮失败退出
                 logger.warning("FTS 一致性校验轮次失败（忽略，下一轮重试）", exc_info=True)
             if self._interval <= 0:

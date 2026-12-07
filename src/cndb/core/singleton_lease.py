@@ -184,4 +184,61 @@ class SqliteLeaseStore:
             )
 
 
-__all__ = ["GATE_TABLE", "LEASE_TABLE", "SqliteLeaseStore"]
+# ── 定时任务去重的调用辅助（H85）─────────────────────────────
+
+#: 懒加载的全局租约 store（None = 不可用，调用方应照常执行并如实告警）
+_global_store_box: list[Any] = []
+
+
+def get_lease_store() -> SqliteLeaseStore | None:
+    """取全局租约 store（按当前 engine）；SQLite 不可用返回 None（降级：每 worker 都跑）."""
+    from cndb.core.database import engine
+
+    if _global_store_box and _global_store_box[0] is engine:
+        return _global_store_box[1]
+    store: SqliteLeaseStore | None = None
+    try:
+        candidate = SqliteLeaseStore(engine)
+        store = candidate if candidate.ensure_schema() else None
+    except Exception:  # pragma: no cover - 初始化失败即降级
+        logger.warning("[lease] 全局租约初始化异常，退回「每 worker 各跑一份」", exc_info=True)
+        store = None
+    _global_store_box[:] = [engine, store]
+    return store
+
+
+@contextlib.contextmanager
+def single_flight(name: str, *, ttl_seconds: float):
+    """同一轮定时任务只让一个进程执行（H85）.
+
+    用法::
+
+        with single_flight("storage-refresh", ttl_seconds=120) as acquired:
+            if not acquired:
+                return          # 别的 worker 正在跑这一轮，跳过
+            do_the_work()
+
+    **拿不到租约时是「跳过本轮」而不是阻塞等待** —— 定时任务晚一轮无所谓，
+    阻塞会让线程堆积。租约不可用时 `acquired` 恒为 True（每 worker 都跑），
+    这正是降级路径，须由 `/api/health/ready` 的 ``degraded_components`` 如实标注。
+    """
+    store = get_lease_store()
+    if store is None:
+        yield True
+        return
+    if not store.acquire_lease(name, ttl_seconds=ttl_seconds):
+        yield False
+        return
+    try:
+        yield True
+    finally:
+        store.release_lease(name)
+
+
+__all__ = [
+    "GATE_TABLE",
+    "LEASE_TABLE",
+    "SqliteLeaseStore",
+    "get_lease_store",
+    "single_flight",
+]

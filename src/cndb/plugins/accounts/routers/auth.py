@@ -62,16 +62,20 @@ _limiter_store_box: list[Any] = []
 
 
 def _get_limiter_store() -> Any:
-    """按**当前** engine 取跨进程限流存储；SQLite 不可用返回 None（退回进程内）.
+    """取跨进程限流存储；SQLite 不可用返回 None（退回进程内）.
 
-    **为什么取全局 engine 而不是请求 session**：限流状态必须跨请求、跨 worker 共享，
-    不能用请求级 session（它随请求结束关闭）。测试里 `get_db` 被覆盖到临时库，但限流
-    仍写全局库 —— 这正是测试隔离需要显式 `_reset_login_limiter()` 的原因。
+    **默认绑全局 engine**：限流状态必须跨请求、跨 worker 共享，不能用请求级 session
+    （它随请求结束关闭）。
+
+    **已绑定则沿用**：`_limiter_store_box` 非空时直接返回 —— 测试会把 store 显式绑到
+    测试内存库（`conftest._bind_ratelimit_store`）。若这里每次都强绑全局 engine，那次
+    显式绑定会被立刻覆盖，登录失败计数就会落磁盘库、跨用例累积成「莫名其妙的 429」。
     """
+    if _limiter_store_box:
+        return _limiter_store_box[1]
+
     from cndb.core.database import engine
 
-    if _limiter_store_box and _limiter_store_box[0] is engine:
-        return _limiter_store_box[1]
     store = None
     try:
         from cndb.core.ratelimit_store import SqliteSlidingWindowStore

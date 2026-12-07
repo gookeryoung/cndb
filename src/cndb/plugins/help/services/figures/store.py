@@ -254,11 +254,18 @@ class FigureRefresher:
     def _run(self) -> None:
         if self._startup_delay and self._stop.wait(self._startup_delay):
             return
+        from cndb.core.singleton_lease import single_flight
+
         while not self._stop.is_set():
             try:
-                rebuilt = self._store.refresh()
-                if rebuilt:
-                    logger.info("帮助图示后台重建完成：%d 张", rebuilt)
+                # ADR 0227 D4 / H85：多 worker 下同一轮只重建一次（否则 N 份重复写盘）
+                with single_flight("help-figures-refresh", ttl_seconds=max(60.0, self._interval * 3)) as got:
+                    if got:
+                        rebuilt = self._store.refresh()
+                        if rebuilt:
+                            logger.info("帮助图示后台重建完成：%d 张", rebuilt)
+                    else:
+                        logger.debug("[help-figures] 另一 worker 正在重建，跳过本轮")
             except Exception:  # pragma: no cover - 线程不能因单轮失败退出
                 logger.warning("帮助图示后台重建轮次失败（等下一轮）", exc_info=True)
             self._wakeup.wait(self._interval if self._interval > 0 else None)

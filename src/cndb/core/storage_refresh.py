@@ -98,9 +98,16 @@ class StorageSnapshotRefresher:
             register_wakeup(None)
 
     def _refresh_once(self, refresh_all: Callable[..., Any]) -> None:
+        from cndb.core.singleton_lease import single_flight
+
         self._refreshing.set()
         try:
-            refresh_all(only_dirty=True)
+            # ADR 0227 D4 / H85：多 worker 下同一轮只跑一次；拿不到租约就跳过本轮
+            with single_flight("storage-refresh", ttl_seconds=max(60.0, self._interval * 3)) as got:
+                if not got:
+                    logger.debug("[storage-refresh] 另一 worker 正在刷新，跳过本轮")
+                    return
+                refresh_all(only_dirty=True)
         except Exception:  # pragma: no cover - 兜底：线程不能因单轮失败退出
             logger.warning("存储用量快照刷新轮次失败（等下一轮）", exc_info=True)
         finally:

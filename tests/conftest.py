@@ -259,6 +259,31 @@ def db(_session_factory):
         session.close()
 
 
+def _bind_lease_store(engine) -> None:
+    """把跨进程租约 store 绑到测试 engine 并清空（ADR 0227 D3/D4，H84/H85）.
+
+    **为什么必须清**：写闸主键是 `resource_id`（表 id）。测试库自增会归零，不同用例
+    可能拿到同一个表 id —— 上一个用例残留的租约会让下一个用例的导入被拒（报「仍在执行
+    写入」），表现为与用例无关的偶发失败。
+    """
+    from cndb.plugins.tables.services.importing import import_tasks as _it
+
+    try:
+        from cndb.core.singleton_lease import SqliteLeaseStore
+
+        store = SqliteLeaseStore(engine)
+        if not store.ensure_schema():
+            return
+        _it._gate_store_box[:] = [engine, store]
+        # 单个 autouse fixture 内直接清两张表（避免再引一次 session 依赖）
+        with engine.begin() as conn:
+            for name in ("core_table_write_gate", "core_singleton_lease"):
+                with suppress(Exception):
+                    conn.execute(text(f"DELETE FROM {name}"))
+    except Exception:  # pragma: no cover - 租约未接时忽略
+        pass
+
+
 def _bind_ratelimit_store(engine) -> None:
     """把登录限流 store 绑到给定 engine 并清空计数（测试隔离，ADR 0227 风险 3）."""
     from cndb.plugins.accounts.routers import auth as _auth_router
@@ -291,6 +316,7 @@ def _cleanup_tables(db_engine):
     # 表现为「莫名其妙的 429」。这里在**测试开始前**把它绑到当前测试的 engine，
     # 并清空计数；用例结束后 fixture 会再清一次（见下方 DELETE core_ratelimit）。
     _bind_ratelimit_store(db_engine)
+    _bind_lease_store(db_engine)
 
     yield
     # 等待 import/治理/流水线后台线程完成，避免残留线程与清表冲突
