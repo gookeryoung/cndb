@@ -433,6 +433,8 @@ class WorkspaceImportResponse(BaseModel):
     """成功导入的文档图表实例数（v8 起；旧版备份无 charts 键时为 0）。"""
     imported_pipelines: int = 0
     """成功导入的流水线定义数（v10 起；旧版备份无 pipelines 键时为 0）。"""
+    imported_change_requests: int = 0
+    """成功导入的表修改申请数（ADR 0229 起；旧版备份无 change_requests 键时为 0）。"""
     imported_templates: int = 0
     """成功导入的文档导出模板数（v17 起；旧版备份无 templates 键时为 0）。"""
     imported_content_templates: int = 0
@@ -489,6 +491,8 @@ class WorkspaceCreateFromBackupResponse(BaseModel):
     """成功导入的文档图表实例数（v8 起；旧版备份无 charts 键时为 0）。"""
     imported_pipelines: int = 0
     """成功导入的流水线定义数（v10 起；旧版备份无 pipelines 键时为 0）。"""
+    imported_change_requests: int = 0
+    """成功导入的表修改申请数（ADR 0229 起；旧版备份无 change_requests 键时为 0）。"""
     errors: list[str] = []
     """部分内容导入失败/跳过的明细（空列表表示全部成功）。"""
 

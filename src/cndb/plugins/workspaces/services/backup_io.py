@@ -23,6 +23,39 @@ from cndb.plugins.workspaces.schemas import WorkspaceImportResponse
 logger = logging.getLogger(__name__)
 
 
+def _user_id_by_username(db: Any, username: Any) -> int | None:
+    """备份里的用户名 → 本库 user id（找不到即 None，不报错）.
+
+    备份一律带用户名而非 id：id 在导入到另一个库 / 工作区后必然悬空。
+    旧包缺该键 → None，与「未指派 / 无维护人」等价（H14）。
+    """
+    text = str(username or "").strip()
+    if not text:
+        return None
+    from cndb.plugins.accounts.models import User
+
+    user = db.query(User).filter(User.username == text).first()
+    return user.id if user is not None else None
+
+
+def _restored_priority(raw: Any) -> str:
+    """备份里的优先级：非法 / 缺键一律回落 normal（ADR 0229 §1）。"""
+    text = str(raw or "").strip()
+    return text if text in {"low", "normal", "high"} else "normal"
+
+
+def _restored_dt(raw: Any) -> Any:
+    """ISO 字符串 → datetime；缺键 / 解析失败返回 None（不因一个时间戳毁掉整包导入）."""
+    import datetime as _dt
+
+    if not raw:
+        return None
+    try:
+        return _dt.datetime.fromisoformat(str(raw))
+    except ValueError:
+        return None
+
+
 def _restored_template_ref(raw: Any) -> str | None:
     """备份里的排版模板绑定：只保留 ``builtin:<key>``.
 
@@ -170,6 +203,7 @@ def import_backup_into_workspace(
     imported_templates = 0
     imported_content_templates = 0
     imported_pipelines = 0
+    imported_change_requests = 0
     errors: list[str] = []
 
     # v4 跨表引用重映射的收集器（v1-v3 备份无 id 信息，保持原样跳过重映射）：
@@ -587,6 +621,13 @@ def import_backup_into_workspace(
         imported_content_templates += content_template_imported
         errors.extend(content_template_errors)
 
+        # ── v9+（ADR 0229 C12）：表修改申请（旧备份无该键时按空处理） ──
+        cr_imported, cr_errors = _import_change_requests(
+            workspace_id, json_data, current_user, db, table_id_map=table_id_map, old_row_id_map=old_row_id_map
+        )
+        imported_change_requests += cr_imported
+        errors.extend(cr_errors)
+
         # ── v10（ADR 0076）：流水线定义（运行 / 发现物属流水，不进备份） ──
         pipeline_imported, pipeline_errors = _import_pipelines(workspace_id, json_data, current_user, db)
         imported_pipelines += pipeline_imported
@@ -627,8 +668,77 @@ def import_backup_into_workspace(
         imported_templates=imported_templates,
         imported_content_templates=imported_content_templates,
         imported_pipelines=imported_pipelines,
+        imported_change_requests=imported_change_requests,
         errors=errors,
     )
+
+
+def _import_change_requests(
+    workspace_id: int,
+    json_data: dict[str, Any],
+    current_user: User,
+    db: Session,
+    *,
+    table_id_map: dict[int, int],
+    old_row_id_map: dict[tuple[int, int], int],
+) -> tuple[int, list[str]]:
+    """还原表修改申请（ADR 0229 C12）.
+
+    - 表按 ``table_id_map`` 重绑；行按 ``old_row_id_map[(旧表 id, 旧行 id)]`` 重绑，
+      找不到行时把该项降级为 skip 语义（``row_id=None`` + 保留 values），
+      而不是丢掉整条申请——申请本身（标题 / 理由 / 指派 / 留痕）仍是有价值的记录。
+    - 人名按 username 重绑（跨库 id 必悬空）；旧包缺键 → 未指派 / normal / 无期限（H14）。
+    - **不重放审批动作**：只还原状态与字段，不重写 ``core_event``——历史事件属于源库，
+      导入后重放会制造「本库也发生过这次审批」的假痕。
+    """
+    from cndb.plugins.change_requests.models import ChangeItem, ChangeRequest
+
+    errors: list[str] = []
+    imported = 0
+    for entry in json_data.get("change_requests", []) or []:
+        old_table_id = entry.get("table_id")
+        new_table_id = table_id_map.get(old_table_id) if isinstance(old_table_id, int) else None
+        if new_table_id is None:
+            errors.append(f"表修改申请「{entry.get('title')}」跳过：目标表不在本次导入范围内")
+            continue
+        try:
+            cr = ChangeRequest(
+                workspace_id=workspace_id,
+                table_id=new_table_id,
+                title=entry.get("title") or "修改申请",
+                description=entry.get("description") or "",
+                status=entry.get("status") or "open",
+                stale=bool(entry.get("stale", False)),
+                review_comment=entry.get("review_comment") or "",
+                submitted_by_id=_user_id_by_username(db, entry.get("submitted_by_username")) or current_user.id,
+                reviewed_by_id=_user_id_by_username(db, entry.get("reviewed_by_username")),
+                reviewed_at=_restored_dt(entry.get("reviewed_at")),
+                assignee_id=_user_id_by_username(db, entry.get("assignee_username")),
+                assigned_by_id=_user_id_by_username(db, entry.get("assigned_by_username")),
+                assigned_at=_restored_dt(entry.get("assigned_at")),
+                priority=_restored_priority(entry.get("priority")),
+                due_at=_restored_dt(entry.get("due_at")),
+            )
+            db.add(cr)
+            db.flush()
+            for item in entry.get("items") or []:
+                old_row_id = item.get("row_id")
+                new_row_id = old_row_id_map.get((old_table_id, old_row_id)) if isinstance(old_row_id, int) else None
+                db.add(
+                    ChangeItem(
+                        request_id=cr.id,
+                        op=item.get("op") or "update",
+                        row_id=new_row_id,
+                        base_values=item.get("base_values") or {},
+                        values=item.get("values") or {},
+                    )
+                )
+            imported += 1
+        except Exception as exc:
+            db.rollback()
+            errors.append(f"表修改申请「{entry.get('title')}」导入失败: {exc}")
+    db.commit()
+    return imported, errors
 
 
 def _import_documents(
@@ -701,6 +811,13 @@ def _import_documents(
                 # ADR 0177 C8：id 型绑定跨工作区必悬空，只还原 builtin
                 export_template_ref=_restored_template_ref(dd.get("export_template_ref")),
             )
+            # ADR 0229 C12：维护人 / 复审节律不在 create_document 的参数里
+            # （它是「新建」路径，不应接受管理面字段），建完再补最直接。
+            # 旧包缺键 → 全部为 None，等价于「未指定 / 不参与复审」（H14）。
+            doc.maintainer_id = _user_id_by_username(db, dd.get("maintainer_username"))
+            doc.review_cycle_days = dd.get("review_cycle_days")
+            doc.last_reviewed_at = _restored_dt(dd.get("last_reviewed_at"))
+
             # v9：软删除元数据还原（回收站文档随备份携带）
             if dd.get("is_deleted"):
                 import datetime as _dt
@@ -1077,6 +1194,12 @@ def _import_v9_extras(
                     stale=bool(entry.get("stale", False)),
                     review_comment=entry.get("review_comment") or "",
                     submitted_by_id=current_user.id,
+                    # 分发与审查（ADR 0229 C12）：指派按用户名重绑；
+                    # 旧包缺键 → 未指派 / normal / 无期限（H14 按缺省还原）
+                    assignee_id=_user_id_by_username(db, entry.get("assignee_username")),
+                    assigned_at=_restored_dt(entry.get("assigned_at")),
+                    priority=_restored_priority(entry.get("priority")),
+                    due_at=_restored_dt(entry.get("due_at")),
                 )
             )
             db.commit()

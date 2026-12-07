@@ -118,6 +118,16 @@ class BackupArchive:
 # ── v9 构建器 ──────────────────────────────────────────
 
 
+def _username_of(db: Any, user_id: int | None) -> str | None:
+    """user id → username（备份里一律用用户名，避免跨库 / 跨工作区 id 悬空）."""
+    if user_id is None:
+        return None
+    from cndb.plugins.accounts.models import User
+
+    user = db.get(User, user_id)
+    return user.username if user is not None else None
+
+
 def build_workspace_backup_v9(
     db: Session,
     workspace_id: int,
@@ -467,6 +477,10 @@ def _build_backup(
         else set()
     )
 
+    # 表修改申请（ADR 0229 C12）：此前从未进过备份（既有缺口），
+    # 于是「导出 → 导入」会静默丢掉全部待审 / 已审记录与指派关系。
+    cr_data: list[dict[str, Any]] = []
+
     documents_data: list[dict[str, Any]] = []
     document_versions_data: list[dict[str, Any]] = []
     drafts_data: list[dict[str, Any]] = []
@@ -518,6 +532,11 @@ def _build_backup(
                 "asset_mime": d.asset_mime,
                 # 文档级排版模板绑定（ADR 0177 C8）：不升备份版本，旧包缺键按 None
                 "export_template_ref": d.export_template_ref,
+                # 维护责任人 + 复审节律（ADR 0229 C12 / H14）：不升版本号，旧包缺键按 NULL
+                # maintainer_id 是 id 型跨工作区必悬空，导出只带用户名，导入时按用户名重绑
+                "maintainer_username": _username_of(db, d.maintainer_id),
+                "review_cycle_days": d.review_cycle_days,
+                "last_reviewed_at": d.last_reviewed_at.isoformat() if d.last_reviewed_at else None,
                 "content": "" if d.is_folder else load_content(latest_version(db, d.id), d),
                 "tag_ids": tag_links.get(d.id, []),
                 "pinned": d.id in pinned_doc_ids,
@@ -590,6 +609,54 @@ def _build_backup(
                     "status": cr.status,
                     "stale": cr.stale,
                     "review_comment": cr.review_comment,
+                    # 分发与审查（ADR 0229 C12）：同样不升版本号，旧包缺键按 NULL / normal
+                    # 指派 / 审批人一律记用户名，导入时按用户名重绑（id 跨工作区会悬空）
+                    "submitted_by_username": _username_of(db, cr.submitted_by_id),
+                    "assignee_username": _username_of(db, cr.assignee_id),
+                    "assigned_at": cr.assigned_at.isoformat() if cr.assigned_at else None,
+                    "priority": cr.priority,
+                    "due_at": cr.due_at.isoformat() if cr.due_at else None,
+                    "reviewed_by_username": _username_of(db, cr.reviewed_by_id),
+                }
+            )
+
+    # 表修改申请（ADR 0229 C12）：行引用按 (旧表 id, 旧行 id) 记录，导入时重绑新行 id；
+    # 旧包缺 change_requests 键 → 空列表（H14 按缺省还原，不报错）
+    from cndb.plugins.change_requests.models import ChangeItem as _ChangeItem
+    from cndb.plugins.change_requests.models import ChangeRequest as _ChangeRequest
+
+    table_ids = [tbl.id for tbl in tables]
+    if table_ids:
+        for cr in (
+            db.query(_ChangeRequest).filter(_ChangeRequest.table_id.in_(table_ids)).order_by(_ChangeRequest.id).all()
+        ):
+            items = db.query(_ChangeItem).filter(_ChangeItem.request_id == cr.id).order_by(_ChangeItem.id).all()
+            cr_data.append(
+                {
+                    "table_id": cr.table_id,
+                    "title": cr.title,
+                    "description": cr.description,
+                    "status": cr.status,
+                    "stale": bool(cr.stale),
+                    "review_comment": cr.review_comment,
+                    # 分发与审查（ADR 0229 P1）：人名而非 id（跨库 id 必悬空）
+                    "submitted_by_username": _username_of(db, cr.submitted_by_id),
+                    "assignee_username": _username_of(db, cr.assignee_id),
+                    "assigned_by_username": _username_of(db, cr.assigned_by_id),
+                    "assigned_at": cr.assigned_at.isoformat() if cr.assigned_at else None,
+                    "priority": cr.priority,
+                    "due_at": cr.due_at.isoformat() if cr.due_at else None,
+                    "reviewed_by_username": _username_of(db, cr.reviewed_by_id),
+                    "reviewed_at": cr.reviewed_at.isoformat() if cr.reviewed_at else None,
+                    "items": [
+                        {
+                            "op": item.op,
+                            "row_id": item.row_id,
+                            "base_values": item.base_values,
+                            "values": item.values,
+                        }
+                        for item in items
+                    ],
                 }
             )
 
@@ -749,6 +816,8 @@ def _build_backup(
         "document_versions": document_versions_data,
         "drafts": drafts_data,
         "doc_change_requests": dcr_data,
+        # 表修改申请（ADR 0229 C12）：旧包缺该键 → 空列表
+        "change_requests": cr_data,
         "sync_jobs": sync_jobs_data,
         "datasource_sessions": sessions_data,
         "file_owners": file_owners_data,
@@ -773,6 +842,8 @@ def downsample_v8(backup_v9: dict[str, Any]) -> dict[str, Any]:
         "document_versions",
         "drafts",
         "doc_change_requests",
+        # ADR 0229：表修改申请也是 v9+ 口径，v8 出口没有这个概念
+        "change_requests",
         "datasource_sessions",
         "file_owners",
         "pipelines",
