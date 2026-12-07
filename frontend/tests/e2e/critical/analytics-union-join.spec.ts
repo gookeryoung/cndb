@@ -30,17 +30,17 @@ interface LinkPayload {
 const NUMERIC_TYPES = new Set(["number", "integer", "decimal", "float", "currency", "percent"])
 
 /**
- * 在源工作区里挑两张能作为 union 输入的表。
+ * 在源工作区里找两张带「同名数值字段」的表。
  *
- * 优先选共享同一个数值族字段名的两张表：自动列映射会生成该同名列，公式直接可用。
- * 找不到同名数值列时退回任意两张带数值字段的表——union 自动列映射按首输入生成列，
- * 另一输入该列由后端按空值补齐（ADR 0159 C1），公式仍可运行。
+ * union 的「按同名字段生成」只取**所有输入共有**的字段（analyticsModel.unionColumns），
+ * 所以没有一个公共数值列时，公式里的 `sum([X])` 必然不在合成字段清单里。无公共数值列
+ * 的工作区直接返回 null，由调用方换下一对，而不是让用例随 seed / 工作区顺序时好时坏。
  */
-async function pickSourceTables(
+async function findSharedNumeric(
   request: APIRequestContext,
   token: string,
   sourceWid: number,
-): Promise<{ tableA: TableSummary; tableB: TableSummary; numericField: string }> {
+): Promise<{ tableA: TableSummary; tableB: TableSummary; numericField: string } | null> {
   const tables = ((await apiCall(request, token, "get", `/workspaces/${sourceWid}/tables`)).body ?? []) as TableSummary[]
   const candidates: Array<{ table: TableSummary; numeric: string[] }> = []
   for (const table of tables) {
@@ -58,31 +58,32 @@ async function pickSourceTables(
       }
     }
   }
-  if (candidates.length >= 2) {
-    return { tableA: candidates[0].table, tableB: candidates[1].table, numericField: candidates[0].numeric[0] }
-  }
-  throw new Error(`工作区 ${sourceWid} 找不到两张带数值字段的表（需要 seed 数据）`)
+  return null
 }
 
-/** 找到一个「有数据表、能作为消费方」的工作区与一个「源工作区」，两者不同 */
-async function pickWorkspaces(
+/** 找一个「有数据表」的消费方工作区，以及一个与它不同、且有公共数值列的源工作区 */
+async function pickUnionSources(
   request: APIRequestContext,
   token: string,
-): Promise<{ consumerWid: number; sourceWid: number }> {
+): Promise<{
+  consumerWid: number
+  sourceWid: number
+  tableA: TableSummary
+  tableB: TableSummary
+  numericField: string
+}> {
   const res = await apiCall(request, token, "get", "/workspaces")
   const list = (res.body as Array<{ id: number; name: string }>) ?? []
-  for (const ws of list) {
-    const tables = (await apiCall(request, token, "get", `/workspaces/${ws.id}/tables`)).body as TableSummary[]
-    if (tables?.length) {
-      const other = list.find((w) => w.id !== ws.id)
-      if (other) {
-        const otherTables = (await apiCall(request, token, "get", `/workspaces/${other.id}/tables`))
-          .body as TableSummary[]
-        if (otherTables?.length) return { consumerWid: ws.id, sourceWid: other.id }
-      }
+  for (const consumer of list) {
+    const tables = (await apiCall(request, token, "get", `/workspaces/${consumer.id}/tables`)).body as TableSummary[]
+    if (!tables?.length) continue
+    for (const source of list) {
+      if (source.id === consumer.id) continue
+      const picked = await findSharedNumeric(request, token, source.id)
+      if (picked) return { consumerWid: consumer.id, sourceWid: source.id, ...picked }
     }
   }
-  throw new Error("未找到两个都有数据表的工作区（需要 seed 数据）")
+  throw new Error("未找到两个都有数据表、且源工作区存在公共数值字段的工作区对")
 }
 
 async function createAndApproveLink(
@@ -116,8 +117,7 @@ test.describe("分析页 · 多链接汇总（union）", () => {
   test("两条链接建 union → 运行 → 撤回其一 → 整体失效", async ({ page, request }) => {
     test.setTimeout(60_000)
     const token = await getAdminToken(request)
-    const { consumerWid, sourceWid } = await pickWorkspaces(request, token)
-    const { tableA, tableB, numericField } = await pickSourceTables(request, token, sourceWid)
+    const { consumerWid, sourceWid, tableA, tableB, numericField } = await pickUnionSources(request, token)
     const stamp = Date.now()
     const aliasA = `E2E 汇总A ${stamp}`
     const aliasB = `E2E 汇总B ${stamp}`
