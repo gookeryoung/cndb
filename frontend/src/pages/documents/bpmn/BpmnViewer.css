@@ -25,27 +25,26 @@
   font-size: var(--cn-text-xs);
 }
 
-/* 画布：bpmn-js 自己在容器里建 svg，这里只负责占位与边框。
- * `overflow: auto` 让「原始比例」模式下超出视口的图能滚动查看（引擎自带平移，
- * 但超宽图在窄屏上仍需要滚动条兜底）。 */
+/* 画布包裹层：控制簇相对它定位；引擎会清空画布容器内容，浮层只能是兄弟节点
+ * （ADR 0230 D9）。 */
+.cn-bpmn-view-canvas-wrap {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+/* 画布：bpmn-js 自己在容器里建 svg。ADR 0230 D5 起**不再有 CSS 缩放两态**：
+ * 「适应宽度 / 原始比例」由引擎 `canvas.zoom('fit-viewport')` 承担（I1 单一缩放源），
+ * 这里只负责占位与底色，svg 的尺寸完全由引擎决定。 */
 .cn-bpmn-view-canvas {
   flex: 1;
   min-height: 0;
-  overflow: auto;
-  padding: var(--cn-space-md);
+  overflow: hidden;
+  /* 不留 padding：bpmn-js 的水印按容器绝对定位（bottom/right 15px），
+   * 容器有内边距时水印会贴到 padding 内侧、离画布边更远，观感上像「多了一层空白」。 */
+  padding: 0;
   background: var(--cn-bg-subtle);
-}
-
-/* bpmn-js 的 svg 默认 width/height 由引擎按图形范围设定；
- * 适应宽度模式下强制撑满，避免小图缩在角落。 */
-.cn-bpmn-view-canvas:not(.cn-bpmn-view-canvas--shared) svg {
-  width: 100%;
-  height: 100%;
-}
-
-.cn-bpmn-view-canvas--shared svg {
-  width: auto;
-  height: auto;
 }
 
 /* [hidden] 与上面的 display 规则打架：显式声明，保证 loading / invalid 时画布不占位 */

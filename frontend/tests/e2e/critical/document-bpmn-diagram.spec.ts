@@ -479,6 +479,95 @@ test("15 套内置流程图模板逐套都能被真引擎渲染（自带 BPMNDia
   }
 });
 
+/**
+ * 画布控制簇（ADR 0230 P0-P2）：三条断言必须真引擎 —— jsdom 起不来 bpmn-js，
+ * 缩放 / 撤销 / 排布守卫只有真实引擎才验得到（ADR 0230 D10）。
+ */
+test("画布控制簇：缩放读数跟随引擎、撤销可回退、多池排布被禁用", async ({ page, request }) => {
+  test.skip(test.info().project.name === "chromium-anon", "anon 项目跳过");
+
+  const docId = await createDiagram(request, `控制簇 ${stamp}`, emptyBpmnWithoutDi());
+  await openDoc(page, docId);
+  await expect(page.getByTestId("bpmn-edit-controls")).toBeVisible({ timeout: 30_000 });
+
+  // ── 1. 缩放读数由引擎驱动（I1 单一缩放源）────────────────────────────
+  const readout = page.getByTestId("bpmn-edit-zoom-readout");
+  await expect(readout).toBeVisible({ timeout: 30_000 });
+  const before = await readout.textContent();
+  await page.getByTestId("bpmn-edit-zoom-in").click();
+  await expect(readout).not.toHaveText(before ?? "", { timeout: 10_000 });
+  // 「适应画布」把视图交给引擎算，读数回到一个确定的百分比（不再是「适应宽度」的 CSS 两态）
+  await page.getByTestId("bpmn-edit-zoom-fit").click();
+  await expect(readout).toHaveText(/%$/, { timeout: 10_000 });
+  // CSS 两态已退役：画布类名不随缩放变化
+  await expect(page.getByTestId("bpmn-edit-canvas")).toHaveClass(/cn-bpmn-edit-canvas$/);
+
+  // ── 2. 撤销 / 重做读引擎命令栈（I2）────────────────────────────────
+  await expect(page.getByTestId("bpmn-edit-undo")).toBeDisabled();
+  const canvasBox = await page.getByTestId("bpmn-edit-canvas").boundingBox();
+  if (!canvasBox) throw new Error("流程图画布不可见");
+  await page.getByRole("button", { name: "Create task" }).click();
+  await page.mouse.move(canvasBox.x + canvasBox.width * 0.5, canvasBox.y + canvasBox.height * 0.45);
+  await page.waitForTimeout(200);
+  await page.mouse.down();
+  await page.mouse.up();
+  await page.keyboard.press("Escape");
+
+  await expect(page.getByTestId("bpmn-edit-undo")).toBeEnabled({ timeout: 20_000 });
+  await expect(page.getByTestId("bpmn-edit-canvas").locator("[data-element-id]")).toHaveCount(2, {
+    timeout: 20_000,
+  });
+  await page.getByTestId("bpmn-edit-undo").click();
+  await expect(page.getByTestId("bpmn-edit-canvas").locator("[data-element-id]")).toHaveCount(1, {
+    timeout: 20_000,
+  });
+  // 撤销后重做可用
+  await expect(page.getByTestId("bpmn-edit-redo")).toBeEnabled({ timeout: 20_000 });
+  await page.getByTestId("bpmn-edit-redo").click();
+  await expect(page.getByTestId("bpmn-edit-canvas").locator("[data-element-id]")).toHaveCount(2, {
+    timeout: 20_000,
+  });
+
+  // ── 3. 多池文档自动排布被禁用（库只排第一个池，边界 1 / I4）────────
+  const multiPool = await createDiagram(request, `多池 ${stamp}`, multiPoolBpmn());
+  await openDoc(page, multiPool);
+  await expect(page.getByTestId("bpmn-edit-controls")).toBeVisible({ timeout: 30_000 });
+  const layoutButton = page.getByTestId("bpmn-edit-auto-layout");
+  await expect(layoutButton).toBeDisabled({ timeout: 20_000 });
+  await expect(layoutButton).toHaveAttribute("aria-label", /多个池/);
+
+  // ── 4. bpmn.io 水印必须可见且未被遮挡（许可义务，ADR 0230 D18）──────
+  const watermark = page.getByTestId("bpmn-edit-canvas").locator(".bjs-powered-by");
+  await expect(watermark).toBeVisible({ timeout: 20_000 });
+  const watermarkBox = await watermark.boundingBox();
+  const controlsBox = await page.getByTestId("bpmn-edit-controls").boundingBox();
+  if (!watermarkBox || !controlsBox) throw new Error("水印或控制簇不可见");
+  // 控制簇整体在水印上方（留出 32px 条带，不与水印重叠）
+  expect(controlsBox.y + controlsBox.height).toBeLessThanOrEqual(watermarkBox.y);
+});
+
+/** 两个池的协作图：`bpmn-auto-layout` 只排第一个池，因此必须禁用（D1 / 边界 1） */
+function multiPoolBpmn(): string {
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+  id="Definitions_multi" targetNamespace="http://cndb.example/bpmn">
+  <bpmn:collaboration id="Collaboration_1">
+    <bpmn:participant id="Participant_1" processRef="Process_1" />
+    <bpmn:participant id="Participant_2" processRef="Process_2" />
+  </bpmn:collaboration>
+  <bpmn:process id="Process_1" isExecutable="false">
+    <bpmn:startEvent id="StartEvent_1" />
+  </bpmn:process>
+  <bpmn:process id="Process_2" isExecutable="false">
+    <bpmn:startEvent id="StartEvent_2" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="BPMNDiagram_1">
+    <bpmndi:BPMNPlane id="BPMNPlane_1" bpmnElement="Collaboration_1" />
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>`;
+}
+
 test("白板模板库只剩自由绘制类：流程图 / 泳道改用正式 BPMN 模板", async ({ page }) => {
   test.skip(test.info().project.name === "chromium-anon", "anon 项目跳过");
 

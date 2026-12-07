@@ -18,9 +18,18 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Alert, Button, Space, Tag, Tooltip } from 'antd'
-import { DownloadOutlined, FileTextOutlined, PictureOutlined, ReloadOutlined } from '@ant-design/icons'
+import {
+  CompressOutlined,
+  DownloadOutlined,
+  FileTextOutlined,
+  PictureOutlined,
+  ReloadOutlined,
+  ZoomInOutlined,
+  ZoomOutOutlined,
+} from '@ant-design/icons'
 
 import { classifyBpmnFailure, ensureBpmnDiagram, type BpmnFailure } from './bpmnDocument'
+import CanvasControls from './CanvasControls'
 // 样式随本 chunk 加载：bpmn 官方 CSS 只被这里用（docs/DESIGN_SYSTEM.md §1.1）
 import 'bpmn-js/dist/assets/diagram-js.css'
 import 'bpmn-js/dist/assets/bpmn-js.css'
@@ -31,7 +40,15 @@ import './BpmnViewer.css'
 interface BpmnViewerInstance {
   importXML: (xml: string) => Promise<{ warnings: unknown[] }>
   saveSVG: () => Promise<{ svg: string | undefined }>
+  on: (event: string, handler: (event?: unknown) => void) => void
+  get: (name: string) => unknown
   destroy: () => void
+}
+
+/** 引擎 `canvas` 服务的最小面（缩放真相的唯一来源，ADR 0230 D5 / I1） */
+interface EngineCanvas {
+  zoom: (level?: number | 'fit-viewport') => number
+  viewbox: () => { scale: number }
 }
 
 export interface BpmnViewerProps {
@@ -81,7 +98,11 @@ export default function BpmnViewer({
   const instanceRef = useRef<BpmnViewerInstance | null>(null)
   const [state, setState] = useState<'loading' | 'ready' | 'invalid'>('loading')
   const [failure, setFailure] = useState<BpmnFailure | null>(null)
-  const [shared, setShared] = useState(false)
+  /**
+   * 缩放读数（百分比整数）。ADR 0230 D5：**退役**原来的「适应宽度 / 原始比例」CSS 两态，
+   * 改读引擎 `canvas.viewbox().scale`——那是唯一真相（I1），不再有第二套倍率与滚轮打架。
+   */
+  const [zoomPercent, setZoomPercent] = useState(100)
 
   useEffect(() => {
     const container = canvasRef.current
@@ -99,9 +120,21 @@ export default function BpmnViewer({
         if (disposed) return
         const viewer = new NavigatedViewer({ container }) as unknown as BpmnViewerInstance
         instanceRef.current = viewer
+        // 缩放读数随引擎变化（滚轮 / 按钮 / 适应画布都会发这个事件）
+        viewer.on('canvas.viewbox.changed', () => {
+          if (disposed) return
+          const canvas = viewer.get('canvas') as EngineCanvas | undefined
+          try {
+            setZoomPercent(Math.round((canvas?.viewbox().scale ?? 1) * 100))
+          } catch {
+            // 销毁中的事件：忽略
+          }
+        })
         // 历史文档（早期空白模板）没有 BPMNDiagram：补空画布后再交给引擎
         await viewer.importXML(ensureBpmnDiagram(content))
         if (disposed) return
+        // 初始视图交给引擎算：图形在画布里居中且完整可见（原来是 CSS 撑满，小图缩在角落）
+        ;(viewer.get('canvas') as EngineCanvas | undefined)?.zoom('fit-viewport')
         setState('ready')
       } catch (err) {
         if (disposed) return
@@ -154,7 +187,11 @@ export default function BpmnViewer({
     if (blob) downloadBlob(blob, `${safeName(title, 'diagram')}.png`)
   }, [title])
 
-  const toggleWidth = useCallback(() => setShared(v => !v), [])
+  const handleZoom = useCallback((next: number | 'fit-viewport') => {
+    const viewer = instanceRef.current
+    if (!viewer) return
+    ;(viewer.get('canvas') as EngineCanvas | undefined)?.zoom(next)
+  }, [])
 
   return (
     <div className="cn-bpmn-view" data-testid={`${testIdPrefix}-view`}>
@@ -166,11 +203,6 @@ export default function BpmnViewer({
           <span className="cn-bpmn-view-meta" data-testid={`${testIdPrefix}-meta`}>
             {state === 'loading' ? '正在加载…' : summarizeDiagram(content)}
           </span>
-          <Tooltip title={shared ? '按原始比例显示' : '撑满可用宽度'}>
-            <Button size="small" onClick={toggleWidth} data-testid={`${testIdPrefix}-fit`}>
-              {shared ? '原始比例' : '适应宽度'}
-            </Button>
-          </Tooltip>
         </Space>
         {allowDownload && (
           <Space size={8}>
@@ -236,13 +268,54 @@ export default function BpmnViewer({
         />
       )}
 
-      {/* 画布容器始终存在：引擎需要真实 DOM 才能初始化（loading / invalid 时隐藏而非卸载） */}
-      <div
-        ref={canvasRef}
-        className={`cn-bpmn-view-canvas${shared ? ' cn-bpmn-view-canvas--shared' : ''}`}
-        data-testid={`${testIdPrefix}-canvas`}
-        hidden={state !== 'ready'}
-      />
+      {/* 画布容器始终存在：引擎需要真实 DOM 才能初始化（loading / invalid 时隐藏而非卸载）。
+          控制簇是兄弟节点——引擎会清空容器内容。 */}
+      <div className="cn-bpmn-view-canvas-wrap">
+        <div
+          ref={canvasRef}
+          className="cn-bpmn-view-canvas"
+          data-testid={`${testIdPrefix}-canvas`}
+          hidden={state !== 'ready'}
+        />
+        {state === 'ready' && (
+          <CanvasControls
+            testId={`${testIdPrefix}-controls`}
+            groups={[
+              // 只读态只有「视图」一行（与编辑器第 3 行同构，D17）
+              [
+                {
+                  key: 'zoom-out',
+                  label: '缩小（Ctrl + 滚轮）',
+                  icon: <ZoomOutOutlined />,
+                  testIdPrefix: `${testIdPrefix}-`,
+                  onClick: () => handleZoom(-1),
+                },
+                {
+                  key: 'zoom-readout',
+                  label: '当前缩放',
+                  readout: `${zoomPercent}%`,
+                  testIdPrefix: `${testIdPrefix}-`,
+                  onClick: () => {},
+                },
+                {
+                  key: 'zoom-in',
+                  label: '放大（Ctrl + 滚轮）',
+                  icon: <ZoomInOutlined />,
+                  testIdPrefix: `${testIdPrefix}-`,
+                  onClick: () => handleZoom(1),
+                },
+                {
+                  key: 'fit',
+                  label: '适应画布（图形完整可见）',
+                  icon: <CompressOutlined />,
+                  testIdPrefix: `${testIdPrefix}-`,
+                  onClick: () => handleZoom('fit-viewport'),
+                },
+              ],
+            ]}
+          />
+        )}
+      </div>
     </div>
   )
 }

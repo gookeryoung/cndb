@@ -1,0 +1,54 @@
+/* 画布控制簇（ADR 0230 P0）——流程图编辑 / 查看共用；随所在页面 chunk 加载。
+ * 与知识图谱的 `.cn-graph-controls`（`DocumentGraphPage.css`）同一语言：
+ * 画布右下、竖排右对齐、按语义分组、组间留空。
+ * 控件本体是 antd 按钮，样式由主题 token 驱动；这里只负责定位与组间距（H25 / H29 / H30）。 */
+
+/* 底边留白 = 空白 + 水印高度。
+ * bpmn-js 的许可条款（包内 LICENSE）要求 bpmn.io 水印「不得被其它元素视觉遮挡」，
+ * 它在画布内固定为 `bottom: 15px; right: 15px`（引擎内联样式，z-index 100）。
+ * 因此控制簇必须整体让出底部这一条带：水印高约 16px + 15px 内边距 → 预留 32px。
+ * 这不是「让位而已」的美观选择，遮挡即违约（THIRD_PARTY_NOTICES.md 已登记）。 */
+.cn-canvas-controls {
+  position: absolute;
+  right: var(--cn-space-md);
+  bottom: calc(var(--cn-space-md) + 32px);
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--cn-space-xs);
+  max-width: calc(100% - var(--cn-space-2xl));
+  /* 画布上的浮层：容器本身不拦引擎手势，只有控件区域可点 */
+  pointer-events: none;
+}
+
+.cn-canvas-controls-group {
+  pointer-events: auto;
+  /* 与知识图谱 `.cn-graph-controls-group` 同口径：整组圆角由 Space.Compact 内部边框拼出 */
+  border-radius: var(--cn-radius-base);
+}
+
+/* 缩放读数：等宽数字，避免 99% → 100% 时控件横移（与知识图谱读数同款） */
+.cn-canvas-controls-readout {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--cn-space-4xl);
+  padding: 0 var(--cn-space-xs);
+  border: 1px solid var(--cn-border);
+  border-radius: var(--cn-radius-base);
+  background: var(--cn-bg-container);
+  color: var(--cn-text-secondary);
+  font-size: var(--cn-text-xs);
+  font-variant-numeric: tabular-nums;
+  pointer-events: auto;
+}
+
+/* 窄屏（575.98px，H30 允许的两个断点之一）：贴边收缩，避免遮住图形 */
+@media (max-width: 575.98px) {
+  .cn-canvas-controls {
+    right: var(--cn-space-xs);
+    /* 同样避让水印（见上） */
+    bottom: calc(var(--cn-space-xs) + 32px);
+  }
+}

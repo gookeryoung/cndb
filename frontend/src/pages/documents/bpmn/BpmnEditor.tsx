@@ -16,22 +16,79 @@
  * 宿主的 `content` state 要等保存 / 提交才更新，不订阅这个事件「保存」按钮会永远禁用。
  */
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react'
-import { Alert, Space, Tag, Tooltip, Button } from 'antd'
-import { DownloadOutlined, ReloadOutlined } from '@ant-design/icons'
+import { Alert, Space, Tag, Tooltip, Button, Modal } from 'antd'
+import {
+  AlignLeftOutlined,
+  ApartmentOutlined,
+  CompressOutlined,
+  DownloadOutlined,
+  DragOutlined,
+  FunctionOutlined,
+  NodeIndexOutlined,
+  RedoOutlined,
+  ReloadOutlined,
+  RollbackOutlined,
+  UndoOutlined,
+  ZoomInOutlined,
+  ZoomOutOutlined,
+} from '@ant-design/icons'
 
 import { classifyBpmnFailure, ensureBpmnDiagram, type BpmnFailure } from './bpmnDocument'
+import CanvasControls from './CanvasControls'
+import { autoLayoutBlock, layoutBpmn } from './bpmnAutoLayout'
 import 'bpmn-js/dist/assets/diagram-js.css'
 import 'bpmn-js/dist/assets/bpmn-js.css'
 import 'bpmn-js/dist/assets/bpmn-font/css/bpmn.css'
 import './BpmnEditor.css'
 
-/** 引擎最小接口（只声明用到的部分，避免把 bpmn-js 类型拖进宿主编译单元） */
+/**
+ * 引擎最小接口（只声明用到的部分，避免把 bpmn-js 类型拖进宿主编译单元）。
+ *
+ * `get` 是引擎的服务取用口：画布控件按需取 `canvas` / `editorActions` / `commandStack` 等
+ * （ADR 0230 D2 / D4），不在这里逐个展开服务类型。
+ */
 interface BpmnModelerInstance {
   importXML: (xml: string) => Promise<{ warnings: unknown[] }>
   saveXML: (options?: { format?: boolean }) => Promise<{ xml: string | undefined }>
   saveSVG: () => Promise<{ svg: string | undefined }>
   on: (event: string, handler: (event?: unknown) => void) => void
+  get: (name: string) => unknown
   destroy: () => void
+}
+
+/** 引擎 `canvas` 服务的最小面（缩放真相的唯一来源，ADR 0230 D2 / I1） */
+interface EngineCanvas {
+  zoom: (level?: number | 'fit-viewport') => number
+  viewbox: () => { scale: number }
+}
+
+/** 引擎 `editorActions` 服务（缩放 / 撤销重做的官方入口，D2） */
+interface EngineEditorActions {
+  zoom: (delta: number | 'fit-viewport') => void
+  triggerAction: (action: 'undo' | 'redo' | 'selectElements' | 'stepZoom') => void
+}
+
+/** 引擎 `commandStack` 服务：撤销 / 重做的**可用态**唯一来源（D2 / I2） */
+interface EngineCommandStack {
+  canUndo: () => boolean
+  canRedo: () => boolean
+}
+
+/** 引擎 `selection` 服务：选中集（对齐 / 分布的门槛判定要用，D4） */
+interface EngineSelection {
+  get: () => Array<{ id?: string }>
+}
+
+/** 引擎 `alignElements` / `distributeElements` / `gridSnapping` 服务（D4 / C5） */
+interface EngineAlignElements {
+  trigger: (elements: Array<{ id?: string }>, type: string) => void
+}
+interface EngineDistributeElements {
+  trigger: (elements: Array<{ id?: string }>, axis: 'x' | 'y') => void
+}
+interface EngineGridSnapping {
+  isActive: () => boolean
+  toggleActive: () => void
 }
 
 export interface BpmnEditorHandle {
@@ -68,6 +125,27 @@ function safeName(title: string | undefined, fallback: string): string {
   return (title ?? '').replace(/[\\/:*?"<>|]/g, '_').trim() || fallback
 }
 
+/** 流程元素计数（排布前后对比，用来算「N 个元素未参与」） */
+function flowElementCount(xml: string): number {
+  return (
+    xml.match(
+      /<(?:\w+:)?(?:task|userTask|serviceTask|scriptTask|sendTask|receiveTask|manualTask|businessRuleTask|callActivity|subProcess|transaction|startEvent|endEvent|intermediateThrowEvent|intermediateCatchEvent|boundaryEvent|exclusiveGateway|parallelGateway|inclusiveGateway|eventBasedGateway|complexGateway|sequenceFlow|messageFlow|participant|lane|dataObjectReference|dataStoreReference|textAnnotation|group|association)[\s/>]/g,
+    )?.length ?? 0
+  )
+}
+
+/**
+ * 排布后的提示条文案（边界 2 / 3）：库不参与分组 / 文本注释 / 关联 / 消息流，
+ * 且子流程按折叠处理。元素数对得上时仍提示子流程折叠，因为那会改变可见形态。
+ */
+function layoutNoticeFor(before: string, after: string): string {
+  const missing = Math.max(0, flowElementCount(before) - flowElementCount(after))
+  const parts = ['已重新排布，可用「撤销排布」回到操作前']
+  if (missing > 0) parts.push(`${missing} 个元素未参与排布（注释 / 分组 / 关联 / 消息流）`)
+  if (/<(?:\w+:)?subProcess[\s/>]/.test(before)) parts.push('子流程已按折叠处理')
+  return parts.join('；')
+}
+
 const BpmnEditor = forwardRef<BpmnEditorHandle, BpmnEditorProps>(function BpmnEditor(
   { content, title, readOnly = false, onDirtyChange, onEngineUnavailable, onDownloadSvg },
   ref,
@@ -79,6 +157,28 @@ const BpmnEditor = forwardRef<BpmnEditorHandle, BpmnEditorProps>(function BpmnEd
   const [engineReady, setEngineReady] = useState(false)
   const [engineFailed, setEngineFailed] = useState<BpmnFailure | null>(null)
   const [dirty, setDirty] = useState(false)
+  /** 缩放读数（百分比整数）：唯一来源是 `canvas.viewbox().scale`（I1），不另存倍率 */
+  const [zoomPercent, setZoomPercent] = useState(100)
+  /**
+   * 撤销 / 重做可用态。**只读引擎** `commandStack.canUndo/canRedo`（I2），
+   * 前端不维护自己的历史栈；引擎每次命令后发 `commandStack.changed`，据此刷新。
+   */
+  const [canUndo, setCanUndo] = useState(false)
+  const [canRedo, setCanRedo] = useState(false)
+  /** 网格吸附开关态：唯一来源 `gridSnapping.isActive()`（不另存偏好） */
+  const [gridSnap, setGridSnap] = useState(true)
+  /** 选中元素数：对齐需 ≥2、分布需 ≥3（引擎内部行为，按钮层必须先判，D4 / 边界 7） */
+  const [selectionCount, setSelectionCount] = useState(0)
+  /**
+   * 排布前的 XML 快照。`importXML` 会清空命令栈，`undo()` 回不到排布前（D3），
+   * 所以「撤销排布」是「拿快照再导入一次」，且只保留一级（再排一次覆盖快照）。
+   */
+  const [layoutSnapshot, setLayoutSnapshot] = useState<string | null>(null)
+  const [layoutPending, setLayoutPending] = useState(false)
+  /** 排布后提示条：未参与排布的元素数 / 子流程折叠说明（边界 2 / 3） */
+  const [layoutNotice, setLayoutNotice] = useState<string | null>(null)
+  /** 排布确认框开关：受控 Modal（静态 Modal.confirm 拿不到 App context，也不可测） */
+  const [confirmLayout, setConfirmLayout] = useState(false)
   /** 递增的挂载代次：reload 时用它让旧实例的异步回调失效 */
   const mountSeqRef = useRef(0)
   /**
@@ -94,10 +194,52 @@ const BpmnEditor = forwardRef<BpmnEditorHandle, BpmnEditorProps>(function BpmnEd
     onEngineUnavailableRef.current = onEngineUnavailable
   })
 
+  /**
+   * 从引擎刷新「可用态」三件套：撤销 / 重做 / 选中数 / 吸附态。
+   * 所有值都读引擎服务（I2 / I1），宿主只做展示。
+   */
+  const syncEngineState = useCallback(() => {
+    const modeler = instanceRef.current
+    if (!modeler) return
+    const stack = modeler.get('commandStack') as EngineCommandStack | undefined
+    const selection = modeler.get('selection') as EngineSelection | undefined
+    const snapping = modeler.get('gridSnapping') as EngineGridSnapping | undefined
+    try {
+      setCanUndo(stack?.canUndo() ?? false)
+      setCanRedo(stack?.canRedo() ?? false)
+      setSelectionCount(selection?.get()?.length ?? 0)
+      setGridSnap(snapping?.isActive() ?? true)
+    } catch {
+      // 引擎销毁中的事件：保留上一次可用态
+    }
+  }, [])
+
   const reportDirty = useCallback((next: boolean) => {
     setDirty(prev => (prev === next ? prev : next))
     onDirtyChangeRef.current?.(next)
   }, [])
+
+  /**
+   * 排布是否被阻塞：**复用唯一判定入口**（I4），JSX 不重写规则。
+   * 用已保存正文做判定：排布按钮的可用态不该等用户取一次引擎正文才有答案。
+   * `engineFailed` 参与判定，所以引擎挂掉时按钮同样禁用并说明原因。
+   */
+  const layoutBlocker = engineFailed
+    ? { reason: 'engine-unavailable' as const, message: '编辑器引擎不可用，重载后可重试' }
+    : autoLayoutBlock(latestXmlRef.current, { engineAvailable: engineReady })
+
+  /** 向引擎索取当前正文（不抛错：失败回落最近已知正文，与 getDiagram 同口径） */
+  const latestXml = useCallback(async (): Promise<string> => {
+    const modeler = instanceRef.current
+    if (!modeler || !engineReady || engineFailed) return latestXmlRef.current
+    try {
+      const { xml } = await modeler.saveXML({ format: true })
+      if (typeof xml === 'string') latestXmlRef.current = xml
+      return latestXmlRef.current
+    } catch {
+      return latestXmlRef.current
+    }
+  }, [engineReady, engineFailed])
 
   const mount = useCallback(async () => {
     const container = canvasRef.current
@@ -124,6 +266,26 @@ const BpmnEditor = forwardRef<BpmnEditorHandle, BpmnEditorProps>(function BpmnEd
       modeler.on('commandStack.changed', () => {
         if (seq !== mountSeqRef.current) return
         reportDirty(true)
+        // 可用态跟着命令栈走：撤销一条后 canRedo 变 true、canUndo 可能变 false（I2）
+        syncEngineState()
+      })
+
+      // 选中集变化：对齐 / 分布按钮的可用态只看它（边界 7）
+      modeler.on('selection.changed', () => {
+        if (seq !== mountSeqRef.current) return
+        syncEngineState()
+      })
+
+      // 缩放读数：引擎在滚轮 / 按钮 / 适应画布后都会发 `canvas.viewbox.changed`，
+      // 订阅它是唯一不漏的读法（自己记倍率会与滚轮缩放漂移，I1）。
+      modeler.on('canvas.viewbox.changed', () => {
+        if (seq !== mountSeqRef.current) return
+        const canvas = modeler.get('canvas') as EngineCanvas | undefined
+        try {
+          setZoomPercent(Math.round((canvas?.viewbox().scale ?? 1) * 100))
+        } catch {
+          // 引擎销毁中的事件：忽略，读数保留上一次
+        }
       })
 
       // 历史文档（早期空白模板）没有 BPMNDiagram：补空画布后再交给引擎，
@@ -133,6 +295,7 @@ const BpmnEditor = forwardRef<BpmnEditorHandle, BpmnEditorProps>(function BpmnEd
       latestXmlRef.current = content
       // 导入过程本身会触发一次 commandStack.changed（初始命令），落库基线要在此之后复位
       reportDirty(false)
+      syncEngineState()
       setEngineReady(true)
     } catch (err) {
       if (seq !== mountSeqRef.current) return
@@ -140,7 +303,7 @@ const BpmnEditor = forwardRef<BpmnEditorHandle, BpmnEditorProps>(function BpmnEd
       setEngineFailed(failure)
       onEngineUnavailableRef.current?.(failure.detail)
     }
-  }, [content, reportDirty])
+  }, [content, reportDirty, syncEngineState])
 
   useEffect(() => {
     void mount()
@@ -161,6 +324,126 @@ const BpmnEditor = forwardRef<BpmnEditorHandle, BpmnEditorProps>(function BpmnEd
     if (!container) return
     container.style.display = readOnly ? 'none' : ''
   }, [readOnly, engineReady])
+
+  /**
+   * 自动排布：确认 → 存快照 → 排布 → 再导入。
+   *
+   * 三个必须做对的地方：
+   * 1. **先存快照**：`importXML` 清空命令栈，事后没法 `undo()` 回排布前（D3 / 边界 4）。
+   * 2. **排布后显式保持 dirty**：`importXML` 会发一次初始 `commandStack.changed`，宿主
+   *    原本在导入后复位脏标记；排布路径必须重新置 true，否则用户以为没改动（边界 5）。
+   * 3. **未参与排布的元素要说明**：库不处理分组 / 文本注释 / 关联 / 消息流，且子流程按
+   *    折叠处理；静默产出「少了几条线」的图比拒绝更糟（边界 2 / 3）。
+   */
+  const runAutoLayout = useCallback(async () => {
+    const modeler = instanceRef.current
+    if (!modeler || layoutPending) return
+    const before = await latestXml()
+    const block = autoLayoutBlock(before, { engineAvailable: !engineFailed })
+    if (block) {
+      setLayoutNotice(block.message)
+      return
+    }
+    setLayoutPending(true)
+    try {
+      const next = await layoutBpmn(before)
+      setLayoutSnapshot(before)
+      await modeler.importXML(ensureBpmnDiagram(next))
+      // 导入后复位脏标记是既有逻辑；排布是真实改动，必须显式置脏（边界 5）
+      reportDirty(true)
+      latestXmlRef.current = next
+      syncEngineState()
+      setLayoutNotice(layoutNoticeFor(before, next))
+    } catch (err) {
+      setLayoutNotice(`自动排布失败：${err instanceof Error ? err.message : String(err)}`)
+    } finally {
+      setLayoutPending(false)
+    }
+  }, [engineFailed, layoutPending, latestXml, reportDirty, syncEngineState])
+
+  /**
+   * 自动排布入口：先确认再执行。排布会重写正文（DI 坐标段），
+   * 且 `undo()` 回不去，所以必须在动手前让用户点一次（边界 4 / I4）。
+   */
+  const handleAutoLayout = useCallback(async () => {
+    const modeler = instanceRef.current
+    if (!modeler || layoutPending) return
+    const before = await latestXml()
+    const block = autoLayoutBlock(before, { engineAvailable: !engineFailed })
+    if (block) {
+      setLayoutNotice(block.message)
+      return
+    }
+    setConfirmLayout(true)
+  }, [engineFailed, latestXml, layoutPending])
+
+  /** 确认框点「排布」：关框再执行（排布是异步且会重导，避免遮罩期间两次点击） */
+  const confirmAndLayout = useCallback(() => {
+    setConfirmLayout(false)
+    void runAutoLayout()
+  }, [runAutoLayout])
+
+  /** 撤销排布：拿快照再导入（不是 `undo()`，D3）；只保留一级 */
+  const handleUndoLayout = useCallback(async () => {
+    const modeler = instanceRef.current
+    if (!modeler || !layoutSnapshot) return
+    await modeler.importXML(ensureBpmnDiagram(layoutSnapshot))
+    reportDirty(true)
+    latestXmlRef.current = layoutSnapshot
+    setLayoutSnapshot(null)
+    setLayoutNotice(null)
+    syncEngineState()
+  }, [layoutSnapshot, reportDirty, syncEngineState])
+
+  /** 撤销 / 重做：只经引擎 `editorActions`（I2），前端不缓存历史 */
+  const handleHistory = useCallback((action: 'undo' | 'redo') => {
+    const modeler = instanceRef.current
+    if (!modeler) return
+    const actions = modeler.get('editorActions') as EngineEditorActions | undefined
+    actions?.triggerAction(action)
+  }, [])
+
+  /** 网格吸附开关：读引擎态再 toggle，不自己维护布尔值（否则与引擎分叉） */
+  const handleToggleSnap = useCallback(() => {
+    const modeler = instanceRef.current
+    if (!modeler) return
+    const snapping = modeler.get('gridSnapping') as EngineGridSnapping | undefined
+    snapping?.toggleActive()
+    setGridSnap(snapping?.isActive() ?? true)
+  }, [])
+
+  /** 定位到选中：无选中时按钮已置灰，这里只做一次保护 */
+  const handleLocateSelection = useCallback(() => {
+    const modeler = instanceRef.current
+    if (!modeler) return
+    const actions = modeler.get('editorActions') as EngineEditorActions | undefined
+    actions?.triggerAction('selectElements')
+  }, [])
+
+  /** 对齐 / 分布：门槛（≥2 / ≥3）由按钮层先判（引擎会直接 return，点了没反应） */
+  const handleAlign = useCallback((kind: 'left' | 'right' | 'top' | 'bottom' | 'center') => {
+    const modeler = instanceRef.current
+    if (!modeler) return
+    const selection = (modeler.get('selection') as EngineSelection | undefined)?.get() ?? []
+    if (selection.length < 2) return
+    ;(modeler.get('alignElements') as EngineAlignElements | undefined)?.trigger(selection, kind)
+  }, [])
+
+  const handleDistribute = useCallback((axis: 'x' | 'y') => {
+    const modeler = instanceRef.current
+    if (!modeler) return
+    const selection = (modeler.get('selection') as EngineSelection | undefined)?.get() ?? []
+    if (selection.length < 3) return
+    ;(modeler.get('distributeElements') as EngineDistributeElements | undefined)?.trigger(selection, axis)
+  }, [])
+
+  /** 按引擎倍率缩放；`'fit-viewport'` 交给引擎自己算（不自己求图形包围盒） */
+  const handleZoom = useCallback((next: number | 'fit-viewport') => {
+    const modeler = instanceRef.current
+    if (!modeler) return
+    const actions = modeler.get('editorActions') as EngineEditorActions | undefined
+    actions?.zoom(next)
+  }, [])
 
   useImperativeHandle(
     ref,
@@ -257,13 +540,184 @@ const BpmnEditor = forwardRef<BpmnEditorHandle, BpmnEditorProps>(function BpmnEd
         />
       )}
 
-      {/* 画布容器始终存在：引擎需要真实 DOM 才能初始化（加载期隐藏而非卸载） */}
-      <div
-        ref={canvasRef}
-        className="cn-bpmn-edit-canvas"
-        data-testid="bpmn-edit-canvas"
-        hidden={!engineReady && !engineFailed}
-      />
+      {/* 画布容器始终存在：引擎需要真实 DOM 才能初始化（加载期隐藏而非卸载）。
+          控制簇是它的兄弟节点：引擎会清空容器内容，浮层不能放进去（否则被引擎抹掉）。 */}
+      <div className="cn-bpmn-edit-canvas-wrap">
+        <div
+          ref={canvasRef}
+          className="cn-bpmn-edit-canvas"
+          data-testid="bpmn-edit-canvas"
+          hidden={!engineReady && !engineFailed}
+        />
+        {layoutNotice && (
+          <Alert
+            className="cn-bpmn-edit-layout-notice"
+            type="info"
+            showIcon
+            closable
+            onClose={() => setLayoutNotice(null)}
+            data-testid="bpmn-edit-layout-notice"
+            title={layoutNotice}
+          />
+        )}
+        {engineReady && !engineFailed && (
+          <CanvasControls
+            testId="bpmn-edit-controls"
+            groups={
+              readOnly
+                ? [
+                    // 只读态只有「视图」一行（边界 6：编辑类控件不渲染，不是 disabled）
+                    [
+                      {
+                        key: 'zoom-out',
+                        label: '缩小（Ctrl + 滚轮）',
+                        icon: <ZoomOutOutlined />,
+                        testIdPrefix: 'bpmn-edit-',
+                        onClick: () => handleZoom(-1),
+                      },
+                      {
+                        key: 'zoom-readout',
+                        label: '当前缩放',
+                        readout: `${zoomPercent}%`,
+                        testIdPrefix: 'bpmn-edit-',
+                        onClick: () => {},
+                      },
+                      {
+                        key: 'zoom-in',
+                        label: '放大（Ctrl + 滚轮）',
+                        icon: <ZoomInOutlined />,
+                        testIdPrefix: 'bpmn-edit-',
+                        onClick: () => handleZoom(1),
+                      },
+                      {
+                        key: 'zoom-fit',
+                        label: '适应画布',
+                        icon: <CompressOutlined />,
+                        testIdPrefix: 'bpmn-edit-',
+                        onClick: () => handleZoom('fit-viewport'),
+                      },
+                    ],
+                  ]
+                : [
+                    // 行 1 · 编辑：撤销 / 重做 / 网格吸附
+                    [
+                      {
+                        key: 'undo',
+                        label: canUndo ? '撤销（Ctrl + Z）' : '撤销（暂无可撤销的操作）',
+                        icon: <UndoOutlined />,
+                        testIdPrefix: 'bpmn-edit-',
+                        disabled: !canUndo,
+                        onClick: () => handleHistory('undo'),
+                      },
+                      {
+                        key: 'redo',
+                        label: canRedo ? '重做（Ctrl + Shift + Z）' : '重做（暂无可重做的操作）',
+                        icon: <RedoOutlined />,
+                        testIdPrefix: 'bpmn-edit-',
+                        disabled: !canRedo,
+                        onClick: () => handleHistory('redo'),
+                      },
+                      {
+                        key: 'snap',
+                        label: gridSnap ? '网格吸附：开（点击关闭）' : '网格吸附：关（点击开启）',
+                        icon: <DragOutlined />,
+                        testIdPrefix: 'bpmn-edit-',
+                        pressed: gridSnap,
+                        onClick: handleToggleSnap,
+                      },
+                    ],
+                    // 行 2 · 布局：定位 / 对齐 / 分布 / 自动排布 / 撤销排布
+                    [
+                      {
+                        key: 'locate',
+                        label: selectionCount === 0 ? '定位到选中（先选中元素）' : '定位到选中',
+                        icon: <NodeIndexOutlined />,
+                        testIdPrefix: 'bpmn-edit-',
+                        disabled: selectionCount === 0,
+                        onClick: handleLocateSelection,
+                      },
+                      {
+                        key: 'align',
+                        label: selectionCount < 2 ? '左对齐（至少选中 2 个元素）' : '左对齐选中元素',
+                        icon: <AlignLeftOutlined />,
+                        testIdPrefix: 'bpmn-edit-',
+                        disabled: selectionCount < 2,
+                        onClick: () => handleAlign('left'),
+                      },
+                      {
+                        key: 'distribute',
+                        label: selectionCount < 3 ? '水平分布（至少选中 3 个元素）' : '水平分布选中元素',
+                        icon: <FunctionOutlined />,
+                        testIdPrefix: 'bpmn-edit-',
+                        disabled: selectionCount < 3,
+                        onClick: () => handleDistribute('x'),
+                      },
+                      {
+                        key: 'auto-layout',
+                        label: layoutBlocker ? `自动排布：${layoutBlocker.message}` : '自动排布（重写布局，可撤销）',
+                        icon: <ApartmentOutlined />,
+                        testIdPrefix: 'bpmn-edit-',
+                        disabled: Boolean(layoutBlocker) || layoutPending,
+                        onClick: () => void handleAutoLayout(),
+                      },
+                      {
+                        key: 'undo-layout',
+                        label: layoutSnapshot ? '撤销排布（回到操作前的布局）' : '撤销排布（暂无可撤销的排布）',
+                        icon: <RollbackOutlined />,
+                        testIdPrefix: 'bpmn-edit-',
+                        disabled: !layoutSnapshot,
+                        onClick: () => void handleUndoLayout(),
+                      },
+                    ],
+                    // 行 3 · 视图：缩小 / 读数 / 放大 / 适应画布
+                    [
+                      {
+                        key: 'zoom-out',
+                        label: '缩小（Ctrl + 滚轮）',
+                        icon: <ZoomOutOutlined />,
+                        testIdPrefix: 'bpmn-edit-',
+                        onClick: () => handleZoom(-1),
+                      },
+                      {
+                        key: 'zoom-readout',
+                        label: '当前缩放',
+                        readout: `${zoomPercent}%`,
+                        testIdPrefix: 'bpmn-edit-',
+                        onClick: () => {},
+                      },
+                      {
+                        key: 'zoom-in',
+                        label: '放大（Ctrl + 滚轮）',
+                        icon: <ZoomInOutlined />,
+                        testIdPrefix: 'bpmn-edit-',
+                        onClick: () => handleZoom(1),
+                      },
+                      {
+                        key: 'zoom-fit',
+                        label: '适应画布（图形完整可见）',
+                        icon: <CompressOutlined />,
+                        testIdPrefix: 'bpmn-edit-',
+                        onClick: () => handleZoom('fit-viewport'),
+                      },
+                    ],
+                  ]
+            }
+          />
+        )}
+      </div>
+
+      {/* 自动排布的确认：排布会重写 DI 坐标且 undo() 回不去，必须先确认（I4 / 边界 4） */}
+      <Modal
+        open={confirmLayout}
+        title="自动排布会重写画布布局"
+        okText="排布"
+        cancelText="取消"
+        onOk={confirmAndLayout}
+        onCancel={() => setConfirmLayout(false)}
+        destroyOnHidden
+      >
+        排布后可点「撤销排布」回到操作前的布局；但排布本身不进撤销栈（引擎导入会清空历史）。
+      </Modal>
     </div>
   )
 })

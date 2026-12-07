@@ -28,6 +28,15 @@
 
 /* 画布：bpmn-js 的 Modeler 自己建 svg 与调色板，这里只负责占位。
  * 必须给确定高度——引擎按容器尺寸布局，高度为 0 时画布不可见。 */
+/* 画布包裹层：控制簇要相对它定位。引擎会清空画布容器内部，
+ * 浮层只能是兄弟节点，因此必须有一层 position: relative 的父级（ADR 0230 D9）。 */
+.cn-bpmn-edit-canvas-wrap {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
 .cn-bpmn-edit-canvas {
   flex: 1;
   min-height: 0;
@@ -44,4 +53,15 @@
 .cn-bpmn-edit > .ant-alert {
   margin: var(--cn-space-md);
   flex: 0 0 auto;
+}
+
+/* 排布提示条：浮在画布上方而不是挤占工具条（工具条已满载，ADR 0230 D9）。
+ * 底边同样避让 bpmn.io 水印（见 CanvasControls.css：许可要求水印不被遮挡）。 */
+.cn-bpmn-edit-layout-notice {
+  position: absolute;
+  left: var(--cn-space-md);
+  right: var(--cn-space-md);
+  bottom: calc(var(--cn-space-md) + 32px);
+  z-index: 2;
+  margin: 0;
 }

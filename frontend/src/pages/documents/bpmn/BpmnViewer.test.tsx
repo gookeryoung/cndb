@@ -22,6 +22,12 @@ const engine = vi.hoisted(() => ({
   destroyed: 0,
   /** 模块求值顺序（"polyfills" / "engine"），用来钉死「垫片先于引擎」 */
   loadOrder: [] as string[],
+  /** 引擎 `canvas.zoom()` 收到的参数（ADR 0230 D5：缩放必须走引擎） */
+  zoomed: [] as (number | 'fit-viewport')[],
+  /** 当前缩放倍率：`viewbox().scale` 的返回值 */
+  scale: 1,
+  /** 注册过的事件处理器（`canvas.viewbox.changed` 等） */
+  handlers: {} as Record<string, (() => void)[]>,
 }))
 
 // 垫片是副作用模块：mock 掉它只是为了让「是否先加载」可观测，真实内容由
@@ -43,6 +49,22 @@ vi.mock('bpmn-js/lib/NavigatedViewer', () => ({
     }
     async saveSVG() {
       return { svg: '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"></svg>' }
+    }
+    on(event: string, handler: () => void) {
+      ;(engine.handlers[event] ??= []).push(handler)
+    }
+    get(name: string) {
+      if (name !== 'canvas') return undefined
+      return {
+        zoom: (level?: number | 'fit-viewport') => {
+          if (level === undefined) return engine.scale
+          engine.zoomed.push(level)
+          if (typeof level === 'number') engine.scale = level
+          for (const handler of engine.handlers['canvas.viewbox.changed'] ?? []) handler()
+          return engine.scale
+        },
+        viewbox: () => ({ scale: engine.scale }),
+      }
     }
     destroy() {
       engine.destroyed += 1
@@ -77,6 +99,9 @@ const NO_DI = `<?xml version="1.0" encoding="UTF-8"?>
 </bpmn:definitions>`
 
 function reset() {
+  engine.zoomed = []
+  engine.scale = 1
+  engine.handlers = {}
   engine.imported = []
   engine.fail = false
   engine.failWith = ''
@@ -220,15 +245,41 @@ describe('BpmnViewer', () => {
     await waitFor(() => expect(engine.imported).toEqual([DIAGRAM, COLLAB]))
   })
 
-  it('「适应宽度 / 原始比例」切换只改样式类，不重导 XML', async () => {
+  it('缩放走引擎 `canvas.zoom()`，不再有 CSS 两态（ADR 0230 D5 / I1）', async () => {
     reset()
     render(<BpmnViewer content={DIAGRAM} />)
     expect(await screen.findByTestId('bpmn-canvas')).toBeInTheDocument()
     const canvas = screen.getByTestId('bpmn-canvas')
+    // CSS 两态已退役：画布类名不再随缩放变化
+    expect(canvas.className).toBe('cn-bpmn-view-canvas')
+
+    fireEvent.click(screen.getByTestId('bpmn-zoom-in'))
+    fireEvent.click(screen.getByTestId('bpmn-zoom-out'))
     fireEvent.click(screen.getByTestId('bpmn-fit'))
-    expect(canvas.className).toContain('cn-bpmn-view-canvas--shared')
-    fireEvent.click(screen.getByTestId('bpmn-fit'))
-    expect(canvas.className).not.toContain('cn-bpmn-view-canvas--shared')
+    // 初始 fit（导入后）+ 点击的三次，全部经引擎，不重导 XML
+    expect(engine.zoomed).toEqual(['fit-viewport', 1, -1, 'fit-viewport'])
     expect(engine.imported.length).toBe(1)
+    expect(canvas.className).toBe('cn-bpmn-view-canvas')
+  })
+
+  it('缩放读数来自 `canvas.viewbox().scale`，随引擎事件刷新（I1 单一缩放源）', async () => {
+    reset()
+    render(<BpmnViewer content={DIAGRAM} />)
+    expect(await screen.findByTestId('bpmn-zoom-readout')).toHaveTextContent('100%')
+    engine.scale = 1.5
+    for (const handler of engine.handlers['canvas.viewbox.changed'] ?? []) handler()
+    expect(await screen.findByTestId('bpmn-zoom-readout')).toHaveTextContent('150%')
+  })
+
+  it('只读态仍提供缩放与适应画布（无编辑类控件）', async () => {
+    reset()
+    render(<BpmnViewer content={DIAGRAM} />)
+    expect(await screen.findByTestId('bpmn-controls')).toBeInTheDocument()
+    expect(screen.getByTestId('bpmn-zoom-in')).toBeInTheDocument()
+    expect(screen.getByTestId('bpmn-zoom-out')).toBeInTheDocument()
+    expect(screen.getByTestId('bpmn-fit')).toBeInTheDocument()
+    // 编辑类控件（撤销 / 排布 / 对齐 / 吸附）在只读态不渲染
+    expect(screen.queryByTestId('bpmn-undo')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('bpmn-auto-layout')).not.toBeInTheDocument()
   })
 })

@@ -7,8 +7,15 @@
  */
 import { createRef } from 'react'
 import { describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { renderProviders } from '@/test/render-providers'
 import BpmnEditor, { type BpmnEditorHandle } from './BpmnEditor'
+
+// 排布库在 jsdom 里跑不起来（要真 BPMN 解析 + 几何布局），mock 成受控桩：
+// 判定层已有纯函数单测（bpmnAutoLayout.test.ts），这里只验宿主接线与回滚。
+vi.mock('bpmn-auto-layout', () => ({
+  layoutProcess: async (xml: string) => `${xml}\n<!-- layouted -->`,
+}))
 
 const engine = vi.hoisted(() => ({
   /** importXML 收到的 XML（按调用顺序） */
@@ -29,6 +36,22 @@ const engine = vi.hoisted(() => ({
   emitChange: null as null | (() => void),
   /** 调色板容器的 display 样式（只读态应被隐藏） */
   paletteDisplay: '',
+  /** 引擎当前缩放倍率（`canvas.viewbox().scale` 的返回值） */
+  scale: 1,
+  /** 引擎 `canvas.zoom()` / `editorActions.zoom()` 收到的参数（ADR 0230 D2） */
+  zoomed: [] as (number | 'fit-viewport')[],
+  /** 引擎 `editorActions.triggerAction()` 收到的动作（撤销 / 重做 / 定位） */
+  actions: [] as string[],
+  /** 当前撤销 / 重做可用态（引擎 `commandStack.canUndo/canRedo` 的返回值） */
+  canUndo: false,
+  canRedo: false,
+  /** 当前选中元素 id（对齐 / 分布的门槛判定） */
+  selected: [] as string[],
+  /** 网格吸附当前态（`gridSnapping.isActive()` 的返回值） */
+  snap: true,
+  /** `alignElements.trigger` / `distributeElements.trigger` 收到的参数 */
+  aligned: [] as string[],
+  distributed: [] as string[],
 }))
 
 vi.mock('./bpmnPolyfills', () => {
@@ -53,6 +76,8 @@ vi.mock('bpmn-js/lib/Modeler', () => ({
 
     async saveXML() {
       if (engine.saveFail) throw new Error('save failed')
+      // 正常路径返回「当前正文」：排布快照 / 撤销排布都依赖它拿到操作前的真实 XML
+      if (engine.imported.length > 0) return { xml: engine.imported[engine.imported.length - 1] }
       return { xml: '<bpmn:definitions id="saved" />' }
     }
 
@@ -67,6 +92,61 @@ vi.mock('bpmn-js/lib/Modeler', () => ({
 
     get(name: string) {
       if (name === 'palette') return { _container: paletteRef }
+      if (name === 'canvas') {
+        return {
+          zoom: (level?: number | 'fit-viewport') => {
+            if (level === undefined) return engine.scale
+            engine.zoomed.push(level)
+            if (typeof level === 'number') engine.scale = level
+            this.handlers.get('canvas.viewbox.changed')?.()
+            return engine.scale
+          },
+          viewbox: () => ({ scale: engine.scale }),
+        }
+      }
+      if (name === 'commandStack') {
+        return {
+          canUndo: () => engine.canUndo,
+          canRedo: () => engine.canRedo,
+        }
+      }
+      if (name === 'selection') {
+        return { get: () => engine.selected.map(id => ({ id })) }
+      }
+      if (name === 'gridSnapping') {
+        return {
+          isActive: () => engine.snap,
+          toggleActive: () => {
+            engine.snap = !engine.snap
+          },
+        }
+      }
+      if (name === 'alignElements') {
+        return {
+          trigger: (_elements: unknown[], kind: string) => {
+            engine.aligned.push(kind)
+          },
+        }
+      }
+      if (name === 'distributeElements') {
+        return {
+          trigger: (_elements: unknown[], axis: string) => {
+            engine.distributed.push(axis)
+          },
+        }
+      }
+      if (name === 'editorActions') {
+        return {
+          zoom: (level: number | 'fit-viewport') => {
+            engine.zoomed.push(level)
+            if (typeof level === 'number') engine.scale += level
+            this.handlers.get('canvas.viewbox.changed')?.()
+          },
+          triggerAction: (action: string) => {
+            engine.actions.push(action)
+          },
+        }
+      }
       return undefined
     }
 
@@ -105,13 +185,35 @@ function reset() {
   engine.events = []
   engine.emitChange = null
   engine.paletteDisplay = ''
+  engine.scale = 1
+  engine.zoomed = []
+  engine.actions = []
+  engine.canUndo = false
+  engine.canRedo = false
+  engine.selected = []
+  engine.snap = true
+  engine.aligned = []
+  engine.distributed = []
   paletteRef.style.display = ''
 }
+
+/** 单池 + 一个任务 + 一条连线：自动排布的可排布最小样本（多池 / 空图各有用例） */
+const WITH_TASK = `<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" ${DI} id="d1">
+  <bpmn:process id="p1" name="审批流程">
+    <bpmn:task id="t1" />
+    <bpmn:task id="t2" />
+    <bpmn:sequenceFlow id="f1" sourceRef="t1" targetRef="t2" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="BPMNDiagram_1">
+    <bpmndi:BPMNPlane id="BPMNPlane_1" bpmnElement="p1" />
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>`
 
 describe('流程图编辑器：引擎加载', () => {
   it('垫片先于引擎求值（Chromium 81 的 structuredClone 缺口）', async () => {
     reset()
-    render(<BpmnEditor content={DIAGRAM} />)
+    renderProviders(<BpmnEditor content={DIAGRAM} />)
     await screen.findByTestId('bpmn-edit-canvas')
 
     await waitFor(() => expect(engine.loadOrder).toEqual(['polyfills', 'engine']))
@@ -119,7 +221,7 @@ describe('流程图编辑器：引擎加载', () => {
 
   it('正文原样交给引擎，且监听 commandStack.changed', async () => {
     reset()
-    render(<BpmnEditor content={DIAGRAM} />)
+    renderProviders(<BpmnEditor content={DIAGRAM} />)
 
     await waitFor(() => expect(engine.imported).toEqual([DIAGRAM]))
     expect(engine.events).toContain('commandStack.changed')
@@ -127,7 +229,7 @@ describe('流程图编辑器：引擎加载', () => {
 
   it('历史文档没有 BPMNDiagram：补空画布后再导入，不再报「加载失败」', async () => {
     reset()
-    render(<BpmnEditor content={NO_DI} />)
+    renderProviders(<BpmnEditor content={NO_DI} />)
 
     await waitFor(() => expect(engine.imported).toHaveLength(1))
     expect(engine.imported[0]).toContain('BPMNDiagram')
@@ -138,7 +240,7 @@ describe('流程图编辑器：引擎加载', () => {
 
   it('卸载时销毁引擎实例', async () => {
     reset()
-    const view = render(<BpmnEditor content={DIAGRAM} />)
+    const view = renderProviders(<BpmnEditor content={DIAGRAM} />)
     await waitFor(() => expect(engine.imported).toHaveLength(1))
 
     view.unmount()
@@ -150,7 +252,7 @@ describe('流程图编辑器：脏标记', () => {
   it('导入完成即复位为「已同步」，用户改动才置脏', async () => {
     reset()
     const onDirtyChange = vi.fn()
-    render(<BpmnEditor content={DIAGRAM} onDirtyChange={onDirtyChange} />)
+    renderProviders(<BpmnEditor content={DIAGRAM} onDirtyChange={onDirtyChange} />)
 
     await waitFor(() => expect(engine.imported).toHaveLength(1))
     // 导入过程本身会触发一次 commandStack.changed，基线必须在此之后复位
@@ -165,7 +267,7 @@ describe('流程图编辑器：脏标记', () => {
   it('markSynced 清脏（落库成功后由宿主调用）', async () => {
     reset()
     const ref = createRef<BpmnEditorHandle>()
-    render(<BpmnEditor ref={ref} content={DIAGRAM} />)
+    renderProviders(<BpmnEditor ref={ref} content={DIAGRAM} />)
     await waitFor(() => expect(engine.imported).toHaveLength(1))
 
     engine.emitChange?.()
@@ -179,7 +281,7 @@ describe('流程图编辑器：脏标记', () => {
 describe('流程图编辑器：父组件重渲染', () => {
   it('宿主每次传新的回调引用时，不得重建引擎（否则拖出的图形与脏标记一起被抹掉）', async () => {
     reset()
-    const { rerender } = render(
+    const { rerender } = renderProviders(
       <BpmnEditor content={DIAGRAM} onDirtyChange={() => {}} onEngineUnavailable={() => {}} />,
     )
     await waitFor(() => expect(engine.imported).toHaveLength(1))
@@ -202,16 +304,16 @@ describe('流程图编辑器：取正文', () => {
   it('getDiagram 返回引擎序列化的 XML', async () => {
     reset()
     const ref = createRef<BpmnEditorHandle>()
-    render(<BpmnEditor ref={ref} content={DIAGRAM} />)
+    renderProviders(<BpmnEditor ref={ref} content={DIAGRAM} />)
     await waitFor(() => expect(engine.imported).toHaveLength(1))
 
-    await expect(ref.current!.getDiagram()).resolves.toBe('<bpmn:definitions id="saved" />')
+    await expect(ref.current!.getDiagram()).resolves.toBe(DIAGRAM)
   })
 
   it('序列化失败时回落到最近一次已知正文，不静默丢改动', async () => {
     reset()
     const ref = createRef<BpmnEditorHandle>()
-    render(<BpmnEditor ref={ref} content={DIAGRAM} />)
+    renderProviders(<BpmnEditor ref={ref} content={DIAGRAM} />)
     await waitFor(() => expect(engine.imported).toHaveLength(1))
 
     engine.saveFail = true
@@ -222,7 +324,7 @@ describe('流程图编辑器：取正文', () => {
     reset()
     engine.fail = true
     const ref = createRef<BpmnEditorHandle>()
-    render(<BpmnEditor ref={ref} content={DIAGRAM} />)
+    renderProviders(<BpmnEditor ref={ref} content={DIAGRAM} />)
 
     await screen.findByTestId('bpmn-edit-failed')
     await expect(ref.current!.getDiagram()).resolves.toBe(DIAGRAM)
@@ -234,7 +336,7 @@ describe('流程图编辑器：失败降级', () => {
     reset()
     engine.fail = true
     const onEngineUnavailable = vi.fn()
-    render(<BpmnEditor content={DIAGRAM} onEngineUnavailable={onEngineUnavailable} />)
+    renderProviders(<BpmnEditor content={DIAGRAM} onEngineUnavailable={onEngineUnavailable} />)
 
     const alert = await screen.findByTestId('bpmn-edit-failed')
     expect(alert).toHaveTextContent('流程图缺少图形信息')
@@ -249,7 +351,7 @@ describe('流程图编辑器：失败降级', () => {
     reset()
     engine.fail = true
     engine.failWith = 'Failed to fetch dynamically imported module: /assets/Modeler-a1.js'
-    render(<BpmnEditor content={DIAGRAM} />)
+    renderProviders(<BpmnEditor content={DIAGRAM} />)
 
     const alert = await screen.findByTestId('bpmn-edit-failed')
     expect(alert).toHaveTextContent('流程图编辑器加载失败')
@@ -264,7 +366,7 @@ describe('流程图编辑器：失败降级', () => {
   it('可以重试：重新载入后恢复画布', async () => {
     reset()
     engine.fail = true
-    render(<BpmnEditor content={DIAGRAM} />)
+    renderProviders(<BpmnEditor content={DIAGRAM} />)
     await screen.findByTestId('bpmn-edit-failed')
 
     engine.fail = false
@@ -275,10 +377,190 @@ describe('流程图编辑器：失败降级', () => {
   })
 })
 
+describe('流程图编辑器：画布控制簇（ADR 0230 P0）', () => {
+  it('缩放读数来自 `canvas.viewbox().scale`，随引擎事件刷新（I1）', async () => {
+    reset()
+    renderProviders(<BpmnEditor content={DIAGRAM} />)
+    await waitFor(() => expect(engine.imported).toHaveLength(1))
+    expect(await screen.findByTestId('bpmn-edit-zoom-readout')).toHaveTextContent('100%')
+
+    // editorActions.zoom 按相对步长改倍率（引擎语义），并触发 canvas.viewbox.changed：
+    // 读数只认引擎返回值，宿主不自己累加
+    fireEvent.click(screen.getByTestId('bpmn-edit-zoom-in'))
+    expect(await screen.findByText('200%')).toBeInTheDocument()
+
+    engine.scale = 1.5
+    fireEvent.click(screen.getByTestId('bpmn-edit-zoom-in'))
+    expect(await screen.findByText('250%')).toBeInTheDocument()
+  })
+
+  it('放大 / 缩小 / 适应画布全部走引擎，不自己改倍率', async () => {
+    reset()
+    renderProviders(<BpmnEditor content={DIAGRAM} />)
+    await waitFor(() => expect(engine.imported).toHaveLength(1))
+
+    fireEvent.click(screen.getByTestId('bpmn-edit-zoom-in'))
+    fireEvent.click(screen.getByTestId('bpmn-edit-zoom-out'))
+    fireEvent.click(screen.getByTestId('bpmn-edit-zoom-fit'))
+    // 「回到 100%」按钮已并入读数行（D17：视图行只有 − 读数 + 适应），不再单独一个按钮
+    expect(engine.zoomed).toEqual([1, -1, 'fit-viewport'])
+  })
+
+  it('撤销 / 重做可用态只读引擎 commandStack（I2）', async () => {
+    reset()
+    renderProviders(<BpmnEditor content={DIAGRAM} />)
+    await waitFor(() => expect(engine.imported).toHaveLength(1))
+    // 初始：引擎说不可撤销、不可重做
+    expect(screen.getByTestId('bpmn-edit-undo')).toBeDisabled()
+    expect(screen.getByTestId('bpmn-edit-redo')).toBeDisabled()
+
+    // 引擎发一次 commandStack.changed，并声称 canUndo=true
+    engine.canUndo = true
+    engine.emitChange?.()
+    await waitFor(() => expect(screen.getByTestId('bpmn-edit-undo')).toBeEnabled())
+
+    fireEvent.click(screen.getByTestId('bpmn-edit-undo'))
+    expect(engine.actions).toEqual(['undo'])
+  })
+
+  it('网格吸附默认开、点击调引擎 toggleActive（不自己记布尔值）', async () => {
+    reset()
+    renderProviders(<BpmnEditor content={DIAGRAM} />)
+    await waitFor(() => expect(engine.imported).toHaveLength(1))
+    const snap = screen.getByTestId('bpmn-edit-snap')
+    expect(snap).toHaveAttribute('aria-pressed', 'true')
+
+    fireEvent.click(snap)
+    expect(engine.snap).toBe(false)
+    await waitFor(() => expect(screen.getByTestId('bpmn-edit-snap')).toHaveAttribute('aria-pressed', 'false'))
+  })
+
+  it('对齐 / 分布按选中数置灰：0 / 1 个对齐禁用，2 个分布仍禁用，3 个都可用', async () => {
+    reset()
+    renderProviders(<BpmnEditor content={DIAGRAM} />)
+    await waitFor(() => expect(engine.imported).toHaveLength(1))
+
+    expect(screen.getByTestId('bpmn-edit-align')).toBeDisabled()
+    expect(screen.getByTestId('bpmn-edit-distribute')).toBeDisabled()
+    expect(screen.getByTestId('bpmn-edit-locate')).toBeDisabled()
+
+    engine.selected = ['a']
+    engine.emitChange?.()
+    await waitFor(() => expect(screen.getByTestId('bpmn-edit-locate')).toBeEnabled())
+    expect(screen.getByTestId('bpmn-edit-align')).toBeDisabled()
+
+    engine.selected = ['a', 'b']
+    engine.emitChange?.()
+    await waitFor(() => expect(screen.getByTestId('bpmn-edit-align')).toBeEnabled())
+    expect(screen.getByTestId('bpmn-edit-distribute')).toBeDisabled()
+
+    engine.selected = ['a', 'b', 'c']
+    engine.emitChange?.()
+    await waitFor(() => expect(screen.getByTestId('bpmn-edit-distribute')).toBeEnabled())
+
+    fireEvent.click(screen.getByTestId('bpmn-edit-align'))
+    fireEvent.click(screen.getByTestId('bpmn-edit-distribute'))
+    expect(engine.aligned).toEqual(['left'])
+    expect(engine.distributed).toEqual(['x'])
+  })
+
+  it('只读态不渲染编辑类控件（撤销 / 吸附 / 对齐 / 分布 / 定位）', async () => {
+    reset()
+    renderProviders(<BpmnEditor content={DIAGRAM} readOnly />)
+    await waitFor(() => expect(engine.imported).toHaveLength(1))
+    for (const key of ['undo', 'redo', 'snap', 'locate', 'align', 'distribute']) {
+      expect(screen.queryByTestId(`bpmn-edit-${key}`)).not.toBeInTheDocument()
+    }
+    // 缩放仍保留
+    expect(screen.getByTestId('bpmn-edit-zoom-in')).toBeInTheDocument()
+  })
+
+  it('自动排布：多池时按钮禁用并说明原因（不做「只排第一个池」的降级）', async () => {
+    reset()
+    const twoPools = DIAGRAM.replace(
+      '<bpmn:process id="p1" name="审批流程" />',
+      '<bpmn:collaboration id="c1" /><bpmn:participant id="a" processRef="p1" /><bpmn:participant id="b" processRef="p1" />',
+    )
+    renderProviders(<BpmnEditor content={twoPools} />)
+    await waitFor(() => expect(engine.imported).toHaveLength(1))
+    const button = screen.getByTestId('bpmn-edit-auto-layout')
+    expect(button).toBeDisabled()
+    expect(button).toHaveAttribute('aria-label', expect.stringContaining('多个池'))
+  })
+
+  it('自动排布：无元素时按钮禁用', async () => {
+    reset()
+    const empty = DIAGRAM.replace('<bpmn:process id="p1" name="审批流程" />', '<bpmn:process id="p1" />')
+    renderProviders(<BpmnEditor content={empty} />)
+    await waitFor(() => expect(engine.imported).toHaveLength(1))
+    const button = screen.getByTestId('bpmn-edit-auto-layout')
+    expect(button).toBeDisabled()
+    expect(button).toHaveAttribute('aria-label', expect.stringContaining('画布为空'))
+  })
+
+  it('自动排布：确认框取消则不排布', async () => {
+    reset()
+    renderProviders(<BpmnEditor content={WITH_TASK} />)
+    await waitFor(() => expect(engine.imported).toHaveLength(1))
+    const before = engine.imported.length
+
+    fireEvent.click(screen.getByTestId('bpmn-edit-auto-layout'))
+    // antd 会在两个中文字之间插空格（「取 消」），所以按 role + 正则匹配
+    fireEvent.click(await screen.findByRole('button', { name: /取\s*消/ }))
+    await waitFor(() => expect(engine.imported.length).toBe(before))
+    expect(screen.queryByTestId('bpmn-edit-undo-layout')).toHaveProperty('disabled', true)
+  })
+
+  it('自动排布：执行后出现「撤销排布」，点它回到操作前的正文', async () => {
+    reset()
+    renderProviders(<BpmnEditor content={WITH_TASK} />)
+    await waitFor(() => expect(engine.imported).toHaveLength(1))
+    const before = engine.imported[0]
+
+    fireEvent.click(screen.getByTestId('bpmn-edit-auto-layout'))
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.click(within(dialog).getByRole('button', { name: /排\s*布/ }))
+
+    // 导入过一次排布结果（内容带 mock 标记）
+    await waitFor(() => expect(engine.imported.length).toBe(2))
+    expect(engine.imported[1]).toContain('<!-- layouted -->')
+    // 提示条说明与「撤销排布」可用
+    expect(await screen.findByTestId('bpmn-edit-layout-notice')).toHaveTextContent('撤销排布')
+    const undo = screen.getByTestId('bpmn-edit-undo-layout')
+    expect(undo).toBeEnabled()
+
+    fireEvent.click(undo)
+    await waitFor(() => expect(engine.imported.length).toBe(3))
+    expect(engine.imported[2]).toBe(before)
+  })
+
+  it('自动排布后 dirty 必须为 true（导入会复位脏标记，边界 5）', async () => {
+    reset()
+    renderProviders(<BpmnEditor content={WITH_TASK} />)
+    await waitFor(() => expect(engine.imported).toHaveLength(1))
+    expect(screen.getByTestId('bpmn-edit-dirty-tag')).toHaveTextContent('已同步')
+
+    fireEvent.click(screen.getByTestId('bpmn-edit-auto-layout'))
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.click(within(dialog).getByRole('button', { name: /排\s*布/ }))
+    await waitFor(() => expect(engine.imported.length).toBe(2))
+    await waitFor(() => expect(screen.getByTestId('bpmn-edit-dirty-tag')).toHaveTextContent('未保存'))
+  })
+
+  it('引擎不可用时不渲染控制簇（点了也没反应比不渲染更糟）', async () => {
+    reset()
+    engine.fail = true
+    engine.failWith = 'network'
+    renderProviders(<BpmnEditor content={DIAGRAM} />)
+    expect(await screen.findByTestId('bpmn-edit-failed')).toBeInTheDocument()
+    expect(screen.queryByTestId('bpmn-edit-controls')).not.toBeInTheDocument()
+  })
+})
+
 describe('流程图编辑器：只读与导出', () => {
   it('只读态隐藏调色板，标签显示「只读」', async () => {
     reset()
-    render(<BpmnEditor content={DIAGRAM} readOnly />)
+    renderProviders(<BpmnEditor content={DIAGRAM} readOnly />)
 
     await waitFor(() => expect(engine.imported).toHaveLength(1))
     await waitFor(() => expect(paletteRef.style.display).toBe('none'))
@@ -294,7 +576,7 @@ describe('流程图编辑器：只读与导出', () => {
       names.push(this.download)
     })
 
-    render(<BpmnEditor content={DIAGRAM} title={String.raw`审批/流程:草稿*?`} />)
+    renderProviders(<BpmnEditor content={DIAGRAM} title={String.raw`审批/流程:草稿*?`} />)
     await waitFor(() => expect(engine.imported).toHaveLength(1))
 
     fireEvent.click(screen.getByTestId('bpmn-edit-download-svg'))

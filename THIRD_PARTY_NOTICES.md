@@ -16,10 +16,18 @@
 | diagram-js | 15.30.1 | MIT | bpmn-js 的运行时依赖 |
 | bpmn-moddle / moddle | 10.3.1 / 8.2.1 | MIT | BPMN 2.0 元模型与 XML 读写 |
 | min-dom / domify | 5.3.0 / 3.0.0 | MIT | DOM 小工具 |
+| bpmn-auto-layout | 1.3.0 | MIT | 流程图自动排布（ADR 0230），bpmn.io 官方同源库，仅在编辑器 chunk 内动态 import |
 
 均为 MIT，按下面的维护口径无需逐条登记；此处记录是为了留下「已核验」的痕迹——
 `bpmn-js` 的许可字段不能直接读成 SPDX 标识，下次升级时容易误判为需登记组件。
-Mermaid（ADR 0212 P3 引入）同为 MIT，届时按同一口径核验后在此追加。
+Mermaid（ADR 0212 P3 引入）同为 MIT，按同一口径核验后在此追加。
+
+> **bpmn.io 水印是许可义务，不是 UI 装饰**：`bpmn-js` 包内 `LICENSE` 明确要求「展示
+> bpmn.io 项目水印的源码不得被移除或改动，且在网站 / 应用中该水印必须完整可见、不得被
+> 其它元素视觉遮挡」。因此画布右下角的 `.bjs-powered-by` 必须保留，右侧控制簇整体上移
+> 让出该条带（`bpmn/CanvasControls.css` 的 `bottom: calc(... + 32px)`）。
+> 隐藏水印、patch 掉 `addProjectLogo()`、或用浮层压住它都属违约；确有需要只能购买
+> Camunda 的商业授权或更换渲染方案，须走商务 / 法务决策（ADR 0230 D18）。
 
 ## 后端
 

@@ -158,6 +158,10 @@ export async function layoutBpmn(xml: string): Promise<string>
 | D8 | 小地图 | 本期不做 | 7154 B gzip + 979 B CSS，价值仅在超大图；当前无该规模证据 | 顺手加：体积与交互面双增，但收益未被验证 | — |
 | D9 | 控件位置 | 画布内右下控制簇（沿用 0228 C9 / 0189 C5 口径） | 本项目三块画布统一语言；页头/文档工具条已满载 | 塞进 `cn-bpmn-edit-bar`：与「重新载入 / 导出」混层，正是 0228 判定为「乱」的形态 | `BpmnEditor.css`、`BpmnViewer.css` |
 | D10 | 测试策略 | jsdom 桩扩展到服务面 + e2e 三条真实引擎断言 | 引擎在 jsdom 起不来（`getBBox` / `getScreenCTM`），桩只能验宿主契约；真实缩放 / 撤销 / 排布必须 e2e | 只做单测：服务接线之外的行为无法验证；只做 e2e：反馈慢且无法覆盖 disabled 组合 | `BpmnEditor.test.tsx`、`document-bpmn-diagram.spec.ts` |
+| D17 | 控制簇行数预算 | 编辑器**最多 3 行**，按类别固定：①编辑（撤销 / 重做 / 吸附）②布局（定位 / 对齐 / 分布 / 自动排布 / 撤销排布）③视图（− 读数 + 适应画布）；只读态只 1 行（视图） | 初版按动作分组排了 6 行，实测盖住画布右下角且与水印冲突；按类别合并后 3 行、行数可数、加控件前必须先问「并进哪行 / 删哪个」 | 按动作逐组排（初版）：行数随功能线性增长，必然溢出 | `CanvasControls.tsx`、`BpmnEditor.tsx` |
+| D18 | bpmn.io 水印 | **保留**（许可义务），控制簇与提示条整体上移 `32px` 让出水印条带 | 包内 `LICENSE` 原文：水印源码「不得被移除或改动」，且「必须完整可见、不得被其它元素视觉遮挡」；这不是 MIT 裸许可 | 隐藏 / patch `addProjectLogo()` / 浮层压住：三项都属违约；去水印只能买商业授权或换渲染方案，须走商务，不在实现阶段决定 | `CanvasControls.css`、`BpmnEditor.css`、`THIRD_PARTY_NOTICES.md` |
+| D19 | 缩放读数的位置 | 读数**嵌在 − 与 + 之间**（`Space.Compact` 内一格），不再单独一个「100%」按钮 | 「回到 100%」与读数语义重复；并入后视图行 4 格：− 42% + 适应 | 保留独立的「100%」按钮：与相邻读数重复，白占一格 | `CanvasControls.tsx` |
+| D20 | 自动排布的确认方式 | 受控 `<Modal>`（不是静态 `Modal.confirm`） | 静态 confirm 在 jsdom 里拿不到 App context（实测弹层不渲染、测试无法断言确认 / 取消两条分支）；受控 Modal 同时解决可测性与样式一致性 | `Modal.confirm`：不可测，且与页面其它弹层样式来源不同 | `BpmnEditor.tsx`、`BpmnEditor.test.tsx` |
 
 门禁：`Proposed` → `Accepted` 前本表不得有「待定」。
 
@@ -191,16 +195,16 @@ export async function layoutBpmn(xml: string): Promise<string>
 
 | 期 | 状态 | 代码落点 | 测试 | 提交 |
 |---|---|---|---|---|
-| P0 | 未开始 | `frontend/src/pages/documents/bpmn/CanvasControls.tsx`、`frontend/src/pages/documents/bpmn/BpmnViewer.tsx` | `frontend/src/pages/documents/bpmn/BpmnViewer.test.tsx` | — |
-| P1 | 未开始 | `frontend/src/pages/documents/bpmn/BpmnEditor.tsx` | `frontend/src/pages/documents/bpmn/BpmnEditor.test.tsx` | — |
-| P2 | 未开始 | `frontend/src/pages/documents/bpmn/bpmnAutoLayout.ts` | `frontend/src/pages/documents/bpmn/bpmnAutoLayout.test.ts`、`frontend/tests/e2e/critical/document-bpmn-diagram.spec.ts` | — |
+| P0 | 已落地 | `frontend/src/pages/documents/bpmn/CanvasControls.tsx`、`frontend/src/pages/documents/bpmn/BpmnViewer.tsx` | `frontend/src/pages/documents/bpmn/BpmnViewer.test.tsx` | 本轮 |
+| P1 | 已落地 | `frontend/src/pages/documents/bpmn/BpmnEditor.tsx` | `frontend/src/pages/documents/bpmn/BpmnEditor.test.tsx` | 本轮 |
+| P2 | 已落地 | `frontend/src/pages/documents/bpmn/bpmnAutoLayout.ts`、`frontend/src/types/bpmn-auto-layout.d.ts` | `frontend/src/pages/documents/bpmn/bpmnAutoLayout.test.ts` | 本轮 |
 
 > 全期落地后由人确认 `Status` 是否改 `Implemented`；`make adr-check` 校验本表与代码 / 测试 / CHANGELOG 的对应关系。
 
 ## 交接（会话结束更新）
 
-- 当前阶段：Proposed（等人工评审，未开工）
-- 已完成：需求卡片 0230 + 本 ADR；现有引擎能力已逐条核对源码并写明方法名与限制
-- 下一步：评审通过后按 P0 → P1 → P2 实施；P2 开工前先加依赖并跑一次 `pnpm build && pnpm bundle:budget` 复核 4767 B gzip 实测值
-- 已知坑：① `importXML` 会清空命令栈，撤销排布必须走快照而非 `undo()`（边界 4）；② `importXML` 的初始 `commandStack.changed` 会被宿主的「导入后复位脏标记」吃掉，排布路径要显式保持 dirty（边界 5）；③ `bpmn-auto-layout` 只排第一个 participant（D1）；④ 对齐 / 分布的选中数门槛是引擎内部行为（≥2 / ≥3），按钮层必须自己先判，否则点了没反应；⑤ 查看器桩目前无 `canvas` 服务，P0 需先扩桩
-- 最近一次全绿：`make preflight` @ `3bc160d4`（2026-12-07）
+- 当前阶段：全期落地（P0 / P1 / P2 已落地）
+- 已完成：P0 `CanvasControls` 原语（antd `Space.Compact` + 图标按钮，与知识图谱同范式）+ 缩放组 + 查看器退役 CSS 缩放；P1 撤销 / 重做（读 `commandStack`）、网格吸附、定位到选中、对齐 / 分布（按选中数置灰）；P2 `bpmn-auto-layout@1.3.0` + `autoLayoutBlock()` 唯一判定入口 + 确认框 + 快照回滚 + 提示条
+- 下一步：人工确认 `Status` 是否改 `Implemented`；e2e 三条真实引擎断言交 CI（`frontend/tests/e2e/critical/document-bpmn-diagram.spec.ts`）
+- 已知坑：① `importXML` 会清空命令栈，撤销排布必须走快照而非 `undo()`（边界 4）；② 排布路径必须显式保持 dirty（边界 5）；③ `bpmn-auto-layout` 只排第一个 participant，因此多池**硬拒绝**（D1）；④ 对齐 / 分布门槛（≥2 / ≥3）按钮层必须先判；⑤ **bpmn.io 水印是许可义务**，控制簇与提示条必须 `bottom: calc(... + 32px)` 让出条带（D18）；⑥ 控制簇行数预算是 3 行（D17），加控件前先问「并进哪行 / 删哪个」；⑦ antd 会在两个中文字之间插空格（「取 消」），测试按 `role` + `/取\s*消/` 匹配
+- 最近一次全绿：`npm run check`（tsc + eslint + pure-tests）与 `pnpm build && node scripts/bundle-budget.mjs`（BPMN 两项均在预算内）+ `vitest src/pages/documents/bpmn/` 60 例 @ 本轮（2026-12-07）
