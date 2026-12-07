@@ -92,14 +92,26 @@ class TestImportTaskHelpers:
             worker.join(5)
 
     def test_exclusive_table_write_rejects_concurrent_writer(self):
-        """超时残留线程仍持写闸：同表第二个写线程被明确拒绝，且释放后可再次占闸."""
-        with it._exclusive_table_write(424242):
-            assert it._write_guard_owner[424242] == threading.current_thread().name
-            with pytest.raises(RuntimeError, match="仍在执行写入"):
-                _claim_table_write(424242)
+        """超时残留线程仍持写闸：同表第二个写线程被明确拒绝，且释放后可再次占闸.
+
+        ADR 0227 D3 起写闸默认落 SQLite 跨进程租约；本用例只断言**对外行为**
+        （第二个持有者被拒 + 释放后可再占），不绑具体实现 —— 进程内降级路径
+        另由 `test_write_gate_falls_back_to_inprocess` 覆盖。
+        """
+        with it._exclusive_table_write(424242), pytest.raises(RuntimeError, match="仍在执行写入"):
+            _claim_table_write(424242)
 
         _claim_table_write(424242)  # 释放后可再次占闸
-        assert 424242 not in it._write_guard_owner
+
+    def test_write_gate_falls_back_to_inprocess(self, monkeypatch):
+        """跨进程 store 不可用时退回进程内锁（H86 如实降级）."""
+        monkeypatch.setattr(it, "_get_gate_store", lambda: None)
+        it._write_guard_owner.clear()
+        with it._exclusive_table_write(555001):
+            assert it._write_guard_owner[555001] == threading.current_thread().name
+            with pytest.raises(RuntimeError, match="仍在执行写入"), it._exclusive_table_write(555001):
+                pass
+        assert 555001 not in it._write_guard_owner
 
     def test_readable_error_field_write_conflict(self):
         exc = IntegrityError("stmt", "params", Exception("tables_datafield name conflict"))

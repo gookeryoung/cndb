@@ -85,6 +85,38 @@ def run_with_stage_timeout[T](fn: Callable[[], T], *, stage: str, timeout_second
 _write_guard_lock = threading.Lock()
 _write_guard_owner: dict[int, str] = {}
 
+#: 跨进程租约存储（ADR 0227 D3）；初始化失败时为 None，退回进程内锁并告警
+_gate_store_box: list[Any] = []
+
+
+def _get_gate_store() -> Any:
+    """取跨进程写闸存储（按当前 engine）；不可用返回 None（退回进程内，H86 如实降级）."""
+    from cndb.core.database import engine
+
+    if _gate_store_box and _gate_store_box[0] is engine:
+        return _gate_store_box[1]
+    store = None
+    try:
+        from cndb.core.singleton_lease import SqliteLeaseStore
+
+        candidate = SqliteLeaseStore(engine)
+        store = candidate if candidate.ensure_schema() else None
+    except Exception:  # pragma: no cover - 初始化失败退回进程内
+        logger.warning("[import] 跨进程写闸初始化异常，退回进程内锁", exc_info=True)
+        store = None
+    _gate_store_box[:] = [engine, store]
+    return store
+
+
+def _gate_ttl_seconds() -> float:
+    """写闸租约 TTL：必须大于单轮导入耗时（H84），否则会在导入途中被别的进程接管.
+
+    取导入超时的 2 倍再留 60s 余量：超时任务被放弃后仍可能继续写，租约要覆盖这段窗口。
+    """
+    from cndb.core.config import settings
+
+    return float(settings.IMPORT_TASK_TIMEOUT_SECONDS) * 2 + 60.0
+
 
 @contextlib.contextmanager
 def _exclusive_table_write(table_id: int) -> Iterator[None]:
@@ -93,7 +125,16 @@ def _exclusive_table_write(table_id: int) -> Iterator[None]:
     超时被放弃的线程无法强杀，它可能还在往表里写；若不设闸，用户点重试就会有两个线程
     并发写同一张表（唯一索引冲突 / 半截数据）。这里用非阻塞占闸：占用中的重试直接得到
     可操作报错，而不是继续写。
+
+    **多 worker（ADR 0227 D3）**：闸落 SQLite 单行租约，跨进程互斥；表不可用时退回进程内
+    锁（单 worker 无差异，多 worker 下互斥失效，启动日志会告警）。
     """
+    store = _get_gate_store()
+    if store is not None:
+        with store.gate(table_id, ttl_seconds=_gate_ttl_seconds()):
+            yield
+        return
+
     with _write_guard_lock:
         if table_id in _write_guard_owner:
             raise RuntimeError(

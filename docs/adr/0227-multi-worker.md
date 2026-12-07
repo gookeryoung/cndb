@@ -202,7 +202,7 @@ COMMIT
 
 | 期 | 状态 | 代码落点 | 测试 | 提交 |
 |---|---|---|---|---|
-| P0 | 已落地 | `src/cndb/core/ratelimit_store.py`、`src/cndb/core/ratelimit.py`、`src/cndb/plugins/accounts/routers/auth.py`、`tests/conftest.py` | `tests/test_ratelimit_cross_process.py`（11 例，含 4 进程精确断言） | 待填 |
+| P0 | 已落地 | `src/cndb/core/ratelimit_store.py`、`src/cndb/core/ratelimit.py`、`src/cndb/plugins/accounts/routers/auth.py`、`tests/conftest.py` | `tests/test_ratelimit_cross_process.py`（11 例，含 4 进程精确断言） | `110c2ea0` |
 | P1 | 未开始 | `core/singleton_lease.py`、`importing/import_tasks.py` | `tests/test_singleton_lease.py` | — |
 | P2 | 未开始 | `core/storage_refresh.py`、`core/fts_refresh.py`、`plugins/help/services/figures/store.py`、`core/task_runner.py` | 各 refresher 单测 | — |
 | P3 | 未开始 | `core/runtime_mode.py`（`shared` 分类 + `singleton_state`）、`/api/health/ready` | `tests/test_runtime_mode.py` | — |
