@@ -95,7 +95,11 @@ desktop.ini
 .idea/
 .vscode/
 *.bak
+# 备份归档默认忽略（本地 cndb backup 产物），但 examples/backups 下的是
+# 故意入库的兼容性回归样本（tests/test_legacy_backup_compat.py 会参数化扫描），
+# 必须显式排除在忽略规则之外。
 *backup-*.tar.gz
+!examples/backups/cndb-backup-*.tar.gz
 pytest-of-*
 
 # --- 本地环境与凭证 ---

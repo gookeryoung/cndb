@@ -3,7 +3,11 @@
 遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
 ## [未发布]
+### 测试
+- **【测试】`examples/backups` 补齐 0.7.0 备份，兼容性回归覆盖到 ADR 0226/0227 后的 head**：按当前 head（schema `7c1d2e3f4a5b`）`cndb seed` 生成演示数据后 `cndb backup --no-uploads` 归档为 `cndb-backup-0.7.0-v1-20261207T044306Z.tar.gz`（native + 内嵌 sqlalchemy 兜底，**109 张表 / 4083 行**）。相比 0.5.13 多一张 `core_ratelimit`（ADR 0227 P0 的跨进程限流表）—— 正是本轮需要回归的新增形态。`tests/test_legacy_backup_compat.py` 参数化自动纳入，49 例全绿（7 归档 × 7 用例）。
+
 ### 修复
+- 修 `.gitignore` 的过宽规则：`*backup-*.tar.gz` 会连 `examples/backups/` 下**故意入库**的兼容性回归样本一起忽略（既有 6 个归档当初靠 `git add -f` 绕过，新归档则静默漏掉）。加 `!examples/backups/cndb-backup-*.tar.gz` 例外并注明原因，避免以后新增样本时以为已提交实际未入库。
 - 修 e2e `dashboard-p3.spec.ts` 的下拉选择时序（CI shard 1 实测偶发：选了「员工表」但字段仍是「销售额」）：`pickSelectOption` 原实现点开下拉后立即点 `.first()`，而属性面板的选项是按目标工作区异步拉取的——下拉尚未展开/未过滤完时点击会命中旧项。改为先 `expect(option).toBeVisible()` 等目标项出现，点完再断言「下拉已收起」且「触发器显示目标值」，避免「点了但没生效」静默通过。连跑 3 轮（19+18+18 次）全绿。
 - 修 e2e `tables-permissions.spec.ts` 的缓存时序竞态（CI shard 3 实测 -4294967296 次失败，本地 `--repeat-each=6` 稳定复现 1 次）：表列表有 5s 进程内缓存，权限写入后 `_invalidate_table_list_cache` 会主动失效，但「失效」与「读缓存」之间仍有极窄窗口——读请求若在 clear 之前取到条目，会把旧快照返回完，单次断言因此偶发失败。改为 `expect.poll` 等最终一致（10s 超时），并在管理员 `read_role` 断言上同样处理。连跑 3 轮（8+9+9 次）全绿。**这是测试时序问题，不是权限缺陷** —— 同场景的接口级复现脚本显示 `read_role` 正确从 `""` 变为 `"owner"`。
 
