@@ -53,7 +53,7 @@ name            = "cndb"
 readme          = "README.md"
 # 全平台统一 3.12 ~ 3.14（Windows 不再有版本差异，ADR 0225 D3）。
 requires-python = ">=3.12,<3.15"
-version         = "0.7.0"
+version         = "0.7.1"
 
 [project.scripts]
 cndb  = "cndb.cli.main:main"
