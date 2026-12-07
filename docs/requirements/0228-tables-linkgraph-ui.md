@@ -8,7 +8,7 @@
 - 日期：2026-12-07
 - 关联 ADR：无（S1 无架构分叉，方案并入本卡）
 - 关联前序：`docs/requirements/0189-knowledge-graph-ui.md`（图谱页头 / 画布 / Inspector 三层版式与 C4–C9 口径）、`0208-home-entry-and-list-polish.md` C4（列表类页面单面板 `.cn-list-panel` 范式）、`docs/adr/0209-table-graph-field-level.md`（关联图结构视图与图例）、`docs/adr/0137-table-groups.md`（分组展示）、`docs/adr/0123-mobile-responsive-adaptation.md`（响应式）
-- 状态：**Proposed（等需求确认）**
+- 状态：**P0–P2 已落地**（2026-12-07 用户「ok / 继续」确认后实现；C1–C17 全部落地，S1 无 ADR）
 
 > 本卡是需求原文与约束编号的唯一副本；0189 确立的版式口径（页头只放身份信息、画布动作进画布内控制簇、读数跟随筛选、图例可收起、Inspector 详情优先且只滚一条）在本卡**继续有效并被复用到关联图**，不重新定义。
 
@@ -115,11 +115,14 @@
 
 ## 分期
 
-| 期 | 内容 | 判据 |
+| 期 | 内容 | 状态 |
 |---|---|---|
-| **P0**（结构先对） | C1 C2 C3 C9 C10 C11 | 页头只剩身份 + 主操作；画布动作与读数全部进画布内 |
-| **P1** | C4 C5 C6 C7 C12 C13 C14 | 列表页接入 chips / 搜索 / 单面板；关联图图例与 Inspector 对齐知识图谱 |
-| **P2** | C8 C15 C16 C17 | 列宽与信息分层收敛、副标题一句、互给出口 |
+| **P0**（结构先对） | C1 C2 C3 C9 C10 C11 | ✅ 已落地（`.cn-page` + `.cn-list-panel` + `PageHead`；画布控制簇 / 读数胶囊簇） |
+| **P1** | C4 C5 C6 C7 C12 C13 C14 | ✅ 已落地（chips + 搜索 + 三种视图同源渲染 + 图例可收起 + `.cn-stat-list-*` 原语上提） |
+| **P2** | C8 C15 C16 C17 | ✅ 已落地（列口径收敛 + 副标题一句 + zoom 不重复 + 两页互给出口） |
+
+> 落地备注：C15 / C16 在 P0 阶段随页头重构一并完成（副标题不再随视图替换；控制簇里视图切换与缩放只有一组），P2 只补了 C8 的列收敛与 C17 的互给出口。
+> 测试同轮补齐：`TablesList.test.tsx` +7 例、`TableLinkGraphPage.test.tsx` +10 例、`DocumentGraphPage.test.tsx` 按共用原语更新；`table-link-graph.spec.ts` 读数断言按新位置迁移。
 
 每期完成后按 AGENTS §3.3 跑 `make go`；P0 与 P1 之间不跨周。
 
