@@ -13,8 +13,9 @@
 2. **不得出现旧 OS 版本专用的注释**：`Win7` / `Win8` / `Win8.1`（大小写不敏感）。
    允许出现在 `docs/` 下描述历史，但 `pyproject.toml` 里不该再有。
 
-H79（支持矩阵三处一致）由文档侧治理：`make check-docs` + 人工 CR，不在本脚本内做
-跨文件语义比对（三处的表达形式差异太大，硬比对会产生误报）。
+H79（支持矩阵三处一致）不在本脚本内做：它已由 `scripts/check_docs_quality.py` 的
+`doc-support-matrix` 规则自动判定（ADR 0231 D7 / H97-H101），三处的次版本集合必须相等；
+旧口径「`make check-docs` + 人工 CR」自 ADR 0231 P1 起作废。
 """
 
 from __future__ import annotations

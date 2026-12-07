@@ -29,15 +29,20 @@
 
 ## 上下文成本：先查体积，再读
 
-| 文件 | 体积（实测） | 读法 |
-|---|---|---|
-| `AGENTS.md` | 7 KB | 必读 |
-| `CHANGELOG.md` | 450 KB（仅「未发布」；历史在 `docs/releases/`） | **永不整读**：写用 `make changelog-add`，发版用 `make changelog-archive` |
-| `CONTEXT.md` | 68 KB | 读分片 `docs/context/<domain>.md`（1–25 KB/域，生成物） |
-| `docs/CONSTRAINTS.md` | 17 KB | 按编号检索（`rg -n "H31" docs/CONSTRAINTS.md`） |
-| `docs/adr/` | 2.4 MB，最大单份 77 KB | `make adr-find Q=...` 定位；只读命中 ADR 的「落地状态 / 交接」 |
-| `docs/adr/INDEX.md` | 26 KB | 需要全貌才读；日常用 `adr-find` |
-| `make test` 输出 | 约 11 KB | 只看最后汇总行；失败时看 `FAILED` 列表 |
+| 文件 | 体积（实测） | 预算上限（ADR 0231 D6） | 读法 |
+|---|---|---|---|
+| `AGENTS.md` | 8 KB | **8 KB** | 必读 |
+| `CHANGELOG.md` | 6 KB（仅「未发布」；历史在 `docs/releases/`） | **512 KB** | **永不整读**：写用 `make changelog-add`，发版用 `make changelog-archive` |
+| `CONTEXT.md` | 70 KB | —（改为只读分片） | 读分片 `docs/context/<domain>.md`（1–23 KB/域，生成物） |
+| `docs/context/*.md` | 单分片 1.0–22.6 KB | **25 KB/分片** | 只读本域分片；超限必须先拆域再谈上限（H100） |
+| `docs/CONSTRAINTS.md` | 24 KB | — | 按编号检索（`rg -n "H31" docs/CONSTRAINTS.md`） |
+| `docs/adr/` | 2.4 MB，最大单份 77 KB | **单份 80 KB** | `make adr-find Q=...` 定位；只读命中 ADR 的「落地状态 / 交接」 |
+| `docs/adr/INDEX.md` | 27 KB | — | 需要全貌才读；日常用 `adr-find` |
+| `make test` 输出 | 约 11 KB | — | 只看最后汇总行；失败时看 `FAILED` 列表 |
+
+上表的「预算上限」不是摆设：`make check-fast` 的 `docs` step（`scripts/check_docs_quality.py`，
+ADR 0231）会逐条判定它，超限先拆文件（H100）。对文档本体的质量判定（断链 / 表格 / 空白 /
+死引用 / H79 支持矩阵）也在同一处，用 `make doc-lint` 可单独跑。
 
 先按上表把大文件从读路径里拿掉，再谈模型档位 / 窗口。
 

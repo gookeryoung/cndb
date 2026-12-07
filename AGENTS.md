@@ -40,7 +40,7 @@
 
 | 级别 | 范围 | 必跑 |
 |---|---|---|
-| **L0 文档** | 仅 `*.md` | `make check-docs`（含生成物新鲜度） |
+| **L0 文档** | 仅 `*.md` | `make check-docs`（治理门禁 + 文档质量 + 生成物新鲜度；单跑文档质量用 `make doc-lint`） |
 | **L1 配置** | `Makefile`、依赖 / lock、`scripts/`、CI、`deploy/`、前端配置 | `make check-fast`；触及测试发现 / 依赖 / 打包 / CI 行为时加 `make test`，或推分支让 CI 跑 |
 | **L2 代码** | `src/`、`tests/`、`frontend/src`、`frontend/tests`、`migrations/` | `make go`；动 `frontend/` 时预推送前 `make pre-push`；阶段收尾 / 发版 / 改覆盖率口径 / 离线时才 `make check` |
 

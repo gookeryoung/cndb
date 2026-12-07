@@ -181,8 +181,8 @@ vim .env   # 改 CNDB_IMAGE 和 CORS_ORIGINS
 | `JWT_SECRET`   | `openssl rand -hex 32`，CI 会校验是否还是占位符                   |
 | `CORS_ORIGINS` | JSON 数组格式：`["https://cndb.example.com"]`；同域访问填 `[]`    |
 
-> ⚠️ `CORS_ORIGINS` **必须写成 JSON 数组**。应用里它是 `list[str]` 类型，  
-> pydantic-settings 对复杂类型环境变量按 JSON 解析，写成逗号分隔字符串会  
+> ⚠️ `CORS_ORIGINS` **必须写成 JSON 数组**。应用里它是 `list[str]` 类型，
+> pydantic-settings 对复杂类型环境变量按 JSON 解析，写成逗号分隔字符串会
 > 抛 `SettingsError` 让容器启动即崩。
 
 ### 微信扫码登录（可选，ADR 0216）
@@ -653,7 +653,7 @@ docker compose --env-file .env -f docker-compose.prod.yml exec app \
   cndb backup -o /data/backups/pg-migrate.tar.gz --mode sqlalchemy
 ```
 
-1. 停应用，把归档取到本地（`docker cp cndb:/data/backups/pg-migrate.tar.gz .`），  
+1. 停应用，把归档取到本地（`docker cp cndb:/data/backups/pg-migrate.tar.gz .`），
    解包后将 `dump.json` 导入 PostgreSQL：
 
 ```bash
@@ -664,11 +664,11 @@ docker compose --env-file .env -f docker-compose.prod.yml up -d  # 启动即自�
 
 1. 登录验证数据完整后，删除 SQLite 库文件
 
-> 应用**没有独立的 `cndb migrate` 子命令**——schema 迁移在 FastAPI 启动时  
-> 自动执行（`lifespan` 调 `ensure_db_migrated`），启动日志里会打印  
+> 应用**没有独立的 `cndb migrate` 子命令**——schema 迁移在 FastAPI 启动时
+> 自动执行（`lifespan` 调 `ensure_db_migrated`），启动日志里会打印
 > `alembic upgrade head 执行成功` 或走 create_all 兜底。
 
-> 切库前务必先做一次完整备份并**实际验证能恢复**。数据库迁移是本方案里  
+> 切库前务必先做一次完整备份并**实际验证能恢复**。数据库迁移是本方案里
 > 唯一不可回滚的操作。
 
 ---
@@ -885,7 +885,7 @@ docker volume ls                                   # 确认无误后再清理卷
 ⚠️ 不要用 `docker image prune -a`：它会删除**所有**未被容器引用的镜像（含带 tag 的历史版本），
 一回滚就找不到镜像了。deploy.sh 成功后已自动做上面三步的前两步，手动清理只在盘真的吃紧时补一刀。
 
-`docker-compose.prod.yml` 已配 `json-file` 日志轮转（20m × 5 = 100MB 上限），  
+`docker-compose.prod.yml` 已配 `json-file` 日志轮转（20m × 5 = 100MB 上限），
 不配的话日志会无限增长把盘写满。
 
 ---
@@ -906,8 +906,8 @@ docker volume ls                                   # 确认无误后再清理卷
 - [ ] CI 用的腾讯云子账号**只授 `tat:RunCommand` / `tat:DescribeInvocationTasks`**，不授实例启停与删除
 - [ ] 主机安全的「异地登录」告警恢复为可信信号：确认近 30 天没有来自非本人 IP 的登录记录（改 TAT 后不应再产生告警）
 
-> `AUTH_ENABLED=true` 是默认值且**不可关闭**（关闭意味着任何人都能读写全部数据）。  
-> 首次部署后立刻登录并**修改默认账号密码** —— `cndb seed` 注入的 `demo/demo1234`  
+> `AUTH_ENABLED=true` 是默认值且**不可关闭**（关闭意味着任何人都能读写全部数据）。
+> 首次部署后立刻登录并**修改默认账号密码** —— `cndb seed` 注入的 `demo/demo1234`
 > 是公开凭据，生产环境若跑过 seed 必须改掉。
 
 ---

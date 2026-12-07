@@ -65,7 +65,7 @@ FRONTEND_DEPS := frontend/node_modules/.make-sync
 
 .PHONY: help env-guard sync free-dev-ports dev seed frontend-sync frontend-static frontend-coverage frontend-test frontend-build check-build \
         build build-budget clean test cov lint typecheck e2e e2e-dev bench gitkeep-check adr-check constraint-check deps-policy-check \
-        check-fast check-docs audit-deps check-backend check-frontend flow verify-changed verify-changed-plan retest test-flake test-durations gate-report \
+        check-fast check-docs doc-lint audit-deps check-backend check-frontend flow verify-changed verify-changed-plan retest test-flake test-durations gate-report \
         preflight cov-changed adr-index context-split long-files changelog-add \
         e2e-affected e2e-reuse check bump pub push pack-doctor pack pack-cache-clean \n        ops ops-check ops-maintain ops-apply \
         docker-dev docker-dev-fg docker-dev-logs docker-dev-down docker-stop docker-build docker-export dd df dl ds ddd db de \
@@ -268,6 +268,13 @@ audit-deps: env-guard ## 依赖漏洞审计（新增公告即失败；白名单�
 
 check-docs: env-guard ## Documentation gate (use when only *.md changed)
 	uv run python scripts/gates.py --no-frontend --only-governance
+
+# Markdown 本体质量（ADR 0231）：围栏 / 表格列数 / 链接与锚点 / 空白 / 死引用 / 体积 / H79 支持矩阵。
+# 已进 `make check-fast` 的 governance 链（step 名 `docs`，≈0.2 s）；本目标供单独排查与 prek 子集调用。
+# 只报不改（H98）：不提供 --fix。RULES 可用 `--only md-eol,md-ws` 跑子集。
+RULES ?=
+doc-lint: ## Markdown quality gate (ADR 0231; RULES=<ids> for a subset, e.g. RULES=md-ws)
+	uv run python scripts/check_docs_quality.py $(if $(RULES),--only $(RULES),)
 # 全量后端套件：**不再是日常内环**。CI 的 test job 每次都跑同一条命令，本地只在阶段收尾 /
 # 离线 / 需要复现 CI 全量时才跑。日常用 make go / make pre-push。
 flow: check-fast test ## Full backend suite (phase wrap-up / offline; daily loop uses make go)

@@ -80,15 +80,28 @@ DOMAIN_RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
             "压缩包",
             "并排",
             "编号",
-            "引用宽度",
-            "图表",
             "vault",
             "split",
             "document",
             "links graph",
-            "单元格",
             "引用修复",
             "帮助",
+        ),
+    ),
+    (
+        # Split out of `documents` once that shard passed its 25 KB budget (ADR 0231 D6): charts
+        # are an editor/rendering surface, not a document-lifecycle concept, and their 7 rows
+        # were the single largest block. Narrow keywords only — 「文档」 must never land here.
+        "documents-charts",
+        (
+            "图表",
+            "chart",
+            "图形模板",
+            "规范模板",
+            "引用宽度",
+            "行结构",
+            "linked cell",
+            "联动单元格",
         ),
     ),
     (

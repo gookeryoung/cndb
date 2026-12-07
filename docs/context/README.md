@@ -12,7 +12,8 @@
 | pipeline | 6 | [pipeline.md](pipeline.md) |
 | analytics | 22 | [analytics.md](analytics.md) |
 | accounts | 2 | [accounts.md](accounts.md) |
-| documents | 37 | [documents.md](documents.md) |
+| documents | 32 | [documents.md](documents.md) |
+| documents-charts | 5 | [documents-charts.md](documents-charts.md) |
 | tables-data | 16 | [tables-data.md](tables-data.md) |
 | workspace-team | 16 | [workspace-team.md](workspace-team.md) |
 | platform | 15 | [platform.md](platform.md) |

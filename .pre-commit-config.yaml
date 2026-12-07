@@ -31,3 +31,13 @@ repos:
         language: system
         types_or: [python]
 
+      # Markdown 空白卫生（ADR 0231 D8 / H97-H101）：只跑 md-eol / md-ws 子集、只对暂存文件。
+      # 零误报且可机械判定，适合提交即拦；全量 doc-lint 已在 `make check-fast` 的 docs step 里跑。
+      # 只报不改（H98）：钩子失败时由作者自己修，不提供 --fix。
+      - id: doc-lint-whitespace
+        name: Markdown 空白卫生（ADR 0231）
+        entry: uv run --frozen --no-sync python scripts/check_docs_quality.py --only md-eol,md-ws
+        language: system
+        files: \.md$
+        pass_filenames: true
+

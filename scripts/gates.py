@@ -59,6 +59,7 @@ import adr_index  # noqa: E402
 import check_adr_landing  # noqa: E402
 import check_constraints  # noqa: E402
 import check_deps_policy  # noqa: E402
+import check_docs_quality  # noqa: E402
 import check_gitkeep  # noqa: E402
 import context_split  # noqa: E402
 
@@ -170,11 +171,17 @@ def _governance_steps() -> list[Step]:
         # H78 / ADR 0225 I2：禁止「同包双行 + sys_platform marker」的依赖声明回流
         return check_deps_policy.main([])
 
+    def docs() -> int:
+        # ADR 0231 / H97-H101：Markdown 正确性（围栏 / 表格 / 链接 / 空白 / 死引用 / 体积 /
+        # H79 支持矩阵）。单一实现，本步只调用（I1）；全仓扫描实测 ≈0.2 s。
+        return check_docs_quality.main([])
+
     return [
         Step(name="gitkeep", run=gitkeep),
         Step(name="adr", run=adr),
         Step(name="constraint", run=constraints),
         Step(name="deps-policy", run=deps_policy),
+        Step(name="docs", run=docs),
     ]
 
 

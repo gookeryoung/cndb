@@ -43,3 +43,6 @@ select = [
 
 [lint.per-file-ignores]
 "**/tests/**" = ["ARG001", "ARG002", "ARG005"]
+# 规则表：所有判定函数共用同一签名 (rel, text, *, lines, visible)，由 RULES 表统一调度，
+# 单条规则用不到其中一部分参数是设计使然（ADR 0231 Decision 1）。
+"scripts/check_docs_quality.py" = ["ARG001"]

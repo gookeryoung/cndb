@@ -15,7 +15,7 @@ Related: `src/cndb/app.py`、`src/cndb/core/config.py`、`pyproject.toml`、`dep
 | C2 | 「需过 Chromium 81 门禁」 | Brotli 的 `Accept-Encoding: br` 支持始于 Chrome 50，Chromium 81 无风险；但**必须保留 gzip 回退**给不支持 br 的客户端（D2） |
 | C3 | 「API JSON 收益」 | 运行时对 ≥1 KiB 的动态响应按需压缩，**默认用 brotli q5**：实测比 gzip-6 更小且更快（D3） |
 | C4 | 「Win7 兼容」 | 走 `brotlicffi`（CFFI，与 bcrypt 3.x 同一条 Win7 安全路线），按 `sys_platform == 'win32'` 钉版（D4） |
-| C5 | 边界 | 不做：nginx 侧 brotli 模块、大响应 brotli q11 在线压缩（617 ms/618 KiB，会打死单 worker）、CDN 配置、图片 / 字体再压缩 | — |
+| C5 | 边界 | 不做：nginx 侧 brotli 模块、大响应 brotli q11 在线压缩（617 ms/618 KiB，会打死单 worker）、CDN 配置、图片 / 字体再压缩 |
 
 ## Context
 

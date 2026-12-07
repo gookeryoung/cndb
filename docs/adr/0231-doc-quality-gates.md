@@ -147,7 +147,7 @@ Related: `scripts/gates.py`、`Makefile`、`.github/workflows/ci.yml`、`.pre-co
 | **P1** | `doc-ref` / `doc-budget` / `doc-support-matrix`；接入 `gates.py`、`Makefile`、CI `adr_re`、prek 钩子 | 中（进入 F0 ⇒ 存量问题立刻变红，必须与 P2 同轮或先清存量） |
 | **P2** | 存量清零（16 处表格 / 2 条断链 / 2 处空白 / 1 处标题跳级残留）+ `docs/context/documents.md` 拆分 + 文档回填（`.agents/README.md` 成本表、`scripts/check_deps_policy.py:16` 的「不在本脚本内做」注释、AGENTS §3.2 / §5 命令表） | 中（拆分会动 `context_split.py` 的分域规则） |
 
-**执行顺序修订**：P1 与 P2 必须同一轮内完成（否则 `make check-fast` 会在中间态变红）；实际按 P0 → P2 存量 → P1 接入 顺序做，分期编号保持不变以便与落地状态表对应。
+**执行顺序修订**：P1 与 P2 必须同一轮内完成（否则 `make check-fast` 会在中间态变红）；实际执行按 **P0 骨架 → P2 存量清零 → P1 接入**，分期编号保持不变以便与落地状态表对应。本轮即按此顺序一次完成。
 
 ## 决策记录（唯一决策台账）
 
@@ -164,6 +164,11 @@ Related: `scripts/gates.py`、`Makefile`、`.github/workflows/ci.yml`、`.pre-co
 | D9 | CI 接入方式 | `adr_re` 扩到 `docs/`、`AGENTS.md`、`.agents/`、`README.md`；复用现有 ADR Landing job | 该 job 已是「纯文档改动」的落点，扩正则即可；不新建 workflow（一次推送只出现一个 workflow 是既定口径） | 新建 `doc-lint.yml`：路径过滤要与 `ci.yml` 双份维护，必然漂移 | `.github/workflows/ci.yml` |
 | D10 | 不做项 | 围栏语言标注、行宽、中英文标点、拼写 / 文风、外链可用性、`--fix` 自动改写 | 前三项存量噪声大（未标语言 43 处）且无判别力；文风类中文误报极高；`--fix` 违反 I2 | 逐项见上 | — |
 | D11 | 存量处理 | 存量问题**同轮清零**，不建白名单 | 白名单一旦开张就再也不会关（I5 精神）；实测存量仅 21 处，一次性修得动 | 「先加白名单慢慢修」：21 处变永久豁免的成本比修它高 | 见 §8 P2 |
+| D12 | 行内代码的匹配范围 | **按行**匹配 code span（禁止 DOTALL） | 实测：`DOTALL` 下同一行的多个 code span 会跨行错配，`docs/adr/0231-doc-quality-gates.md` 自身第一行表格被吞成 2 格；改为逐行后消失 | 全局 DOTALL：中文散文里的反引号成对出现在同一行，跨行匹配只会制造误报 | `strip_markdown()` |
+| D13 | CRLF 判定口径 | 只对 `.gitattributes` **未声明** EOL 的路径报 CRLF | 实测：`core.autocrlf=true` 的 Windows 工作区里 9/378 个 md 是 CRLF 而索引是 LF（`.gitattributes` 已写 `* text=auto eol=lf`），报错是作者无论如何都修不掉的永久假红 | 一律报 CRLF：假红永远存在，最终只能加白名单（违反 I5）；一律不报：真把 CRLF 提交进索引时无人发现 | `_eol_declared()` |
+| D14 | `make` 家族引用 | `make docker-*` 这类带 `*` 的写法按**前缀家族**判定：只要存在以该前缀开头的真实目标即通过 | 实测：`README.md:98` 写的 `make docker-*` 是家族引用（7 个 `docker-*` 目标），逐字比对必然误报 | 把它加进白名单：家族引用是合法且有用的写法 | `rule_doc_ref()` |
+| D15 | 表格期望列数的来源 | 用**表头行**的列数作为期望值，分隔行不参与 | 实测：存量 3 处不齐的表（`docs/adr/0220-brotli.md:18`、`0221:18`、`docs/requirements/0141` 的折行行）坏在「行」而不是表头，用分隔行会算错期望值 | 用分隔行：既多一条无意义的「分隔行不齐」告警，又把真实问题漏掉一半 | `rule_md_table()` |
+| D16 | 死引用只扫治理文档 | `doc-ref` 只对 `AGENTS.md` / `README.md` / `CONTEXT.md` / `.agents/**` / `docs/*.md` 生效，`docs/adr/**`、`docs/requirements/**`、`docs/releases/**` 跳过 | 实测全仓扫会命中 6 条 ADR 历史叙述里的已删脚本（`adr_show.py` 等），全部是事实记录 | 全仓判定：逼人改历史归档（违反 H8 / I3） | `_is_governance()` |
 
 门禁：`Proposed` → `Accepted` 前本表不得有「待定」；结论只在本书出现，别处只引用编号。
 
@@ -200,16 +205,17 @@ Related: `scripts/gates.py`、`Makefile`、`.github/workflows/ci.yml`、`.pre-co
 
 | 期 | 状态 | 代码落点 | 测试 | 提交 |
 |---|---|---|---|---|
-| P0 | 未开始 | `scripts/check_docs_quality.py` | `tests/test_check_docs_quality.py` | `<sha>` |
-| P1 | 未开始 | `scripts/gates.py`、`Makefile`、`.pre-commit-config.yaml`、`.github/workflows/ci.yml` | `tests/test_check_docs_quality.py`、`tests/test_gates.py` | `<sha>` |
-| P2 | 未开始 | `scripts/context_split.py`、`docs/context/*.md`、存量文档、`.agents/README.md` | `tests/test_check_docs_quality.py`、`tests/test_context_split.py` | `<sha>` |
+| P0 | 已落地 | `scripts/check_docs_quality.py` | `tests/test_check_docs_quality.py` | 本轮 |
+| P1 | 已落地 | `scripts/gates.py`、`Makefile`、`.pre-commit-config.yaml`、`.github/workflows/ci.yml` | `tests/test_check_docs_quality.py` | 本轮 |
+| P2 | 已落地 | `scripts/context_split.py`、`docs/context/*.md`、存量文档、`.agents/README.md` | `tests/test_check_docs_quality.py`、`tests/test_context_split.py` | 本轮 |
 
 > 状态只取「未开始 / 进行中 / 已落地」。标「已落地」的期必须有代码落点与测试文件；全期落地后由人确认 `Status` 是否改 `Accepted` / `Implemented`。`make adr-check` 会校验本表与代码、测试、CHANGELOG 的对应关系。
 
 ## 交接（会话结束更新）
 
-- 当前阶段：方案评审（P0 未开始）
-- 已完成：需求卡片 `docs/requirements/0231-doc-quality-gates.md`、本 ADR
-- 下一步：人工评审本 ADR 与卡片（H5）；评审要点是 D6（`documents.md` 拆分 vs 调上限）与 H27 是否登记候选 H 条目；确认后按 §8 的修订顺序 P0 → 存量 → P1 实施
-- 已知坑：`md-table` 必须按反引号长度配对标定代码段（否则误报 16 → 127）；`doc-ref` 的 make 目标集合必须包含别名行（`docker-dev dd:`）；`docs/releases/**` 一律豁免，不要为了变绿去改历史归档
-- 最近一次全绿：`make check-docs` @ `HEAD`（2026-12-07）
+- 当前阶段：全期落地（P0 / P1 / P2 已落地）
+- 已完成：P0 规则表 + 11 条规则 + 43 例单测；P1 接入 `gates.py`（`docs` step，实测 0.38 s）/ `make doc-lint` / prek 空白子集 / CI `adr-check` job；P2 存量清零（21 处）+ `docs/context/documents-charts.md` 拆域 + 文档回填（`.agents/README.md` 成本表 + 预算列、`check_deps_policy.py` 的 H79 注释、AGENTS L0 行）
+- 下一步：人工确认 `Status` 是否改 `Implemented`；`docs/requirements/0231-*.md` 是 S2 卡片，随 ADR 保留
+- 已知坑：① `md-table` 必须按反引号**长度**配对且**逐行**匹配（D3 / D12），否则误报 16 → 127；② `doc-ref` 的 make 目标集合必须含别名行（`docker-dev dd:`），家族引用 `make docker-*` 走前缀判定（D14）；③ CRLF 只在 `.gitattributes` 未声明时才算错（D13）——Windows 工作区 `core.autocrlf=true` 下 9 个 md 是 CRLF 而索引是 LF，改它毫无意义；④ `docs/releases/**` 一律豁免，不要为变绿改历史归档（I3）
+- 剩余 warning：30 条 `md-heading` 重复标题提示全部在 ADR 历史正文（warn 不阻塞，D2 明确不修）；`md-table` / `md-link` / `md-ws` / `doc-ref` / `doc-support-matrix` 均为 0
+- 最近一次全绿：`make check-fast`（docs 0.38 s，total 0.93 s）+ `pytest tests/test_check_docs_quality.py tests/test_context_split.py` 56 例 @ 本轮（2026-12-07）

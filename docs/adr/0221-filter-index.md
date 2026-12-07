@@ -15,7 +15,7 @@ Related: `src/cndb/plugins/tables/services/core/index_policy.py`、`src/cndb/plu
 | C2 | 「不是所有操作符都能用上索引」 | **只有能下推的 op 才建索引**：`=` / `!=` / `>` / `>=` / `<` / `<=` / `in` / `between`。`contains` / `starts_with` / `ends_with` / `is_null` 等**明确排除**（实测无受益，D2） |
 | C3 | 「写放大」 | 走 ADR 0219 既有上限与 LRU 淘汰；过滤索引单独计数（`FILTER_INDEX_LIMIT`，默认 4），且**永不淘汰读路径索引**（D3） |
 | C4 | 「不能拖慢首次查询」 | 建索引是**后台惰性**动作：本次请求照常执行，索引在下一次同类查询前建好；且只在「表行数超过阈值」时才建（D4） |
-| C5 | 边界 | 不做：自动 ANALYZE、多列组合索引、表达式索引、`LIKE` 前缀索引（需改 collation，影响面大） | — |
+| C5 | 边界 | 不做：自动 ANALYZE、多列组合索引、表达式索引、`LIKE` 前缀索引（需改 collation，影响面大） |
 
 ## Context
 
