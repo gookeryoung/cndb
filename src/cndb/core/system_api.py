@@ -45,15 +45,28 @@ def _require_superuser(current_user: User | None) -> None:
 def _runtime_shape() -> dict[str, Any]:
     """运行时形态诊断字段（ADR 0218 P1）；读取失败不影响系统信息主体."""
     try:
-        from cndb.core.runtime_mode import long_task_mode, singleton_state, worker_count
+        from cndb.core.runtime_mode import (
+            degraded_components,
+            long_task_mode,
+            singleton_state,
+            worker_count,
+        )
 
         return {
             "workers": worker_count(),
             "singleton_state": singleton_state(),
             "long_task_mode": long_task_mode(),
+            # H86：允许「每 worker 一份」的组件必须如实列出。多 worker 下为空
+            # 就等于「假装全部已共享」—— 那会让排障的人误判缓存命中率与观测精度。
+            "degraded_components": degraded_components(),
         }
     except Exception:  # pragma: no cover - 诊断字段失败不影响主载荷
-        return {"workers": 1, "singleton_state": "ok", "long_task_mode": "inline"}
+        return {
+            "workers": 1,
+            "singleton_state": "ok",
+            "long_task_mode": "inline",
+            "degraded_components": [],
+        }
 
 
 class SystemAbout(BaseModel):

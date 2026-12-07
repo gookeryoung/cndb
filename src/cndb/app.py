@@ -253,9 +253,16 @@ def health_ready() -> JSONResponse:
     # 运行时形态（ADR 0218 P0）：workers / singleton_state 只作诊断，
     # **不参与就绪判定** —— 多 worker 是「受限」而不是「不健康」。
     try:
-        from cndb.core.runtime_mode import singleton_state, worker_count
+        from cndb.core.runtime_mode import degraded_components, singleton_state, worker_count
 
-        snapshot = {**snapshot, "workers": worker_count(), "singleton_state": singleton_state()}
+        snapshot = {
+            **snapshot,
+            "workers": worker_count(),
+            "singleton_state": singleton_state(),
+            # H86：如实列出「按设计每 worker 一份」的组件（缓存 / 慢查询聚合）。
+            # 多 worker 下为空即等于宣称全部已共享，会让排障者误判。
+            "degraded_components": degraded_components(),
+        }
     except Exception:  # pragma: no cover - 诊断字段失败不影响就绪
         logger.debug("读取运行时形态失败", exc_info=True)
     if not snapshot["db"]:

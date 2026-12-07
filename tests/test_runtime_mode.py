@@ -182,7 +182,9 @@ class TestCheckRuntimeSafety:
             result = check_runtime_safety()
 
         assert result["singleton_state"] == "degraded"
-        assert len(result["degraded_components"]) >= 5
+        # ADR 0227 D1：限流 / 写闸 / 三个 refresher / 后台线程已跨进程共享，
+        # 只剩缓存与慢查询聚合「允许各一份」——降级项必须如实列出且**不为空**（H86）。
+        assert result["degraded_components"] == ["list_cache", "slow_query_registry"]
         assert len(result["warnings"]) == 1
         # 提示必须给出「怎么修」，而不只是「别这么干」
         assert "CNDB_ALLOW_MULTI_WORKER=1" in result["warnings"][0]

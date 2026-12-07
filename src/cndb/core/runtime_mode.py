@@ -52,11 +52,15 @@ class SingletonComponent:
     :param module: 代码落点（``文件:行`` 或模块路径），便于排障时直接跳过去
     :param consequence: 多 worker 下的具体后果 —— 必须写「会出什么事」而不是
         「不支持多 worker」，否则读日志的人无法判断影响面
+    :param shared: True = 已改为跨进程共享（ADR 0227），多 worker 下**不再**是降级项；
+        False = 允许每 worker 一份（只影响性能 / 观测精度，不影响正确性），
+        必须在 ``/api/health/ready`` 的 ``degraded_components`` 里如实列出（H86）
     """
 
     name: str
     module: str
     consequence: str
+    shared: bool = False
 
 
 #: 「必须单实例」组件清单（ADR 0218 I3）。
@@ -72,31 +76,37 @@ _SINGLETON_COMPONENTS: tuple[SingletonComponent, ...] = (
     ),
     SingletonComponent(
         name="ratelimit",
+        shared=True,
         module="cndb.core.ratelimit",
         consequence="限流滑窗各算各的，实际阈值 × N，防爆破与防刷实际失效",
     ),
     SingletonComponent(
         name="background_threads",
+        shared=True,
         module="cndb.core.task_runner",
         consequence="线程登记表各自独立，同一后台任务会 N 份并发执行",
     ),
     SingletonComponent(
         name="storage_refresher",
+        shared=True,
         module="cndb.core.storage_refresh",
         consequence="存储用量快照定时线程起 N 份，重复统计并重复写库",
     ),
     SingletonComponent(
         name="fts_refresher",
+        shared=True,
         module="cndb.core.fts_refresh",
         consequence="FTS 一致性校验定时线程起 N 份，重复校验（发现漂移时会重复全量重建）",
     ),
     SingletonComponent(
         name="help_figure_refresher",
+        shared=True,
         module="cndb.plugins.help.services.figures.store",
         consequence="帮助图示后台重建线程起 N 份，重复构建 SVG 并重复写盘",
     ),
     SingletonComponent(
         name="table_write_gate",
+        shared=True,
         module="cndb.plugins.tables.services.importing.import_tasks",
         consequence="导入的「同表写闸」是进程内的，跨进程失效，同表并发导入不再互斥",
     ),
@@ -194,6 +204,18 @@ def singleton_state() -> str:
     return "forced" if multi_worker_requested() else "degraded"
 
 
+def degraded_components() -> list[str]:
+    """多 worker 下「按设计每 worker 一份」的组件名（H86 / ADR 0227 D5）.
+
+    只列**允许降级**的项（缓存、慢查询聚合）——它们不影响正确性，只影响命中率与观测精度。
+    已跨进程共享的组件不在此列。多 worker 下本列表**不应为空**：空列表等于宣称
+    「所有进程内状态都已共享」，会让排障者误判。
+    """
+    if worker_count() <= 1:
+        return []
+    return [c.name for c in _SINGLETON_COMPONENTS if not c.shared]
+
+
 def check_runtime_safety() -> dict[str, object]:
     """启动期自检（ADR 0218 D3）.
 
@@ -205,19 +227,25 @@ def check_runtime_safety() -> dict[str, object]:
     """
     workers = worker_count()
     state = singleton_state()
-    degraded = [c.name for c in _SINGLETON_COMPONENTS] if workers > 1 else []
+    # ADR 0227 D1/D5：区分「已跨进程共享」与「允许各一份」。
+    # 共享项在多 worker 下**不再是降级**；未共享项（缓存 / 慢查询）只影响性能与观测，
+    # 但必须如实列出（H86：不得把允许降级的组件伪装成已共享）。
+    unshared = [c for c in _SINGLETON_COMPONENTS if not c.shared]
+    degraded = [c.name for c in unshared] if workers > 1 else []
     warnings: list[str] = []
 
     if workers > 1 and not multi_worker_requested():
         warnings.append(
             f"检测到 workers={workers} 但未设置 CNDB_ALLOW_MULTI_WORKER=1。"
-            f"多 worker 会让 {len(_SINGLETON_COMPONENTS)} 类进程内状态各自独立，"
-            "可能表现为：限流阈值失效、后台任务重复、导入同表写闸失灵。"
-            "确认接受这些代价请显式设置 CNDB_ALLOW_MULTI_WORKER=1。"
+            f"多 worker 下仍有 {len(unshared)} 类进程内状态各自独立（"
+            + "、".join(c.name for c in unshared)
+            + "），只影响缓存命中率与观测精度，不影响正确性。"
+            "确认启用多 worker 请显式设置 CNDB_ALLOW_MULTI_WORKER=1。"
         )
     elif workers > 1:
         warnings.append(
-            f"workers={workers}（已显式授权）。以下进程内状态已降级为「每 worker 一份」："
+            f"workers={workers}（已显式授权）。限流 / 写闸 / 定时任务已跨进程共享（ADR 0227）；"
+            "以下组件按设计「每 worker 一份」，仅影响命中率与观测精度："
             + "、".join(degraded)
             + "。管理台诊断端点可看到实时状态。"
         )
