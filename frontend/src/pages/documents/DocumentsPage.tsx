@@ -1515,6 +1515,9 @@ export default function DocumentsPage() {
             )}
             <Dropdown
               menu={{
+                // 子菜单改为点击展开（默认 hover）：hover 展开有动画竞态，e2e 里偶发落空；
+                // 点击展开也更适合触屏与键盘可达（需求 0234 C5）。这是 Menu 的 prop。
+                triggerSubMenuAction: 'click',
                 // 需求 0234 C5：主列表只留「动词」，把「新建 X / 从模板新建 X」这对同动作
                 // 的两个变体收进子菜单。原先 6 项平铺，其中 3 项是「从模板新建 …」，
                 // 顺序还是「文档 / 从模板 / 白板 / 从模板流程图 / 从模板白板 / 流程图」无规律，
@@ -1566,9 +1569,6 @@ export default function DocumentsPage() {
                 ],
               }}
               trigger={['click']}
-              // 子菜单改为点击展开（默认 hover）：hover 展开有动画竞态，e2e 里会偶发落空；
-              // 点击展开也更适合触屏与键盘可达（需求 0234 C5）。
-              triggerSubMenuAction="click"
               placement="bottomRight"
             >
               <Button type="primary" icon={<FileAddOutlined />} data-testid="doc-create-menu">新建</Button>
