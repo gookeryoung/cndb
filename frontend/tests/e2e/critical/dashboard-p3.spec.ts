@@ -124,11 +124,19 @@ async function openView(page: Page, wid: number, tid: number, viewName: string) 
 
 /** 选择 antd Select 的某个选项（下拉在 body 上渲染，需单独定位） */
 async function pickSelectOption(page: Page, selectTestId: string, optionText: string) {
-  await page.getByTestId(selectTestId).click();
-  await page
-    .locator(".ant-select-dropdown:visible .ant-select-item-option", { hasText: optionText })
-    .first()
-    .click();
+  // 先等下拉真正展开再点：属性面板的选项是异步加载的（按目标工作区拉表列表），
+  // 立即点 `.first()` 可能命中**上一次**残留的关闭态 DOM，或命中尚未过滤的旧项，
+  // 表现为「选了员工表但字段仍是销售额」（CI shard 1 实测偶发）。
+  const trigger = page.getByTestId(selectTestId);
+  await trigger.click();
+  const option = page
+    .locator(".ant-select-dropdown:visible .ant-select-item-option")
+    .filter({ hasText: optionText });
+  await expect(option.first()).toBeVisible({ timeout: 10_000 });
+  await option.first().click();
+  // 点完确认下拉已收起、触发器显示的就是目标值，避免「点了但没生效」静默通过
+  await expect(page.locator(".ant-select-dropdown:visible")).toHaveCount(0, { timeout: 10_000 });
+  await expect(trigger).toContainText(optionText, { timeout: 10_000 });
 }
 
 /** 读取视图最新的 view_options（轮询持久化结果用） */
