@@ -73,6 +73,8 @@ test.describe("文档模板整合与文档级绑定", () => {
     await page.getByTestId("doc-create-menu").click();
     // 需求 0234 C5：顶层「从模板新建文档」收进「从模板新建」子菜单，再选「文档」
     await page.getByText("从模板新建", { exact: true }).hover();
+    // hover 展开有动画，必须显式等子菜单项可见再点，否则偶发落空（CI 上表现为 flaky）
+    await expect(page.getByTestId("from-template-doc")).toBeVisible({ timeout: 10_000 });
     await page.getByTestId("from-template-doc").click();
     const picker = page.getByRole("dialog", { name: "从模板新建文档" });
     await expect(picker).toBeVisible({ timeout: 10_000 });
@@ -127,6 +129,8 @@ test.describe("文档模板整合与文档级绑定", () => {
     await page.getByTestId("doc-create-menu").click();
     // 需求 0234 C5：顶层「从模板新建文档」收进「从模板新建」子菜单，再选「文档」
     await page.getByText("从模板新建", { exact: true }).hover();
+    // hover 展开有动画，必须显式等子菜单项可见再点，否则偶发落空（CI 上表现为 flaky）
+    await expect(page.getByTestId("from-template-doc")).toBeVisible({ timeout: 10_000 });
     await page.getByTestId("from-template-doc").click();
     const picker = page.getByRole("dialog", { name: "从模板新建文档" });
     await expect(picker).toBeVisible({ timeout: 10_000 });

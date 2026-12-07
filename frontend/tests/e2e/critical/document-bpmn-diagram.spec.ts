@@ -398,6 +398,8 @@ test("新建菜单「从模板新建流程图」可达，模板可渲染并落�
   // 需求 0234 C5：顶层「从模板新建流程图」收进「从模板新建」子菜单，再选体裁。
   // antd 子菜单由 hover 展开，click 只高亮不展开。
   await page.getByText("从模板新建", { exact: true }).hover();
+  // hover 展开有动画，必须显式等子菜单项可见再点，否则偶发落空（CI 上表现为 flaky）
+  await expect(page.getByTestId("from-template-bpmn")).toBeVisible({ timeout: 10_000 });
   await page.getByTestId("from-template-bpmn").click();
 
   await expect(page).toHaveURL(/templates\?kind=bpmn/, { timeout: 20_000 });
