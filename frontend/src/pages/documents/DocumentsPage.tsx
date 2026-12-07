@@ -1566,6 +1566,9 @@ export default function DocumentsPage() {
                 ],
               }}
               trigger={['click']}
+              // 子菜单改为点击展开（默认 hover）：hover 展开有动画竞态，e2e 里会偶发落空；
+              // 点击展开也更适合触屏与键盘可达（需求 0234 C5）。
+              triggerSubMenuAction="click"
               placement="bottomRight"
             >
               <Button type="primary" icon={<FileAddOutlined />} data-testid="doc-create-menu">新建</Button>

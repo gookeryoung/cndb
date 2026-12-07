@@ -106,7 +106,8 @@ describe('从内容模板新建文档（需求 0169 C4）', () => {
 
     fireEvent.click(await screen.findByTestId('doc-create-menu'))
     // 需求 0234 C5：主列表只留动词，「从模板新建」是子菜单，再选体裁。
-    // antd 子菜单由鼠标移入展开（click 只高亮不展开），测试里用 hover 触发。
+    // jsdom 里 antd 子菜单只认 hover 展开（click 不触发内部 openKeys），故单测用 mouseEnter；
+    // 真实浏览器里已配 triggerSubMenuAction="click"（hover 展开在 e2e 有动画竞态）。
     fireEvent.mouseEnter(await screen.findByText('从模板新建'))
     fireEvent.click(await screen.findByTestId('from-template-doc'))
 
@@ -129,7 +130,8 @@ describe('从内容模板新建文档（需求 0169 C4）', () => {
 
     fireEvent.click(await screen.findByTestId('doc-create-menu'))
     // 需求 0234 C5：主列表只留动词，「从模板新建」是子菜单，再选体裁。
-    // antd 子菜单由鼠标移入展开（click 只高亮不展开），测试里用 hover 触发。
+    // jsdom 里 antd 子菜单只认 hover 展开（click 不触发内部 openKeys），故单测用 mouseEnter；
+    // 真实浏览器里已配 triggerSubMenuAction="click"（hover 展开在 e2e 有动画竞态）。
     fireEvent.mouseEnter(await screen.findByText('从模板新建'))
     fireEvent.click(await screen.findByTestId('from-template-doc'))
 
@@ -143,7 +145,8 @@ describe('从内容模板新建文档（需求 0169 C4）', () => {
     renderPage()
     fireEvent.click(await screen.findByTestId('doc-create-menu'))
     // 需求 0234 C5：主列表只留动词，「从模板新建」是子菜单，再选体裁。
-    // antd 子菜单由鼠标移入展开（click 只高亮不展开），测试里用 hover 触发。
+    // jsdom 里 antd 子菜单只认 hover 展开（click 不触发内部 openKeys），故单测用 mouseEnter；
+    // 真实浏览器里已配 triggerSubMenuAction="click"（hover 展开在 e2e 有动画竞态）。
     fireEvent.mouseEnter(await screen.findByText('从模板新建'))
     fireEvent.click(await screen.findByTestId('from-template-doc'))
 
@@ -158,7 +161,8 @@ describe('从内容模板新建文档（需求 0169 C4）', () => {
     renderPage()
     fireEvent.click(await screen.findByTestId('doc-create-menu'))
     // 需求 0234 C5：主列表只留动词，「从模板新建」是子菜单，再选体裁。
-    // antd 子菜单由鼠标移入展开（click 只高亮不展开），测试里用 hover 触发。
+    // jsdom 里 antd 子菜单只认 hover 展开（click 不触发内部 openKeys），故单测用 mouseEnter；
+    // 真实浏览器里已配 triggerSubMenuAction="click"（hover 展开在 e2e 有动画竞态）。
     fireEvent.mouseEnter(await screen.findByText('从模板新建'))
     fireEvent.click(await screen.findByTestId('from-template-doc'))
 
@@ -184,7 +188,8 @@ describe('从内容模板新建文档（需求 0169 C4）', () => {
 
     fireEvent.click(await screen.findByTestId('doc-create-menu'))
     // 需求 0234 C5：主列表只留动词，「从模板新建」是子菜单，再选体裁。
-    // antd 子菜单由鼠标移入展开（click 只高亮不展开），测试里用 hover 触发。
+    // jsdom 里 antd 子菜单只认 hover 展开（click 不触发内部 openKeys），故单测用 mouseEnter；
+    // 真实浏览器里已配 triggerSubMenuAction="click"（hover 展开在 e2e 有动画竞态）。
     fireEvent.mouseEnter(await screen.findByText('从模板新建'))
     fireEvent.click(await screen.findByTestId('from-template-doc'))
     fireEvent.click(await screen.findByTestId('content-template-option-7'))
@@ -211,7 +216,8 @@ describe('从内容模板新建文档（需求 0169 C4）', () => {
 
     fireEvent.click(await screen.findByTestId('doc-create-menu'))
     // 需求 0234 C5：主列表只留动词，「从模板新建」是子菜单，再选体裁。
-    // antd 子菜单由鼠标移入展开（click 只高亮不展开），测试里用 hover 触发。
+    // jsdom 里 antd 子菜单只认 hover 展开（click 不触发内部 openKeys），故单测用 mouseEnter；
+    // 真实浏览器里已配 triggerSubMenuAction="click"（hover 展开在 e2e 有动画竞态）。
     fireEvent.mouseEnter(await screen.findByText('从模板新建'))
     fireEvent.click(await screen.findByTestId('from-template-doc'))
 
