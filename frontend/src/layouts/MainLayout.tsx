@@ -14,7 +14,7 @@ import {
   SafetyCertificateOutlined,
   RobotOutlined, SnippetsOutlined, FolderFilled, FileTextOutlined, SortAscendingOutlined, PaperClipOutlined,
   MenuUnfoldOutlined, MenuFoldOutlined, FileAddOutlined,
-  LockOutlined, ApartmentOutlined, HolderOutlined, HomeOutlined, HighlightOutlined, PartitionOutlined,
+  LockOutlined, ApartmentOutlined, HolderOutlined, HomeOutlined,
 } from '@ant-design/icons'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { systemApi, tableApi, tableGroupApi, teamApi, workspaceApi } from '@/api'
@@ -94,16 +94,11 @@ const DOCUMENT_SUBPAGES = [
   // 需求 0189 C1：称谓统一为「知识图谱」（页面标题同名），路由段仍是 graph（C2 只改称谓不改契约）
   { key: 'graph', label: '知识图谱', icon: <ApartmentOutlined />, to: 'graph' },
   { key: 'pipelines', label: '质量检查', icon: <SafetyCertificateOutlined />, to: 'pipelines' },
-  // 内容模板（需求 0169 / ADR 0177 C3）：从模板新建文档的正文骨架，与导出模板同一页的不同分区
-  // 顺序：内容模板在导出模板之前（先写什么、再长什么样）
-  { key: 'content-templates', label: '内容模板', icon: <FileTextOutlined />, to: 'templates?kind=content' },
-  // 导出模板（ADR 0152 / 0177）：工作区级 Word / PDF 排版模板
-  // 命名取直白一套（ADR 0177 C2 / D3）：「导出模板」/「内容模板」，不再用泛称「模板」
-  { key: 'templates', label: '导出模板', icon: <SnippetsOutlined />, to: 'templates' },
-  // 流程图模板（ADR 0215 P1）：正式 BPMN 模板，排在白板模板之前（正式体裁在前）
-  { key: 'bpmn-templates', label: '流程图模板', icon: <PartitionOutlined />, to: 'templates?kind=bpmn' },
-  // 白板模板（ADR 0203 P3）：本期只读内置库；放在最后，避免挤占内容 / 导出模板的常规位置
-  { key: 'scene-templates', label: '白板模板', icon: <HighlightOutlined />, to: 'templates?kind=scene' },
+  // 文档模板（需求 0234 C1）：原先内容 / 导出 / 流程图 / 白板四个平级页签，合并为单个入口，
+  // 分区开关下沉到页内（C3，反转 ADR 0177 D4）。理由：后端只有 2 类可维护 + 2 类只读内置库，
+  // 却给了 4 个同级入口，用户找「改我自己的模板」要试 4 次；同类应用（Notion / ClickUp）
+  // 都是「一入口 + 页内分区」。`?kind=` 四值与四套后端路由一律不动（C6）。
+  { key: 'templates', label: '文档模板', icon: <SnippetsOutlined />, to: 'templates' },
   // 附件（需求 0174）：工作区上传文件与孤儿回收
   { key: 'attachments', label: '附件', icon: <PaperClipOutlined />, to: 'attachments' },
   { key: 'change-requests', label: '修改申请', icon: <PullRequestOutlined />, to: 'change-requests' },
@@ -187,8 +182,6 @@ export default function MainLayout() {
   const { wid, tid, docId } = useParams<{ wid: string; tid?: string; docId?: string }>()
   const routerLocation = useLocation()
   const location = routerLocation.pathname
-  /** 查询串：模板页用 `?kind=export|content` 分区（ADR 0177 C3 / D4） */
-  const locationSearch = routerLocation.search
   /** 管理台上下文（/admin）：无工作区语义，侧栏改列管理台分项 */
   const inAdminConsole = location.startsWith('/admin')
   const user = useAuthStore(s => s.user)
@@ -598,25 +591,27 @@ export default function MainLayout() {
   // inDocumentsContext 已在上方文档侧栏查询处定义
   // 「文档结构」页签即文档总览列表页本体（/documents 无子段时激活）；
   // 其余子页由 pathname 中的静态段驱动；「质量检查」指向文档上下文页 /documents/pipelines。
+  // 需求 0234 C2：模板页整体高亮 —— 进入 /documents/templates 且**任意** `?kind=` 都命中
+  // 同一个页签。原先按 kind 映射成 3 个不同 tab key（content / bpmn / scene 各占一个页签），
+  // 导航层与页面层不一致，是「入口多」的直接来源。
+  // 旧路径 /documents/content-templates 由 App.tsx 重定向到 `?kind=content`，重定向后自然命中。
   const activeDocumentTab = location === `/w/${wid}/documents`
     ? 'structure'
     : location.startsWith(`/w/${wid}/documents/templates`)
-      ? ({ content: 'content-templates', bpmn: 'bpmn-templates', scene: 'scene-templates' }[
-          new URLSearchParams(locationSearch).get('kind') ?? ''
-        ] ?? 'templates')
+      ? 'templates'
       : location.startsWith(`/w/${wid}/documents/graph`)
         ? 'graph'
-      : location.startsWith(`/w/${wid}/documents/content-templates`)
-        ? 'content-templates'
-        : location.startsWith(`/w/${wid}/documents/attachments`)
-          ? 'attachments'
-        : location.startsWith(`/w/${wid}/documents/pipelines`)
-        ? 'pipelines'
-        : location.includes('/change-requests')
-          ? 'change-requests'
-          : location.includes('/issues')
-            ? 'issues'
-            : ''
+        : location.startsWith(`/w/${wid}/documents/content-templates`)
+          ? 'templates'
+          : location.startsWith(`/w/${wid}/documents/attachments`)
+            ? 'attachments'
+            : location.startsWith(`/w/${wid}/documents/pipelines`)
+              ? 'pipelines'
+              : location.includes('/change-requests')
+                ? 'change-requests'
+                : location.includes('/issues')
+                  ? 'issues'
+                  : ''
   const activeDocumentSubpage = DOCUMENT_SUBPAGES.find(p => p.key === activeDocumentTab)
 
   // ── 侧边栏形态：按当前功能段切换（需求 0065）──

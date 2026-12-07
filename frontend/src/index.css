@@ -197,8 +197,9 @@ body.theme-modern {
   --cn-bg-subtle: #fafafa;
   --cn-bg-canvas: #f5f7fa;
   --cn-bg-muted: #f9fafb;
-  --cn-border: #6e7781;
-  --cn-border-soft: #d1d5db;
+  --cn-border: #d1d9e0;
+  --cn-border-soft: #d1d9e0;
+  --cn-border-control: #6e7781;
   --cn-text-primary: #1f2937;
   --cn-text-secondary: #6b7280;
   --cn-text-muted: #9ca3af;
@@ -241,8 +242,9 @@ body.theme-dark {
   --cn-bg-subtle: #0d1117;
   --cn-bg-canvas: #0d1117;
   --cn-bg-muted: #0a0f14;
-  --cn-border: #8b949e;
-  --cn-border-soft: #3d444d;
+  --cn-border: #30363d;
+  --cn-border-soft: #30363d;
+  --cn-border-control: #8b949e;
   --cn-text-primary: #e6edf3;
   --cn-text-secondary: #8b949e;
   --cn-text-muted: #6e7681;
@@ -282,8 +284,9 @@ body.theme-github-light {
   --cn-bg-subtle: #f6f8fa;
   --cn-bg-canvas: #f6f8fa;
   --cn-bg-muted: #f6f8fa;
-  --cn-border: #6e7781;
+  --cn-border: #d1d9e0;
   --cn-border-soft: #d1d9e0;
+  --cn-border-control: #6e7781;
   --cn-text-primary: #1f2328;
   --cn-text-secondary: #59636e;
   --cn-text-muted: #6e7781;
@@ -305,6 +308,7 @@ body.theme-minimal {
   --cn-bg-muted: #f5f5f5;
   --cn-border: #d4d4d4;
   --cn-border-soft: #d4d4d4;
+  --cn-border-control: #6e7781;
   --cn-text-primary: #262626;
   --cn-text-secondary: #737373;
   --cn-text-muted: #a3a3a3;
@@ -325,8 +329,9 @@ body.theme-ocean {
   --cn-bg-subtle: #eef7f9;
   --cn-bg-canvas: #f0f8fa;
   --cn-bg-muted: #f4fafb;
-  --cn-border: #cfe2e8;
-  --cn-border-soft: #cfe2e8;
+  --cn-border: #d1d9e0;
+  --cn-border-soft: #d1d9e0;
+  --cn-border-control: #6e7781;
   --cn-text-primary: #0f3a45;
   --cn-text-secondary: #5b7c88;
   --cn-text-muted: #8aa7b0;
@@ -347,8 +352,9 @@ body.theme-forest {
   --cn-bg-subtle: #eef6ef;
   --cn-bg-canvas: #f2f7f3;
   --cn-bg-muted: #f6faf7;
-  --cn-border: #d3e4d5;
-  --cn-border-soft: #d3e4d5;
+  --cn-border: #d1d9e0;
+  --cn-border-soft: #d1d9e0;
+  --cn-border-control: #6e7781;
   --cn-text-primary: #14301b;
   --cn-text-secondary: #5c7560;
   --cn-text-muted: #8fa894;
@@ -369,8 +375,9 @@ body.theme-sepia {
   --cn-bg-subtle: #f3ecd9;
   --cn-bg-canvas: #efe7d2;
   --cn-bg-muted: #f7f1e1;
-  --cn-border: #ddcfae;
-  --cn-border-soft: #ddcfae;
+  --cn-border: #d6cfc0;
+  --cn-border-soft: #d6cfc0;
+  --cn-border-control: #6e7781;
   --cn-text-primary: #43341f;
   --cn-text-secondary: #7a6a4d;
   --cn-text-muted: #a89878;
@@ -391,8 +398,9 @@ body.theme-sakura {
   --cn-bg-subtle: #fceff6;
   --cn-bg-canvas: #fdf5f9;
   --cn-bg-muted: #fef8fb;
-  --cn-border: #f2d9e5;
-  --cn-border-soft: #f2d9e5;
+  --cn-border: #d1d9e0;
+  --cn-border-soft: #d1d9e0;
+  --cn-border-control: #6e7781;
   --cn-text-primary: #3d2230;
   --cn-text-secondary: #92708a;
   --cn-text-muted: #bfa3b2;
@@ -413,8 +421,9 @@ body.theme-midnight {
   --cn-bg-subtle: #15121f;
   --cn-bg-canvas: #100d1a;
   --cn-bg-muted: #0e0b16;
-  --cn-border: #383150;
-  --cn-border-soft: #383150;
+  --cn-border: #30363d;
+  --cn-border-soft: #30363d;
+  --cn-border-control: #8b949e;
   --cn-text-primary: #e9e4f5;
   --cn-text-secondary: #a299c2;
   --cn-text-muted: #7d749c;
@@ -435,8 +444,9 @@ body.theme-oled {
   --cn-bg-subtle: #050505;
   --cn-bg-canvas: #000000;
   --cn-bg-muted: #0f0f0f;
-  --cn-border: #262626;
-  --cn-border-soft: #262626;
+  --cn-border: #2d333b;
+  --cn-border-soft: #2d333b;
+  --cn-border-control: #8b949e;
   --cn-text-primary: #f5f5f5;
   --cn-text-secondary: #a3a3a3;
   --cn-text-muted: #737373;
@@ -697,7 +707,8 @@ body {
 }
 
 .cn-app-header .cn-header-btn-outlined {
-  border: 1px solid var(--cn-border);
+  /* ADR 0236 D3：控件边界取控件档，与卡片/列表的结构档区分 */
+  border: 1px solid var(--cn-border-control);
   border-radius: var(--cn-radius-base);
   background: var(--cn-bg-container);
   color: var(--cn-text-secondary);
@@ -3720,7 +3731,8 @@ body.theme-dark [style*="color:'#94a3b8'"] {
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  border: 1px solid var(--cn-border);
+  /* ADR 0236 D3：滚动按钮是控件，取控件档 */
+  border: 1px solid var(--cn-border-control);
   background: var(--cn-bg-container);
   color: var(--cn-text-secondary);
   cursor: pointer;

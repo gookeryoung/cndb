@@ -70,7 +70,7 @@ function applyThemeVars(mode: ThemeMode) {
     root.style.setProperty(name, value)
     // 边框变量同时写到 body：body 主题 class 也声明了同名变量，仅写 root 会被 body 覆盖。
     // 线条颜色需在所有主题间保持统一，故用 body 内联值压过主题 class。
-    if (name === '--cn-border' || name === '--cn-border-soft') {
+    if (name === '--cn-border' || name === '--cn-border-soft' || name === '--cn-border-control') {
       body.style.setProperty(name, value)
     }
   }

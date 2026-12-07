@@ -393,7 +393,9 @@ describe('DocumentTemplatesPage（文档区入口）', () => {
       { route: '/w/1/documents/templates' },
     )
     expect(await screen.findByTestId('document-templates-page')).toBeInTheDocument()
-    expect(screen.getByText('导出模板', { exact: true })).toBeInTheDocument()
+    // 需求 0234 C3：页内分区器也有「导出模板」，用 getAllByText 允许两处
+    // （分区器标签 + Panel 页头标题），关键是页面确实渲染了导出模板
+    expect(screen.getAllByText('导出模板', { exact: true }).length).toBeGreaterThanOrEqual(1)
     expect(await screen.findByTestId('template-list')).toBeInTheDocument()
   })
 })

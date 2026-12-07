@@ -13,9 +13,6 @@ export const githubDarkTheme: ThemeConfig = {
     colorTextBase: '#e6edf3',
     colorBgContainer: '#161b22',
     colorBgElevated: '#21262d',
-    colorBorder: '#8b949e',
-    colorBorderSecondary: '#21262d',
-    colorSplit: '#21262d',
     colorTextSecondary: '#8b949e',
     fontFamily: commonFont,
   },
@@ -56,6 +53,9 @@ export const githubDarkTheme: ThemeConfig = {
     Layout: {
       headerBg: '#0d1117',
       siderBg: '#0d1117',
+      // ADR 0236 D6 / H103：折叠条取主题色板，不落回 antd 默认 #002140
+      triggerBg: '#0d1117',
+      triggerColor: '#e6edf3',
       bodyBg: '#010409',
       headerHeight: 44,
     },
@@ -71,9 +71,6 @@ export const midnightTheme: ThemeConfig = {
     colorTextBase: '#e9e4f5',
     colorBgContainer: '#1d1830',
     colorBgElevated: '#26203a',
-    colorBorder: '#8b949e',
-    colorBorderSecondary: '#383150',
-    colorSplit: '#2a2440',
     colorTextSecondary: '#a299c2',
     fontFamily: commonFont,
   },
@@ -114,6 +111,9 @@ export const midnightTheme: ThemeConfig = {
     Layout: {
       headerBg: '#15121f',
       siderBg: '#15121f',
+      // ADR 0236 D6 / H103：折叠条取主题色板，不落回 antd 默认 #002140
+      triggerBg: '#15121f',
+      triggerColor: '#e9e4f5',
       bodyBg: '#100d1a',
       headerHeight: 44,
     },
@@ -129,9 +129,6 @@ export const oledTheme: ThemeConfig = {
     colorTextBase: '#f5f5f5',
     colorBgContainer: '#0a0a0a',
     colorBgElevated: '#161616',
-    colorBorder: '#8b949e',
-    colorBorderSecondary: '#262626',
-    colorSplit: '#1a1a1a',
     colorTextSecondary: '#a3a3a3',
     fontFamily: commonFont,
   },
@@ -172,6 +169,9 @@ export const oledTheme: ThemeConfig = {
     Layout: {
       headerBg: '#000000',
       siderBg: '#000000',
+      // ADR 0236 D6 / H103：折叠条取主题色板，不落回 antd 默认 #002140
+      triggerBg: '#000000',
+      triggerColor: '#f5f5f5',
       bodyBg: '#000000',
       headerHeight: 44,
     },

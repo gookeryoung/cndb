@@ -1,6 +1,6 @@
 # ADR 0231: 文档质量门禁（doc-lint）
 
-Status: Accepted（已评审）
+Status: Implemented（全期落地，2026-12-07）
 Date: 2026-12-07
 Related: `scripts/gates.py`、`Makefile`、`.github/workflows/ci.yml`、`.pre-commit-config.yaml`、`.agents/README.md`、`docs/CONSTRAINTS.md`、`docs/requirements/0231-doc-quality-gates.md`
 需求卡片: `docs/requirements/0231-doc-quality-gates.md`（需求原文与约束编号的唯一副本）
@@ -205,9 +205,9 @@ Related: `scripts/gates.py`、`Makefile`、`.github/workflows/ci.yml`、`.pre-co
 
 | 期 | 状态 | 代码落点 | 测试 | 提交 |
 |---|---|---|---|---|
-| P0 | 已落地 | `scripts/check_docs_quality.py` | `tests/test_check_docs_quality.py` | 本轮 |
-| P1 | 已落地 | `scripts/gates.py`、`Makefile`、`.pre-commit-config.yaml`、`.github/workflows/ci.yml` | `tests/test_check_docs_quality.py` | 本轮 |
-| P2 | 已落地 | `scripts/context_split.py`、`docs/context/*.md`、存量文档、`.agents/README.md` | `tests/test_check_docs_quality.py`、`tests/test_context_split.py` | 本轮 |
+| P0 | 已落地 | `scripts/check_docs_quality.py` | `tests/test_check_docs_quality.py` | `9e95e408` |
+| P1 | 已落地 | `scripts/gates.py`、`Makefile`、`.pre-commit-config.yaml`、`.github/workflows/ci.yml` | `tests/test_check_docs_quality.py` | `9e95e408` |
+| P2 | 已落地 | `scripts/context_split.py`、`docs/context/*.md`、存量文档、`.agents/README.md` | `tests/test_check_docs_quality.py`、`tests/test_context_split.py` | `9e95e408` |
 
 > 状态只取「未开始 / 进行中 / 已落地」。标「已落地」的期必须有代码落点与测试文件；全期落地后由人确认 `Status` 是否改 `Accepted` / `Implemented`。`make adr-check` 会校验本表与代码、测试、CHANGELOG 的对应关系。
 

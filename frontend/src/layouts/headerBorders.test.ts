@@ -47,7 +47,7 @@ describe('顶栏线条契约（搜索框 / 图标按钮 / 分界线）', () => {
     expect(body).toContain('box-shadow: none')
   })
 
-  it('顶栏按钮统一描边：大模型 / 帮助 / 管理台 / 头像对齐（1px 中性线）', () => {
+  it('顶栏按钮统一描边：大模型 / 帮助 / 管理台 / 头像对齐（1px 控件档线）', () => {
     // 默认仍不加全局描边
     const base = ruleBody('.cn-app-header .ant-btn')
     expect(base).toContain('box-shadow: none')
@@ -55,7 +55,8 @@ describe('顶栏线条契约（搜索框 / 图标按钮 / 分界线）', () => {
 
     // 右侧四个按钮共用 outlined：同一 1px 边框、圆角与背景
     const outlined = ruleBody('.cn-app-header .cn-header-btn-outlined')
-    expect(outlined).toContain('border: 1px solid var(--cn-border)')
+    // ADR 0236 D3：按钮是控件，边界取控件档（--cn-border-control），与卡片的结构档区分
+    expect(outlined).toContain('border: 1px solid var(--cn-border-control)')
     expect(outlined).toContain('border-radius: var(--cn-radius-base)')
     expect(outlined).toContain('background: var(--cn-bg-container)')
 

@@ -2,7 +2,8 @@
  *
  * 内容模板是「从模板新建文档」用的工作区级 Markdown 正文骨架，与导出模板
  * （`ExportTemplatePanel` / ADR 0152）**模型独立**。两个面板由 `DocumentTemplatesPage` 按
- * `?kind=export|content` 切换，入口统一在文档区「内容模板 / 导出模板」页签（内容模板在前）。
+ * `?kind=` 切换。需求 0234 起文档区只保留一个「文档模板」页签，分区开关下沉到页内
+ * 分区器（Segmented）——反转 ADR 0177 D4，理由见 `DocumentTemplatesPage.tsx` 头注释。
  *
  * 左清单两组（ADR 0185 D5 / D6）：
  * - 「内置模板」按分类折叠分组，只读，带「内置」徽标；动作仅「另存为 / 导出 / 预览」；

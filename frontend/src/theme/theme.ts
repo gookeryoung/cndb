@@ -111,8 +111,9 @@ export function saveThemeMode(mode: ThemePreference) {
   try { localStorage.setItem(THEME_KEY, mode) } catch { /* noop */ }
 }
 
-/** 各主题 Segmented 激活滑块（主题色底）上的可读前景色 — 亮度较高的主题色用深字保证对比 */
-const SEGMENTED_ON_PRIMARY: Record<ThemeMode, string> = {
+/** 各主题 Segmented 激活滑块（主题色底）上的可读前景色 — 亮度较高的主题色用深字保证对比.
+ *  导出供 H102 单测遍历断言（ADR 0236 I2）：主色底 + 该前景色必须 ≥ 4.5:1。 */
+export const SEGMENTED_ON_PRIMARY: Record<ThemeMode, string> = {
   modern: '#ffffff',
   'github-dark': '#0d1117',
   'github-light': '#ffffff',
@@ -140,25 +141,56 @@ function mergeComponents(base: ThemeComponents, overrides?: ThemeComponents): Th
   return out as ThemeComponents
 }
 
-/** GitHub 线型统一色：浅色主题取 Primer muted 线色，深色主题取 GitHub Dark 的次级文字线色。
- *  不再按主题色相派生边框，避免 10 套主题的边界线深浅 / 冷暖不一致。 */
+/** 两档线色（ADR 0236 D1 / D3 / H25）。
+ *
+ * 单档线色无法同时表达「卡片分界要弱」与「输入框边界要清」—— 之前把控件级深灰
+ * 用到了所有静态边界上，整页读起来像线框稿。拆成两档后：
+ *
+ * - **结构档**（`--cn-border` = `--cn-border-soft`）：卡片 / 列表 / 表格 / 方盒 / 分割线。
+ *   浅色 `#d1d9e0`（`minimal` 保留自己的 `#d4d4d4`）、深色 `#30363d`。
+ *   相对容器对比度 1.42–1.43:1，落在 I3 要求的 1.35–1.6:1 区间。
+ * - **控件档**（`--cn-border-control`）：按钮 / 输入 / 选择 / 日期 / 数字 / 搜索。
+ *   浅色 `#6e7781`、深色 `#8b949e`（即原来的单档取值）。
+ *
+ * 不再按主题色相派生边框，避免 10 套主题的边界线深浅 / 冷暖不一致。
+ */
+export function lineColors(mode: ThemeMode): { structural: string; control: string } {
+  const dark = THEME_META[mode].isDark
+  // 两套浅色主题保留自身结构档（D3）：
+  // - minimal 整体灰度更浅，用 #d1d9e0 会偏重
+  // - sepia 容器底偏暖（#fbf6ea），冷灰 #d1d9e0 实测仅 1.32:1 低于 I3 下限
+  const structural = dark
+    ? mode === 'oled'
+      ? '#2d333b' // oled 容器是纯黑 #0a0a0a，#30363d 会到 1.62:1 越过 I3 上限
+      : '#30363d'
+    : mode === 'minimal'
+      ? '#d4d4d4'
+      : mode === 'sepia'
+        ? '#d6cfc0'
+        : '#d1d9e0'
+  return { structural, control: dark ? '#8b949e' : '#6e7781' }
+}
+
+/** 控件档线色（保留旧名给调用方与单测：H25 之前这里返回的就是「唯一档」）。 */
 export function lineColor(mode: ThemeMode): string {
-  return THEME_META[mode].isDark ? '#8b949e' : '#6e7781'
+  return lineColors(mode).control
 }
 
 export function getThemeConfig(mode: ThemeMode): ThemeConfig {
   const config = THEMES[mode]
   const rawToken = config.token ?? {}
-  const line = lineColor(mode)
+  const lines = lineColors(mode)
   return {
     ...config,
-    // 顺序：全局标尺 → 主题配色 → 线型归一化（所有主题统一 1px 中性线）
+    // 顺序：全局标尺 → 主题配色 → 线型归一化（1px + 两档中性线，ADR 0236 D1）
+    // colorBorder 是 antd 的「控件边界」语义（输入 / 按钮），取控件档；
+    // colorBorderSecondary / colorSplit 是「分隔 / 卡片」语义，取结构档。
     token: {
       ...baseTokens,
       ...rawToken,
-      colorBorder: line,
-      colorBorderSecondary: line,
-      colorSplit: line,
+      colorBorder: lines.control,
+      colorBorderSecondary: lines.structural,
+      colorSplit: lines.structural,
       lineWidth: 1,
     },
     components: mergeComponents(
@@ -180,12 +212,14 @@ export function getThemeConfig(mode: ThemeMode): ThemeConfig {
 export function themeCssVars(mode: ThemeMode): Record<string, string> {
   const base = THEMES[mode].token?.borderRadius ?? RADIUS.base
   const { sm, lg } = radiusFamily(base)
-  const line = lineColor(mode)
+  const lines = lineColors(mode)
   return {
     '--cn-radius-base': `${base}px`,
     '--cn-radius-sm': `${sm}px`,
     '--cn-radius-lg': `${lg}px`,
-    '--cn-border': line,
-    '--cn-border-soft': line,
+    // 结构档两变量同值（H25 保留），控件档独立成第三变量（ADR 0236 D1）
+    '--cn-border': lines.structural,
+    '--cn-border-soft': lines.structural,
+    '--cn-border-control': lines.control,
   }
 }

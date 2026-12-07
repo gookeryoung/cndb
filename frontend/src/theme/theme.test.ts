@@ -23,6 +23,8 @@ import {
   FONT_SCALE_META,
   DEFAULT_FONT_SETTINGS,
   DEFAULT_THEME_MODE,
+  SEGMENTED_ON_PRIMARY,
+  lineColors,
   loadFontSettings,
   saveFontSettings,
 } from './theme'
@@ -137,13 +139,15 @@ describe('saveThemeMode / getThemeConfig', () => {
     expect(loadThemeMode()).toBe('auto')
   })
 
-  it('所有主题默认线色统一为 GitHub 1px 中性线', () => {
+  it('所有主题线色统一为 1px 两档中性线（ADR 0236 D1）', () => {
     for (const mode of THEME_MODES) {
-      const expected = THEME_META[mode].isDark ? '#8b949e' : '#6e7781'
+      const { structural, control } = lineColors(mode)
       const config = getThemeConfig(mode)
-      expect(config.token?.colorBorder, mode).toBe(expected)
-      expect(config.token?.colorBorderSecondary, mode).toBe(expected)
-      expect(config.token?.colorSplit, mode).toBe(expected)
+      // 控件档：输入 / 按钮
+      expect(config.token?.colorBorder, mode).toBe(control)
+      // 结构档：卡片 / 列表 / 分割线
+      expect(config.token?.colorBorderSecondary, mode).toBe(structural)
+      expect(config.token?.colorSplit, mode).toBe(structural)
       expect(config.token?.lineWidth, mode).toBe(1)
     }
   })
@@ -153,8 +157,9 @@ describe('saveThemeMode / getThemeConfig', () => {
     const modern = getThemeConfig('modern')
     const { colorBorder: _b, colorBorderSecondary: _bs, colorSplit: _cs, ...modernRaw } = THEMES.modern.token ?? {}
     expect(modern.token).toMatchObject(modernRaw)
+    // ADR 0236 D2：modern 主色换档 #3b82f6 → #2563eb（原值白字仅 3.68:1，H102 要求 ≥4.5）
     expect(modern.components?.Segmented).toEqual({
-      itemSelectedBg: '#3b82f6',
+      itemSelectedBg: '#2563eb',
       itemSelectedColor: '#ffffff',
     })
     // 高亮度主题色（极夜黑青色）激活文字用深色保证可读
@@ -239,15 +244,167 @@ describe('选中态底色可辨识性（H24 硬约束）', () => {
   })
 })
 
-describe('界面线条硬约束（H25）', () => {
-  it('--cn-border / --cn-border-soft 同值、lineWidth=1，CSS 不含 1.5px 静态描边', () => {
+describe('主色可达性（H102 / ADR 0236 I2）', () => {
+  /** WCAG 相对亮度（与 H24 用例同口径，不引第三方库） */
+  function luminance(hex: string): number {
+    const channels = [1, 3, 5].map(start => parseInt(hex.slice(start, start + 2), 16) / 255)
+    const linear = channels.map(c => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+    return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+  }
+  function ratio(a: string, b: string): number {
+    const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x)
+    return (hi + 0.05) / (lo + 0.05)
+  }
+
+  it('10 套主题「主色底 + 规定前景色」≥ 4.5:1（13px 正文口径）', () => {
+    for (const mode of THEME_MODES) {
+      const primary = THEMES[mode].token?.colorPrimary
+      expect(primary, `${mode} 缺 colorPrimary`).toBeTruthy()
+      const r = ratio(primary as string, SEGMENTED_ON_PRIMARY[mode])
+      // 主按钮与 Segmented 激活项都是「主色底 + 白/深字」，不达标就是不可读
+      expect(r, `${mode} 主色 ${primary} 配前景 ${SEGMENTED_ON_PRIMARY[mode]} 仅 ${r.toFixed(2)}:1`).toBeGreaterThanOrEqual(4.5)
+    }
+  })
+
+  it('ADR 0236 D2：仅 modern / ocean / forest 三套换档，其余主题主色不动', () => {
+    // 换档前的值（3.68 / 3.68 / 3.30）与换档后的值成对钉住：改错或回退都会红
+    expect(THEMES.modern.token?.colorPrimary).toBe('#2563eb')
+    expect(THEMES.ocean.token?.colorPrimary).toBe('#0e7490')
+    expect(THEMES.forest.token?.colorPrimary).toBe('#15803d')
+    // 达标主题一律不动（改它们等于无收益的视觉扰动）
+    expect(THEMES['github-light'].token?.colorPrimary).toBe('#0969da')
+    expect(THEMES.minimal.token?.colorPrimary).toBe('#525252')
+    expect(THEMES.sepia.token?.colorPrimary).toBe('#a16207')
+    expect(THEMES.sakura.token?.colorPrimary).toBe('#db2777')
+  })
+})
+
+describe('折叠条取主题色板（H103 / ADR 0236 I5）', () => {
+  it('10 套主题的 Layout.triggerBg === siderBg，triggerColor 非空且不等于 antd 默认', () => {
+    for (const mode of THEME_MODES) {
+      const layout = THEMES[mode].components?.Layout as Record<string, string> | undefined
+      expect(layout, `${mode} 缺 Layout 配置`).toBeTruthy()
+      // 不声明就会落回 antd 默认 #002140，在 10 套主题上都是一条与主题无关的深蓝带
+      expect(layout?.triggerBg, `${mode} 未声明 triggerBg`).toBe(layout?.siderBg)
+      expect(layout?.triggerColor, `${mode} 未声明 triggerColor`).toBeTruthy()
+      expect(layout?.triggerBg?.toLowerCase()).not.toBe('#002140')
+    }
+  })
+})
+
+describe('界面线条硬约束（H25 / ADR 0236 I1 / I4）', () => {
+  it('三变量两档：结构档两变量同值、控件档独立；lineWidth=1；CSS 不含 1.5px 静态描边', () => {
     const css = fs.readFileSync(path.resolve(process.cwd(), 'src/index.css'), 'utf-8')
     for (const mode of THEME_MODES) {
       const vars = themeCssVars(mode)
+      // 结构档：--cn-border 与 --cn-border-soft 同值（H25 保留的子句）
       expect(vars['--cn-border'], mode).toBe(vars['--cn-border-soft'])
+      // 控件档：必须存在且与结构档不同（否则退回单档，D1 白做）
+      expect(vars['--cn-border-control'], mode).toBeTruthy()
+      expect(vars['--cn-border-control'], `${mode} 控件档不能等于结构档`).not.toBe(vars['--cn-border'])
       expect(getThemeConfig(mode).token?.lineWidth, mode).toBe(1)
     }
     expect(css).not.toMatch(/border[^:;{}]*:\s*1\.5px/)
+  })
+
+  it('ADR 0236 D3：结构档取值浅 #d1d9e0 / 深 #30363d，minimal·sepia·oled 保留自身取值', () => {
+    // 三套例外都由 I3 的 1.35–1.6:1 区间倒逼出来（容器底特殊），不是随手放宽：
+    // - minimal 灰度更浅（#ffffff 底，冷灰会偏重）
+    // - sepia 容器底偏暖（#fbf6ea），冷灰仅 1.32:1
+    // - oled 容器纯黑（#0a0a0a），#30363d 会到 1.62:1 越上限
+    const EXCEPTION: Record<string, string> = {
+      minimal: '#d4d4d4',
+      sepia: '#d6cfc0',
+      oled: '#2d333b',
+    }
+    for (const mode of THEME_MODES) {
+      const { structural, control } = lineColors(mode)
+      expect(structural, mode).toBe(EXCEPTION[mode] ?? (THEME_META[mode].isDark ? '#30363d' : '#d1d9e0'))
+      expect(control, mode).toBe(THEME_META[mode].isDark ? '#8b949e' : '#6e7781')
+    }
+  })
+
+  it('ADR 0236 I3：结构档相对容器对比度落在 1.35–1.6:1', () => {
+    function luminance(hex: string): number {
+      const ch = [1, 3, 5].map(s => parseInt(hex.slice(s, s + 2), 16) / 255)
+      const lin = ch.map(c => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+      return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
+    }
+    function ratio(a: string, b: string): number {
+      const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x)
+      return (hi + 0.05) / (lo + 0.05)
+    }
+    // 容器底取各主题的实测值（与 index.css 主题块一致）；结构档取 lineColors 的派生结果
+    const CONTAINER: Record<string, string> = {
+      modern: '#ffffff',
+      'github-light': '#ffffff',
+      minimal: '#ffffff',
+      ocean: '#ffffff',
+      forest: '#ffffff',
+      sepia: '#fbf6ea',
+      sakura: '#ffffff',
+      'github-dark': '#161b22',
+      midnight: '#1d1830',
+      oled: '#0a0a0a',
+    }
+    for (const mode of THEME_MODES) {
+      const container = CONTAINER[mode]
+      const { structural } = lineColors(mode)
+      const r = ratio(container, structural)
+      // 下限：表格行仍要读得清；上限：不能回到线框感
+      expect(r, `${mode} 结构档对比度 ${r.toFixed(2)}`).toBeGreaterThanOrEqual(1.35)
+      expect(r, `${mode} 结构档对比度 ${r.toFixed(2)}`).toBeLessThanOrEqual(1.6)
+    }
+  })
+
+  it('ADR 0236 I4：getThemeConfig 的 colorBorder 取控件档，colorBorderSecondary/colorSplit 取结构档', () => {
+    for (const mode of THEME_MODES) {
+      const { structural, control } = lineColors(mode)
+      const token = getThemeConfig(mode).token
+      expect(token?.colorBorder, mode).toBe(control)
+      expect(token?.colorBorderSecondary, mode).toBe(structural)
+      expect(token?.colorSplit, mode).toBe(structural)
+    }
+  })
+
+  it('ADR 0236 I3：页面底相对容器 ≥1.02:1，表面三级可分', () => {
+    function luminance(hex: string): number {
+      const ch = [1, 3, 5].map(s => parseInt(hex.slice(s, s + 2), 16) / 255)
+      const lin = ch.map(c => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+      return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
+    }
+    function ratio(a: string, b: string): number {
+      const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x)
+      return (hi + 0.05) / (lo + 0.05)
+    }
+    // 三级底色（页面 / 容器 / 次底）实测值，与 index.css 主题块一一对应
+    const SURFACES: Record<string, [string, string, string]> = {
+      modern: ['#f5f7fa', '#ffffff', '#fafafa'],
+      'github-light': ['#f6f8fa', '#ffffff', '#f6f8fa'],
+      minimal: ['#fafafa', '#ffffff', '#fafafa'],
+      ocean: ['#f0f8fa', '#ffffff', '#eef7f9'],
+      forest: ['#f2f7f3', '#ffffff', '#eef6ef'],
+      sepia: ['#efe7d2', '#fbf6ea', '#f3ecd9'],
+      sakura: ['#fdf5f9', '#ffffff', '#fceff6'],
+      'github-dark': ['#0d1117', '#161b22', '#0d1117'],
+      midnight: ['#100d1a', '#1d1830', '#15121f'],
+      oled: ['#000000', '#0a0a0a', '#000000'],
+    }
+    for (const mode of THEME_MODES) {
+      const [page, container] = SURFACES[mode]
+      const r = ratio(page, container)
+      // 下限：页面底与容器必须能分开；不设上限（深色主题本来差距就更明显）
+      expect(r, `${mode} 页面底/容器 ${r.toFixed(3)}`).toBeGreaterThanOrEqual(1.02)
+    }
+  })
+
+  it('ADR 0236 D5：presets 不再手写线色（I4 单一派生入口）', () => {
+    for (const file of ['presets/light.ts', 'presets/dark.ts']) {
+      const src = fs.readFileSync(path.resolve(process.cwd(), `src/theme/${file}`), 'utf-8')
+      // 被 theme.ts 覆盖的死值一律删净，否则下一个人会以为改它就能改视觉
+      expect(src, `${file} 仍有 colorBorder 死值`).not.toMatch(/^\s*colorBorder:/m)
+      expect(src, `${file} 仍有 colorSplit 死值`).not.toMatch(/^\s*colorSplit:/m)
+    }
   })
 })
 

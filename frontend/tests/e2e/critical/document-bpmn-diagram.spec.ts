@@ -395,7 +395,12 @@ test("新建菜单「从模板新建流程图」可达，模板可渲染并落�
   await page.goto(`/w/${wid}/documents`);
   await expect(page.getByTestId("doc-create-menu")).toBeVisible({ timeout: 30_000 });
   await page.getByTestId("doc-create-menu").click();
-  await page.getByText("从模板新建流程图").click();
+  // 需求 0234 C5：顶层「从模板新建流程图」收进「从模板新建」子菜单，再选体裁。
+  // antd 子菜单由 hover 展开，click 只高亮不展开。
+  await page.getByText("从模板新建", { exact: true }).click();
+  // 子菜单改为点击展开（triggerSubMenuAction="click"），仍显式等可见：展开渲染是异步的
+  await expect(page.getByTestId("from-template-bpmn")).toBeVisible({ timeout: 10_000 });
+  await page.getByTestId("from-template-bpmn").click();
 
   await expect(page).toHaveURL(/templates\?kind=bpmn/, { timeout: 20_000 });
   await expect(page.getByTestId("bpmn-template-page")).toBeVisible({ timeout: 20_000 });

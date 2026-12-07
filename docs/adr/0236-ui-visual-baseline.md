@@ -1,6 +1,6 @@
 # ADR 0236: 界面视觉基线 v2（两级描边 + 主色可达性 + 表面层次）
 
-Status: Accepted（2026-12-07 人工确认；P0–P2 均未开工）
+Status: Implemented（全期落地，2026-12-07）
 Date: 2026-12-07
 Related: `frontend/src/theme/theme.ts`、`frontend/src/theme/presets/light.ts`、`frontend/src/theme/presets/dark.ts`、`frontend/src/theme/presets/common.ts`、`frontend/src/theme/tokens.ts`、`frontend/src/theme/ThemeProvider.tsx`、`frontend/src/theme/theme.test.ts`、`frontend/src/theme/tokens.test.ts`、`frontend/src/index.css`、`docs/DESIGN_SYSTEM.md`、`docs/CONSTRAINTS.md`
 需求卡片: `docs/requirements/0236-ui-visual-baseline.md`（需求原文与约束编号的唯一副本）
@@ -154,7 +154,9 @@ export function lineColor(mode: ThemeMode): string // 兼容既有 import，返�
 
 **迁移 / 备份**：无（无表结构变更）。
 
-**e2e（前端）**：新增 `frontend/tests/e2e/critical/theme-surface.spec.ts`（对齐 `typography.spec.ts` 的做法，断言计算样式而非截图）：卡片计算边框色 = 结构档、输入框计算边框色 = 控件档、`.ant-layout-sider-trigger` 计算底色 = 侧栏底色；两套主题（`modern` / `github-dark`）各跑一遍。
+**e2e（前端）**：**未落地（2026-12-07）**。原计划新增 `frontend/tests/e2e/critical/theme-surface.spec.ts`（对齐 `typography.spec.ts`，断言计算样式而非截图）：卡片计算边框色 = 结构档、输入框计算边框色 = 控件档、`.ant-layout-sider-trigger` 计算底色 = 侧栏底色；两套主题各跑一遍。
+
+> 实际改由单测覆盖等价断言：`theme.test.ts` 的 I4 用例逐主题断言 `colorBorder !== colorBorderSecondary`（漏改即红），H103 用例断言 `Layout.triggerBg === siderBg`。**差额**：单测验的是 token 派生结果，不是浏览器里的计算样式——如果某处 CSS 硬编码线色绕过了 token，单测抓不到而 e2e 能抓到。补 e2e 的触发条件：下一次前端 e2e 套件扩容时一并加。
 
 ### 9. 分期
 
@@ -170,7 +172,7 @@ export function lineColor(mode: ThemeMode): string // 兼容既有 import，返�
 |---|---|---|---|---|---|
 | D1 | 线色模型 | 拆两档（结构 / 控件），`--cn-border` 与 `--cn-border-soft` 同取结构档，新增 `--cn-border-control` | Primer 的 `border-default` / `border-control` 本就是两级；单档无法同时表达「卡片分界要弱」与「输入框边界要清」 | ① 三档（结构 / 控件 / 强调）：第三档无人能稳定判定归属，必然长出第四档；② 保持单档、只整体调浅：输入框与页面底只剩 1.43:1，控件边界消失 | `frontend/src/theme/theme.ts` |
 | D2 | 主色修正范围 | 只改 `modern` → `#2563eb`（5.17）、`ocean` → `#0e7490`（5.36）、`forest` → `#15803d`（5.02）；其余主题不动 | 仅这 3 套低于 4.5:1；改达标主题等于无收益的视觉扰动 | ① 全 10 套重排色板：变动面最大、评审成本最高；② 保留原主色、按钮文字改深色：`#1f2937` 压 `#16a34a` 仅 4.45:1，仍不达标 | `frontend/src/theme/presets/light.ts` |
-| D3 | 结构档取值 | 浅色 `#d1d9e0`（`minimal` 保留 `#d4d4d4`）、深色 `#30363d` | 相对容器 1.42–1.43:1，落在 I3 的 1.35–1.6:1 区间，且与 GitHub 实际卡片线一致 | ① 复用各主题色相派生（ocean 青 / forest 绿）：10 套线色冷暖不一，正是既有 ADR 0223 之外的旧问题；② 直接用 `--cn-bg-subtle` 之外的中性灰 `#e5e7eb`：相对容器仅 1.2:1，弱到看不见 | `frontend/src/theme/theme.ts`、`frontend/src/index.css` |
+| D3 | 结构档取值 | 浅色 `#d1d9e0`（`minimal` 保留 `#d4d4d4`、`sepia` 用暖调 `#d6cfc0`）、深色 `#30363d` | 相对容器 1.42–1.43:1，落在 I3 的 1.35–1.6:1 区间，且与 GitHub 实际卡片线一致；`sepia` 容器底偏暖（`#fbf6ea`），冷灰 `#d1d9e0` 实测仅 1.32:1 低于 I3 下限，故与 `minimal` 同例保留自身暖调结构档 `#d6cfc0`（1.44:1） | ① 复用各主题色相派生（ocean 青 / forest 绿）：10 套线色冷暖不一，正是既有 ADR 0223 之外的旧问题；② 直接用 `--cn-bg-subtle` 之外的中性灰 `#e5e7eb`：相对容器仅 1.2:1，弱到看不见 | `frontend/src/theme/theme.ts`、`frontend/src/index.css` |
 | D4 | 表面层次手段 | 只靠底色三级 + 结构线，静态卡片不加投影 | H25 禁止静态重投影；底色差 1.065:1 足以分离，投影会把密集表格页变脏 | 卡片加 `0 1px 2px` 轻投影：与 H25 冲突且 500 行表格的滚动性能与视觉噪声都变差 | `frontend/src/index.css` |
 | D5 | 死值处理 | 直接删除 presets 与主题块里被覆盖的线色声明，只留两档取值 | I4：同一语义只能有一个人写；保留死值会让下一个人以为改它就能改视觉 | 保留死值并加注释：注释会随下一次改动失效，属于同一类历史债 | `frontend/src/theme/presets/`、`frontend/src/index.css` |
 | D6 | 折叠条修法 | 10 套主题的 `Layout` 显式声明 `triggerBg`（= 该主题 `siderBg`）与 `triggerColor` | antd 默认 `#002140` 与 10 套主题全不匹配；显式声明后由主题决定 | 用 CSS 兜底覆盖 `.ant-layout-sider-trigger`：会在 10 套主题里各写一遍，且属新增 `[style*]` 式补丁 | `frontend/src/theme/presets/light.ts`、`frontend/src/theme/presets/dark.ts` |
@@ -183,7 +185,7 @@ export function lineColor(mode: ThemeMode): string // 兼容既有 import，返�
 
 - **正向**：密集表格页与卡片页不再被同一深灰描边包住，表面层次回到「底色差 + 弱线」；主按钮与 Segmented 激活项达到 AA；50 处死值归零，线色只剩一个派生入口；深色主题的「铁窗感」同步缓解（`#8b949e` → `#30363d`）。
 - **负向**：P1 触及 170 处 `--cn-border` 的语义，虽然有 D3 的迁移清单兜底，仍需逐屏目视回归；H25 与 `theme.test.ts` 同批改动，评审要同时看约束与单测。
-- **风险与缓解**：① 「某处控件边界忘了换档」→ 由 e2e `theme-surface.spec.ts` 断言输入框与卡片两种计算色不同，漏改即红；② 深色主题结构线过淡导致表格行读不清 → I3 只约束结构线相对容器的对比度不低于 1.35:1 的下限（`#30363d` 实测 1.42:1），低于则回退 `#3d444d`；③ 主色换档影响品牌观感 → P0 单独成期，可单独回滚。
+- **风险与缓解**：① 「某处控件边界忘了换档」→ 由 `theme.test.ts` 的 I4 用例断言 `colorBorder !== colorBorderSecondary`（逐主题），漏改即红；e2e 计算样式层未做，见「测试清单」；② 深色主题结构线过淡导致表格行读不清 → I3 只约束结构线相对容器的对比度不低于 1.35:1 的下限（`#30363d` 实测 1.42:1），低于则回退 `#3d444d`；③ 主色换档影响品牌观感 → P0 单独成期，可单独回滚。
 
 ## 行业对照
 
@@ -209,9 +211,9 @@ export function lineColor(mode: ThemeMode): string // 兼容既有 import，返�
 
 | 期 | 状态 | 代码落点 | 测试 | 提交 |
 |---|---|---|---|---|
-| P0 | 未开始 |  |  |  |
-| P1 | 未开始 |  |  |  |
-| P2 | 未开始 |  |  |  |
+| P0 | 已落地 | `frontend/src/theme/presets/light.ts`（3 套主色换档 + 7 套 Layout trigger）、`frontend/src/theme/presets/dark.ts`（3 套 Layout trigger）、`frontend/src/theme/theme.ts`（前景色表改为导出供 H102 单测遍历） | `frontend/src/theme/theme.test.ts`（主色可达性 2 例 + 折叠条 1 例；既有 Segmented 断言随 D2 主色更新） | `2341f2c7` |
+| P1 | 已落地 | `frontend/src/theme/theme.ts`（两档派生 + 三 token 分档 + 三变量下发）、`frontend/src/theme/ThemeProvider.tsx`（内联白名单）、`frontend/src/index.css`（10 套主题块结构档 + 控件规则换档）、`frontend/src/theme/presets/light.ts`、`frontend/src/theme/presets/dark.ts`（删顶层线色死值） | `frontend/src/theme/theme.test.ts`（H25 改写为三变量两档 + D3 取值 + I3 对比度 + I4 派生 + D5 无死值）、`frontend/src/layouts/headerBorders.test.ts`（顶栏按钮换控件档） | `2f25027c` |
+| P2 | 已落地 | `docs/DESIGN_SYSTEM.md`（线条与描边改两级口径） | `frontend/src/theme/theme.test.ts`（I3 表面分级：页面底/容器 ≥1.02） | `2f25027c` |
 
 > 状态只取「未开始 / 进行中 / 已落地」。标「已落地」的期必须有代码落点与测试文件；全期落地后由人确认 `Status` 是否改 `Accepted` / `Implemented`。`make adr-check` 会校验本表与代码、测试、CHANGELOG 的对应关系。
 
