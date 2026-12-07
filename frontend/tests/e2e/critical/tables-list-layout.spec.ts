@@ -35,6 +35,10 @@ test.afterAll(async ({ request }: { request: APIRequestContext }) => {
 test("长表名在宽 → 窄过程中行高恒定，名称省略而不换行", async ({ page }) => {
   test.skip(test.info().project.name === "chromium-anon", "anon 项目跳过")
 
+  // 行高基准在首个（最宽）视口取：需求 0228 C8 把「拥有者 / 我的角色」叠成两行，
+  // 绝对像素不再是当日口径，但「窄下来不得被长表名再撑高」仍然是这条用例的意图。
+  let baselineRowHeight = 0
+
   for (const width of [1600, 1200, 1000, 900, 800, 769, 768]) {
     await page.setViewportSize({ width, height: 900 })
     await page.goto(`/w/${wid}/tables`)
@@ -43,7 +47,8 @@ test("长表名在宽 → 窄过程中行高恒定，名称省略而不换行", 
 
     // 1) 行高稳定：不再被长名称撑成两行
     const rowHeight = (await row.boundingBox())!.height
-    expect(rowHeight, `width=${width} 行高应保持单行`).toBeLessThan(48)
+    if (!baselineRowHeight) baselineRowHeight = rowHeight
+    expect(rowHeight, `width=${width} 行高不应因换行增长`).toBeLessThanOrEqual(baselineRowHeight + 1)
 
     // 2) 名称单行省略（可 hover 看全称），不是折行
     const nameEllipsized = await row.locator(".cn-table-list-name-text").evaluate(

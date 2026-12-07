@@ -62,10 +62,19 @@ interface EngineCanvas {
   viewbox: () => { scale: number }
 }
 
-/** 引擎 `editorActions` 服务（缩放 / 撤销重做的官方入口，D2） */
+/** 引擎 `editorActions` 服务（缩放 / 撤销重做的官方入口，D2）
+ *
+ * diagram-js 15 的 EditorActions 只有 `trigger(action, opts)`，动作参数放在 `opts`：
+ * - `trigger('stepZoom', { value: 1 })` 相对步进放大 / 缩小（`zoomScroll.stepZoom`）；
+ * - `trigger('zoom', { value: 'fit-viewport' })` 交给引擎算适应画布；
+ * - `trigger('undo' | 'redo' | 'selectElements')` 无参数。
+ * 直接把数字传给动作会把 `opts.value` 变成 undefined，缩放静默失效。
+ */
 interface EngineEditorActions {
-  zoom: (delta: number | 'fit-viewport') => void
-  triggerAction: (action: 'undo' | 'redo' | 'selectElements' | 'stepZoom') => void
+  trigger: (
+    action: 'undo' | 'redo' | 'selectElements' | 'stepZoom' | 'zoom',
+    opts?: { value?: number | 'fit-viewport' },
+  ) => unknown
 }
 
 /** 引擎 `commandStack` 服务：撤销 / 重做的**可用态**唯一来源（D2 / I2） */
@@ -400,7 +409,7 @@ const BpmnEditor = forwardRef<BpmnEditorHandle, BpmnEditorProps>(function BpmnEd
     const modeler = instanceRef.current
     if (!modeler) return
     const actions = modeler.get('editorActions') as EngineEditorActions | undefined
-    actions?.triggerAction(action)
+    actions?.trigger(action)
   }, [])
 
   /** 网格吸附开关：读引擎态再 toggle，不自己维护布尔值（否则与引擎分叉） */
@@ -417,7 +426,7 @@ const BpmnEditor = forwardRef<BpmnEditorHandle, BpmnEditorProps>(function BpmnEd
     const modeler = instanceRef.current
     if (!modeler) return
     const actions = modeler.get('editorActions') as EngineEditorActions | undefined
-    actions?.triggerAction('selectElements')
+    actions?.trigger('selectElements')
   }, [])
 
   /** 对齐 / 分布：门槛（≥2 / ≥3）由按钮层先判（引擎会直接 return，点了没反应） */
@@ -450,7 +459,9 @@ const BpmnEditor = forwardRef<BpmnEditorHandle, BpmnEditorProps>(function BpmnEd
     const canvas = modeler.get('canvas') as EngineCanvas | undefined
     try {
       const actions = modeler.get('editorActions') as EngineEditorActions | undefined
-      actions?.zoom(next)
+      // 相对步进与「适应画布」走两个已注册动作（见 EngineEditorActions 注释）；
+      if (next === 'fit-viewport') actions?.trigger('zoom', { value: 'fit-viewport' })
+      else actions?.trigger('stepZoom', { value: next })
       // 非有限缩放说明图形包围盒为空：退回 100%，视图仍可用
       const scale = canvas?.viewbox().scale
       if (scale !== undefined && (!Number.isFinite(scale) || scale <= 0)) canvas?.zoom(1)

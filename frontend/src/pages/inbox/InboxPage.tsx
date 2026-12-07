@@ -128,6 +128,9 @@ export default function InboxPage() {
   const { data, isFetching, isError, refetch } = useQuery<InboxPayload>({
     queryKey: ['inbox', active],
     queryFn: () => inboxApi.list(active === 'all' ? {} : { kind: [active] }),
+    // 切 chip 时沿用上一份载荷：chip 上的数字是全量计数（后端不随 kind 收窄），
+    // 否则加载窗口里整行 chip 会瞬时回落成 0——看上去像「筛选把计数改了」。
+    placeholderData: previousData => previousData,
   })
 
   const groups = useMemo(() => {

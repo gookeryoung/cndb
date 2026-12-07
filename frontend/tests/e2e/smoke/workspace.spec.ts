@@ -7,8 +7,8 @@ async function gotoWorkspace(page: any) {
   // 直接导航到已知工作区，绕过 WorkspaceList 多工作区场景
   await page.goto("/w/1/tables");
   await page.waitForURL(/\/w\/\d+\/tables/);
-  // TablesList 页面
-  await expect(page.getByRole("heading", { level: 3 })).toBeVisible();
+  // TablesList 页面（页头原语统一渲染 h1，ADR 0213 D2）
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 }
 
 test.describe("工作区 + 表列表", () => {

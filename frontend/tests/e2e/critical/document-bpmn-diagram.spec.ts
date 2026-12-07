@@ -504,6 +504,10 @@ test("画布控制簇：缩放读数跟随引擎、撤销可回退、多池排�
 
   // ── 2. 撤销 / 重做读引擎命令栈（I2）────────────────────────────────
   await expect(page.getByTestId("bpmn-edit-undo")).toBeDisabled();
+  // 元素计数以创建前为基准：根元素与元素标签也会带 data-element-id，
+  // 绝对数字依赖引擎渲染细节，不作为断言口径。
+  const canvasElements = page.getByTestId("bpmn-edit-canvas").locator("[data-element-id]");
+  const idleCount = await canvasElements.count();
   const canvasBox = await page.getByTestId("bpmn-edit-canvas").boundingBox();
   if (!canvasBox) throw new Error("流程图画布不可见");
   await page.getByRole("button", { name: "Create task" }).click();
@@ -514,17 +518,17 @@ test("画布控制簇：缩放读数跟随引擎、撤销可回退、多池排�
   await page.keyboard.press("Escape");
 
   await expect(page.getByTestId("bpmn-edit-undo")).toBeEnabled({ timeout: 20_000 });
-  await expect(page.getByTestId("bpmn-edit-canvas").locator("[data-element-id]")).toHaveCount(2, {
+  await expect(canvasElements).toHaveCount(idleCount + 1, {
     timeout: 20_000,
   });
   await page.getByTestId("bpmn-edit-undo").click();
-  await expect(page.getByTestId("bpmn-edit-canvas").locator("[data-element-id]")).toHaveCount(1, {
+  await expect(canvasElements).toHaveCount(idleCount, {
     timeout: 20_000,
   });
   // 撤销后重做可用
   await expect(page.getByTestId("bpmn-edit-redo")).toBeEnabled({ timeout: 20_000 });
   await page.getByTestId("bpmn-edit-redo").click();
-  await expect(page.getByTestId("bpmn-edit-canvas").locator("[data-element-id]")).toHaveCount(2, {
+  await expect(canvasElements).toHaveCount(idleCount + 1, {
     timeout: 20_000,
   });
 

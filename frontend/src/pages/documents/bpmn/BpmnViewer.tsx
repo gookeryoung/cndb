@@ -51,6 +51,11 @@ interface EngineCanvas {
   viewbox: () => { scale: number }
 }
 
+/** 引擎 `zoomScroll` 服务：±1 是相对步进，只能用 `stepZoom(delta)` 表达 */
+interface EngineZoomScroll {
+  stepZoom: (delta: number) => void
+}
+
 export interface BpmnViewerProps {
   /** BPMN 2.0 XML 正文 */
   content: string
@@ -102,6 +107,21 @@ export function safeZoom(canvas: EngineCanvas | undefined, level: number | 'fit-
     }
   } catch {
     // 空画布 / 引擎未就绪 / SVGMatrix 拒绝非有限值：保持现状，绝不抛出
+  }
+}
+
+/**
+ * 相对步进缩放（放大 / 缩小按钮）。
+ *
+ * `canvas.zoom(n)` 的 n 是**绝对倍率**：传 ±1 会把画布设成 -100% / 100%，
+ * 只有 `zoomScroll.stepZoom(±1)` 才是「在当前倍率上前进 / 后退一档」。
+ */
+export function safeStepZoom(zoomScroll: EngineZoomScroll | undefined, delta: number): void {
+  if (!zoomScroll) return
+  try {
+    zoomScroll.stepZoom(delta)
+  } catch {
+    // 引擎未就绪 / 画布已销毁：保持现状，缩放失败不得打断阅读
   }
 }
 
@@ -219,7 +239,11 @@ export default function BpmnViewer({
     const viewer = instanceRef.current
     if (!viewer) return
     // 与 safeFitViewport 同口径：缩放失败只影响视图，不得打断阅读
-    safeZoom(viewer.get('canvas') as EngineCanvas | undefined, next)
+    if (next === 'fit-viewport') {
+      safeZoom(viewer.get('canvas') as EngineCanvas | undefined, next)
+      return
+    }
+    safeStepZoom(viewer.get('zoomScroll') as EngineZoomScroll | undefined, next)
   }, [])
 
   return (

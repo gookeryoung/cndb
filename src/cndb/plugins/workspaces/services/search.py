@@ -54,6 +54,18 @@ def _contains(text: str | None, keyword: str) -> bool:
     return bool(text) and keyword.lower() in str(text).lower()
 
 
+def _searchable_text_fields(table: Any) -> list[Any]:
+    """与 ``query.py`` 的 ``$query`` 展开同一口径（``searchable_text_fields``）.
+
+    没有这类字段的表不可能有行命中；若仍把 ``$query`` 交给 ``list_rows``，
+    过滤器会因为「没有可搜字段」而被整体丢弃，退化成**返回全部行**（搜索空态
+    被无关键词的行命中顶掉）。所以调用方必须先看这里。
+    """
+    from cndb.plugins.tables.services.core.query import searchable_text_fields
+
+    return searchable_text_fields(table)
+
+
 def _row_title(table: Any, row: dict[str, Any]) -> str:
     """行标题 —— 取字段顺序上第一个非空文本值（与网格首列观感一致）."""
     fields = sorted(
@@ -133,6 +145,10 @@ def _search_rows_in_table(
     view_name = ""
     if view_id is not None:
         view_filters, view_logic, view_name = _view_scope_filters(db, table, view_id, user)
+
+    # 无文本字段的表结构上不可能命中任何关键词（见 `_searchable_text_fields`）。
+    if not _searchable_text_fields(table):
+        return [], view_name
 
     filters = _combine_filters(view_filters, view_logic, keyword)
     try:

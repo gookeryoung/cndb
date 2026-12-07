@@ -75,7 +75,7 @@ test.describe("文档 AI 入口", () => {
 test.describe("个人设置 · 大模型", () => {
   test("打开个人设置 → 大模型：调用记录区可见（空态或列表）", async ({ page }) => {
     await page.goto(`/w/${wid}/tables`);
-    await expect(page.getByRole("heading", { level: 3 })).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible({ timeout: 20_000 });
 
     // 顶栏用户菜单（圆形头像按钮，testid 见 MainLayout；昵称已改为 Tooltip 不再直出文本）
     await page.getByTestId("user-menu-trigger").click();

@@ -133,6 +133,26 @@ class TestScopeRouting:
         data = _search(client, ws, auth, "客户清单", scope="tables")
         assert [t["name"] for t in data["tables"]] == ["客户清单"]
 
+    def test_fieldless_table_returns_no_row_hits(self, client, ws, auth):
+        """没有文本字段的表不可能有行命中。
+
+        回归：`$query` 在无可搜字段时会被过滤器编译整体丢掉，退化成「无条件」
+        → 任意关键词都把整表行当命中返回，顶掉全局搜索的空态（ADR 0105 帮助链接
+        入口因此不可见）。
+        """
+        created = client.post(f"/api/v1/workspaces/{ws.id}/tables", json={"name": "无字段表"}, headers=auth)
+        assert created.status_code == 201, created.text
+        table_id = created.json()["id"]
+        row = client.post(
+            f"/api/v1/workspaces/{ws.id}/tables/{table_id}/records",
+            json={"values": {}},
+            headers=auth,
+        )
+        assert row.status_code in (200, 201), row.text
+
+        data = _search(client, ws, auth, "zzz-no-hit", scope="tables")
+        assert data["rows"] == []
+
     def test_blank_query_returns_empty(self, client, ws, auth):
         data = _search(client, ws, auth, "   ")
         assert data == {"query": "", "documents": [], "tables": [], "rows": [], "view": None}

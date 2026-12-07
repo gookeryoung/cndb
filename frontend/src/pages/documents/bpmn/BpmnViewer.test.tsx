@@ -56,6 +56,16 @@ vi.mock('bpmn-js/lib/NavigatedViewer', () => ({
       ;(engine.handlers[event] ??= []).push(handler)
     }
     get(name: string) {
+      if (name === 'zoomScroll') {
+        // 放大 / 缩小是相对步进：只有 stepZoom 才是「在当前倍率上前进一档」
+        return {
+          stepZoom: (delta: number) => {
+            engine.zoomed.push(delta)
+            engine.scale += delta
+            for (const handler of engine.handlers['canvas.viewbox.changed'] ?? []) handler()
+          },
+        }
+      }
       if (name !== 'canvas') return undefined
       return {
         zoom: (level?: number | 'fit-viewport') => {
@@ -257,7 +267,8 @@ describe('BpmnViewer', () => {
   it('缩放走引擎 `canvas.zoom()`，不再有 CSS 两态（ADR 0230 D5 / I1）', async () => {
     reset()
     render(<BpmnViewer content={DIAGRAM} />)
-    expect(await screen.findByTestId('bpmn-canvas')).toBeInTheDocument()
+    // 控制簇只在引擎 ready 后渲染：先等它出现，否则会与动态 import 抢跑
+    expect(await screen.findByTestId('bpmn-zoom-in')).toBeInTheDocument()
     const canvas = screen.getByTestId('bpmn-canvas')
     // CSS 两态已退役：画布类名不再随缩放变化
     expect(canvas.className).toBe('cn-bpmn-view-canvas')
@@ -265,10 +276,9 @@ describe('BpmnViewer', () => {
     fireEvent.click(screen.getByTestId('bpmn-zoom-in'))
     fireEvent.click(screen.getByTestId('bpmn-zoom-out'))
     fireEvent.click(screen.getByTestId('bpmn-fit'))
-    // 初始 fit（导入后）+ 点击的三次，全部经引擎，不重导 XML
-    // 序列：初始 fit → 回落 1（空画布 scale=1 有限，无需回落，故不出现）→ 点击三次。
-    // 注意 safeZoom 只在**非有限值**时才追加 1；本例 scale 从 1 起算，因此保持原序列。
-    expect(engine.zoomed).toEqual(['fit-viewport', 1, -1, 1, 'fit-viewport'])
+    // 初始 fit（导入后）+ 点击的三次：放大 / 缩小走 `zoomScroll.stepZoom(±1)`，
+    // 适应画布走 `canvas.zoom('fit-viewport')`；不再把 ±1 当绝对倍率传给 canvas。
+    expect(engine.zoomed).toEqual(['fit-viewport', 1, -1, 'fit-viewport'])
     expect(engine.imported.length).toBe(1)
     expect(canvas.className).toBe('cn-bpmn-view-canvas')
   })

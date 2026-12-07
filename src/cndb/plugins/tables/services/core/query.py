@@ -429,6 +429,25 @@ def _build_condition_clause(
 # ── 入口函数 ─────────────────────────────────────────
 
 
+def searchable_text_fields(table: DataTable) -> list[DataField]:
+    """参与 ``$query`` / ``__query__`` 关键词搜索的字段（单一口径）.
+
+    只收「有物理列且 SQLAlchemy 类型是 String / Text」的非回收字段；link / attachment /
+    lookup / formula 等无物理列或非文本类型一律不算。检索层也用同一份判定提前短路
+    （没有可搜字段的表不可能有行命中）。
+    """
+    fields: list[DataField] = []
+    for f in table.fields:
+        if f.trashed:
+            continue
+        ft = default_registry.get(f.field_type)
+        if ft is None or not ft.has_physical_column:
+            continue
+        if ft.sqlalchemy_type in (String, Text):
+            fields.append(f)
+    return fields
+
+
 def _normalize_filters(
     table: DataTable,
     filters: Any,
@@ -459,16 +478,7 @@ def _normalize_filters(
         for key, value in filters.items():
             # 特殊操作符 $query / __query__: 对所有可搜索文本字段做 OR contains
             if key in ("$query", "__query__"):
-                # 可搜索文本字段 —— 遍历 registry 找 String/Text 基础列（排除 link/attachment 等无物理列或非文本类型）
-                text_fields: list[DataField] = []
-                for f in table.fields:
-                    if f.trashed:
-                        continue
-                    ft = default_registry.get(f.field_type)
-                    if ft is None or not ft.has_physical_column:
-                        continue
-                    if ft.sqlalchemy_type in (String, Text):
-                        text_fields.append(f)
+                text_fields = searchable_text_fields(table)
                 if text_fields and value:
                     contains_list: list[dict[str, Any]] = [
                         {"field_name": f.name, "op": "contains", "value": value} for f in text_fields
@@ -518,19 +528,7 @@ def _compile_filter_item(
 
     # list 形式里 __query__ / $query —— 对所有可搜索文本字段做 OR contains
     if field_name in ("__query__", "$query"):
-        from sqlalchemy import String, Text
-
-        from cndb.plugins.tables.field_types import default_registry
-
-        text_fields: list[DataField] = []
-        for f in table.fields:
-            if f.trashed:
-                continue
-            ft = default_registry.get(f.field_type)
-            if ft is None or not ft.has_physical_column:
-                continue
-            if ft.sqlalchemy_type in (String, Text):
-                text_fields.append(f)
+        text_fields = searchable_text_fields(table)
         if text_fields and value:
             contains_list: list[dict[str, Any]] = [
                 {"field_name": f.name, "op": "contains", "value": value} for f in text_fields

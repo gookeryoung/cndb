@@ -40,7 +40,7 @@ const engine = vi.hoisted(() => ({
   scale: 1,
   /** 引擎 `canvas.zoom()` / `editorActions.zoom()` 收到的参数（ADR 0230 D2） */
   zoomed: [] as (number | 'fit-viewport')[],
-  /** 引擎 `editorActions.triggerAction()` 收到的动作（撤销 / 重做 / 定位） */
+  /** 引擎 `editorActions.trigger()` 收到的动作（撤销 / 重做 / 定位） */
   actions: [] as string[],
   /** 当前撤销 / 重做可用态（引擎 `commandStack.canUndo/canRedo` 的返回值） */
   canUndo: false,
@@ -139,17 +139,25 @@ vi.mock('bpmn-js/lib/Modeler', () => ({
       }
       if (name === 'editorActions') {
         return {
-          zoom: (level: number | 'fit-viewport') => {
-            engine.zoomed.push(level)
-            if (level === 'fit-viewport' && engine.fitThrows) {
-              throw new TypeError(
-                "Failed to execute 'scale' on 'SVGMatrix': The provided float value is non-finite.",
-              )
+          // diagram-js 15 的 EditorActions：动作 + opts（见 EngineEditorActions 注释）
+          trigger: (action: string, opts?: { value?: number | 'fit-viewport' }) => {
+            const value = opts?.value
+            if (action === 'stepZoom' && typeof value === 'number') {
+              engine.zoomed.push(value)
+              engine.scale += value
+              this.handlers.get('canvas.viewbox.changed')?.()
+              return
             }
-            if (typeof level === 'number') engine.scale += level
-            this.handlers.get('canvas.viewbox.changed')?.()
-          },
-          triggerAction: (action: string) => {
+            if (action === 'zoom' && value === 'fit-viewport') {
+              engine.zoomed.push('fit-viewport')
+              if (engine.fitThrows) {
+                throw new TypeError(
+                  "Failed to execute 'scale' on 'SVGMatrix': The provided float value is non-finite.",
+                )
+              }
+              this.handlers.get('canvas.viewbox.changed')?.()
+              return
+            }
             engine.actions.push(action)
           },
         }

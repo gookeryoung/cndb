@@ -292,10 +292,10 @@ test.describe("表列表 owner 列 + 访问级筛选器", () => {
     test.skip(ANON.includes(test.info().project.name), "anon 项目跳过")
     await start(page)
 
-    // 点击「我拥有的」筛选器
-    const seg = page.locator(".ant-segmented-item", { hasText: "我拥有的" })
+    // 点击「我拥有的」筛选器（需求 0228 C4：Segmented 改为带计数的 chips）
+    const seg = page.getByTestId("tables-access-chip-owner")
     await seg.click()
-    await expect(seg).toHaveClass(/ant-segmented-item-selected/)
+    await expect(seg).toHaveAttribute("aria-pressed", "true")
 
     // seed 所有 9 张表的 owner 都是 admin（当前用户），筛选后至少仍应显示 9 张
     await expect
