@@ -1,6 +1,6 @@
 # ADR 0227: 多 worker 并发（单例组件跨进程化）
 
-Status: Accepted
+Status: Implemented
 Date: 2026-12-07
 Related: `src/cndb/core/runtime_mode.py`、`src/cndb/core/ratelimit.py`、`src/cndb/plugins/accounts/routers/auth.py`、`src/cndb/plugins/accounts/routers/wechat.py`、`src/cndb/plugins/tables/services/importing/import_tasks.py`、`src/cndb/core/storage_refresh.py`、`src/cndb/core/fts_refresh.py`、`src/cndb/plugins/help/services/figures/store.py`、`src/cndb/core/task_runner.py`
 需求卡片: `docs/requirements/0227-multi-worker.md`（需求原文与约束编号的唯一副本）
@@ -203,9 +203,9 @@ COMMIT
 | 期 | 状态 | 代码落点 | 测试 | 提交 |
 |---|---|---|---|---|
 | P0 | 已落地 | `src/cndb/core/ratelimit_store.py`、`src/cndb/core/ratelimit.py`、`src/cndb/plugins/accounts/routers/auth.py`、`tests/conftest.py` | `tests/test_ratelimit_cross_process.py`（11 例，含 4 进程精确断言） | `110c2ea0` |
-| P1 | 已落地 | `src/cndb/core/singleton_lease.py`、`src/cndb/plugins/tables/services/importing/import_tasks.py` | `tests/test_singleton_lease.py`（16 例，含 4 进程抢同表仅 1 成功） | 待填 |
-| P2 | 已落地 | `src/cndb/core/storage_refresh.py`、`src/cndb/core/fts_refresh.py`、`src/cndb/plugins/help/services/figures/store.py` | `tests/`（全量 8825 passed）、`tests/test_singleton_lease.py` | 待填 |
-| P3 | 已落地 | `src/cndb/core/runtime_mode.py`、`src/cndb/core/system_api.py`、`src/cndb/app.py` | `tests/test_runtime_mode.py` | 待填 |
+| P1 | 已落地 | `src/cndb/core/singleton_lease.py`、`src/cndb/plugins/tables/services/importing/import_tasks.py` | `tests/test_singleton_lease.py`（16 例，含 4 进程抢同表仅 1 成功） | `94f6854f` |
+| P2 | 已落地 | `src/cndb/core/storage_refresh.py`、`src/cndb/core/fts_refresh.py`、`src/cndb/plugins/help/services/figures/store.py` | `tests/`（全量 8825 passed）、`tests/test_singleton_lease.py` | `94f6854f` |
+| P3 | 已落地 | `src/cndb/core/runtime_mode.py`、`src/cndb/core/system_api.py`、`src/cndb/app.py` | `tests/test_runtime_mode.py` | `94f6854f` |
 
 ## 交接
 
