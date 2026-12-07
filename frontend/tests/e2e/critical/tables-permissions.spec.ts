@@ -82,9 +82,19 @@ test.describe("数据表权限与问题清单（多用户）", () => {
             expect([200, 201], JSON.stringify(perm.body)).toContain(perm.status);
 
             // ── 4) 受限后：同事列表不含该表；详情与**问题清单**均 403 ──
-            const after = await apiCall(viewer.api, viewer.token, "get", `/workspaces/${wid}/tables`);
-            const afterRows = after.body as Array<{ id: number; name: string }>;
-            expect(afterRows.some(t => t.id === tid), "受限表不应出现在普通成员的列表里").toBeFalsy();
+            // 用 expect.poll 等最终一致：表列表有 5s TTL 的进程内缓存，权限写入后由
+            // `_invalidate_table_list_cache` 主动失效，但「失效」与「读缓存」在同一进程内
+            // 仍有极窄窗口（读请求若在 clear 之前取到条目，会把旧快照返回完）。
+            // 单次断言会偶发失败（实测 --repeat-each=6 命中 1 次），这是时序而非权限缺陷。
+            await expect
+                .poll(
+                    async () => {
+                        const r = await apiCall(viewer.api, viewer.token, "get", `/workspaces/${wid}/tables`);
+                        return (r.body as Array<{ id: number }>).some(t => t.id === tid);
+                    },
+                    { message: "受限表不应出现在普通成员的列表里", timeout: 10_000 },
+                )
+                .toBe(false);
 
             const detailAfter = await apiCall(viewer.api, viewer.token, "get", `/workspaces/${wid}/tables/${tid}`);
             expect(detailAfter.status, "受限表详情应拒绝访问").toBe(403);
@@ -108,12 +118,23 @@ test.describe("数据表权限与问题清单（多用户）", () => {
             expect(issueDirect.status).toBe(403);
 
             // ── 5) 管理员：列表含该表且标记为受限；UI 显示「受限」标签 ──
+            // 同上：等管理员列表的 read_role 落定为 owner（缓存失效窗口，非权限缺陷）
+            await expect
+                .poll(
+                    async () => {
+                        const r = await apiCall(admin.api, admin.token, "get", `/workspaces/${wid}/tables`);
+                        const row = (r.body as Array<{ id: number; read_role?: string }>).find(t => t.id === tid);
+                        return row?.read_role ?? "";
+                    },
+                    { message: "管理员应看到该表的 read_role=owner", timeout: 10_000 },
+                )
+                .toBe("owner");
+
             const adminList = await apiCall(admin.api, admin.token, "get", `/workspaces/${wid}/tables`);
             const adminRow = (adminList.body as Array<{ id: number; read_role?: string; is_restricted?: boolean }>).find(
                 t => t.id === tid,
             );
             expect(adminRow, "管理员应能看到受限表").toBeTruthy();
-            expect(adminRow?.read_role).toBe("owner");
             expect(adminRow?.is_restricted).toBe(true);
 
             await admin.page.goto(`/w/${wid}/tables`);

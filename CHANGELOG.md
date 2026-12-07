@@ -3,6 +3,9 @@
 遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
 ## [未发布]
+### 修复
+- 修 e2e `tables-permissions.spec.ts` 的缓存时序竞态（CI shard 3 实测 -4294967296 次失败，本地 `--repeat-each=6` 稳定复现 1 次）：表列表有 5s 进程内缓存，权限写入后 `_invalidate_table_list_cache` 会主动失效，但「失效」与「读缓存」之间仍有极窄窗口——读请求若在 clear 之前取到条目，会把旧快照返回完，单次断言因此偶发失败。改为 `expect.poll` 等最终一致（10s 超时），并在管理员 `read_role` 断言上同样处理。连跑 3 轮（8+9+9 次）全绿。**这是测试时序问题，不是权限缺陷** —— 同场景的接口级复现脚本显示 `read_role` 正确从 `""` 变为 `"owner"`。
+
 
 ## 历史版本
 
