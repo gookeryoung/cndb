@@ -109,3 +109,4 @@
 | [0224](0224-scene-load-cache.md) | 白板编辑器加载提速（`/scene/` 分层缓存 + 入口资源长缓存化） | Implemented |  | src/cndb/app.py, frontend/scene-app/vite.config.ts |
 | [0225](0225-drop-win7-compat.md) | 放弃 Win7 兼容（依赖统一抬版） | Implemented | 0225-drop-win7-compat.md | pyproject.toml, src/cndb/__init__.py |
 | [0226](0226-write-path-connection.md) | 写路径连接占用与事务语义修正 | Implemented | 0226-write-path-connection.md | src/cndb/plugins/tables/services/core/records.py, src/cndb/plugins/tables/services/core/links.py |
+| [0227](0227-multi-worker.md) | 多 worker 并发（单例组件跨进程化） | Proposed | 0227-multi-worker.md | src/cndb/core/runtime_mode.py, src/cndb/core/ratelimit.py |
