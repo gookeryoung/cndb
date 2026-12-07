@@ -121,7 +121,10 @@
 ### 线条与描边（GitHub 线型，H25）
 
 - 全站静态边界统一 **1px**：卡片 / 列表 / 表格 / 方盒 / 分割线不再使用 `1.5px` 粗描边。
-- 默认线色统一为 GitHub 中性线：浅色主题 `#6e7781`、深色主题 `#8b949e`；`--cn-border` 与 `--cn-border-soft` 同值，只有 hover / active / 聚焦使用品牌色。
+- **线色分两档**（ADR 0236 D1 / I1），只由 `theme.ts` 一处派生（I4），presets 与 `index.css` 主题块不得再手写线色：
+  - **结构档** `--cn-border`（= `--cn-border-soft`）：卡片 / 列表 / 表格 / 方盒 / 分割线。浅色 `#d1d9e0`、深色 `#30363d`；`minimal` 保留 `#d4d4d4`、`sepia` 用暖调 `#d6cfc0`、`oled` 用 `#2d333b`（三套例外均由 I3 的对比度区间倒逼）。结构档相对 `--cn-bg-container` 的对比度须落在 **1.35:1–1.6:1**（I3）。
+  - **控件档** `--cn-border-control`：按钮 / 输入 / 选择 / 日期 / 数字 / 搜索。浅色 `#6e7781`、深色 `#8b949e`。
+  - 只有 hover / active / 聚焦使用品牌色；禁止出现第三档手写线色。
 - 按钮：默认 1px 次级线；hover 加深一级；primary 品牌色 1px；text / link 无框；静态按钮不投影。
 - 输入 / 选择 / 日期 / 数字 / 搜索框：1px 次级线；聚焦只保留 1px 品牌色线 + 1px ring，不叠厚光晕。
 - 表格 / 卡片 / 方盒：用细描边表达边界，不靠重投影；Modal / Drawer / Popover / Dropdown 保留轻投影但描边收细。
