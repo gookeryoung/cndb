@@ -59,8 +59,10 @@
 | # | 约束 | 校验 | 来源 |
 |---|---|---|---|
 | H24 | 列表 / 菜单 / 下拉 / 表格选中项必须使用 `--cn-bg-selected`（一级流程可 `--cn-bg-selected-strong`）；相对 `--cn-bg-container` 的 WCAG 对比度普通 ≥1.35:1、强选中 ≥1.5:1，且强选中不得低于普通；禁止回退到 `--cn-bg-subtle` 或手写低比例 `color-mix` | `make frontend-coverage` | 全局 |
-| H25 | 界面线条统一 GitHub 式 1px 中性线：静态边界（卡片 / 列表 / 表格 / 方盒 / 分割线 / 按钮 / 输入 / 选择 / 日期 / 数字 / 搜索）默认 1px，线色只用 `--cn-border`（浅色 `#6e7781` / 深色 `#8b949e`），`--cn-border-soft` 同值；hover / active / focus 才可用品牌色；禁止 1.5px 静态粗描边与静态重投影（状态指示条 / focus ring / 浮层轻投影等非静态边界可例外） | `make frontend-coverage` | 全局 |
+| H25 | 界面线条统一 1px，线色只允许**两档**且只由 `theme.ts` 一处派生：结构档 `--cn-border`（= `--cn-border-soft`，卡片 / 列表 / 表格 / 方盒 / 分割线）与控件档 `--cn-border-control`（按钮 / 输入 / 选择 / 日期 / 数字 / 搜索），取值浅色 `#d1d9e0` / `#6e7781`、深色 `#30363d` / `#8b949e`（`minimal` 结构档 `#d4d4d4`），presets 与 `index.css` 主题块不得再手写线色；结构档相对 `--cn-bg-container` 对比度须落在 1.35:1–1.6:1；hover / active / focus 才可用品牌色；禁止 1.5px 静态粗描边与静态重投影（状态指示条 / focus ring / 浮层轻投影等非静态边界可例外） | `make frontend-coverage` | ADR 0236 I1 |
 | H29 | 样式只从设计标尺与主题 token 取值：CSS 间距 / 字号 / 圆角不写裸数值（例外 `0` / `auto` / `1px` / `50%`），新增档位先加进 `tokens.ts` 与 `:root`；字号用 `var(--cn-text-*)`、字重用 `var(--cn-weight-*)`、颜色只用 `var(--cn-*)`；字体只经 npm `@fontsource` 导入 latin 子集，不引 CDN、不保留 `public/fonts` | `make frontend-coverage` | 全局 |
+| H102 | 主题主色作为背景时必须可读：主色底与该主题规定前景色（`SEGMENTED_ON_PRIMARY` / 按钮文字）的 WCAG 对比度 ≥ 4.5:1（13px 正文口径）；新增主题自动纳入单测；不达标只能把主色加深一档，不得靠改前景色规避 | `make frontend-coverage` | ADR 0236 I2 |
+| H103 | `Layout` 子区域底色 / 前景取主题色板：折叠条 `triggerBg` 必须等于该主题 `siderBg`、`triggerColor` 取该主题文本色，禁止落回 antd 默认色板（默认 `#002140` 与 10 套主题全不匹配） | `make frontend-coverage` | ADR 0236 I5 |
 | H30 | 页面根容器用 `.cn-page`、空态 / 加载态用 `.cn-state`；断点只允许 `767.98px` / `575.98px`；不新增 `[style*="..."]` 兜底；代码高亮颜色只走 `--cn-code-*`，新增语言只加词法配置 | `make frontend-coverage` | 全局 |
 | H31 | 首屏 / 受控 chunk 禁止静态引入重型依赖（echarts / jspdf / html2canvas-pro 等）与按需弹层（Dialog / Modal / Drawer / Manager / Editor），必须 lazy 到按需 chunk | `make frontend-static` | 全局 |
 | H32 | `bundle-budget` 基线 / 上限只能经脚本调整：必须带 `--reason`，`--set-budget` 必须 `--only`，禁止手改 JSON；单次基线上调 >10% 须在 PR 说明 | `frontend/scripts/bundle-budget.mjs` | 全局 |
