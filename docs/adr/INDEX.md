@@ -110,6 +110,6 @@
 | [0225](0225-drop-win7-compat.md) | 放弃 Win7 兼容（依赖统一抬版） | Implemented | 0225-drop-win7-compat.md | pyproject.toml, src/cndb/__init__.py |
 | [0226](0226-write-path-connection.md) | 写路径连接占用与事务语义修正 | Implemented | 0226-write-path-connection.md | src/cndb/plugins/tables/services/core/records.py, src/cndb/plugins/tables/services/core/links.py |
 | [0227](0227-multi-worker.md) | 多 worker 并发（单例组件跨进程化） | Implemented | 0227-multi-worker.md | src/cndb/core/runtime_mode.py, src/cndb/core/ratelimit.py |
-| [0229](0229-review-dispatch-and-inbox.md) | 维护任务的分发与审查（待办收件箱 + 显式指派 + 审查留痕） | Proposed | 0229-review-dispatch-and-inbox.md | src/cndb/plugins/workspaces/services/home_summary.py, src/cndb/plugins/workspaces/routers/home.py |
-| [0230](0230-bpmn-canvas-controls.md) | 流程图画布功能按钮（历史 / 缩放 / 自动排布 / 对齐分布） | Proposed | 0230-bpmn-canvas-controls.md | frontend/src/pages/documents/bpmn/BpmnEditor.tsx, frontend/src/pages/documents/bpmn/BpmnEditor.css |
-| [0231](0231-doc-quality-gates.md) | 文档质量门禁（doc-lint） | Proposed | 0231-doc-quality-gates.md | scripts/gates.py, .github/workflows/ci.yml |
+| [0229](0229-review-dispatch-and-inbox.md) | 维护任务的分发与审查（待办收件箱 + 显式指派 + 审查留痕） | Accepted | 0229-review-dispatch-and-inbox.md | src/cndb/plugins/workspaces/services/home_summary.py, src/cndb/plugins/workspaces/routers/home.py |
+| [0230](0230-bpmn-canvas-controls.md) | 流程图画布功能按钮（历史 / 缩放 / 自动排布 / 对齐分布） | Accepted | 0230-bpmn-canvas-controls.md | frontend/src/pages/documents/bpmn/BpmnEditor.tsx, frontend/src/pages/documents/bpmn/BpmnEditor.css |
+| [0231](0231-doc-quality-gates.md) | 文档质量门禁（doc-lint） | Accepted | 0231-doc-quality-gates.md | scripts/gates.py, .github/workflows/ci.yml |

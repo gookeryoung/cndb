@@ -1,6 +1,6 @@
 # ADR 0230: 流程图画布功能按钮（历史 / 缩放 / 自动排布 / 对齐分布）
 
-Status: Proposed（待评审）
+Status: Accepted（已评审）
 Date: 2026-12-07
 Related: `frontend/src/pages/documents/bpmn/BpmnEditor.tsx`、`frontend/src/pages/documents/bpmn/BpmnEditor.css`、`frontend/src/pages/documents/bpmn/BpmnViewer.tsx`、`frontend/src/pages/documents/bpmn/BpmnViewer.css`、`frontend/src/pages/documents/bpmn/bpmnDocument.ts`、`frontend/src/pages/help/content/tutorials/documents.tsx`、`frontend/package.json`、`frontend/scripts/bundle-budget.json`、`THIRD_PARTY_NOTICES.md`、`docs/adr/0212-formal-diagrams.md`、`docs/requirements/0228-tables-linkgraph-ui.md`
 新增（本期创建）：`frontend/src/pages/documents/bpmn/bpmnAutoLayout.ts`、`frontend/src/pages/documents/bpmn/CanvasControls.tsx`
@@ -50,6 +50,8 @@ Related: `frontend/src/pages/documents/bpmn/BpmnEditor.tsx`、`frontend/src/page
 - **I3 布局可回滚**：任何会重写 DI 坐标的操作必须可一次性回滚到操作前正文；不允许「排完觉得不对只能关页面」。
 - **I4 破坏性操作有守卫**：多池 / 无元素 / 不满足选中数时不执行，且用 disabled + tooltip 说明原因，而不是静默失败或静默产出错图。
 - **I5 体积与兼容不回归**：新依赖只在编辑器 chunk 内、通过 Chrome 81 与独立预算条目（H31 / H32）。
+
+> I1–I5 已登记入 [CONSTRAINTS.md](../CONSTRAINTS.md)：**H92–H96**（来源写 `ADR 0230 I#`，人工确认 2026-12-07）。本 ADR 作废删除前先迁移这 5 条。
 
 ## Decision
 

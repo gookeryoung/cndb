@@ -1,6 +1,6 @@
 # ADR 0229: 维护任务的分发与审查（待办收件箱 + 显式指派 + 审查留痕）
 
-Status: Proposed（待评审）
+Status: Accepted（已评审）
 Date: 2026-12-07
 Related: `src/cndb/plugins/workspaces/services/home_summary.py`、`src/cndb/plugins/workspaces/routers/home.py`、`src/cndb/plugins/change_requests/models.py`、`src/cndb/plugins/change_requests/services.py`、`src/cndb/plugins/change_requests/routers/change_requests.py`、`src/cndb/plugins/change_requests/schemas.py`、`src/cndb/plugins/documents/models.py`、`src/cndb/plugins/documents/services/change_requests.py`、`src/cndb/plugins/tables/services/core/access.py`、`src/cndb/core/events.py`、`src/cndb/cli/ops/tasks/tick.py`、`src/cndb/plugins/workspaces/services/backup_io.py`、`frontend/src/pages/changeRequests/ChangeRequestsPage.tsx`、`frontend/src/pages/documents/DocumentChangeRequestsDrawer.tsx`、`frontend/src/components/HomeNav.tsx`、`frontend/src/App.tsx`
 新增（本期创建）：`src/cndb/plugins/workspaces/services/inbox.py`、`src/cndb/plugins/workspaces/routers/inbox.py`、`frontend/src/pages/inbox/`、`frontend/src/api/inbox.ts`
@@ -57,7 +57,7 @@ Related: `src/cndb/plugins/workspaces/services/home_summary.py`、`src/cndb/plug
 - **I4 收件箱同权不外泄**：条目集合恒等于「该用户在既有判定下本来就能处理的对象」；不可读工作区 / 表 / 文档不出现（不返回 0 计数占位）；载荷不含字段名与行值。
 - **I5 复审不阻断**：`review_cycle_days` 只影响收件箱「待复审」条目，不参与任何读写 / 发布 / 可见性判定。
 
-> I1–I5 须在 `Proposed → Accepted` 前登记入 [CONSTRAINTS.md](../CONSTRAINTS.md)（H27，ADR 0119），来源写 `ADR 0229 I#`；本 ADR 作废删除前先迁移。
+> I1–I5 已登记入 [CONSTRAINTS.md](../CONSTRAINTS.md)：**H87–H91**（来源写 `ADR 0229 I#`，人工确认 2026-12-07）。本 ADR 作废删除前先迁移这 5 条。
 
 ## Decision
 

@@ -24,6 +24,11 @@
 | H8 | ADR 被替代 / 需求作废即**直接删除**文件、索引行与全仓引用（代码注释 / 测试 / CSS / 文档），不留 Superseded / Deprecated，编号不复用；删除前先迁移仍在生效的 H 条目 / 不变量 | `make adr-check` | 全局 |
 | H26 | 需求原文与约束编号 C1..Cn 的唯一副本在需求卡片 `docs/requirements/NNNN-*.md`，ADR 只引用不复制；需求澄清 / 变更先改卡片再同步 ADR。已落地且无 ADR / 无代码 / 无其它卡片引用的 S0/S1 卡片在收尾后删除（追溯走 git log），不留长期档案 | 人工:需求确认 | 全局 |
 | H27 | 跨需求长期生效的 ADR 不变量（I#）须在 `Proposed → Accepted` 前登记入台账，来源写 `ADR NNNN I#`；ADR 删除前先迁移 | 人工:方案评审 | 全局 |
+| H87 | 审批不可自审：修改申请审批（merge / 通过）时提交人不得操作自己的申请，命中 403 `self_review_forbidden` 且不落库；提交人自关（close）不受此限 | `make test` | ADR 0229 I1 |
+| H88 | 无孤儿申请：任一 `open` 修改申请在创建时刻必须存在至少一个「可审批且非提交人」用户，否则 400 `no_eligible_reviewer` 拒绝创建 | `make test` | ADR 0229 I2 |
+| H89 | 审批留痕统一：提交 / 指派 / 改派 / merge / close / reopen 六个动作在 `core_event` 各留一条（`actor` + `target` + `summary`），事件写入失败不得影响业务结果 | `make test` | ADR 0229 I3 |
+| H90 | 收件箱同权不外泄：收件箱条目集合恒等于该用户在既有判定下本来就能处理的对象；不可读工作区 / 表 / 文档不出现（不返回 0 计数占位）；载荷不含字段名与行值 | `make test` | ADR 0229 I4 |
+| H91 | 复审不阻断：`review_cycle_days` 只影响收件箱「待复审」条目，不参与任何读写 / 发布 / 可见性判定 | `make test` | ADR 0229 I5 |
 
 ## 覆盖率与测试
 
@@ -72,6 +77,16 @@
 | H84 | 写闸跨进程互斥：同一 `table_id` 任一时刻只允许一个导入持闸，必须带可过期租约（进程被强杀后能被接管，否则该表永久不可导入）；释放须按 owner 删除，避免误删他人租约 | `make test` | ADR 0227 I2 |
 | H85 | 后台任务跨进程去重：同一轮定时刷新在 N 个 worker 中只执行一次；拿不到租约的 worker 跳过本轮而非退出 | `make test` | ADR 0227 I3 |
 | H86 | 降级必须如实标注：多 worker 下允许「各持一份」的组件（缓存、慢查询聚合）不得伪装成已共享；`/api/health/ready` 的 `degraded_components` 在该场景下不得为空 | `make test` | ADR 0227 I4 |
+| H92 | 单一缩放源：一个画布只有一个缩放真相（引擎 `canvas.viewbox().scale`），任何按钮 / CSS / 滚动都只读它，禁止出现第二套倍率 | `make frontend-coverage` | ADR 0230 I1 |
+| H93 | 历史真相来自引擎：撤销 / 重做的可用态与执行只经引擎 `commandStack`，前端不得缓存自己的撤销栈 | `make frontend-coverage` | ADR 0230 I2 |
+| H94 | 布局可回滚：任何重写 DI 坐标的操作必须能一次性回滚到操作前正文，不允许「排完觉得不对只能关页面」 | `make frontend-coverage` | ADR 0230 I3 |
+| H95 | 破坏性操作有守卫：多池 / 无元素 / 不满足选中数时不得执行，须 disabled + tooltip 说明原因，禁止静默失败或静默产出错图 | `make frontend-coverage` | ADR 0230 I4 |
+| H96 | 体积与兼容不回归：新增前端依赖只允许在编辑器 chunk 内动态加载，须通过 Chrome 81 兼容门禁并单列 bundle budget 条目 | `frontend/scripts/bundle-budget.mjs` | ADR 0230 I5 |
+| H97 | 文档质量判定单一实现：文档质量规则只存在于 `scripts/check_docs_quality.py`，`gates.py` / prek / CI 只调用不复制；规则增删只改一处 | `make check-docs` | ADR 0231 I1 |
+| H98 | 文档门禁只报不改：门禁不得自动改写文档内容（不提供 `--fix`），漂移只报给人 / Agent 显式处理 | `make check-docs` | ADR 0231 I2 |
+| H99 | 历史快照只读：`docs/releases/**` 不参与任何文档质量判定；`docs/adr/**`、`docs/requirements/**` 不参与链接 / 空白 / 死引用判定，不得为变绿改写历史归档 | `make check-docs` | ADR 0231 I3 |
+| H100 | 文档体积预算只降不升：上限只允许通过修改 ADR 0231 调整，不得在脚本内静默放宽；超限处理顺序固定为「拆文件 → 再谈上限」 | `make check-docs` | ADR 0231 I4 |
+| H101 | 文档免检白名单必须带理由：任何免检路径 / 文件条目必须携带非空理由字符串，空理由即判定失败 | `make check-docs` | ADR 0231 I5 |
 
 ## 权限与安全
 

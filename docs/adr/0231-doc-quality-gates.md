@@ -1,6 +1,6 @@
 # ADR 0231: 文档质量门禁（doc-lint）
 
-Status: Proposed（待评审）
+Status: Accepted（已评审）
 Date: 2026-12-07
 Related: `scripts/gates.py`、`Makefile`、`.github/workflows/ci.yml`、`.pre-commit-config.yaml`、`.agents/README.md`、`docs/CONSTRAINTS.md`、`docs/requirements/0231-doc-quality-gates.md`
 需求卡片: `docs/requirements/0231-doc-quality-gates.md`（需求原文与约束编号的唯一副本）
@@ -50,7 +50,7 @@ Related: `scripts/gates.py`、`Makefile`、`.github/workflows/ci.yml`、`.pre-co
 - **I4 预算只降不升**：体积上限只允许通过修改本 ADR 调整，不允许在脚本里静默放宽；超限的处理顺序固定为「拆文件 → 再谈上限」。
 - **I5 白名单必须带理由**：任何免检路径 / 文件条目必须携带非空理由字符串，空理由即判定失败。
 
-> I1–I5 是跨需求长期生效的门禁口径，按 H27 应在 `Proposed → Accepted` 前登记入 [CONSTRAINTS.md](../CONSTRAINTS.md)（来源写 `ADR 0231 I#`）。候选 H 条目（人工确认后才写）：**「文档质量判定单一实现 + 只报不改 + 历史快照只读，由 `make check-docs` 校验」**。本 ADR 不自行为之。
+> I1–I5 已登记入 [CONSTRAINTS.md](../CONSTRAINTS.md)：**H97–H101**（来源写 `ADR 0231 I#`，人工确认 2026-12-07）。本 ADR 作废删除前先迁移这 5 条。
 
 ## Decision
 
