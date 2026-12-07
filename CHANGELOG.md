@@ -3,6 +3,9 @@
 遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
 ## [未发布]
+### 文档
+- **【文档】建立 0229 维护任务的分发与审查（需求卡片 + ADR Proposed，S2）**：把「谁能审」补成「谁该审、审没审、何时必须审」——跨工作区待办收件箱明细 `GET /api/v1/inbox`（与 `/home/summary` 共用 `collect_pending` 单一口径）、修改申请可空 `assignee_id` / `priority` / `due_at`（NULL 回退派生责任人）、不可自审 403 与无可审者拒绝创建、六个审批动作写 `core_event`、文档 `maintainer_id` / `review_cycle_days` 与待复审队列；不做站内通知表、不改状态机、不引第二判定源。
+
 ### 变更
 - **【前端】数据表与关联图互给出口（需求 0228 C17，P2 收尾）**：数据表行 / 卡片菜单新增「查看关联关系」跳 `/tables/graph?focus=<tid>`；关联图 Inspector 新增「在数据列表中查看」跳 `/tables#table-<tid>`，列表页据 hash 高亮目标行 2s 并滚进视口。
 - **【前端】数据表目录 / 关联图 P1（需求 0228 C4–C7 / C12–C14）**：数据表页访问级别改带计数的 chips（与全部工作区同款）+ 新增表名 / 描述搜索与「清除筛选」出口；拥有者与我的角色合并为一列、记录·字段·成员合成「结构」等宽列（`TABLE_SCROLL_X` 1170 → 1072）；裸色 `#3b82f6` / 三色 Tag 全部换 token；关联图图例改可收起、Inspector 去掉内层 `max-height` 双滚动（260 → 280px）、概览排行行上提为全局 `.cn-stat-list-*` 原语（知识图谱同步迁用）。

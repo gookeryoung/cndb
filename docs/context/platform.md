@@ -3,11 +3,13 @@
 > 本文件由 `make context-split` 从 [CONTEXT.md](../../CONTEXT.md) 生成，**勿手改**；术语的唯一来源仍是 CONTEXT.md（AGENTS §1 单一来源）。
 > 全量术语表见 [CONTEXT.md](../../CONTEXT.md)；域划分见 [README.md](README.md)。
 
-共 13 条。表格列与 CONTEXT.md 一致（Term / Meaning / Notes）。
+共 15 条。表格列与 CONTEXT.md 一致（Term / Meaning / Notes）。
 
 | Term | Meaning | Notes |
 |---|---|---|
 | 晶格协同（品牌名） | 项目中文名「晶格协同」（简称「晶格」，正文比喻用法除外），英文标识沿用 CNDB（cndb）；LOGO 为六边形晶格徽标（蓝→青渐变六边形 + 三向晶格网格 + 发光中心节点） | 前端 `BrandMark` 组件与 `frontend/public/favicon.svg` 同源设计；展示于顶栏（`MainLayout`）、登录 / 注册页与「关于系统」（`APP_NAME`）；页面标题与品牌字均用「晶格协同」 |
+| 待办收件箱（Inbox） | 跨工作区的「待我处理」**明细**入口：`GET /api/v1/inbox`（跨工作区）与 `GET /{wid}/inbox`（工作区级），每行一条可处理对象（表修改申请 / 文档修改申请 / 问题 / 链接审批 / 待复审文档），带归属理由与等待时长；主页 `/home/summary` 仍是纯计数，两者共用同一查询入口（`collect_pending`），数字必须逐条相等 | 见 ADR 0229；载荷只含 `kind / workspace_id / table_id / target_id / title / status / stale / assignee_id / priority / due_at / age_hours / reasons[]`，**不含字段名与行值**（H17 / H53）；逐工作区复用既有判定（`resolve_capabilities` / `readable_tables` / 文档可见性），不可读工作区整块不出现；20s 缓存 + 单工作区失败置 `partial`（同 ADR 0160 范式） |
+| 审查指派（Review Assignment） | 修改申请（表 / 文档）的责任人字段 `assignee_id`（可空）+ `priority` / `due_at`：NULL = 未指派，回退**派生责任人**（表 `owner_id` → 表内字段 `owner_id` → 工作区 owner；文档 `created_by_id` → 工作区 owner）；指派目标必须 ∈ `assignable_users()`，否则 400 | 见 ADR 0229；**不可自审**（`merge` 时提交人 = 操作人 → 403 `self_review_forbidden`，`close` 仍允许提交人自关）；无可审者时创建申请直接 400 `no_eligible_reviewer`；指派 / 改派写 `core_event`；`due_at` 只做展示与超期摘要，不阻断审批 |
 | 典型示例（Recommend Example） | 基于当前表字段动态生成的整套分析配置（分类对比 / 数值分布 / 占比构成 / 时间趋势 / 比率分析 / 数据概览），一键应用到编辑态 | 随推荐接口返回；每个示例的公式、图表、汇总均可直接通过模板配置校验并落库；按字段名识别数据源场景追加领域示例——同表有最高/最低气温 → `weather_range` 昼夜温差（窗口公式带分区/排序），通用表不受影响 |
 | 认证页静态晶格背景（AuthBackground） | `/login`、`/register` 的 Canvas 2D 背景层：JS 挂载时一次绘制尖顶六边形晶格（桌面 46px / 移动 34px，奇数行错开半个步长，每 3 行 / 3 列放青紫交替结点），之后固定常驻、不跑动画；页面舞台固定近黑 + 青紫双色光晕 + ink 网格（`--cn-auth-*` token），不随主题变化 | 见 ADR 0016；登录卡片仍跟随 10 套主题；无 rAF / 可见性 / 指针监听，仅 resize 150ms 节流后重绘，桌面 DPR ≤ 2 / 移动 ≤ 1.5；无 Canvas / token 缺失时回落 `.auth-shell` 固定深色 CSS 背景 |
 | 大模型连接（LLM 连接配置） | **个人级**唯一配置：`base_url` / `model` / `api_key`（Fernet 密文、只写不回显）/ 可选 `system_prompt` 覆盖，一名用户一条，任务不再逐条填连接参数；入口在「个人设置 → 大模型」页签 | 见 ADR 0019 / ADR 0020 P0；平台插件 `src/cndb/plugins/llm/` 的表 `llm_user_config`（`user_id` 唯一；迁移 `7b8c9d0e1f2a` 把 `datasource_user_llm_config` 全量搬入后删旧表，`down_revision = 6a7b8c9d0e1f`），端点 `GET|PUT /api/v1/llm/config` 与 `POST /api/v1/llm/config/test`（登录即可，无需工作区权限；GET 返回 `configured / has_api_key / default_system_prompt`，测试可用未保存的地址 / 模型 / Key 且不落库）；默认 `https://api.deepseek.com` / `deepseek-chat`；任务保存只校验、运行 / 预览按当前用户或 `job.created_by` 解析个人配置（不把默认值写回 `request_spec`），任务高级设置里的显式 url/model/system 优先；API Key / 个人地址 / 模型不随工作区备份导出（备份 v7 不含个人配置），数据源页不再提供工作区级连接入口 |

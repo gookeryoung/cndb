@@ -3,10 +3,11 @@
 > 本文件由 `make context-split` 从 [CONTEXT.md](../../CONTEXT.md) 生成，**勿手改**；术语的唯一来源仍是 CONTEXT.md（AGENTS §1 单一来源）。
 > 全量术语表见 [CONTEXT.md](../../CONTEXT.md)；域划分见 [README.md](README.md)。
 
-共 36 条。表格列与 CONTEXT.md 一致（Term / Meaning / Notes）。
+共 37 条。表格列与 CONTEXT.md 一致（Term / Meaning / Notes）。
 
 | Term | Meaning | Notes |
 |---|---|---|
+| 文档维护责任人（Maintainer） | 文档级的「谁负责维护」：`Document.maintainer_id`（可空，NULL → `created_by_id` → 工作区 owner）+ `review_cycle_days`（可空 = 不参与复审）+ `last_reviewed_at` | 见 ADR 0229；复审只产出收件箱 `doc_review_due` 条目，**不阻断编辑 / 发布 / 可见性**（I5）；`review_cycle_days IS NULL` 的文档永不进该队列；`POST /{wid}/documents/{doc_id}/mark-reviewed` 写 `last_reviewed_at` |
 | 文档种子 | `examples/datasets/<工作区>/documents/` 目录树：子目录 → 文档文件夹节点、`*.md` → Markdown 文档；文件头 `---` 元数据块声明 status/tags/author/summary，seed 入库前剥离 | 仅含 documents/ 的工作区注入典型文档，无 documents/ 的工作区不生成 |
 | Word 原件族（`word`）与 Office 在线预览 | `.docx` 导入时可选择「Word 原样存档」：原件入库、`content_type=word`（原件族只读），阅读器内在线预览；Excel（`.xlsx`）原件无论导入模式都在阅读器内预览为表格 | 见 ADR 0087：导入参数 `docx_mode ∈ {convert（默认，转 Markdown）, archive}`；格式 / 只读标识收在文档页顶栏右侧动作区（徽标后紧跟信息图标，点击显示大小 / MIME 等原件信息），PPTX 放映入口同在该动作区（主按钮、加宽），预览区不重复；预览端点 `GET /{wid}/documents/{doc_id}/asset/preview` 支持 `mhtml / xlsx / word`，由 `documents/services/preview/office.py`（openpyxl / python-docx）生成自包含 HTML，Excel / Word 预览改为 Shadow DOM 内联渲染（样式隔离、正文区单滚动条、颜色跟随 `--cn-*` 主题变量），MHTML 仍走 `sandbox` 禁脚本 iframe；旧版 `.xls` / `.doc` 与损坏 / 加密原件回落下载卡；渲染有行列 / 单元格 / 图片 / 输出体积上限（超限截断提示）；Excel 多工作表按标签页分页（胶囊式标签、纯 CSS 切换，禁脚本沙箱内可用；单表不出标签条），表格带行列号（列 A/B/C… 顶部吸附、行号取原件真实行号并左侧吸附），预览页铺满 iframe 高度（标签条固定、面板内滚动，无底部大留白）；`.pptx` 的预览见下方「PPTX 服务端 PDF 衍生预览」 |
 | PPTX 服务端 PDF 衍生预览（pptx-pdf） | PPTX 阅读时先出客户端逐页渲染，后台经独立 `pdf-worker` 转出 PDF 衍生件，就绪后原位切换为 PDF iframe；未启用 / 失败 / 超限 / 队列满时静默保留客户端预览与下载 | 见 ADR 0129；`PPTX_PDF_CONVERTER_URL` 为空即关闭，桌面端 / 未部署 worker 自动降级；衍生件位于 `CACHE_DIR/document-pdf/lo-1/<workspace_id>/<asset_file_key>.pdf`，是**可丢弃缓存**：不计配额、不进备份、不参与内容差异，覆盖导入 / 彻底删除同步失效；worker 仅内网、非 root、只读根、单并发、独立 profile（宏安全级别 3），API 镜像不装 LibreOffice；端点 `GET\|POST /{wid}/documents/{doc_id}/asset/pdf`（200 / 202 / 409 / 413 / 422 / 503），权限同 `/asset`；旧版 `.ppt` 不转换；补扫默认 6 小时一轮、启动延迟 5 分钟，按 TTL 30 天 / 全局 2GB 清理 |

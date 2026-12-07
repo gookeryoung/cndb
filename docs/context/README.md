@@ -12,8 +12,8 @@
 | pipeline | 6 | [pipeline.md](pipeline.md) |
 | analytics | 22 | [analytics.md](analytics.md) |
 | accounts | 2 | [accounts.md](accounts.md) |
-| documents | 36 | [documents.md](documents.md) |
+| documents | 37 | [documents.md](documents.md) |
 | tables-data | 16 | [tables-data.md](tables-data.md) |
 | workspace-team | 16 | [workspace-team.md](workspace-team.md) |
-| platform | 13 | [platform.md](platform.md) |
-| **合计** | **115** | [../../CONTEXT.md](../../CONTEXT.md) |
+| platform | 15 | [platform.md](platform.md) |
+| **合计** | **118** | [../../CONTEXT.md](../../CONTEXT.md) |
