@@ -115,3 +115,8 @@ pytest-of-*
 
 # 设计 / 脚本临时草稿（`.cnmd` 试验件、一次性校验脚本；正式示例走 examples/datasets/*/designs/）
 .design-scratch/
+
+# 一次性调试脚本（截图 / 手工验证）：曾让 `make check-fast` 因 no-undef 直接红。
+# 正式脚本放 scripts/ 或 frontend/scripts/ 并进 lint 范围。
+/frontend/shot*.mjs
+/frontend/tmp-*.mjs

@@ -64,10 +64,20 @@ def _read_stdin() -> str:
 
 
 def _normalise(entry: str) -> str:
-    """Collapse to one line; strip a leading ``- `` the caller may or may not have written."""
+    """Collapse to one line; strip a leading ``- `` the caller may or may not have written.
+
+    Rejects input that already contains **more than one** bullet. Before this check the
+    function silently joined them with a space, which produced a single malformed line
+    (two entries glued together, one of them stale) — that happened for real on
+    2026-12-07 and had to be untangled by hand. Callers that genuinely want two entries
+    must call twice; guessing is worse than failing.
+    """
     lines = [line.strip() for line in entry.strip().splitlines() if line.strip()]
     if not lines:
         raise ValueError("entry is empty")
+    bullets = [line for line in lines if line.startswith("- ")]
+    if len(bullets) > 1:
+        raise ValueError(f"got {len(bullets)} entries; pass exactly one (call the tool once per entry)")
     joined = " ".join(lines)
     if not joined.startswith("- "):
         joined = f"- {joined}"

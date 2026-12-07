@@ -64,7 +64,7 @@
 | # | 需求句（原文片段） | 可实施约束 | 涉及模块 | 验收方式 |
 |---|---|---|---|---|
 | C1 | 「入口过多」 | `DOCUMENT_SUBPAGES` 的 4 个模板页签**合并为 1 个**：`{ key: 'templates', label: '文档模板', icon: <SnippetsOutlined />, to: 'templates' }`；删除 `content-templates` / `bpmn-templates` / `scene-templates` 三项。位置保持在「质量检查」之后、「附件」之前 | `frontend/src/layouts/MainLayout.tsx:99-106` | 前端单测：`document-tab-templates` 存在；`document-tab-content-templates` / `-bpmn-templates` / `-scene-templates` 均不存在 |
-| C2 | 「入口过多」 | 页签激活态改为**模板页整体高亮**：进入 `/w/:wid/documents/templates` 且**任意** `?kind=` 时 `activeDocumentTab === 'templates'`。删除 `:604-607` 那段把 `kind` 映射成三个不同 tab key 的三元；`/documents/content-templates` 旧路径仍能命中 `templates` 高亮（该路由在 `App.tsx:205` 重定向到 `?kind=content`，重定向后自然命中） | `frontend/src/layouts/MainLayout.tsx:601-617` | 前端单测：4 个 `kind` 值下页签激活态均为 `templates`；`MainLayout.test.tsx` 现有 5 处模板断言按 C12 改写后全绿 |
+| C2 | 「入口过多」 | 页签激活态改为**模板页整体高亮**：进入 `/w/:wid/documents/templates` 且**任意** `?kind=` 时 `activeDocumentTab === 'templates'`。删除 `:604-607` 那段把 `kind` 映射成三个不同 tab key 的三元；`/documents/content-templates` 旧路径仍能命中 `templates` 高亮（该路由在 `App.tsx:205` 重定向到 `?kind=content`，重定向后自然命中） | `frontend/src/layouts/MainLayout.tsx:601-617` | 前端单测：4 个 `kind` 值下页签激活态均为 `templates`；`MainLayout.test.tsx` 现有模板断言按 C10 改写后全绿 |
 | C3 | 「整合」 | `DocumentTemplatesPage.tsx` 增加**页内分区器**：4 个分区（内容模板 / 导出模板 / 流程图模板 / 白板模板），`kind` 仍是唯一分区来源（`?kind=` 深链与 e2e 全保留）。分区器用与全站一致的分区原语（优先 `Segmented`，见 Q2）；两个只读分区（bpmn / scene）标签后加「内置」弱化徽标，明确不可编辑 | `frontend/src/pages/documents/DocumentTemplatesPage.tsx` | 前端单测：4 个分区可切换、URL 随之变化、深链直达对应 Panel；只读分区有「内置」标识 |
 | C4 | 「整合」 | **反转 ADR 0177 D4**：原文「分区开关就是文档区页签本身，页内不再放 Segmented（避免两套开关）」→ 改为「导航层只留 1 个页签，分区开关下沉到页内」。反转理由与代价（「两套开关」风险如何消解）写进卡片 Q1 与实现注释，**不得悄悄改** | `docs/adr/0177-document-template-integration.md` D4 条目、`DocumentTemplatesPage.tsx` 头注释 | 需求方确认（Q1）；实现注释显式引用本卡编号 |
 | C5 | 「入口过多」 | `DocumentsPage.tsx` 的「新建」下拉重组为 **3 项 + 1 子菜单**：`新建文档` / `新建白板` / `新建流程图（BPMN）` / `─────` / `从模板新建 ▸`（子项：文档 / 白板 / 流程图）。删除现有 6 项平铺里的 `从模板新建文档`、`从模板新建流程图`、`从模板新建白板` 三个顶层项 | `frontend/src/pages/documents/DocumentsPage.tsx:1519-1548` | 前端单测：顶层菜单项恰为 4 个（含子菜单）；子菜单 3 项分别落到既有行为（文档 → 模板选择弹层；流程图/白板 → `templates?kind=`） |
@@ -72,6 +72,7 @@
 | C7 | 边界（不做） | 不做：合并两类模板表 / 合并后端路由 / 改 `?kind=` 语义 / 动图表·看板·分析·数据源的域内模板入口 / 新增模板市场 / 改权限 / 迁移数据 / 动备份 / 动 `GET /inbox`。**不删任何 Panel 组件** | — | 需求方确认（C7 全项为「不做」） |
 | C8 | 边界（不做） | 不动 `maintainer_id` / `review_cycle_days` 等 ADR 0229 字段，不动 ADR 0231 doc-lint 规则，不动 ADR 0230 BPMN 控制簇；本卡与这三份 ADR 无耦合 | — | `make check-fast` 的 governance 步骤不新增告警 |
 | C9 | 「整合」 | 帮助教程与术语同步：`frontend/src/pages/help/content/tutorials/documents.tsx` 内文案「文档区『内容模板』页」改为「文档区『文档模板』页 →『内容模板』分区」；若 `CONTEXT.md` 有「内容模板 / 导出模板」页签口径描述一并同步（L0 改动走 `make check-docs`） | `help/content/tutorials/documents.tsx`、`CONTEXT.md`（如涉及） | `make check-docs` 通过；`rg -n "内容模板.*页签" frontend/src` 为 0 |
+| C10 | （测试约束） | 既有断言**改口径而非放宽**：`MainLayout.test.tsx` 的 7 处 `document-tab-<kind>-templates` 断言改为「单个 `document-tab-templates` 存在 + 另三个不存在 + `it.each` 覆盖 4 个 `kind` 均高亮」；`DocumentTemplatesPage.test.tsx` 因 `document-templates-page` 从「导出分区专属」变成「恒定外层容器」而重写为按 Panel testid 断言；`DocumentsPageContentTemplate.test.tsx` 改为两级菜单操作。**不得删除用例、不得只断言 `toBeVisible` 而不验 URL** | `MainLayout.test.tsx`、`DocumentTemplatesPage.test.tsx`、`DocumentsPageContentTemplate.test.tsx` | 三个文件全绿；用例总数不减（净 +4） |
 
 ## 现状影响面（已核实，`file:line` 以本卡提交时 `main` 为准）
 
@@ -83,7 +84,7 @@
 | 4 | 「新建」下拉 6 项，其中「新建 X」与「从模板新建 X」重复表达同一动作 | `DocumentsPage.tsx:1519-1548` | 主列表被动作变体稀释，且顺序为「文档 / 从模板 / 白板 / 从模板流程图 / 从模板白板 / 流程图」无规律 | C5 |
 | 5 | ADR 0177 D4 明文「页内不再放 Segmented（避免两套开关）」 | `docs/adr/0177-*.md:198`、`:143`、`:251` | 本方案与之正面冲突，**必须显式反转并说明如何避免两套开关** | C3 / C4 |
 | 6 | 4 个 Panel 各自带页头（`ContentTemplatePanel` 自带 `.cn-page` 与页头） | `ContentTemplatePanel.tsx`、`ExportTemplatePanel.tsx`、`BpmnTemplatePanel.tsx`、`SceneTemplatePanel.tsx` | 加页内分区器后可能「双重页头」；分区器必须放在 Panel 之上、页头之下，或把页头统一上提到容器 | C3 |
-| 7 | `MainLayout.test.tsx` 有 5 处按 `document-tab-<kind>-templates` 断言 | `MainLayout.test.tsx:813` / `:821` / `:826` / `:836` / `:849` / `:857` / `:867` | 收敛后这些断言会红，须按 C12 一并改写（不是放宽，是改口径） | C2 / C12 |
+| 7 | `MainLayout.test.tsx` 有 5 处按 `document-tab-<kind>-templates` 断言 | `MainLayout.test.tsx:813` / `:821` / `:826` / `:836` / `:849` / `:857` / `:867` | 收敛后这些断言会红，须按 C10 一并改写（不是放宽，是改口径） | C2 / C10 |
 | 8 | `DocumentTemplatesPage.tsx` 头注释仍写「一个入口，三个分区」 | `DocumentTemplatesPage.tsx:1-13` | 注释与现实（4 分区）已不符，本卡顺带改正 | C3 |
 
 ## 未决问题

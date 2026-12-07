@@ -154,7 +154,9 @@ export function lineColor(mode: ThemeMode): string // 兼容既有 import，返�
 
 **迁移 / 备份**：无（无表结构变更）。
 
-**e2e（前端）**：新增 `frontend/tests/e2e/critical/theme-surface.spec.ts`（对齐 `typography.spec.ts` 的做法，断言计算样式而非截图）：卡片计算边框色 = 结构档、输入框计算边框色 = 控件档、`.ant-layout-sider-trigger` 计算底色 = 侧栏底色；两套主题（`modern` / `github-dark`）各跑一遍。
+**e2e（前端）**：**未落地（2026-12-07）**。原计划新增 `frontend/tests/e2e/critical/theme-surface.spec.ts`（对齐 `typography.spec.ts`，断言计算样式而非截图）：卡片计算边框色 = 结构档、输入框计算边框色 = 控件档、`.ant-layout-sider-trigger` 计算底色 = 侧栏底色；两套主题各跑一遍。
+
+> 实际改由单测覆盖等价断言：`theme.test.ts` 的 I4 用例逐主题断言 `colorBorder !== colorBorderSecondary`（漏改即红），H103 用例断言 `Layout.triggerBg === siderBg`。**差额**：单测验的是 token 派生结果，不是浏览器里的计算样式——如果某处 CSS 硬编码线色绕过了 token，单测抓不到而 e2e 能抓到。补 e2e 的触发条件：下一次前端 e2e 套件扩容时一并加。
 
 ### 9. 分期
 
@@ -183,7 +185,7 @@ export function lineColor(mode: ThemeMode): string // 兼容既有 import，返�
 
 - **正向**：密集表格页与卡片页不再被同一深灰描边包住，表面层次回到「底色差 + 弱线」；主按钮与 Segmented 激活项达到 AA；50 处死值归零，线色只剩一个派生入口；深色主题的「铁窗感」同步缓解（`#8b949e` → `#30363d`）。
 - **负向**：P1 触及 170 处 `--cn-border` 的语义，虽然有 D3 的迁移清单兜底，仍需逐屏目视回归；H25 与 `theme.test.ts` 同批改动，评审要同时看约束与单测。
-- **风险与缓解**：① 「某处控件边界忘了换档」→ 由 e2e `theme-surface.spec.ts` 断言输入框与卡片两种计算色不同，漏改即红；② 深色主题结构线过淡导致表格行读不清 → I3 只约束结构线相对容器的对比度不低于 1.35:1 的下限（`#30363d` 实测 1.42:1），低于则回退 `#3d444d`；③ 主色换档影响品牌观感 → P0 单独成期，可单独回滚。
+- **风险与缓解**：① 「某处控件边界忘了换档」→ 由 `theme.test.ts` 的 I4 用例断言 `colorBorder !== colorBorderSecondary`（逐主题），漏改即红；e2e 计算样式层未做，见「测试清单」；② 深色主题结构线过淡导致表格行读不清 → I3 只约束结构线相对容器的对比度不低于 1.35:1 的下限（`#30363d` 实测 1.42:1），低于则回退 `#3d444d`；③ 主色换档影响品牌观感 → P0 单独成期，可单独回滚。
 
 ## 行业对照
 

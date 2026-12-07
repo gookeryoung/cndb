@@ -112,6 +112,24 @@ def test_empty_entry_is_rejected() -> None:
         changelog_add._normalise("   \n\n  ")
 
 
+def test_multiple_bullets_are_rejected_not_glued() -> None:
+    """两条 `- ` 开头必须报错，不能静默拼成一行.
+
+    2026-12-07 真实事故：`printf '%s\n' '- A' '- B'` 一次传两条，被 join 成
+    「- A - B」—— 两条条目粘在一起、其中一条还是过期的，只能手工拆。猜意图比报错更糟。
+    """
+    with pytest.raises(ValueError, match="pass exactly one"):
+        changelog_add._normalise("- 第一条\n- 第二条")
+
+
+def test_continuation_lines_stay_one_entry() -> None:
+    """续行（不带 `- ` 前缀）仍是同一条：多行描述是合法用法."""
+    entry = changelog_add._normalise("- 标题\n续行说明")
+    assert "\n" not in entry
+    assert entry.startswith("- 标题")
+    assert "续行说明" in entry
+
+
 def test_main_writes_file_and_reports_only_position(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     path = tmp_path / "CHANGELOG.md"
     path.write_text(BASE, encoding="utf-8")
