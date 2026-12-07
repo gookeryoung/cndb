@@ -53,7 +53,24 @@ REPO = Repo(ROOT)
 
 # ── Scan surface (I3 / C7) ───────────────────────────────────────────────────
 # Directories never scanned: build output, virtualenvs, VCS data, coverage HTML, gate timings.
-SKIP_DIRS = frozenset({"node_modules", ".venv", ".git", "htmlcov", ".gate", ".ruff_cache", "__pycache__"})
+# Front-end test artifacts are machine output, not documentation: ``playwright-report/`` and
+# ``test-results/`` are rewritten on every e2e run (including error-context.md snapshots with
+# trailing whitespace), so scanning them makes the gate fail purely because e2e ran in the
+# same checkout — a false red with no author to fix. ``coverage/`` is the same class.
+SKIP_DIRS = frozenset(
+    {
+        "node_modules",
+        ".venv",
+        ".git",
+        "htmlcov",
+        ".gate",
+        ".ruff_cache",
+        "__pycache__",
+        "playwright-report",
+        "test-results",
+        "coverage",
+    }
+)
 # Published release notes are an archive: no rule applies (I3).
 ARCHIVE_PREFIX = "docs/releases/"
 # Historical records: exempt from link / whitespace / dead-reference rules (I3), but they still

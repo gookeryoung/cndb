@@ -329,6 +329,21 @@ def test_iter_markdown_skips_archive_and_noise(tmp_path: Path) -> None:
     assert q.iter_markdown(tmp_path) == ["docs/a.md"]
 
 
+def test_iter_markdown_skips_frontend_test_artifacts(tmp_path: Path) -> None:
+    """e2e / 覆盖率产物目录必须跳过.
+
+    这些目录每次跑 e2e 都被重写（含 ``error-context.md`` 的尾随空白），不跳过的话
+    「跑过 e2e 的检出」会无条件红，而没有任何作者该去修——是假红。
+    """
+    _write(tmp_path, "docs/a.md", "# T\n")
+    _write(tmp_path, "frontend/playwright-report/data/abc.md", "# report   \n")
+    _write(tmp_path, "frontend/test-results/x/error-context.md", "# ctx")
+    _write(tmp_path, "frontend/coverage/lcov-report/index.md", "# cov\n")
+    # 嵌套同名目录同样跳过（os.walk 按目录名剪枝，不认层级）
+    _write(tmp_path, "packages/app/test-results/y.md", "# nested\n")
+    assert q.iter_markdown(tmp_path) == ["docs/a.md"]
+
+
 def test_exempt_requires_reason(monkeypatch) -> None:  # type: ignore[no-untyped-def]
     monkeypatch.setattr(q, "EXEMPT", (("docs/*.md", ""),))
     assert q.valid_exemptions() == ["docs/*.md: empty reason"]
