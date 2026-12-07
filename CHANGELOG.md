@@ -4,6 +4,7 @@
 
 ## [未发布]
 ### 文档
+- **【首页/收件箱】ADR 0237 全期落地，Status 转 `Implemented`**：P0（`pending` 补 `doc_review_due` + `total` 派生）、P1（徽标 tooltip 四桶 / 摘要块深链 / 收件箱筛选态入 URL）、P2（e2e 闭环）同轮完成，回填 sha `8c1948a2`；`make adr-check` 0 error 0 warning。(ADR 0237)
 - **【首页/收件箱】待办计数口径统一立项（需求卡片 0237 + ADR Proposed，S2）**：实测三处数字两套定义——`/home/summary` 只映射 3 桶且 `total` 手写相加，`/inbox` 的 `counts.total` 是 5 类之和，「待复审文档」在收件箱看得见却不进徽标与首页 KPI，ADR 0229 I4 的「同权」在数字面不成立；同时首页三个构成 chip 全部跳 `/w`（点「修改申请 2」回到工作区列表再找一遍）。方案：`collect_pending` 单一源不变，`home_summary` 补待复审桶且 `total` 改为派生；首页 chip 与 `/inbox?kind=` 深链，筛选态改由 URL 承载（刷新 / 后退 / 分享一致）。不动 0160 的不外泄白名单。**仅出卡与 ADR，未开工**。(ADR 0237)
 - **【前端】视觉基线 v2 评审通过并登记硬约束（ADR 0236 → Accepted，未开工）**：需求方 2026-12-07 确认 D2 的三套主色取值与 D8 的 H25 改写，`docs/CONSTRAINTS.md` 同步落地——H25 由「单一中性线色」改为「两档线色且只由 `theme.ts` 派生（结构档 1.35–1.6:1）」，新增 **H102** 主色可达性 ≥4.5:1、**H103** `Layout` 子区域取主题色板（`triggerBg === siderBg`）。实现面按 P0（主色 + 折叠条）→ P1（两级线色）→ P2（表面分级 + 文档收口）待指令启动，本轮零代码改动。(ADR 0236)
 - **【前端】界面视觉基线 v2 立项（需求卡片 0236 + ADR Proposed，S2）**：现状实测——全站线色被 `lineColor()` 压成单值（浅 `#6e7781`，结构线相对白底 4.55:1，卡片/表格/输入框同一档，页面读起来像线框稿），presets 与 CSS 主题块准备的软线取值因此全是死值（34 处）；主色 `modern`/`ocean`/`forest` 的白字对比度仅 3.30–3.68:1（低于 AA 4.5）；侧栏折叠条从未声明 `triggerBg`，在 10 套主题上都落回 antd 默认 `#002140`。方案：线色拆结构档 / 控件档两档（对齐 Primer `border-default` / `border-control`）、3 套主色换 600 档、10 套主题补折叠条色板、表面改三级底色；**不放宽** 1px 与禁静态重投影，`--cn-bg-selected*` 与 H24 不动。需人工确认 D2 取色与 H25 改写（I1/I2/I5 登记）。**仅出卡与 ADR，未开工**。(ADR 0236)

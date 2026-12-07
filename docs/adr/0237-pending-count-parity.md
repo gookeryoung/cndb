@@ -1,6 +1,6 @@
 # ADR 0237: 待办计数的单一口径与收件箱深层链接
 
-Status: Accepted（2026-12-07 人工确认 D2 / D3 / D5：“按建议开始，直接在 main 上”）
+Status: Implemented（2026-12-07 人工确认 D2 / D3 / D5：“按建议开始，直接在 main 上”；全期已落地 `8c1948a2`）
 Date: 2026-12-07
 Related: `src/cndb/plugins/workspaces/services/home_summary.py`、`src/cndb/plugins/workspaces/services/inbox.py`、`frontend/src/api/home.ts`、`frontend/src/components/HomeNav.tsx`、`frontend/src/pages/home/HomeLanding.tsx`、`frontend/src/pages/inbox/InboxPage.tsx`；上游 ADR 0160（`/home/summary` 聚合与不外泄白名单）、ADR 0229（`collect_pending` 单一入口 / I4 同权）、需求 0233（收件箱页布局，已落地）
 需求卡片: `docs/requirements/0237-pending-count-parity.md`（需求原文与约束编号的唯一副本）
@@ -142,14 +142,14 @@ Related: `src/cndb/plugins/workspaces/services/home_summary.py`、`src/cndb/plug
 
 | 期 | 状态 | 代码落点 | 测试 | 提交 |
 |---|---|---|---|---|
-| P0 | 进行中 | `src/cndb/plugins/workspaces/services/home_summary.py` | `tests/test_home_summary.py`、`tests/test_inbox.py` | 见下轮回填 |
-| P1 | 进行中 | `frontend/src/api/home.ts`、`components/HomeNav.tsx`、`pages/home/HomeLanding.tsx`、`pages/inbox/InboxPage.tsx` | `frontend/src/**/*.test.tsx` | 见下轮回填 |
-| P2 | 进行中 | `frontend/tests/e2e/critical/inbox.spec.ts` | 同上 | 见下轮回填 |
+| P0 | 已落地 | `src/cndb/plugins/workspaces/services/home_summary.py` | `tests/test_home_summary.py`、`tests/test_inbox.py` | 8c1948a2 |
+| P1 | 已落地 | `frontend/src/api/home.ts`、`frontend/src/components/HomeNav.tsx`、`frontend/src/pages/home/HomeLanding.tsx`、`frontend/src/pages/inbox/InboxPage.tsx` | `frontend/src/components/HomeNav.test.tsx`、`frontend/src/pages/home/HomeLanding.test.tsx`、`frontend/src/pages/inbox/InboxPage.test.tsx` | 8c1948a2 |
+| P2 | 已落地 | `frontend/tests/e2e/critical/inbox.spec.ts` | `frontend/tests/e2e/critical/inbox.spec.ts` | 8c1948a2 |
 
 ## 交接（会话结束更新）
 
-- 当前阶段：P2 收尾（代码与测试已绿，待回填 sha 后置 `Implemented`）
+- 当前阶段：全期已落地（P0–P2，`8c1948a2`）
 - 已完成：P0（四桶 + `total` 派生）、P1（类型 / tooltip / 摘要块深链 / 收件箱 URL 驱动）、P2（e2e 闭环 + CHANGELOG）
-- 下一步：本轮提交后回填真实 sha，`Status` 改 `Implemented`
+- 下一步：无；若后续要拆 5 档或加新 kind，先改本 ADR 的 D2 / C1 再动码
 - 已知坑：`tests/test_home_summary.py` 的白名单键集断言是硬门禁，加键必须同轮改；`HomeLanding.test.tsx` 的「三构成」用例已随四桶改写；收件箱 chip 的计数数字与标签同属一个父节点，e2e 的 `Number(textContent)` 才取得到
 - 最近一次全绿：`make go` @ 工作区（2026-12-07，后端 4060 例 / 前端 163 文件 2163 例）
