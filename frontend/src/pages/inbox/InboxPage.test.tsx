@@ -17,7 +17,7 @@ import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { Route, Routes, useLocation } from 'react-router-dom'
 
-import InboxPage, { dueState, formatAge, itemHref, REASON_LABELS } from './InboxPage'
+import InboxPage, { dueState, formatAge, itemHref, parseKinds, REASON_LABELS } from './InboxPage'
 import { renderProviders } from '@/test/render-providers'
 import { server } from '@/test/msw'
 import type { InboxItem, InboxPayload } from '@/api/inbox'
@@ -58,10 +58,10 @@ function payload(items: InboxItem[], overrides: Partial<InboxPayload> = {}): Inb
 
 function LocationProbe() {
   const loc = useLocation()
-  return <span data-testid="location">{loc.pathname}</span>
+  return <span data-testid="location">{loc.pathname}{loc.search}</span>
 }
 
-function renderInbox() {
+function renderInbox(route = '/inbox') {
   return renderProviders(
     <Routes>
       <Route
@@ -74,7 +74,7 @@ function renderInbox() {
         )}
       />
     </Routes>,
-    { route: '/inbox' },
+    { route },
   )
 }
 
@@ -234,6 +234,87 @@ describe('收件箱：筛选与跳转', () => {
     // chip 上仍是全量 2 条
     expect(chipText('all')).toContain('2')
     expect(chipText('issue')).toContain('1')
+    // 选中态写回 URL（ADR 0237 D4）：刷新 / 分享后仍是同一视图
+    expect(screen.getByTestId('location')).toHaveTextContent('/inbox?kind=issue')
+  })
+
+  it('带 ?kind=issue 进页即筛好（ADR 0237 C4）', async () => {
+    server.use(
+      http.get('/api/v1/inbox', ({ request }) => {
+        const kind = new URL(request.url).searchParams.get('kind')
+        const all = [item({ target_id: 1 }), item({ kind: 'issue', target_id: 2, title: '问题一' })]
+        return HttpResponse.json({
+          items: kind ? all.filter(entry => entry.kind === kind) : all,
+          counts: { ...payload([]).counts, table_change_request: 1, issue: 1, total: 2 },
+          partial: false,
+        })
+      }),
+    )
+    renderInbox('/inbox?kind=issue')
+
+    expect(await screen.findByTestId('inbox-group-issue')).toBeInTheDocument()
+    expect(screen.queryByTestId('inbox-group-table_change_request')).toBeNull()
+    expect(screen.getByTestId('inbox-chip-issue')).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByTestId('inbox-chip-all')).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  it('多个 kind（表 + 文档申请）可同时选中，两个分组都渲染', async () => {
+    server.use(
+      http.get('/api/v1/inbox', ({ request }) => {
+        const kinds = new URL(request.url).searchParams.getAll('kind')
+        const all = [
+          item({ kind: 'table_change_request', target_id: 1 }),
+          item({ kind: 'document_change_request', target_id: 3, table_id: null, title: '改文档' }),
+          item({ kind: 'issue', target_id: 2, title: '问题一' }),
+        ]
+        return HttpResponse.json({
+          items: kinds.length > 0 ? all.filter(entry => kinds.includes(entry.kind)) : all,
+          counts: {
+            ...payload([]).counts,
+            table_change_request: 1,
+            document_change_request: 1,
+            issue: 1,
+            total: 3,
+          },
+          partial: false,
+        })
+      }),
+    )
+    renderInbox('/inbox?kind=table_change_request,document_change_request')
+
+    expect(await screen.findByTestId('inbox-group-table_change_request')).toBeInTheDocument()
+    expect(screen.getByTestId('inbox-group-document_change_request')).toBeInTheDocument()
+    // 两个勾选的 chip 同时高亮，全部不亮
+    expect(screen.getByTestId('inbox-chip-table_change_request')).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByTestId('inbox-chip-document_change_request')).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByTestId('inbox-chip-all')).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  it('未知 kind 忽略并回落「全部」（旧书签不报错）', async () => {
+    server.use(
+      http.get('/api/v1/inbox', () =>
+        HttpResponse.json(payload([item()], { counts: { table_change_request: 1, total: 1 } as never })),
+      ),
+    )
+    renderInbox('/inbox?kind=bogus_kind')
+
+    expect(await screen.findByTestId('inbox-group-table_change_request')).toBeInTheDocument()
+    expect(screen.getByTestId('inbox-chip-all')).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('再点已选中的 chip 回到「全部」并清掉 URL 参数', async () => {
+    server.use(
+      http.get('/api/v1/inbox', () =>
+        HttpResponse.json(payload([item()], { counts: { table_change_request: 1, total: 1 } as never })),
+      ),
+    )
+    renderInbox('/inbox?kind=table_change_request')
+    expect(await screen.findByTestId('inbox-chip-table_change_request')).toHaveAttribute('aria-pressed', 'true')
+
+    await userEvent.click(screen.getByTestId('inbox-chip-table_change_request'))
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/inbox'))
+    expect(screen.getByTestId('location').textContent).not.toContain('kind=')
+    expect(screen.getByTestId('inbox-chip-all')).toHaveAttribute('aria-pressed', 'true')
   })
 
   it('0 值的类型 chip 可见但禁用', async () => {
@@ -293,7 +374,6 @@ describe('格式化与路由映射（纯函数）', () => {
   })
 
   it('itemHref 覆盖五种 kind，且单表 / 工作区级两种入参', () => {
-    // 表：有 table_id 落单表，否则落工作区级列表
     expect(itemHref(item({ kind: 'table_change_request', table_id: 12 }))).toBe(
       '/w/3/tables/12/change-requests',
     )
@@ -309,6 +389,18 @@ describe('格式化与路由映射（纯函数）', () => {
     expect(itemHref(item({ kind: 'issue', table_id: null }))).toBe('/w/3/tables/issues')
     expect(itemHref(item({ kind: 'link_request' }))).toBe('/w/3/settings?section=links')
     expect(itemHref(item({ kind: 'doc_review_due', target_id: 9 }))).toBe('/w/3/documents/9')
+  })
+
+  it('parseKinds 接受逗号与重复参数，忽略未知值并去重', () => {
+    expect(parseKinds(null)).toEqual([])
+    expect(parseKinds(['issue'])).toEqual(['issue'])
+    expect(parseKinds(['table_change_request,document_change_request'])).toEqual([
+      'table_change_request',
+      'document_change_request',
+    ])
+    expect(parseKinds(['issue', 'link_request'])).toEqual(['issue', 'link_request'])
+    expect(parseKinds(['issue', 'issue'])).toEqual(['issue'])
+    expect(parseKinds(['nope', 'issue'])).toEqual(['issue'])
   })
 
   it('REASON_LABELS 覆盖后端全部理由标签', () => {

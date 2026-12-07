@@ -6,11 +6,13 @@
 
 import api from './client'
 
-/** 待办计数（三项之和 = total） */
+/** 待办计数（四桶之和 = total；ADR 0237 C1：覆盖收件箱全部五类，表 / 文档修改申请合为一桶） */
 export interface HomePendingCounts {
   change_requests: number
   issues: number
   link_requests: number
+  /** 待复审文档（ADR 0237 新增；漏掉这一桶时徽标与收件箱条数会对不上） */
+  doc_review_due: number
   total: number
 }
 

@@ -43,7 +43,7 @@ function renderLanding(route = '/home') {
 const summary = {
   workspace_count: 3,
   team_count: 2,
-  pending: { change_requests: 2, issues: 1, link_requests: 0, total: 3 },
+  pending: { change_requests: 2, issues: 1, link_requests: 0, doc_review_due: 0, total: 3 },
   partial: false,
 }
 
@@ -111,20 +111,63 @@ describe('HomeLanding 概览首页', () => {
     await waitFor(() => expect(screen.getByTestId('home-summary-views')).toHaveTextContent('1'))
   })
 
-  it('待我处理就地显示三构成，且只显示非零项（需求 0208 C3）', async () => {
+  it('待我处理就地显示四桶构成，且只显示非零项（需求 0233 / ADR 0237 C2）', async () => {
     server.use(http.get('/api/v1/home/summary', () => HttpResponse.json({
       workspace_count: 1,
       team_count: 0,
-      pending: { change_requests: 2, issues: 0, link_requests: 1, total: 3 },
+      pending: { change_requests: 2, issues: 0, link_requests: 1, doc_review_due: 4, total: 7 },
       partial: false,
     })))
     renderLanding()
 
-    await waitFor(() => expect(screen.getByTestId('home-summary-pending')).toHaveTextContent('3'))
+    await waitFor(() => expect(screen.getByTestId('home-summary-pending')).toHaveTextContent('7'))
     expect(screen.getByTestId('home-summary-pending-cr')).toHaveTextContent('修改申请 2')
     expect(screen.getByTestId('home-summary-pending-link')).toHaveTextContent('待审链接 1')
+    expect(screen.getByTestId('home-summary-pending-due')).toHaveTextContent('待复审文档 4')
     // issues 为 0：不渲染「问题 0」这种噪音
     expect(screen.queryByTestId('home-summary-pending-issue')).toBeNull()
+  })
+
+  it('构成 chip 与总数字都深链到收件箱，不再回落到 /w（ADR 0237 C2）', async () => {
+    const user = userEvent.setup()
+    server.use(http.get('/api/v1/home/summary', () => HttpResponse.json({
+      workspace_count: 1,
+      team_count: 0,
+      pending: { change_requests: 2, issues: 3, link_requests: 1, doc_review_due: 0, total: 6 },
+      partial: false,
+    })))
+    renderLanding()
+
+    await user.click(await screen.findByTestId('home-summary-pending-cr'))
+    // 表 / 文档修改申请在摘要是同一桶 → 两类 kind 一起带上（不影响分隔符的编码形式）
+    await waitFor(() => {
+      const loc = screen.getByTestId('location').textContent ?? ''
+      expect(loc).toContain('/inbox?kind=')
+      expect(decodeURIComponent(loc)).toContain('table_change_request')
+      expect(decodeURIComponent(loc)).toContain('document_change_request')
+    })
+  })
+
+  it('点构成 chip 的「问题」深链到 /inbox?kind=issue', async () => {
+    const user = userEvent.setup()
+    server.use(http.get('/api/v1/home/summary', () => HttpResponse.json({
+      workspace_count: 1,
+      team_count: 0,
+      pending: { change_requests: 0, issues: 3, link_requests: 0, doc_review_due: 0, total: 3 },
+      partial: false,
+    })))
+    renderLanding()
+
+    await user.click(await screen.findByTestId('home-summary-pending-issue'))
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/inbox?kind=issue'))
+  })
+
+  it('点总数字进收件箱（不带筛选）', async () => {
+    const user = userEvent.setup()
+    renderLanding()
+
+    await user.click(await screen.findByTestId('home-summary-pending-total'))
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/inbox'))
   })
 
   it('「最近更新」按 updated_at 倒序并截断 5 条（需求 0208 C3）', async () => {

@@ -218,15 +218,30 @@ export default function HomeLanding() {
             我的团队{managedTeamCount > 0 && ` · 可管理 ${managedTeamCount}`}
           </span>
         </button>
-        {/* 待我处理：总数 + 三项构成。任何一项为 0 时不显示该项，避免「0 条」噪音 */}
+        {/* 待我处理：总数（可点进收件箱）+ 四桶构成（ADR 0237 C2）。任何一项为 0 时不显示该项，避免「0 条」噪音 */}
         <div className="cn-home-summary-item cn-home-summary-item-static" data-testid="home-summary-pending">
-          <span className="cn-home-summary-value">{summaryNumber(pending?.total)}</span>
-          <span className="cn-home-summary-label">待我处理</span>
+          <button
+            type="button"
+            className="cn-home-summary-pending-main"
+            data-testid="home-summary-pending-total"
+            onClick={() => navigate('/inbox')}
+            title="查看待我处理明细"
+          >
+            <span className="cn-home-summary-value">{summaryNumber(pending?.total)}</span>
+            <span className="cn-home-summary-label">待我处理</span>
+          </button>
           <span className="cn-home-summary-breakdown">
             {[
-              { key: 'cr', label: '修改申请', value: pending?.change_requests ?? 0, to: '/w' },
-              { key: 'issue', label: '问题', value: pending?.issues ?? 0, to: '/w' },
-              { key: 'link', label: '待审链接', value: pending?.link_requests ?? 0, to: '/w' },
+              {
+                key: 'cr',
+                label: '修改申请',
+                value: pending?.change_requests ?? 0,
+                // 表 / 文档两类在摘要是同一桶，深链里得把两个 kind 一起带上
+                to: '/inbox?kind=table_change_request,document_change_request',
+              },
+              { key: 'issue', label: '问题', value: pending?.issues ?? 0, to: '/inbox?kind=issue' },
+              { key: 'link', label: '待审链接', value: pending?.link_requests ?? 0, to: '/inbox?kind=link_request' },
+              { key: 'due', label: '待复审文档', value: pending?.doc_review_due ?? 0, to: '/inbox?kind=doc_review_due' },
             ]
               .filter(item => item.value > 0)
               .map(item => (
@@ -236,7 +251,7 @@ export default function HomeLanding() {
                   className="cn-home-summary-chip"
                   data-testid={`home-summary-pending-${item.key}`}
                   onClick={() => navigate(item.to)}
-                  title={`查看${item.label}（${item.value}）`}
+                  title={`在收件箱里只看${item.label}（${item.value}）`}
                 >
                   {item.label} {item.value}
                 </button>

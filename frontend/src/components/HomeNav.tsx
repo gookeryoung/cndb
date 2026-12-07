@@ -156,7 +156,7 @@ export default function HomeNav({ mobile = false, onNavigate }: HomeNavProps) {
               <span
                 className="cn-home-nav-pending"
                 data-testid="home-nav-pending"
-                title={`待我处理：修改申请 ${summary?.pending.change_requests ?? 0} · 问题 ${summary?.pending.issues ?? 0} · 待审链接 ${summary?.pending.link_requests ?? 0}`}
+                title={`待我处理：修改申请 ${summary?.pending.change_requests ?? 0} · 问题 ${summary?.pending.issues ?? 0} · 待审链接 ${summary?.pending.link_requests ?? 0} · 待复审文档 ${summary?.pending.doc_review_due ?? 0}`}
               >
                 {pendingTotal}
               </span>

@@ -8,7 +8,9 @@
   ``MANAGE_LINKS``），任一工作区不可读 → 该工作区不贡献计数，也不出现在载荷里；
 - **不外泄**：响应只有聚合计数，不含工作区 id / 名称 / 条目标题 / 行数据；
 - **降级**：单个工作区统计异常 → 该块计 0 并置 ``partial=True``，不整体 500（主页入口页不因辅助信息失败）；
-- **缓存**：进程内 20s（≤30s），key 含 ``user_id``；写路径经 :func:`invalidate_home_summary` 主动失效。
+- **缓存**：进程内 20s（≤30s），key 含 ``user_id``；写路径经 :func:`invalidate_home_summary` 主动失效；
+- **计数同权**（ADR 0237 I1）：``pending`` 的四个桶覆盖收件箱全部五类（修改申请把表 / 文档两类
+  合并成一桶），``total`` 由四桶派生，与 ``GET /api/v1/inbox`` 的 ``counts.total`` 恒等。
 """
 
 from __future__ import annotations
@@ -77,6 +79,9 @@ def _workspace_pending(db: Session, workspace: Workspace, user: User) -> dict[st
         "change_requests": counts["table_change_request"] + counts["document_change_request"],
         "issues": counts["issue"],
         "link_requests": counts["link_request"],
+        # ADR 0237 C1：五类必须全部映射。此前漏了这一桶，导致「待复审文档」在收件箱
+        # 看得见却不进徽标 / 首页 KPI（ADR 0229 I4 的「同权」在数字面不成立）。
+        "doc_review_due": counts["doc_review_due"],
     }
 
 
@@ -84,7 +89,7 @@ def build_home_summary(db: Session, user: User) -> dict[str, Any]:
     """聚合主页待办（返回值即响应载荷，字段白名单见 ADR 0160 D2）."""
     workspaces = visible_workspaces(db, user)
     team_ids = {workspace.team_id for workspace in workspaces if workspace.team_id}
-    pending = {"change_requests": 0, "issues": 0, "link_requests": 0}
+    pending = {"change_requests": 0, "issues": 0, "link_requests": 0, "doc_review_due": 0}
     partial = False
     for workspace in workspaces:
         try:
@@ -97,7 +102,9 @@ def build_home_summary(db: Session, user: User) -> dict[str, Any]:
             continue
         for key, value in counts.items():
             pending[key] += value
-    pending["total"] = pending["change_requests"] + pending["issues"] + pending["link_requests"]
+    # ADR 0237 C1 / I1：`total` 由四桶派生，不再手写相加——手写版会随新增桶默默漏数
+    # （上一版漏掉 `doc_review_due` 就是这么来的）。
+    pending["total"] = sum(pending.values())
     return {
         "workspace_count": len(workspaces),
         "team_count": len(team_ids),

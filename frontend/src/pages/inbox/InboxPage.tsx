@@ -14,12 +14,12 @@
  * 替换 antd Segmented，窄屏才收得进两档断点（H30）。
  */
 
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import type { ReactNode } from 'react'
 import { Alert, Button, Empty, Skeleton, Typography } from 'antd'
 import { InboxOutlined, ReloadOutlined } from '@ant-design/icons'
 import { useQuery } from '@tanstack/react-query'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 
 import CnListMeta from '@/components/CnListMeta'
 import PageHead from '@/components/PageHead'
@@ -214,14 +214,33 @@ function InboxGroup({
   )
 }
 
+/** 筛选 chip 的当前选中项 → URL 参数.
+ *
+ * 选中态以 URL 为唯一来源（ADR 0237 D4）：刷新 / 后退 / 分享链接都回到同一视图。
+ * 同时接受逗号分隔（`?kind=a,b`，首页「修改申请」chip 的写法）与重复参数
+ * （`?kind=a&kind=b`）；未知 / 已下线的 kind 直接忽略，不报错也不空白（C4）。
+ */
+export function parseKinds(raw: string[] | null): InboxKind[] {
+  const values = (raw ?? []).flatMap(value => value.split(','))
+  const picked: InboxKind[] = []
+  for (const candidate of values) {
+    const kind = candidate.trim() as InboxKind
+    if (!INBOX_KINDS.includes(kind) || picked.includes(kind)) continue
+    picked.push(kind)
+  }
+  return picked
+}
+
 export default function InboxPage() {
   const navigate = useNavigate()
-  /** 类型筛选：'all' 或单个 kind（chip 上的数字来自 counts，不受筛选影响） */
-  const [active, setActive] = useState<'all' | InboxKind>('all')
+  const [searchParams, setSearchParams] = useSearchParams()
+  /** 类型筛选：空集合 = 全部；集合内容来自 `?kind=`（chip 上的数字来自 counts，不受筛选影响） */
+  const selected = useMemo(() => parseKinds(searchParams.getAll('kind')), [searchParams])
+  const selectedKey = selected.join(',')
 
   const { data, isFetching, isError, refetch } = useQuery<InboxPayload>({
-    queryKey: ['inbox', active],
-    queryFn: () => inboxApi.list(active === 'all' ? {} : { kind: [active] }),
+    queryKey: ['inbox', selectedKey],
+    queryFn: () => inboxApi.list(selected.length === 0 ? {} : { kind: selected }),
     // 切 chip 时沿用上一份载荷：chip 上的数字是全量计数（后端不随 kind 收窄），
     // 否则加载窗口里整行 chip 会瞬时回落成 0——看上去像「筛选把计数改了」。
     placeholderData: previousData => previousData,
@@ -275,13 +294,29 @@ export default function InboxPage() {
     </Text>
   ) : undefined
 
-  // 「全部」视图逐个类型成盒；筛到单一类型时不再摆一个与 chip 同名的盒头，
-  // 只留一个「筛选结果」盒，避免同一信息（类型名 + 计数）出现两遍。
-  const visibleKinds = active === 'all' ? INBOX_KINDS : [active]
+  // 「全部」视图逐个类型成盒；筛选后不再摆与 chip 同名的盒头（单一类型给「筛选结果」），
+  // 避免同一信息（类型名 + 计数）在同一屏出现两遍（需求 0233 P1-1）。
+  const visibleKinds = selected.length === 0 ? INBOX_KINDS : INBOX_KINDS.filter(kind => selected.includes(kind))
   const sections = visibleKinds
     .map(kind => ({ kind, items: groups.get(kind) ?? [] }))
     .filter(section => section.items.length > 0)
   const lastKind = sections.length > 0 ? sections[sections.length - 1].kind : null
+  const sectionTitle = selected.length === 1 ? '筛选结果' : undefined
+
+  /** 改写筛选（`replace`：筛选不属于「导航历史」，否则后退要连按几次才能离开本页） */
+  const applyKinds = (kinds: InboxKind[]) => {
+    const next = new URLSearchParams(searchParams)
+    next.delete('kind')
+    if (kinds.length > 0) next.set('kind', kinds.join(','))
+    setSearchParams(next, { replace: true })
+  }
+
+  /** chip 单选：点已选中的类型回到「全部」 */
+  const toggleKind = (value: 'all' | InboxKind) => {
+    if (value === 'all') return applyKinds([])
+    if (selected.length === 1 && selected[0] === value) return applyKinds([])
+    applyKinds([value])
+  }
 
   return (
     <div className="cn-page cn-inbox-page" data-testid="inbox-page">
@@ -307,22 +342,27 @@ export default function InboxPage() {
 
       {/* 类型筛选（自绘 chip 行）：数字恒为全量计数（ADR 0229 边界 6），0 值仍可见但禁用 */}
       <div className="cn-inbox-chips" role="group" aria-label="按类型筛选" data-testid="inbox-filter">
-        {chips.map(chip => (
-          <button
-            key={chip.value}
-            type="button"
-            className={`cn-inbox-chip${chip.value === active ? ' cn-inbox-chip--active' : ''}`}
-            aria-pressed={chip.value === active}
-            disabled={chip.value !== 'all' && chip.count === 0}
-            onClick={() => setActive(chip.value)}
-            data-testid={`inbox-chip-${chip.value}`}
-          >
-            <span className="cn-inbox-chip-label">
-              {chip.label}
-              <span className="cn-ws-tab-count">{chip.count}</span>
-            </span>
-          </button>
-        ))}
+        {chips.map(chip => {
+          const isActive = chip.value === 'all'
+            ? selected.length === 0
+            : selected.includes(chip.value)
+          return (
+            <button
+              key={chip.value}
+              type="button"
+              className={`cn-inbox-chip${isActive ? ' cn-inbox-chip--active' : ''}`}
+              aria-pressed={isActive}
+              disabled={chip.value !== 'all' && chip.count === 0}
+              onClick={() => toggleKind(chip.value)}
+              data-testid={`inbox-chip-${chip.value}`}
+            >
+              <span className="cn-inbox-chip-label">
+                {chip.label}
+                <span className="cn-ws-tab-count">{chip.count}</span>
+              </span>
+            </button>
+          )
+        })}
       </div>
 
       {data?.partial && (
@@ -355,7 +395,7 @@ export default function InboxPage() {
       {!isError && data && items.length === 0 && (
         <Empty
           className="cn-state"
-          description={active === 'all' ? '没有待你处理的事项' : '该类型下没有待你处理的事项'}
+          description={selected.length === 0 ? '没有待你处理的事项' : '该类型下没有待你处理的事项'}
           data-testid="inbox-empty"
         />
       )}
@@ -364,7 +404,7 @@ export default function InboxPage() {
         <InboxGroup
           key={section.kind}
           kind={section.kind}
-          title={active === 'all' ? undefined : '筛选结果'}
+          title={sectionTitle}
           items={section.items}
           nameById={nameById}
           now={now}

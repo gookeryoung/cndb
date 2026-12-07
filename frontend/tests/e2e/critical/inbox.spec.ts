@@ -121,3 +121,22 @@ test("收件箱：空态与刷新按钮可用", async ({ page }) => {
   // 刷新后页面仍可用（loading 不把整页清空）
   await expect(page.getByTestId("inbox-page")).toBeVisible({ timeout: 20_000 });
 });
+
+test("首页待我处理：总数字与构成 chip 都深链到收件箱（ADR 0237 C2）", async ({ page }) => {
+  test.skip(test.info().project.name === "chromium-anon", "anon 项目跳过");
+
+  await page.goto("/home");
+  // 摘要块依赖 /home/summary：等数字落地再点，否则点到的是骨架
+  const total = page.getByTestId("home-summary-pending-total");
+  await expect(total).toBeVisible({ timeout: 20_000 });
+
+  await total.click();
+  await expect(page).toHaveURL(/\/inbox$/);
+  await expect(page.getByTestId("inbox-page")).toBeVisible({ timeout: 20_000 });
+
+  // 深链回来时筛选态来自 URL：直接带 ?kind=issue 应落在同一页且该 chip 选中
+  await page.goto("/inbox?kind=issue");
+  await expect(page.getByTestId("inbox-page")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId("inbox-chip-issue")).toHaveAttribute("aria-pressed", "true");
+  await expect(page).toHaveURL(/kind=issue$/);
+});

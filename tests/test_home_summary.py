@@ -29,6 +29,7 @@ from cndb.plugins.workspaces.models import (
 from cndb.plugins.workspaces.services import home_summary as home_service
 
 SUMMARY = "/api/v1/home/summary"
+INBOX = "/api/v1/inbox"
 CR = "/api/v1/workspaces/{ws}/tables/{tb}/change-requests"
 ISSUES = "/api/v1/workspaces/{ws}/tables/{tb}/issues"
 LINKS = "/api/v1/workspaces/{wid}/links"
@@ -130,6 +131,33 @@ def _submit_request(client: TestClient, env: Env, auth: dict[str, str], title: s
     return r.json()
 
 
+def _due_document(client: TestClient, env: Env, db: Session) -> dict:
+    """建一份「已到期」的文档：复审周期 30 天，最后复审时间拨到 40 天前（ADR 0237 C1）."""
+    import datetime as dt
+
+    from cndb.plugins.documents.models import Document
+
+    auth = _login(client, env.owner.username)
+    r = client.post(
+        f"/api/v1/workspaces/{env.ws.id}/documents",
+        json={"title": "待复审文档", "content": "# v1", "status": "published"},
+        headers=auth,
+    )
+    assert r.status_code == 201, r.text
+    doc = r.json()
+    patched = client.patch(
+        f"/api/v1/workspaces/{env.ws.id}/documents/{doc['id']}",
+        json={"review_cycle_days": 30},
+        headers=auth,
+    )
+    assert patched.status_code == 200, patched.text
+    row = db.get(Document, doc["id"])
+    assert row is not None
+    row.last_reviewed_at = dt.datetime.now(dt.UTC) - dt.timedelta(days=40)
+    db.commit()
+    return patched.json()
+
+
 class TestAuthAndEmpty:
     def test_unauthenticated_401(self, client: TestClient) -> None:
         assert client.get(SUMMARY).status_code == 401
@@ -140,7 +168,7 @@ class TestAuthAndEmpty:
         assert body == {
             "workspace_count": 0,
             "team_count": 0,
-            "pending": {"change_requests": 0, "issues": 0, "link_requests": 0, "total": 0},
+            "pending": {"change_requests": 0, "issues": 0, "link_requests": 0, "doc_review_due": 0, "total": 0},
             "partial": False,
         }
 
@@ -158,6 +186,7 @@ class TestPendingCounts:
             "change_requests": 1,
             "issues": 2,
             "link_requests": 0,
+            "doc_review_due": 0,
             "total": 3,
         }
         assert body["partial"] is False
@@ -245,6 +274,29 @@ class TestPendingCounts:
         consumer_body = client.get(SUMMARY, headers=auth_consumer).json()
         assert consumer_body["pending"]["link_requests"] == 0
 
+    def test_doc_review_due_counted_in_total(self, client, db: Session, env: Env) -> None:
+        """ADR 0237 C1：待复审文档此前整个漏掉——既不进桶也不进 total。"""
+        _due_document(client, env, db)
+
+        body = client.get(SUMMARY, headers=_login(client, env.owner.username)).json()
+        assert body["pending"]["doc_review_due"] == 1
+        assert body["pending"]["total"] == 1
+
+    def test_total_matches_inbox_total(self, client, db: Session, env: Env) -> None:
+        """I1：四桶之和恒等于收件箱 counts.total（同一 collect_pending 源）。"""
+        auth_viewer = _login(client, env.viewer.username)
+        _submit_issue(client, env, auth_viewer, "问题一")
+        _submit_request(client, env, auth_viewer, "申请一")
+        _due_document(client, env, db)
+
+        auth_owner = _login(client, env.owner.username)
+        pending = client.get(SUMMARY, headers=auth_owner).json()["pending"]
+        counts = client.get(INBOX, headers=auth_owner).json()["counts"]
+
+        # 一路：问题 1 + 修改申请 1 + 待复审 1
+        assert pending["total"] == counts["total"] == 3
+        assert pending["doc_review_due"] == counts["doc_review_due"] == 1
+
     def test_team_count(self, client, db: Session, env: Env) -> None:
         team = Team(name="主页团队", slug="home-team", created_by_id=env.owner.id)
         db.add(team)
@@ -263,7 +315,13 @@ class TestPayloadAndCache:
 
         body = client.get(SUMMARY, headers=_login(client, env.owner.username)).json()
         assert set(body) == {"workspace_count", "team_count", "pending", "partial"}
-        assert set(body["pending"]) == {"change_requests", "issues", "link_requests", "total"}
+        assert set(body["pending"]) == {
+            "change_requests",
+            "issues",
+            "link_requests",
+            "doc_review_due",
+            "total",
+        }
         raw = client.get(SUMMARY, headers=_login(client, env.owner.username)).text
         assert "主页待办工作区" not in raw
         assert "问题" not in raw

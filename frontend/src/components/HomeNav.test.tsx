@@ -49,7 +49,7 @@ function menuRow(testid: string): HTMLElement | null {
 const zeroSummary = {
   workspace_count: 1,
   team_count: 0,
-  pending: { change_requests: 0, issues: 0, link_requests: 0, total: 0 },
+  pending: { change_requests: 0, issues: 0, link_requests: 0, doc_review_due: 0, total: 0 },
   partial: false,
 }
 
@@ -219,14 +219,17 @@ describe('HomeNav', () => {
     server.use(http.get('/api/v1/home/summary', () => HttpResponse.json({
       workspace_count: 1,
       team_count: 0,
-      pending: { change_requests: 2, issues: 3, link_requests: 1, total: 6 },
+      pending: { change_requests: 2, issues: 3, link_requests: 1, doc_review_due: 4, total: 10 },
       partial: false,
     })))
     renderNav()
 
     const badge = await screen.findByTestId('home-nav-pending')
-    expect(badge).toHaveTextContent('6')
-    expect(badge).toHaveAttribute('title', '待我处理：修改申请 2 · 问题 3 · 待审链接 1')
+    expect(badge).toHaveTextContent('10')
+    expect(badge).toHaveAttribute(
+      'title',
+      '待我处理：修改申请 2 · 问题 3 · 待审链接 1 · 待复审文档 4',
+    )
   })
 
   it('没有待办时不渲染徽标（不占位、不显示 0）', async () => {

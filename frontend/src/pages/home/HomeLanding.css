@@ -18,14 +18,34 @@
   flex-wrap: wrap;
 }
 
-/* 摘要行第 3 项（待我处理）是容器而非按钮：里面有三个可点的构成 chip，
- * 因此不能整块响应点击（否则点 chip 会同时触发父级跳转）。 */
+/* 摘要块第 3 项（待我处理）是容器而非按钮：总数字自己是一个按钮（→ /inbox），
+ * 下面还有四个可点的构成 chip，因此整块不能响应点击（否则点 chip 会同时触发父级跳转）。 */
 .cn-home-summary-item-static {
   cursor: default;
 }
 
 .cn-home-summary-item-static:hover {
   border-color: var(--cn-border);
+}
+
+/* 摘要块里的「总数字 + 标签」按钮：退掉原生按钮皮，保持与其它 KPI 块一致的排版 */
+.cn-home-summary-pending-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cn-space-xs);
+  align-items: flex-start;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cn-home-summary-pending-main:hover .cn-home-summary-label {
+  color: var(--cn-brand-color);
 }
 
 /* 待我处理的构成 chip：小号、可点、只在计数 > 0 时渲染（避免「0 条」噪音） */
