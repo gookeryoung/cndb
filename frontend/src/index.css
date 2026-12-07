@@ -2200,13 +2200,31 @@ button.ant-btn-primary:not([disabled]):not(.ant-btn-dangerous):active {
   border-radius: 50%;
 }
 
-/* 拥有者 / 我的角色 双行单元格（需求 0228 C8）：两者合为一列后竖向堆叠，
- * 省掉一列 92px，同时保留「谁拥有」「我能做什么」两个信息。 */
+/* 拥有者 / 我的角色 单元格（需求 0228 C8；需求 0235 回调为单行）：
+ * 0228 合列时把两者竖向堆叠，实测把每行从 20px 撑到 ~44px —— 表格密度被这一列
+ * 单方面决定。表格行高应稳定在 20px 基准（见下方 `.cn-table-list td { line-height }`），
+ * 所以两者改回**同一行横排**，用中间的发丝分隔线代替换行来区分语义。 */
 .cn-table-owner-cell {
   display: flex;
-  flex-direction: column;
-  gap: var(--cn-space-hairline);
+  flex-direction: row;
+  align-items: center;
+  gap: var(--cn-space-sm);
   min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+/* 拥有者与角色之间的分隔：竖向发丝线，比换行省高度又保留「两段信息」的读法 */
+.cn-table-owner-cell > .cn-table-access::before {
+  content: "";
+  flex: none;
+  width: 1px;
+  height: 10px;
+  background: var(--cn-border);
+}
+
+.cn-table-owner-cell > .cn-table-access {
+  gap: var(--cn-space-sm);
 }
 
 /* “我”标记：原来用红色 antd Tag，在紧凑行里太吵，改成品牌色小字 */
@@ -2672,9 +2690,17 @@ button.ant-btn-primary:not([disabled]):not(.ant-btn-dangerous):active {
 .cn-table-list-owner {
   display: flex;
   align-items: center;
-  width: 100%;
+  gap: var(--cn-space-xs);
+  /* 横排时只占自己需要的宽度（不是 100%），否则会把后面的角色读数挤成省略号 */
+  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
+}
+
+/* Avatar 尺寸由组件 prop 决定（`size={16}`，需求 0235）：antd 的 size="small" 是 24px，
+ * 会把 20px 行高整行顶高。这里只保证它不参与压缩（图标字号同理）。 */
+.cn-table-list-owner > .ant-avatar {
+  flex: none;
 }
 
 .cn-table-list-owner-name {

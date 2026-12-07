@@ -238,6 +238,31 @@ describe('TablesList 页面版式（需求 0228）', () => {
     expect(within(table).getByText('1 条 · 2 字段 · 3 成员')).toBeInTheDocument()
   })
 
+  it('拥有者 / 我的角色单行横排，不再堆两行抬高行高（需求 0235）', async () => {
+    setupWorkspace()
+    server.use(http.get('/api/v1/workspaces/10/tables', () => HttpResponse.json([
+      { ...TWO_TABLES[0], owner: { id: 1, username: 'alice' }, member_count: 3 },
+    ])))
+    renderPageAsUser()
+
+    await screen.findByRole('table')
+    await waitFor(() => expect(document.querySelector('[data-testid^="table-row-"]')).not.toBeNull())
+
+    const cell = screen.getByTestId('table-access-100').closest('.cn-table-owner-cell')
+    expect(cell).not.toBeNull()
+    // 0228 合列时这里是 flex-direction: column，把每行从 20px 撑到 ~44px；
+    // 0235 回调成 row。断言方向而不是像素值：像素受 token / 主题影响，方向是契约。
+    expect(window.getComputedStyle(cell as Element).flexDirection).toBe('row')
+    // 头像限制在 16px：antd 的 size="small" 是 24px，会把 20px 行高又抬起来。
+    // jsdom 不回退 CSS 变量（会拿到 var(--ant-avatar-container-size-sm) 字面量），
+    // 所以断言「自定义尺寸生效了」（不再是 antd 默认变量）而不是具体像素。
+    const avatar = cell!.querySelector('.ant-avatar')
+    expect(avatar).not.toBeNull()
+    expect(window.getComputedStyle(avatar as Element).width).not.toBe(
+      'var(--ant-avatar-container-size-sm)',
+    )
+  })
+
   it('表格外壳与分组分节同一层容器，不再双层描边（需求 0228 C6）', async () => {
     setupWorkspace()
     server.use(

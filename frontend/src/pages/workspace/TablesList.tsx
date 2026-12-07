@@ -92,7 +92,7 @@ const ACCESS_CHIPS: Array<{ value: AccessFilter; label: string }> = [
 
 /** 列表固定列宽总和（含拖拽列）：窄宽度改为横向滚动，列宽不再压缩导致换行。
  *  各列宽度调整时同步此值（固定表格布局下 scroll.x 即最小宽度）。 */
-const TABLE_SCROLL_X = 36 + 220 + 200 + 176 + 196 + 148 + 96
+const TABLE_SCROLL_X = 36 + 220 + 200 + 196 + 196 + 148 + 96
 
 /** 访问级别的统一取值（表格单元格与窄屏卡片共用，需求 0228 C6） */
 function accessOf(record: TableSummary) {
@@ -750,7 +750,10 @@ export default function TablesList() {
       // 一个格子回答「这张表属于谁、我能对它做什么」，少占 92px 且不需要扫两列。
       title: '拥有者 / 我的角色',
       key: 'owner',
-      width: 176,
+      // 需求 0235：改单行横排后同一格要塞「头像 + 名字 + 分隔 + 色点 + 角色」，
+      // 176 会在中等宽度下把角色读数挤成省略号，这里加 20px；纵向堆叠省下的
+      // 行高（每行 44 → 24px）远大于这点列宽代价。
+      width: 196,
       render: (_: unknown, record: TableSummary) => {
         const owner = record.owner
         const access = accessOf(record)
@@ -759,7 +762,8 @@ export default function TablesList() {
           <span className="cn-table-owner-cell">
             {owner ? (
               <span className="cn-table-list-owner">
-                <Avatar size="small" icon={<UserOutlined />} />
+                {/* 需求 0235：行高基准 20px，antd 的 size="small" 是 24px 会顶高整行，显式给 16 */}
+                <Avatar size={16} icon={<UserOutlined />} />
                 <span className="cn-table-list-owner-name" title={owner.username}>
                   {owner.username}
                   {isMe && <span className="cn-table-owner-me">我</span>}
