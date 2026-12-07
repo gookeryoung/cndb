@@ -23,6 +23,7 @@ import {
   FONT_SCALE_META,
   DEFAULT_FONT_SETTINGS,
   DEFAULT_THEME_MODE,
+  SEGMENTED_ON_PRIMARY,
   loadFontSettings,
   saveFontSettings,
 } from './theme'
@@ -153,8 +154,9 @@ describe('saveThemeMode / getThemeConfig', () => {
     const modern = getThemeConfig('modern')
     const { colorBorder: _b, colorBorderSecondary: _bs, colorSplit: _cs, ...modernRaw } = THEMES.modern.token ?? {}
     expect(modern.token).toMatchObject(modernRaw)
+    // ADR 0236 D2：modern 主色换档 #3b82f6 → #2563eb（原值白字仅 3.68:1，H102 要求 ≥4.5）
     expect(modern.components?.Segmented).toEqual({
-      itemSelectedBg: '#3b82f6',
+      itemSelectedBg: '#2563eb',
       itemSelectedColor: '#ffffff',
     })
     // 高亮度主题色（极夜黑青色）激活文字用深色保证可读
@@ -235,6 +237,54 @@ describe('选中态底色可辨识性（H24 硬约束）', () => {
       expect(selectedRatio, `${mode} 普通选中行对比度 ${selectedRatio.toFixed(2)}`).toBeGreaterThanOrEqual(SELECTED_MIN_CONTRAST)
       expect(strongRatio, `${mode} 一级流程对比度 ${strongRatio.toFixed(2)}`).toBeGreaterThanOrEqual(SELECTED_STRONG_MIN_CONTRAST)
       expect(strongRatio, `${mode} 一级流程必须比普通选中更强`).toBeGreaterThanOrEqual(selectedRatio)
+    }
+  })
+})
+
+describe('主色可达性（H102 / ADR 0236 I2）', () => {
+  /** WCAG 相对亮度（与 H24 用例同口径，不引第三方库） */
+  function luminance(hex: string): number {
+    const channels = [1, 3, 5].map(start => parseInt(hex.slice(start, start + 2), 16) / 255)
+    const linear = channels.map(c => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+    return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+  }
+  function ratio(a: string, b: string): number {
+    const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x)
+    return (hi + 0.05) / (lo + 0.05)
+  }
+
+  it('10 套主题「主色底 + 规定前景色」≥ 4.5:1（13px 正文口径）', () => {
+    for (const mode of THEME_MODES) {
+      const primary = THEMES[mode].token?.colorPrimary
+      expect(primary, `${mode} 缺 colorPrimary`).toBeTruthy()
+      const r = ratio(primary as string, SEGMENTED_ON_PRIMARY[mode])
+      // 主按钮与 Segmented 激活项都是「主色底 + 白/深字」，不达标就是不可读
+      expect(r, `${mode} 主色 ${primary} 配前景 ${SEGMENTED_ON_PRIMARY[mode]} 仅 ${r.toFixed(2)}:1`).toBeGreaterThanOrEqual(4.5)
+    }
+  })
+
+  it('ADR 0236 D2：仅 modern / ocean / forest 三套换档，其余主题主色不动', () => {
+    // 换档前的值（3.68 / 3.68 / 3.30）与换档后的值成对钉住：改错或回退都会红
+    expect(THEMES.modern.token?.colorPrimary).toBe('#2563eb')
+    expect(THEMES.ocean.token?.colorPrimary).toBe('#0e7490')
+    expect(THEMES.forest.token?.colorPrimary).toBe('#15803d')
+    // 达标主题一律不动（改它们等于无收益的视觉扰动）
+    expect(THEMES['github-light'].token?.colorPrimary).toBe('#0969da')
+    expect(THEMES.minimal.token?.colorPrimary).toBe('#525252')
+    expect(THEMES.sepia.token?.colorPrimary).toBe('#a16207')
+    expect(THEMES.sakura.token?.colorPrimary).toBe('#db2777')
+  })
+})
+
+describe('折叠条取主题色板（H103 / ADR 0236 I5）', () => {
+  it('10 套主题的 Layout.triggerBg === siderBg，triggerColor 非空且不等于 antd 默认', () => {
+    for (const mode of THEME_MODES) {
+      const layout = THEMES[mode].components?.Layout as Record<string, string> | undefined
+      expect(layout, `${mode} 缺 Layout 配置`).toBeTruthy()
+      // 不声明就会落回 antd 默认 #002140，在 10 套主题上都是一条与主题无关的深蓝带
+      expect(layout?.triggerBg, `${mode} 未声明 triggerBg`).toBe(layout?.siderBg)
+      expect(layout?.triggerColor, `${mode} 未声明 triggerColor`).toBeTruthy()
+      expect(layout?.triggerBg?.toLowerCase()).not.toBe('#002140')
     }
   })
 })

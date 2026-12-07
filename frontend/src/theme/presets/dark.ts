@@ -56,6 +56,9 @@ export const githubDarkTheme: ThemeConfig = {
     Layout: {
       headerBg: '#0d1117',
       siderBg: '#0d1117',
+      // ADR 0236 D6 / H103：折叠条取主题色板，不落回 antd 默认 #002140
+      triggerBg: '#0d1117',
+      triggerColor: '#e6edf3',
       bodyBg: '#010409',
       headerHeight: 44,
     },
@@ -114,6 +117,9 @@ export const midnightTheme: ThemeConfig = {
     Layout: {
       headerBg: '#15121f',
       siderBg: '#15121f',
+      // ADR 0236 D6 / H103：折叠条取主题色板，不落回 antd 默认 #002140
+      triggerBg: '#15121f',
+      triggerColor: '#e9e4f5',
       bodyBg: '#100d1a',
       headerHeight: 44,
     },
@@ -172,6 +178,9 @@ export const oledTheme: ThemeConfig = {
     Layout: {
       headerBg: '#000000',
       siderBg: '#000000',
+      // ADR 0236 D6 / H103：折叠条取主题色板，不落回 antd 默认 #002140
+      triggerBg: '#000000',
+      triggerColor: '#f5f5f5',
       bodyBg: '#000000',
       headerHeight: 44,
     },

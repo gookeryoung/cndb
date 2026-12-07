@@ -111,8 +111,9 @@ export function saveThemeMode(mode: ThemePreference) {
   try { localStorage.setItem(THEME_KEY, mode) } catch { /* noop */ }
 }
 
-/** 各主题 Segmented 激活滑块（主题色底）上的可读前景色 — 亮度较高的主题色用深字保证对比 */
-const SEGMENTED_ON_PRIMARY: Record<ThemeMode, string> = {
+/** 各主题 Segmented 激活滑块（主题色底）上的可读前景色 — 亮度较高的主题色用深字保证对比.
+ *  导出供 H102 单测遍历断言（ADR 0236 I2）：主色底 + 该前景色必须 ≥ 4.5:1。 */
+export const SEGMENTED_ON_PRIMARY: Record<ThemeMode, string> = {
   modern: '#ffffff',
   'github-dark': '#0d1117',
   'github-light': '#ffffff',

@@ -209,7 +209,7 @@ export function lineColor(mode: ThemeMode): string // 兼容既有 import，返�
 
 | 期 | 状态 | 代码落点 | 测试 | 提交 |
 |---|---|---|---|---|
-| P0 | 未开始 |  |  |  |
+| P0 | 已落地 | `frontend/src/theme/presets/light.ts`（3 套主色换档 + 7 套 Layout trigger）、`frontend/src/theme/presets/dark.ts`（3 套 Layout trigger）、`frontend/src/theme/theme.ts`（前景色表改为导出供 H102 单测遍历） | `frontend/src/theme/theme.test.ts`（主色可达性 2 例 + 折叠条 1 例；既有 Segmented 断言随 D2 主色更新） | 待回填 |
 | P1 | 未开始 |  |  |  |
 | P2 | 未开始 |  |  |  |
 
