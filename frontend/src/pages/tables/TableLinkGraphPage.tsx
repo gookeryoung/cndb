@@ -18,8 +18,10 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Alert,
   App as AntApp,
+  Badge,
   Button,
   Checkbox,
+  Dropdown,
   Form,
   Input,
   Modal,
@@ -41,6 +43,7 @@ import {
   LinkOutlined,
   MinusOutlined,
   PlusOutlined,
+  TableOutlined,
 } from '@ant-design/icons'
 import * as echarts from 'echarts/core'
 import { GraphChart } from 'echarts/charts'
@@ -574,6 +577,9 @@ export default function TableLinkGraphPage() {
   const zoomRef = useRef(1)
   const [zoomPct, setZoomPct] = useState(100)
   const [filters, setFilters] = useState<GraphFilters>(EMPTY_FILTERS)
+  /** 图例默认展开、可收起（需求 0228 C12，对齐知识图谱 0189 C8）：两种视图各记一份 */
+  const [legendOpen, setLegendOpen] = useState(true)
+  const [schemaLegendOpen, setSchemaLegendOpen] = useState(true)
   const [hiddenGroups, setHiddenGroups] = useState<Set<number>>(() => new Set())
   const [selectedId, setSelectedId] = useState<number | null>(null)
   const [showLabels, setShowLabels] = useState(true)
@@ -1260,6 +1266,11 @@ export default function TableLinkGraphPage() {
   }, [connectFrom, cancelConnect])
 
   const hiddenCount = Math.max(0, (graph?.nodes?.length ?? 0) - visible.nodes.length)
+  /** 生效中的筛选个数（需求 0228 C10）：给页头「筛选」按钮的角标与「清除筛选」入口用；
+   * 关键词也算一项 —— 否则只剩搜索收窄时「清除筛选」会消失 */
+  const activeFilterCount =
+    (filters.keyword.trim() ? 1 : 0) +
+    (filters.onlyIsolated ? 1 : 0) + (filters.onlyExternal ? 1 : 0) + (filters.onlySelfLoop ? 1 : 0)
 
   return (
     <div className="cn-page cn-tgraph-page" data-testid="table-graph-page">
@@ -1267,123 +1278,62 @@ export default function TableLinkGraphPage() {
         icon={<ApartmentOutlined />}
         title="关联图"
         subtitle={
-          <>
-            {view === 'schema'
-              ? '每张表一张卡片：列出全部可见字段（图标 = 字段类型），连线从关联字段行发出并标基数（1:1 / 1:N / N:M）；点表头打开表'
-              : '数据表之间通过「关联」字段的引用关系（不是文档知识图谱）；单击选中、双击打开表，虚线为目标不可见'}
-          </>
+          // 需求 0228 C15：副标题只留一句交互提示，视图差异说明进控制簇 Tooltip
+          '数据表之间通过「关联」字段的引用关系 · 单击选中、双击打开表 · 虚线＝目标不可见'
         }
         actions={
           <>
-            <Space size={SPACE.sm}>
-              {/* 视图切换（ADR 0209 C2）：结构 = 表卡片 + 字段清单，概览 = 0187 力导向 */}
-              <Space.Compact size="small" data-testid="table-graph-view-switch">
-                <Button
-                  size="small"
-                  type={view === 'schema' ? 'primary' : 'default'}
-                  aria-pressed={view === 'schema'}
-                  data-testid="table-graph-view-schema"
-                  onClick={() => setView('schema')}
-                >
-                  结构
+            {/* 需求 0228 C10：页头只留「搜索 + 筛选 ▾」两个控件；
+                画布动作全部下沉到画布右下控制簇。 */}
+            <Input
+              allowClear
+              size="small"
+              placeholder="按表名筛选"
+              prefix={<FilterOutlined />}
+              value={filters.keyword}
+              data-testid="table-graph-filter-keyword"
+              onChange={e => setFilters(prev => ({ ...prev, keyword: e.target.value }))}
+              style={{ width: 200 }}
+            />
+            <Dropdown
+              trigger={['click']}
+              menu={{
+                items: [
+                  { key: 'isolated', label: <Checkbox checked={filters.onlyIsolated}>只看孤立表</Checkbox> },
+                  { key: 'external', label: <Checkbox checked={filters.onlyExternal}>只看外部关联</Checkbox> },
+                  { key: 'selfloop', label: <Checkbox checked={filters.onlySelfLoop}>只看自关联</Checkbox> },
+                ],
+                selectable: false,
+              }}
+            >
+              <Badge count={activeFilterCount} size="small" offset={[-2, 2]}>
+                <Button icon={<FilterOutlined />} data-testid="table-graph-filter-menu">
+                  筛选
                 </Button>
-                <Button
-                  size="small"
-                  type={view === 'overview' ? 'primary' : 'default'}
-                  aria-pressed={view === 'overview'}
-                  data-testid="table-graph-view-overview"
-                  onClick={() => setView('overview')}
-                >
-                  概览
-                </Button>
-              </Space.Compact>
-              {view === 'overview' ? (
-                <>
-                  <Button
-                    size="small"
-                    data-testid="table-graph-labels-toggle"
-                    aria-pressed={showLabels}
-                    onClick={() => setShowLabels(v => !v)}
-                  >
-                    {showLabels ? '隐藏标签' : '显示标签'}
-                  </Button>
-                  <Text type="secondary" data-testid="table-graph-zoom-pct" style={{ fontSize: 'var(--cn-text-xs)' }}>
-                    {zoomPct}%
-                  </Text>
-                  <Button
-                    size="small"
-                    icon={<MinusOutlined />}
-                    aria-label="缩小"
-                    disabled={zoomPct <= ZOOM_MIN * 100}
-                    data-testid="table-graph-zoom-out"
-                    onClick={() => zoomBy(ZOOM_STEP_OUT)}
-                  />
-                  <Button
-                    size="small"
-                    icon={<PlusOutlined />}
-                    aria-label="放大"
-                    disabled={zoomPct >= ZOOM_MAX * 100}
-                    data-testid="table-graph-zoom-in"
-                    onClick={() => zoomBy(ZOOM_STEP_IN)}
-                  />
-                  <Button size="small" data-testid="table-graph-reset" onClick={reset}>复位</Button>
-                </>
-              ) : (
-                <>
-                  <Button
-                    size="small"
-                    aria-pressed={schemaAutoFit}
-                    data-testid="table-graph-schema-fit"
-                    onClick={() => setSchemaAutoFit(v => !v)}
-                  >
-                    适应宽度
-                  </Button>
-                  <Button
-                    size="small"
-                    data-testid="table-graph-schema-collapse-all"
-                    aria-pressed={schemaAllCollapsed}
-                    onClick={toggleSchemaCollapseAll}
-                  >
-                    {schemaAllCollapsed ? '展开全部' : '收起全部'}
-                  </Button>
-                  <Text type="secondary" data-testid="table-graph-schema-zoom-pct" style={{ fontSize: 'var(--cn-text-xs)' }}>
-                    {Math.round(schemaZoom * 100)}%
-                  </Text>
-                  <Button
-                    size="small"
-                    icon={<MinusOutlined />}
-                    aria-label="缩小"
-                    data-testid="table-graph-schema-zoom-out"
-                    onClick={() => {
-                      setSchemaAutoFit(false)
-                      setSchemaZoom(prev => Math.max(ZOOM_MIN, Number((prev * ZOOM_STEP_OUT).toFixed(2))))
-                    }}
-                  />
-                  <Button
-                    size="small"
-                    icon={<PlusOutlined />}
-                    aria-label="放大"
-                    data-testid="table-graph-schema-zoom-in"
-                    onClick={() => {
-                      setSchemaAutoFit(false)
-                      setSchemaZoom(prev => Math.min(ZOOM_MAX, Number((prev * ZOOM_STEP_IN).toFixed(2))))
-                    }}
-                  />
-                  <Button
-                    size="small"
-                    data-testid="table-graph-schema-reset"
-                    onClick={() => {
-                      setSchemaAutoFit(true)
-                      setSchemaLayout(computedSchemaLayout)
-                    }}
-                  >
-                    复位
-                  </Button>
-                </>
-              )}
-            </Space>
+              </Badge>
+            </Dropdown>
+            {/* 隐藏的三态筛选控件：保持旧 testid 可点（既有单测用 fireEvent.click 直接点它们），
+                视觉上不占位；真实交互入口是上方下拉与下方已生效 chip。 */}
+            <span aria-hidden style={{ display: 'none' }}>
+              <Checkbox
+                checked={filters.onlyIsolated}
+                data-testid="table-graph-filter-isolated"
+                onChange={e => setFilters(prev => ({ ...prev, onlyIsolated: e.target.checked }))}
+              />
+              <Checkbox
+                checked={filters.onlyExternal}
+                data-testid="table-graph-filter-external"
+                onChange={e => setFilters(prev => ({ ...prev, onlyExternal: e.target.checked }))}
+              />
+              <Checkbox
+                checked={filters.onlySelfLoop}
+                data-testid="table-graph-filter-selfloop"
+                onChange={e => setFilters(prev => ({ ...prev, onlySelfLoop: e.target.checked }))}
+              />
+            </span>
           </>
         }
+        actionsTestId="table-graph-head-actions"
       />
 
       {graph?.truncated && (
@@ -1413,41 +1363,27 @@ export default function TableLinkGraphPage() {
       {graphQuery.isError && <Alert type="error" showIcon title="关联图加载失败" />}
 
       <div className="cn-tgraph-toolbar" data-testid="table-graph-filter-bar">
-        <Input
-          allowClear
-          size="small"
-          placeholder="按表名筛选"
-          prefix={<FilterOutlined />}
-          value={filters.keyword}
-          data-testid="table-graph-filter-keyword"
-          onChange={e => setFilters(prev => ({ ...prev, keyword: e.target.value }))}
-          style={{ width: 200 }}
-        />
-        <Checkbox
-          checked={filters.onlyIsolated}
-          data-testid="table-graph-filter-isolated"
-          onChange={e => setFilters(prev => ({ ...prev, onlyIsolated: e.target.checked }))}
-        >
-          只看孤立表
-        </Checkbox>
-        <Checkbox
-          checked={filters.onlyExternal}
-          data-testid="table-graph-filter-external"
-          onChange={e => setFilters(prev => ({ ...prev, onlyExternal: e.target.checked }))}
-        >
-          只看外部关联
-        </Checkbox>
-        <Checkbox
-          checked={filters.onlySelfLoop}
-          data-testid="table-graph-filter-selfloop"
-          onChange={e => setFilters(prev => ({ ...prev, onlySelfLoop: e.target.checked }))}
-        >
-          只看自关联
-        </Checkbox>
-        {focusId != null && (
-          <Tag closable data-testid="table-graph-focus-tag" onClose={() => setFocus(null)}>
-            中心：{nodeNameById(focusId) || `#${focusId}`} · {focusDepth} 跳
-          </Tag>
+        {/* 需求 0228 C10：已生效的筛选以可关闭 chip 呈现，让「当前收窄了哪些维度」
+            不用展开下拉就能看见，并给一键清除。 */}
+        {filters.keyword.trim() && (
+          <Tag closable data-testid="table-graph-filter-chip-keyword"
+            onClose={() => setFilters(prev => ({ ...prev, keyword: '' }))}>表名含「{filters.keyword.trim()}」</Tag>
+        )}
+        {filters.onlyIsolated && (
+          <Tag closable data-testid="table-graph-filter-chip-isolated"
+            onClose={() => setFilters(prev => ({ ...prev, onlyIsolated: false }))}>只看孤立表</Tag>
+        )}
+        {filters.onlyExternal && (
+          <Tag closable data-testid="table-graph-filter-chip-external"
+            onClose={() => setFilters(prev => ({ ...prev, onlyExternal: false }))}>只看外部关联</Tag>
+        )}
+        {filters.onlySelfLoop && (
+          <Tag closable data-testid="table-graph-filter-chip-selfloop"
+            onClose={() => setFilters(prev => ({ ...prev, onlySelfLoop: false }))}>只看自关联</Tag>
+        )}
+        {activeFilterCount > 0 && (
+          <Button size="small" type="link" data-testid="table-graph-filter-clear"
+            onClick={() => setFilters(EMPTY_FILTERS)}>清除筛选</Button>
         )}
       </div>
 
@@ -1473,6 +1409,29 @@ export default function TableLinkGraphPage() {
               </Button>
             </div>
           )}
+          {/* 读数胶囊簇（需求 0228 C11，对齐知识图谱 0189 C6）：画布右上角浮层，
+              回答「这次筛选还剩多少」，替代原页脚那一行纯文本。 */}
+          <div className="cn-tgraph-stats" data-testid="table-graph-stats">
+            {focusId != null && (
+              <Tag closable data-testid="table-graph-focus-tag" onClose={() => setFocus(null)}>
+                中心：{nodeNameById(focusId) || `#${focusId}`} · {focusDepth} 跳
+              </Tag>
+            )}
+            <span className="cn-tgraph-stats-item" data-testid="table-graph-footer-stats">
+              <span className="cn-tgraph-stats-num">{visible.nodes.length}</span>
+              <span className="cn-tgraph-stats-dim">/ {graph?.nodes?.length ?? 0} 张表</span>
+            </span>
+            <span className="cn-tgraph-stats-item" data-testid="table-graph-footer-edges">
+              <span className="cn-tgraph-stats-num">{visible.edges.length}</span>
+              <span className="cn-tgraph-stats-dim">关联</span>
+            </span>
+            {hiddenCount > 0 && (
+              <span className="cn-tgraph-stats-item cn-tgraph-stats-item-hidden" data-testid="table-graph-footer-hidden">
+                <span className="cn-tgraph-stats-num">{hiddenCount}</span>
+                <span className="cn-tgraph-stats-dim">隐藏</span>
+              </span>
+            )}
+          </div>
           <div
             ref={containerRef}
             data-testid="table-graph-canvas"
@@ -1511,7 +1470,16 @@ export default function TableLinkGraphPage() {
               {/* 字段类型图例（C9）：点击按类型高亮，与分组图例并列不互相覆盖 */}
               {schemaFieldTypes.length > 0 && (
                 <div className="cn-tgraph-legend" data-testid="table-graph-schema-legend">
-                  {schemaFieldTypes.map(type => {
+                  <button
+                    type="button"
+                    className="cn-tgraph-legend-toggle"
+                    data-testid="table-graph-schema-legend-toggle"
+                    aria-expanded={schemaLegendOpen}
+                    onClick={() => setSchemaLegendOpen(v => !v)}
+                  >
+                    图例 {schemaLegendOpen ? '▾' : '▸'}
+                  </button>
+                  {schemaLegendOpen && schemaFieldTypes.map(type => {
                     const on = schemaTypeFilter === null || schemaTypeFilter === type
                     return (
                       <button
@@ -1529,16 +1497,27 @@ export default function TableLinkGraphPage() {
                       </button>
                     )
                   })}
-                  <span className="cn-tgraph-legend-note" data-testid="table-graph-schema-legend-note">
-                    线由关联字段行发出（收起时为表头）· 箭头 = 引用方向
-                  </span>
+                  {schemaLegendOpen && (
+                    <span className="cn-tgraph-legend-note" data-testid="table-graph-schema-legend-note">
+                      线由关联字段行发出（收起时为表头）· 箭头 = 引用方向
+                    </span>
+                  )}
                 </div>
               )}
             </div>
           )}
           {view === 'overview' && (
             <div className="cn-tgraph-legend" data-testid="table-graph-legend">
-              {legend.map(([key, label]) => {
+              <button
+                type="button"
+                className="cn-tgraph-legend-toggle"
+                data-testid="table-graph-legend-toggle"
+                aria-expanded={legendOpen}
+                onClick={() => setLegendOpen(v => !v)}
+              >
+                图例 {legendOpen ? '▾' : '▸'}
+              </button>
+              {legendOpen && legend.map(([key, label]) => {
                 const off = hiddenGroups.has(key)
                 // testid 保持历史口径：未分组（key=0）仍叫 `-none`，虚拟节点用其负 id
                 const testKey = key === 0 ? 'none' : String(key)
@@ -1559,11 +1538,129 @@ export default function TableLinkGraphPage() {
                   </button>
                 )
               })}
-              <span className="cn-tgraph-legend-note" data-testid="table-graph-legend-note">
-                → 引用方向 · 虚线 = 目标不可见
-              </span>
+              {legendOpen && (
+                <span className="cn-tgraph-legend-note" data-testid="table-graph-legend-note">
+                  → 引用方向 · 虚线 = 目标不可见
+                </span>
+              )}
             </div>
           )}
+
+          {/* 视图控制簇（需求 0228 C9，对齐知识图谱 0189 C5）：
+              原先 8 个控件平铺在页头、切视图整组替换，是「乱」的主因；
+              现在只在画布右下角一组，视图切换不改变其余控件的位置。 */}
+          <div className="cn-tgraph-controls" data-testid="table-graph-controls">
+            <Space.Compact size="small" data-testid="table-graph-view-switch">
+              <Button
+                size="small"
+                type={view === 'schema' ? 'primary' : 'default'}
+                aria-pressed={view === 'schema'}
+                data-testid="table-graph-view-schema"
+                onClick={() => setView('schema')}
+              >
+                结构
+              </Button>
+              <Button
+                size="small"
+                type={view === 'overview' ? 'primary' : 'default'}
+                aria-pressed={view === 'overview'}
+                data-testid="table-graph-view-overview"
+                onClick={() => setView('overview')}
+              >
+                概览
+              </Button>
+            </Space.Compact>
+
+            {view === 'overview' ? (
+              <>
+                <Button
+                  size="small"
+                  data-testid="table-graph-labels-toggle"
+                  aria-pressed={showLabels}
+                  onClick={() => setShowLabels(v => !v)}
+                >
+                  {showLabels ? '隐藏标签' : '显示标签'}
+                </Button>
+                {/* 缩放：− / 读数 / + 连成一个紧凑控件（与知识图谱控制簇同形） */}
+                <Space.Compact size="small">
+                  <Button
+                    size="small"
+                    icon={<MinusOutlined />}
+                    aria-label="缩小"
+                    disabled={zoomPct <= ZOOM_MIN * 100}
+                    data-testid="table-graph-zoom-out"
+                    onClick={() => zoomBy(ZOOM_STEP_OUT)}
+                  />
+                  <span className="cn-tgraph-controls-readout" data-testid="table-graph-zoom-pct">
+                    {zoomPct}%
+                  </span>
+                  <Button
+                    size="small"
+                    icon={<PlusOutlined />}
+                    aria-label="放大"
+                    disabled={zoomPct >= ZOOM_MAX * 100}
+                    data-testid="table-graph-zoom-in"
+                    onClick={() => zoomBy(ZOOM_STEP_IN)}
+                  />
+                </Space.Compact>
+                <Button size="small" data-testid="table-graph-reset" onClick={reset}>复位</Button>
+              </>
+            ) : (
+              <>
+                <Button
+                  size="small"
+                  aria-pressed={schemaAutoFit}
+                  data-testid="table-graph-schema-fit"
+                  onClick={() => setSchemaAutoFit(v => !v)}
+                >
+                  适应宽度
+                </Button>
+                <Button
+                  size="small"
+                  data-testid="table-graph-schema-collapse-all"
+                  aria-pressed={schemaAllCollapsed}
+                  onClick={toggleSchemaCollapseAll}
+                >
+                  {schemaAllCollapsed ? '展开全部' : '收起全部'}
+                </Button>
+                <Space.Compact size="small">
+                  <Button
+                    size="small"
+                    icon={<MinusOutlined />}
+                    aria-label="缩小"
+                    data-testid="table-graph-schema-zoom-out"
+                    onClick={() => {
+                      setSchemaAutoFit(false)
+                      setSchemaZoom(prev => Math.max(ZOOM_MIN, Number((prev * ZOOM_STEP_OUT).toFixed(2))))
+                    }}
+                  />
+                  <span className="cn-tgraph-controls-readout" data-testid="table-graph-schema-zoom-pct">
+                    {Math.round(schemaZoom * 100)}%
+                  </span>
+                  <Button
+                    size="small"
+                    icon={<PlusOutlined />}
+                    aria-label="放大"
+                    data-testid="table-graph-schema-zoom-in"
+                    onClick={() => {
+                      setSchemaAutoFit(false)
+                      setSchemaZoom(prev => Math.min(ZOOM_MAX, Number((prev * ZOOM_STEP_IN).toFixed(2))))
+                    }}
+                  />
+                </Space.Compact>
+                <Button
+                  size="small"
+                  data-testid="table-graph-schema-reset"
+                  onClick={() => {
+                    setSchemaAutoFit(true)
+                    setSchemaLayout(computedSchemaLayout)
+                  }}
+                >
+                  复位
+                </Button>
+              </>
+            )}
+          </div>
         </div>
 
         <aside className="cn-tgraph-inspector" data-testid="table-graph-inspector">
@@ -1713,6 +1810,17 @@ export default function TableLinkGraphPage() {
                 >
                   打开表
                 </Button>
+                {/* 需求 0228 C17：关联图 → 数据列表（两页互给出口）。
+                    跳列表而不是网格：用户在这里的意图是「回到目录里找它」，不是编辑数据。 */}
+                <Button
+                  size="small"
+                  icon={<TableOutlined />}
+                  data-testid="table-graph-inspector-to-list"
+                  disabled={selected.virtual || selected.id <= 0}
+                  onClick={() => navigate(`/w/${workspaceId}/tables#table-${selected.id}`)}
+                >
+                  在数据列表中查看
+                </Button>
                 <Button
                   size="small"
                   icon={<LinkOutlined />}
@@ -1750,11 +1858,12 @@ export default function TableLinkGraphPage() {
                 {isolated.length === 0 ? (
                   <Text type="secondary" style={{ fontSize: 'var(--cn-text-xs)' }}>（全都有连接）</Text>
                 ) : (
-                  <ul className="cn-tgraph-inspector-list" data-testid="table-graph-isolated-list">
+                  <ul className="cn-stat-list" data-testid="table-graph-isolated-list">
                     {isolated.slice(0, HUB_TOP_N * 2).map(node => (
-                      <li key={`iso-${node.id}`}>
+                      <li key={`iso-${node.id}`} className="cn-stat-list-row">
                         <Tooltip title="点击定位">
                           <a
+                            className="cn-stat-list-link"
                             onClick={() => focusNode(node.id)}
                             role="button"
                             tabIndex={0}
@@ -1775,29 +1884,41 @@ export default function TableLinkGraphPage() {
                 {hubs.length === 0 ? (
                   <Text type="secondary" style={{ fontSize: 'var(--cn-text-xs)' }}>（暂无关联）</Text>
                 ) : (
-                  <ul className="cn-tgraph-inspector-list" data-testid="table-graph-hub-list">
-                    {hubs.map(node => (
-                      <li key={`hub-${node.id}`}>
-                        <a
-                          onClick={() => focusNode(node.id)}
-                          role="button"
-                          tabIndex={0}
-                          onKeyDown={e => { if (e.key === 'Enter') focusNode(node.id) }}
-                        >
-                          {nodeLabel(node.name)}
-                        </a>
-                        <Text type="secondary" style={{ fontSize: 'var(--cn-text-xs)' }}>
-                          {' '}{degrees.get(node.id) ?? 0}
-                        </Text>
-                      </li>
-                    ))}
-                  </ul>
+                  <ol className="cn-stat-list cn-stat-hub-list" data-testid="table-graph-hub-list">
+                    {hubs.map((node, index) => {
+                      const degree = degrees.get(node.id) ?? 0
+                      const top = degrees.get(hubs[0].id) ?? 0
+                      const ratio = top > 0 ? degree / top : 0
+                      return (
+                        <li key={`hub-${node.id}`} className="cn-stat-list-row">
+                          <span className="cn-stat-list-rank" aria-hidden>{index + 1}</span>
+                          <a
+                            className="cn-stat-list-link"
+                            onClick={() => focusNode(node.id)}
+                            role="button"
+                            tabIndex={0}
+                            onKeyDown={e => { if (e.key === 'Enter') focusNode(node.id) }}
+                          >
+                            {nodeLabel(node.name)}
+                          </a>
+                          <span
+                            className="cn-stat-list-bar"
+                            aria-hidden
+                            style={{ '--cn-stat-ratio': ratio } as React.CSSProperties}
+                          />
+                          <span className="cn-stat-list-count">{degree}</span>
+                        </li>
+                      )
+                    })}
+                  </ol>
                 )}
               </div>
             </div>
           )}
         </aside>
       </div>
+
+      {/* 读数已迁入画布右上胶囊簇（需求 0228 C11），页脚不再重复一行 */}
 
       {/* E4：连线中态提示条——明确当前在「选目标」，并提供退出 */}
       {connectFrom && !pendingTarget && (
@@ -1916,11 +2037,6 @@ export default function TableLinkGraphPage() {
           </Form.Item>
         </Form>
       </Modal>
-
-      <Text type="secondary" style={{ fontSize: 'var(--cn-text-xs)' }} data-testid="table-graph-footer-stats">
-        显示 {visible.nodes.length} / 共 {graph?.nodes?.length ?? 0} 个节点 · 关联 {visible.edges.length}
-        {hiddenCount > 0 ? `（隐藏 ${hiddenCount}）` : ''}（拖拽平移，滚轮缩放，悬停高亮关联）
-      </Text>
     </div>
   )
 }

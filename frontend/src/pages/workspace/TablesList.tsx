@@ -4,20 +4,20 @@
  * 展示 Owner / MyAccess / MemberCount 三个权限元信息列, 并提供按访问级别筛选.
  */
 
-import { Suspense, createContext, lazy, useContext, useMemo, useState } from 'react'
+import { Suspense, createContext, lazy, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Button, Modal, Form, Input, Table, Typography, Empty, App as AntApp, Space, Tag, Upload, Dropdown,
-  Avatar, Segmented, Badge, Tooltip, Pagination, Switch, Drawer,
+  Avatar, Badge, Tooltip, Pagination, Switch, Drawer,
 } from 'antd'
 import type { MenuProps } from 'antd'
 import {
   PlusOutlined, TableOutlined, DeleteOutlined, ClockCircleOutlined, CopyOutlined, EditOutlined,
-  UploadOutlined, ApiOutlined, TeamOutlined, UserOutlined,
+  UploadOutlined, ApiOutlined, UserOutlined,
   LoginOutlined, MoreOutlined, HolderOutlined, DatabaseOutlined, FolderOutlined,
-  ArrowUpOutlined, ArrowDownOutlined, LinkOutlined,
+  ArrowUpOutlined, ArrowDownOutlined, LinkOutlined, ApartmentOutlined,
 } from '@ant-design/icons'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { useParams, useNavigate } from 'react-router-dom'
+import { useParams, useNavigate, useLocation } from 'react-router-dom'
 import {
   DndContext, DragEndEvent, KeyboardSensor, PointerSensor, TouchSensor, closestCenter,
   useSensor, useSensors,
@@ -30,6 +30,8 @@ import { CSS } from '@dnd-kit/utilities'
 import { tableApi, tableGroupApi, workspaceApi, importApi, linksApi } from '@/api'
 import type { TableSummary, TableGroup, TableUpdate, FileAnalyzeResult } from '@/api'
 import { useTableHoverPrefetch } from './tablePrefetch'
+import PageHead from '@/components/PageHead'
+import SearchInput from '@/components/SearchInput'
 import WorkspaceLinksPanel from './WorkspaceLinksPanel'
 import { useAuthStore } from '@/store'
 import { useResponsive } from '@/hooks/useResponsive'
@@ -47,7 +49,7 @@ const READ_ROLE_LABEL: Record<string, string> = {
 }
 const FileImportPreview = lazy(() => import('@/pages/import-export/FileImportPreview'))
 
-const { Title, Text } = Typography
+const { Text } = Typography
 
 /** 列表时间紧凑格式：`2026-10-18 20:19`
  *
@@ -70,16 +72,37 @@ function formatFullTime(value?: string): string {
 
 type AccessFilter = 'all' | 'owner' | 'write' | 'read'
 
-const ACCESS_TAG: Record<string, { color: string; label: string }> = {
-  owner: { color: 'red', label: 'owner' },
-  write: { color: 'green', label: 'write' },
-  read: { color: 'blue', label: 'read' },
-  none: { color: 'default', label: '默认' },
+/** 访问级别的展示口径（需求 0228 C7）：不再用三色 Tag 把表格染色，
+ * 改成一个色点 + 文字（色点颜色统一走主题变量，不写裸色）。
+ * 文案与搜索 chips 共用，避免两处各写一份。 */
+const ACCESS_META: Record<string, { label: string; dot: string }> = {
+  owner: { label: '所有者', dot: 'var(--cn-brand-color)' },
+  write: { label: '可编辑', dot: 'var(--cn-text-secondary)' },
+  read: { label: '只读', dot: 'var(--cn-text-muted)' },
+  none: { label: '默认权限', dot: 'var(--cn-border)' },
 }
+
+/** 访问级别筛选 chips 的选项（带档位文案；计数在渲染时算） */
+const ACCESS_CHIPS: Array<{ value: AccessFilter; label: string }> = [
+  { value: 'all', label: '全部' },
+  { value: 'owner', label: '我拥有的' },
+  { value: 'write', label: '我可编辑的' },
+  { value: 'read', label: '我可读的' },
+]
 
 /** 列表固定列宽总和（含拖拽列）：窄宽度改为横向滚动，列宽不再压缩导致换行。
  *  各列宽度调整时同步此值（固定表格布局下 scroll.x 即最小宽度）。 */
-const TABLE_SCROLL_X = 36 + 220 + 260 + 144 + 92 + 80 + 62 + 72 + 148 + 96
+const TABLE_SCROLL_X = 36 + 220 + 200 + 176 + 196 + 148 + 96
+
+/** 访问级别的统一取值（表格单元格与窄屏卡片共用，需求 0228 C6） */
+function accessOf(record: TableSummary) {
+  return ACCESS_META[record.my_access ?? 'none'] ?? ACCESS_META.none
+}
+
+/** 「结构」读数的统一文案（表格「结构」列与窄屏卡片 meta 共用，需求 0228 C6） */
+function structureText(record: TableSummary): string {
+  return `${record.record_count ?? 0} 条 · ${record.field_count ?? 0} 字段 · ${record.member_count ?? 0} 成员`
+}
 
 /** 拖拽把手的控制对象 —— 由行/卡片组件通过 context 下发，避免整行可拖与「点击进表」抢手势. */
 type DragHandleState = {
@@ -159,6 +182,7 @@ function SortableTableCard({
   onOpen,
   onPrefetch,
   onPrefetchEnd,
+  highlighted = false,
 }: {
   record: TableSummary
   canReorder: boolean
@@ -166,21 +190,23 @@ function SortableTableCard({
   onOpen: () => void
   onPrefetch: () => void
   onPrefetchEnd?: () => void
+  /** 深链定位命中（需求 0228 C17）：描边高亮 2s */
+  highlighted?: boolean
 }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } =
     useSortable({ id: String(record.id) })
-  const access = ACCESS_TAG[record.my_access ?? 'none'] ?? ACCESS_TAG.none
+  const access = accessOf(record)
   return (
     <DragHandleContext.Provider value={{ attributes, listeners, setActivatorNodeRef }}>
       <div
         ref={setNodeRef}
-        className="cn-table-list-card"
+        className={`cn-table-list-card${highlighted ? ' cn-table-card-targeted' : ''}`}
         data-testid={`table-card-${record.id}`}
         style={{
           transform: CSS.Transform.toString(transform),
           transition,
           opacity: isDragging ? 0.6 : undefined,
-          boxShadow: isDragging ? '0 8px 20px rgba(0, 0, 0, 0.16)' : undefined,
+          boxShadow: isDragging ? `0 8px 20px rgb(var(--cn-shadow-color) / 0.16)` : undefined,
           position: 'relative',
           zIndex: isDragging ? 2 : undefined,
         }}
@@ -189,14 +215,17 @@ function SortableTableCard({
         onMouseLeave={onPrefetchEnd}
       >
         <div className="cn-table-list-card-head">
-          <TableOutlined style={{ color: '#3b82f6' }} />
+          <TableOutlined style={{ color: 'var(--cn-brand-color)' }} />
           <span className="cn-table-list-card-name">{record.name}</span>
-          <Tag color={access.color} style={{ marginInlineEnd: 0 }}>{access.label}</Tag>
+          <span className="cn-table-access" data-testid={`table-access-${record.id}`}>
+            <span className="cn-table-access-dot" style={{ background: access.dot }} />
+            {access.label}
+          </span>
           <DragHandle enabled={canReorder} testId={`table-drag-${record.id}`} />
         </div>
         {record.description && <div className="cn-table-list-card-desc">{record.description}</div>}
         <div className="cn-table-list-card-meta">
-          <span>{record.record_count ?? 0} 条记录 · {record.field_count ?? 0} 字段 · {record.member_count ?? 0} 成员</span>
+          <span data-testid={`table-structure-${record.id}`}>{structureText(record)}</span>
           {record.updated_at && <span>更新于 {formatListTime(record.updated_at)}</span>}
         </div>
         <div className="cn-table-list-card-actions">
@@ -223,6 +252,7 @@ export default function TablesList() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const user = useAuthStore(s => s.user)
+  const location = useLocation()
   const { isMobile } = useResponsive()
   const [createOpen, setCreateOpen] = useState(false)
   // 命令面板「新建数据表」经 URL ?create=1 触发（0067 C3）
@@ -231,7 +261,14 @@ export default function TablesList() {
   const [apiImportOpen, setApiImportOpen] = useState(false)
   /** 外部链接（只读引用）改为按需抽屉：不再常驻在数据表列表顶部 */
   const [linksOpen, setLinksOpen] = useState(false)
+  /** 隐藏的 Upload input 触发器：工具行的「导入」下拉第一项用它打开系统文件选择框 */
+  const importFileBtnRef = useRef<HTMLButtonElement | null>(null)
+  /** 深链定位（需求 0228 C17）：关联图「在数据列表中查看」跳到 `/tables#table-<id>`，
+   *  列表页据此高亮目标行并把它滚进视口，2s 后自动回落，避免残留「被选中」错觉。 */
+  const [highlightId, setHighlightId] = useState<string | null>(null)
   const [filter, setFilter] = useState<AccessFilter>('all')
+  /** 搜索关键词（需求 0228 C5）：匹配表名与描述，不区分大小写；与访问级别筛选同一条列表链 */
+  const [keyword, setKeyword] = useState('')
   // 分页状态（需求 0082 C1/C2）：客户端分页，桌面表格与窄屏卡片共用同一页态；
   // 切换筛选档位时回到第一页，避免停留在他页看到空列表
   const [page, setPage] = useState(1)
@@ -294,23 +331,69 @@ export default function TablesList() {
   /** hover 预取表详情 / 视图 / 首帧行数据 / GridPage chunk —— 200ms 防抖，离开即取消（ADR 0116 C7）. */
   const prefetchTable = useTableHoverPrefetch(queryClient, wid)
 
-  // ── 筛选后的表列表 ──
+  /** 单表的访问级别判定（需求 0228 C4）：chips 计数与列表筛选共用这一份，
+   *  避免「chip 上的数字」与「点下去剩几张」两套口径。 */
+  const accessMatches = useCallback((t: TableSummary, level: AccessFilter) => {
+    const access = t.my_access ?? 'none'
+    // "我拥有的" 同时也包含显式标记为 owner 的表
+    if (level === 'owner') {
+      if (access === 'owner') return true
+      // 后端若没返回 my_access, 回退到比对 owner.id
+      if (access === 'none' && t.owner && user) return String(t.owner.id) === String(user.id)
+      return false
+    }
+    if (level === 'write') return access === 'write' || access === 'owner'
+    if (level === 'read') return access === 'read' || access === 'write' || access === 'owner'
+    return true
+  }, [user])
+
+  /** chips 计数（全量口径，不受搜索影响）：让人先看见「每一档有多少张」再决定筛哪档 */
+  const accessCounts = useMemo(() => {
+    const counts: Record<AccessFilter, number> = { all: tables.length, owner: 0, write: 0, read: 0 }
+    for (const t of tables) {
+      if (accessMatches(t, 'owner')) counts.owner += 1
+      if (accessMatches(t, 'write')) counts.write += 1
+      if (accessMatches(t, 'read')) counts.read += 1
+    }
+    return counts
+  }, [tables, accessMatches])
+
+  // ── 筛选后的表列表（需求 0228 C4 / C5：访问级别 + 关键词）──
   const filteredTables = useMemo(() => {
-    if (filter === 'all') return tables
+    const kw = keyword.trim().toLowerCase()
+    if (filter === 'all' && !kw) return tables
     return tables.filter(t => {
-      const access = t.my_access ?? 'none'
-      // "我拥有的" 同时也包含显式标记为 owner 的表
-      if (filter === 'owner') {
-        if (access === 'owner') return true
-        // 后端若没返回 my_access, 回退到比对 owner.id
-        if (access === 'none' && t.owner && user) return String(t.owner.id) === String(user.id)
-        return false
+      if (!accessMatches(t, filter)) return false
+      if (kw) {
+        const hitName = t.name.toLowerCase().includes(kw)
+        const hitDesc = (t.description ?? '').toLowerCase().includes(kw)
+        if (!hitName && !hitDesc) return false
       }
-      if (filter === 'write') return access === 'write' || access === 'owner'
-      if (filter === 'read') return access === 'read' || access === 'write' || access === 'owner'
       return true
     })
-  }, [tables, filter, user])
+  }, [tables, filter, keyword, accessMatches])
+
+  /** 是否处于「收窄」状态：决定空态是「提示清除筛选」还是「引导建表」 */
+  const isNarrowed = filter !== 'all' || keyword.trim() !== ''
+
+  // 深链定位（需求 0228 C17）：`#table-<id>` → 高亮 + 滚进视口。
+  // 只认前缀，避免与浏览器原生锚点行为打架（列表行本身没有 id 属性）。
+  useEffect(() => {
+    const match = /^#table-(\d+)$/.exec(location.hash)
+    if (!match) return
+    const id = match[1]
+    setHighlightId(id)
+    // 数据可能还没回：等下一帧再滚，元素存在才滚
+    const handle = window.setTimeout(() => {
+      const el = document.querySelector(`[data-testid="table-row-${id}"], [data-testid="table-card-${id}"]`)
+      el?.scrollIntoView?.({ block: 'center' })
+    }, 0)
+    const timer = window.setTimeout(() => setHighlightId(null), 2000)
+    return () => {
+      window.clearTimeout(handle)
+      window.clearTimeout(timer)
+    }
+  }, [location.hash, tables])
 
   // 页码防越界：筛选/删除导致页数收缩时收敛到最后一页
   const maxPage = Math.max(1, Math.ceil(filteredTables.length / pageSize))
@@ -549,6 +632,17 @@ export default function TablesList() {
         },
       ],
     },
+    {
+      // 需求 0228 C17：数据表 → 关联图（以该表为中心）。图上没有关联也没关系，
+      // 关联图会画出这张表并把它标成中心，用户第一眼就知道「它现在没连任何东西」。
+      key: 'graph',
+      icon: <ApartmentOutlined />,
+      label: '查看关联关系',
+      onClick: (e?: { domEvent?: { stopPropagation?: () => void } }) => {
+        e?.domEvent?.stopPropagation?.()
+        navigate(`/w/${wid}/tables/graph?focus=${record.id}`)
+      },
+    },
     ...(canReorder && hasRealGroups
       ? [
           {
@@ -622,7 +716,7 @@ export default function TablesList() {
             onClick={() => navigate(`/w/${wid}/tables/${record.id}`)}
             style={{ fontWeight: WEIGHT.medium }}
           >
-            <TableOutlined style={{ marginRight: 8, color: '#3b82f6' }} />
+            <TableOutlined style={{ marginRight: 8, color: 'var(--cn-brand-color)' }} />
             <span className="cn-table-list-name-text">{name}</span>
           </a>
           {/* 受限提示：普通成员看不到这张表；能让管理员知道"为什么别人说找不到" */}
@@ -646,77 +740,56 @@ export default function TablesList() {
       title: '描述',
       dataIndex: 'description',
       key: 'description',
-      width: 260,
+      // 描述是可长出的文本：给个基准宽但让它吃掉剩余宽度（不加死 260 撑出横滚）
+      width: 200,
       ellipsis: { showTitle: true },
       render: (d?: string) => d ? <Text type="secondary">{d}</Text> : <Text type="secondary" italic>—</Text>,
     },
     {
-      title: '拥有者',
-      dataIndex: 'owner',
+      // 需求 0228 C8：拥有者与「我的访问」（我的角色）合为一列，
+      // 一个格子回答「这张表属于谁、我能对它做什么」，少占 92px 且不需要扫两列。
+      title: '拥有者 / 我的角色',
       key: 'owner',
-      width: 144,
-      render: (owner?: { id: number | string; username: string } | null) => {
-        if (!owner) {
-          return <Text type="secondary">未指定</Text>
-        }
-        const isMe = user && String(owner.id) === String(user.id)
+      width: 176,
+      render: (_: unknown, record: TableSummary) => {
+        const owner = record.owner
+        const access = accessOf(record)
+        const isMe = owner && user && String(owner.id) === String(user.id)
         return (
-          <Space size={6} className="cn-table-list-owner">
-            <Avatar size="small" icon={<UserOutlined />} />
-            <span className="cn-table-list-owner-name" title={owner.username}>
-              {owner.username}
-              {isMe && <Tag color="red" className="cn-table-list-owner-tag">我</Tag>}
+          <span className="cn-table-owner-cell">
+            {owner ? (
+              <span className="cn-table-list-owner">
+                <Avatar size="small" icon={<UserOutlined />} />
+                <span className="cn-table-list-owner-name" title={owner.username}>
+                  {owner.username}
+                  {isMe && <span className="cn-table-owner-me">我</span>}
+                </span>
+              </span>
+            ) : (
+              <Text type="secondary">未指定</Text>
+            )}
+            <span className="cn-table-access" data-testid={`table-access-${record.id}`}>
+              <span className="cn-table-access-dot" style={{ background: access.dot }} />
+              {access.label}
             </span>
-          </Space>
+          </span>
         )
       },
     },
     {
-      title: '我的访问',
-      dataIndex: 'my_access',
-      key: 'my_access',
-      width: 92,
-      render: (access?: string) => {
-        const key = access ?? 'none'
-        const info = ACCESS_TAG[key] ?? ACCESS_TAG.none
-        return <Tag color={info.color}>{info.label}</Tag>
-      },
-    },
-    {
-      title: '成员数',
-      dataIndex: 'member_count',
-      key: 'member_count',
-      width: 80,
-      align: 'right' as const,
-      render: (n?: number) => (
-        <Tooltip title="显式授权成员：在表设置中单独授权的成员数量（未显式授权时遵循工作区角色）">
-          <Badge
-            count={n ?? 0}
-            showZero
-            overflowCount={99}
-            size="small"
-            color={(n ?? 0) > 0 ? 'var(--cn-brand-color)' : undefined}
-          >
-            <TeamOutlined style={{ fontSize: 'var(--cn-text-lg)', color: 'var(--cn-text-muted)' }} />
-          </Badge>
+      // 需求 0228 C8：记录 / 字段 / 成员合成一列「结构」。
+      // 原先三个独立数字列占 214px，且字段数用 Tag、记录数用纯文本、成员数用徽标 ——
+      // 同一类读数三种画法；现在统一成一行等宽数字，扫一眼就能比大小。
+      title: '结构',
+      key: 'structure',
+      width: 196,
+      render: (_: unknown, record: TableSummary) => (
+        <Tooltip title="记录数 · 字段数 · 显式授权成员数（未显式授权时遵循工作区角色）">
+          <Text className="cn-table-structure" style={{ fontSize: 'var(--cn-text-xs)' }}>
+            {structureText(record)}
+          </Text>
         </Tooltip>
       ),
-    },
-    {
-      title: '字段',
-      dataIndex: 'field_count',
-      key: 'field_count',
-      width: 62,
-      align: 'right' as const,
-      render: (n?: number) => <Tag>{n ?? 0}</Tag>,
-    },
-    {
-      title: '记录',
-      dataIndex: 'record_count',
-      key: 'record_count',
-      width: 72,
-      align: 'right' as const,
-      render: (n?: number) => <Text>{n ?? 0}</Text>,
     },
     {
       title: '更新时间',
@@ -759,7 +832,7 @@ export default function TablesList() {
             />
           </Tooltip>
           <Dropdown menu={{ items: buildTableMenu(record) }}>
-            <Tooltip title="更多操作：重命名、复制表、删除表">
+            <Tooltip title="更多操作：重命名、复制表、查看关联、删除表">
               <Button
                 type="text"
                 size="small"
@@ -774,121 +847,168 @@ export default function TablesList() {
     },
   ]
 
-  // 移动端裁剪次要列：仅保留 表名 / 我的访问 / 记录 / 操作，减少横向滚动成本；
-  // 桌面端保持全列（含拖拽把手、描述、拥有者、更新时间等）。
+  // 移动端裁剪次要列：仅保留 表名 / 拥有者与角色 / 结构 / 操作（需求 0228 C8 合并列后同步 key），
+  // 减少横向滚动成本；桌面端保持全列（含拖拽把手、描述、更新时间等）。
   const visibleColumns = isMobile
-    ? columns.filter(c => ['name', 'my_access', 'record_count', 'actions'].includes(String(c.key)))
+    ? columns.filter(c => ['name', 'owner', 'structure', 'actions'].includes(String(c.key)))
     : columns
 
   return (
-    <div style={{ padding: isMobile ? 12 : 16 }}>
-      {/* Header —— 移动端标题与按钮区自动换行 */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12, flexWrap: 'wrap', gap: 12 }}>
-        <div>
-          <Title level={3} style={{ margin: 0 }}>
-            <DatabaseOutlined style={{ marginRight: 8 }} />
-            {workspace?.name ? `${workspace.name} · 数据表` : '数据表目录'}
-          </Title>
-          <Text type="secondary">
-            {workspace?.description || '管理当前工作区的所有数据表'}
-          </Text>
-        </div>
-        <Space wrap>
-          <Upload
-            accept=".csv,.tsv,.json,.xlsx"
-            showUploadList={false}
-            beforeUpload={async (file) => {
-              setAnalyzingFile(true)
-              try {
-                const result = await importApi.analyzeFile(wid!, file as File)
-                setPreviewFile(file as File)
-                setPreviewAnalyze(result)
-                setPreviewOpen(true)
-              } catch (err) {
-                message.error(err instanceof Error ? err.message : '文件解析失败')
-              } finally {
-                setAnalyzingFile(false)
-              }
-              return false  // 阻止 Upload 自动上传，由我们手动控制
-            }}
-          >
-            <Button icon={<UploadOutlined />} loading={analyzingFile}>
-              导入数据表
-            </Button>
-          </Upload>
-          <Button
-            icon={<ApiOutlined />}
-            onClick={() => setApiImportOpen(true)}
-            data-testid="api-import-entry"
-          >
-            API 建表
-          </Button>
-          <Badge count={linkBadge} size="small" offset={[-2, 2]}>
-            <Tooltip title="外部链接（只读引用）：查看已链接的表、申请或审批">
-              <Button
-                icon={<LinkOutlined />}
-                aria-label="外部链接"
-                onClick={() => setLinksOpen(true)}
-                data-testid="workspace-links-entry"
-              />
-            </Tooltip>
-          </Badge>
-          <Button
-            icon={<FolderOutlined />}
-            onClick={() => setGroupMgrOpen(true)}
-            disabled={!canReorder}
-            data-testid="table-groups-manage-btn"
-          >
-            分组管理
-          </Button>
+    <div className="cn-page" data-testid="tables-page">
+      {/* 页头（需求 0228 C2）：只留身份信息 + 唯一主操作「新建表」，
+          其余动作全部下沉到下方的面板工具行，页头不再平铺 5 个按钮。 */}
+      <PageHead
+        icon={<DatabaseOutlined />}
+        title={workspace?.name ? `${workspace.name} · 数据表` : '数据表目录'}
+        subtitle={workspace?.description || '管理当前工作区的所有数据表'}
+        actions={
           <Button
             type="primary"
             icon={<PlusOutlined />}
             onClick={() => setCreateOpen(true)}
+            data-testid="table-create-entry"
           >
             新建表
           </Button>
-        </Space>
-      </div>
+        }
+        actionsTestId="tables-page-actions"
+      />
 
-      {/* Filter Segmented —— 移动端纵向堆叠：筛选器整行、计数文本独立一行不折行 */}
-      <div style={{
-        marginBottom: 10,
-        display: 'flex',
-        flexDirection: isMobile ? 'column' : 'row',
-        justifyContent: 'space-between',
-        alignItems: isMobile ? 'stretch' : 'center',
-        flexWrap: 'wrap',
-        gap: 8,
-      }}>
-        <Segmented<AccessFilter>
-          block={isMobile}
-          value={filter}
-          onChange={(v) => { setFilter(v as AccessFilter); setPage(1) }}
-          options={[
-            // 窄屏 block 分段控件每项只有约 90px，长文案会被截断成「我可编…」
-            { label: '全部', value: 'all' },
-            { label: isMobile ? '我拥有' : '我拥有的', value: 'owner' },
-            { label: isMobile ? '可编辑' : '我可编辑的', value: 'write' },
-            { label: isMobile ? '可读' : '我可读的', value: 'read' },
-          ]}
-        />
-        <Space size={8} wrap style={{ marginLeft: isMobile ? 0 : 8, alignSelf: isMobile ? 'flex-start' : undefined }}>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' }}>
-            <Switch
-              size="small"
-              checked={grouped}
-              onChange={setGrouped}
-              disabled={!hasRealGroups}
-              data-testid="tables-group-toggle"
-            />
-            <Text type="secondary" style={{ fontSize: 'var(--cn-text-sm)' }}>分组显示</Text>
-          </span>
-          <Text type="secondary" style={{ whiteSpace: 'nowrap' }}>
+      {/* 单面板（需求 0228 C1）：与「全部工作区 / 全部团队」共用 .cn-list-panel，
+          切页时左右边界与留白不跳。 */}
+      <div className="cn-list-panel" data-testid="tables-list-panel">
+        {/* 工具行（需求 0228 C3）：标题之外的动作收在这里，桌面一行、移动端纵向堆叠 */}
+        <div
+          className="cn-tables-toolbar"
+          data-testid="tables-toolbar"
+        >
+          <Space size={8} wrap>
+            {/* 导入：文件导入先触发隐藏的 Upload input，再交给既有预览弹窗 */}
+            <Upload
+              accept=".csv,.tsv,.json,.xlsx"
+              showUploadList={false}
+              beforeUpload={async (file) => {
+                setAnalyzingFile(true)
+                try {
+                  const result = await importApi.analyzeFile(wid!, file as File)
+                  setPreviewFile(file as File)
+                  setPreviewAnalyze(result)
+                  setPreviewOpen(true)
+                } catch (err) {
+                  message.error(err instanceof Error ? err.message : '文件解析失败')
+                } finally {
+                  setAnalyzingFile(false)
+                }
+                return false  // 阻止 Upload 自动上传，由我们手动控制
+              }}
+            >
+              <button
+                ref={importFileBtnRef}
+                type="button"
+                aria-hidden
+                tabIndex={-1}
+                style={{ display: 'none' }}
+              />
+            </Upload>
+            <Dropdown
+              trigger={['click']}
+              menu={{
+                items: [
+                  {
+                    key: 'file',
+                    icon: <UploadOutlined />,
+                    label: '从文件导入（CSV / Excel / JSON）',
+                    disabled: analyzingFile,
+                    onClick: () => importFileBtnRef.current?.click(),
+                  },
+                  {
+                    key: 'api',
+                    icon: <ApiOutlined />,
+                    label: 'API 抓取 · 自动建表',
+                    onClick: () => setApiImportOpen(true),
+                  },
+                ],
+              }}
+            >
+              <Button icon={<UploadOutlined />} loading={analyzingFile} data-testid="tables-import-entry">
+                导入
+              </Button>
+            </Dropdown>
+            <Tooltip title="用 API 抓取数据并自动建表">
+              <Button
+                icon={<ApiOutlined />}
+                aria-label="API 建表"
+                onClick={() => setApiImportOpen(true)}
+                data-testid="api-import-entry"
+              />
+            </Tooltip>
+            <Badge count={linkBadge} size="small" offset={[-2, 2]}>
+              <Tooltip title="外部链接（只读引用）：查看已链接的表、申请或审批">
+                <Button
+                  icon={<LinkOutlined />}
+                  aria-label="外部链接"
+                  onClick={() => setLinksOpen(true)}
+                  data-testid="workspace-links-entry"
+                />
+              </Tooltip>
+            </Badge>
+            <span className="cn-tables-group-toggle">
+              <Switch
+                size="small"
+                checked={grouped}
+                onChange={setGrouped}
+                disabled={!hasRealGroups}
+                data-testid="tables-group-toggle"
+              />
+              <Text type="secondary" style={{ fontSize: 'var(--cn-text-sm)' }}>分组显示</Text>
+              <Tooltip title={canReorder ? '分组管理：新建 / 重命名 / 排序 / 删除' : '只有编辑者及以上可以管理分组'}>
+                <Button
+                  type="text"
+                  size="small"
+                  icon={<FolderOutlined />}
+                  aria-label="分组管理"
+                  onClick={() => setGroupMgrOpen(true)}
+                  disabled={!canReorder}
+                  data-testid="table-groups-manage-btn"
+                />
+              </Tooltip>
+            </span>
+          </Space>
+          <Text type="secondary" style={{ whiteSpace: 'nowrap' }} data-testid="tables-count">
             共 {filteredTables.length} / {tables.length} 张表
           </Text>
-        </Space>
-      </div>
+        </div>
+
+        {/* 搜索 + 访问级别 chips（需求 0228 C4 / C5）：与「全部工作区 / 全部团队」
+            同一套 chips（`.cn-ws-team-chip`），带上计数、单选互斥、`aria-pressed`。 */}
+        <div className="cn-tables-filter">
+          <SearchInput
+            size="middle"
+            placeholder="搜索表名 / 描述…"
+            style={{ width: isMobile ? '100%' : 240 }}
+            value={keyword}
+            onChange={e => { setKeyword(e.target.value); setPage(1) }}
+            data-testid="tables-search"
+          />
+          <div className="cn-ws-team-chips" role="group" aria-label="按我的访问级别筛选">
+            {ACCESS_CHIPS.map(chip => {
+              const active = filter === chip.value
+              return (
+                <button
+                  key={chip.value}
+                  type="button"
+                  className={active ? 'cn-ws-team-chip cn-ws-team-chip-active' : 'cn-ws-team-chip'}
+                  aria-pressed={active}
+                  data-testid={`tables-access-chip-${chip.value}`}
+                  onClick={() => { setFilter(chip.value); setPage(1) }}
+                >
+                  {chip.label}
+                  <span className="cn-ws-team-chip-count">{accessCounts[chip.value]}</span>
+                </button>
+              )
+            })}
+          </div>
+        </div>
 
       {grouped ? (
         <div className="cn-table-groups" data-testid="tables-grouped-list">
@@ -931,11 +1051,12 @@ export default function TablesList() {
                           onOpen={() => navigate(`/w/${wid}/tables/${record.id}`)}
                           onPrefetch={() => prefetchTable.onEnter(record.id)}
                           onPrefetchEnd={() => prefetchTable.onLeave(record.id)}
+                          highlighted={String(record.id) === highlightId}
                         />
                       ))}
                     </div>
                   ) : (
-                    <div className="cn-grid-card">
+                    <div className="cn-table-surface">
                       <Table
                         size="small"
                         className="cn-table-list"
@@ -974,9 +1095,19 @@ export default function TablesList() {
             <div className="cn-table-list-cards" data-testid="tables-mobile-list">
               {filteredTables.length === 0 ? (
                 <Empty
-                  description={filter !== 'all' ? '当前筛选条件下没有表' : '还没有表 —— 点击「新建表」或「导入数据表」开始'}
+                  data-testid="tables-list-empty"
+                  description={isNarrowed ? '当前筛选条件下没有表' : '还没有表 —— 点击「新建表」或「导入数据表」开始'}
                   style={{ padding: 32 }}
-                />
+                >
+                  {isNarrowed && (
+                    <Button
+                      data-testid="tables-clear-filters"
+                      onClick={() => { setFilter('all'); setKeyword(''); setPage(1) }}
+                    >
+                      清除筛选
+                    </Button>
+                  )}
+                </Empty>
               ) : filteredTables.slice((safePage - 1) * pageSize, safePage * pageSize).map(record => (
                 <SortableTableCard
                   key={record.id}
@@ -986,11 +1117,12 @@ export default function TablesList() {
                   onOpen={() => navigate(`/w/${wid}/tables/${record.id}`)}
                   onPrefetch={() => prefetchTable.onEnter(record.id)}
                   onPrefetchEnd={() => prefetchTable.onLeave(record.id)}
+                  highlighted={String(record.id) === highlightId}
                 />
               ))}
             </div>
           ) : (
-          <div className="cn-grid-card">
+          <div className="cn-table-surface">
             <Table
               size="small"
               className="cn-table-list"
@@ -1007,20 +1139,32 @@ export default function TablesList() {
                 onMouseEnter: () => prefetchTable.onEnter(record.id),
                 onMouseLeave: () => prefetchTable.onLeave(record.id),
                 'data-testid': `table-row-${record.id}`,
+                // 深链高亮（需求 0228 C17）
+                className: String(record.id) === highlightId ? 'cn-table-row-targeted' : undefined,
               })}
               locale={{
                 emptyText: (
                   <Empty
                     description={
                       <span>
-                        {filter !== 'all' ? '当前筛选条件下没有表' : (
+                        {isNarrowed ? '当前筛选条件下没有表' : (
                           <>
                             还没有表 —— 点击右侧 <Text strong>&quot;新建表&quot;</Text> 或 <Text strong>&quot;导入数据表&quot;</Text> 开始
                           </>
                         )}
                       </span>
                     }
-                  />
+                    data-testid="tables-list-empty"
+                  >
+                    {isNarrowed && (
+                      <Button
+                        data-testid="tables-clear-filters"
+                        onClick={() => { setFilter('all'); setKeyword(''); setPage(1) }}
+                      >
+                        清除筛选
+                      </Button>
+                    )}
+                  </Empty>
                 ),
               }}
             />
@@ -1033,7 +1177,7 @@ export default function TablesList() {
       {/* 分页器（需求 0082 C1/C2）：桌面表格与窄屏卡片共用；空列表或不足一页时不渲染 */}
       {!grouped && filteredTables.length > pageSize && (
         <Pagination
-          style={{ marginTop: 12, display: 'flex', justifyContent: 'flex-end' }}
+          style={{ display: 'flex', justifyContent: 'flex-end' }}
           current={safePage}
           pageSize={pageSize}
           total={filteredTables.length}
@@ -1044,6 +1188,8 @@ export default function TablesList() {
           onChange={(p, l) => { setPage(p); setPageSize(l) }}
         />
       )}
+      </div>
+      {/* /cn-list-panel */}
 
       {/* 创建 Modal */}
       <Modal

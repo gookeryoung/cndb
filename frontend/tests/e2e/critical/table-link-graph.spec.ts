@@ -153,9 +153,12 @@ test("全图渲染：画布画出节点标签，图例覆盖全部分组", async
     const graph = await openGraph(page);
     expect(graph.truncated, "节点数超过上限时「共 Y」口径不成立").toBeFalsy();
 
-    // 读数与接口一致
+    // 读数与接口一致（需求 0228 C11：读数已进画布右上胶囊簇）
     await expect(page.getByTestId("table-graph-footer-stats")).toContainText(
-        `显示 ${graph.nodes.length} / 共 ${graph.nodes.length} 个节点`,
+        `/ ${graph.nodes.length} 张表`,
+    );
+    await expect(page.getByTestId("table-graph-footer-stats")).toContainText(
+        String(graph.nodes.length),
     );
 
     // 画布真的画出了本轮新建的两张表的标签
@@ -197,16 +200,19 @@ test("筛选与复位：复位保留筛选结果，不会把全图画回来", as
 
     // 按表名筛选到只看本轮源表（两个新表都含 stamp，其余 seed 表不含）
     await page.getByTestId("table-graph-filter-keyword").fill(stamp);
+    // 生效筛选以可关闭 chip 呈现（需求 0228 C10）
+    await expect(page.getByTestId("table-graph-filter-chip-keyword")).toContainText(stamp);
     await expect(page.getByTestId("table-graph-footer-stats")).toContainText(
-        `显示 2 / 共 ${graph.nodes.length} 个节点`,
+        `/ ${graph.nodes.length} 张表`,
     );
+    await expect(page.getByTestId("table-graph-footer-stats")).toContainText("2");
 
     // 缩放后复位：倍率回 100%，且筛选结果仍在（曾经的 restore 会回滚到首帧的「未筛选」快照）
     await page.getByTestId("table-graph-zoom-in").click();
     await expect(page.getByTestId("table-graph-zoom-pct")).toHaveText("125%");
     await page.getByTestId("table-graph-reset").click();
     await expect(page.getByTestId("table-graph-zoom-pct")).toHaveText("100%");
-    await expect(page.getByTestId("table-graph-footer-stats")).toContainText("显示 2 /");
+    await expect(page.getByTestId("table-graph-footer-stats")).toContainText("2");
 });
 
 test("筛选无匹配时给「清除筛选」出口，而不是一块空画布", async ({ page }) => {

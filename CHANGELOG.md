@@ -3,6 +3,11 @@
 遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
 ## [未发布]
+### 变更
+- **【前端】数据表与关联图互给出口（需求 0228 C17，P2 收尾）**：数据表行 / 卡片菜单新增「查看关联关系」跳 `/tables/graph?focus=<tid>`；关联图 Inspector 新增「在数据列表中查看」跳 `/tables#table-<tid>`，列表页据 hash 高亮目标行 2s 并滚进视口。
+- **【前端】数据表目录 / 关联图 P1（需求 0228 C4–C7 / C12–C14）**：数据表页访问级别改带计数的 chips（与全部工作区同款）+ 新增表名 / 描述搜索与「清除筛选」出口；拥有者与我的角色合并为一列、记录·字段·成员合成「结构」等宽列（`TABLE_SCROLL_X` 1170 → 1072）；裸色 `#3b82f6` / 三色 Tag 全部换 token；关联图图例改可收起、Inspector 去掉内层 `max-height` 双滚动（260 → 280px）、概览排行行上提为全局 `.cn-stat-list-*` 原语（知识图谱同步迁用）。
+- **【前端】数据表目录与关联图 UI / 布局重构（需求 0228 P0）**：数据表页接入 `.cn-page` + `.cn-list-panel`（与全部工作区 / 全部团队同一把尺），页头只留「新建表」，导入 / API 建表 / 外部链接 / 分组管理下沉到面板工具行；关联图页头 8 个画布控件全部下沉到画布右下控制簇，新增画布右上读数胶囊簇（可见 / 总数 · 关联 · 隐藏）替代页脚纯文本，副标题收敛为一句交互提示，生效筛选以可关闭 chip 呈现 —— 全部既有 data-testid 保留。
+
 ### 测试
 - **【测试】`examples/backups` 补齐 0.7.0 备份，兼容性回归覆盖到 ADR 0226/0227 后的 head**：按当前 head（schema `7c1d2e3f4a5b`）`cndb seed` 生成演示数据后 `cndb backup --no-uploads` 归档为 `cndb-backup-0.7.0-v1-20261207T044306Z.tar.gz`（native + 内嵌 sqlalchemy 兜底，**109 张表 / 4083 行**）。相比 0.5.13 多一张 `core_ratelimit`（ADR 0227 P0 的跨进程限流表）—— 正是本轮需要回归的新增形态。`tests/test_legacy_backup_compat.py` 参数化自动纳入，49 例全绿（7 归档 × 7 用例）。
 

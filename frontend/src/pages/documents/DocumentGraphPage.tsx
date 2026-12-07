@@ -1488,7 +1488,7 @@ export default function DocumentGraphPage() {
               <Text type="secondary" style={{ fontSize: 'var(--cn-text-xs)' }}>
                 选中节点可看详情与关联，也可从下面的清单直接定位。
               </Text>
-              {/* 孤立文档：只展示前 20 条，清单本身不再自设滚动条（见 .cn-graph-list 注释） */}
+              {/* 孤立文档：只展示前 20 条，清单本身不再自设滚动条（见 .cn-stat-list 注释） */}
               <div className="cn-graph-inspector-section">
                 <Text type="secondary" style={{ fontSize: 'var(--cn-text-xs)' }}>
                   孤立文档 {isolated.length}（无任何双链）
@@ -1496,12 +1496,12 @@ export default function DocumentGraphPage() {
                 {isolated.length === 0 ? (
                   <Text type="secondary" style={{ fontSize: 'var(--cn-text-xs)' }}>（全都有连接）</Text>
                 ) : (
-                  <ul className="cn-graph-list" data-testid="graph-isolated-list">
+                  <ul className="cn-stat-list" data-testid="graph-isolated-list">
                     {isolated.slice(0, HUB_TOP_N * 2).map(node => (
-                      <li key={`iso-${node.id}`} className="cn-graph-list-row">
+                      <li key={`iso-${node.id}`} className="cn-stat-list-row">
                         <Tooltip title="点击定位">
                           <a
-                            className="cn-graph-list-link"
+                            className="cn-stat-list-link"
                             onClick={() => focusNode(node.id)}
                             role="button"
                             tabIndex={0}
@@ -1523,17 +1523,17 @@ export default function DocumentGraphPage() {
                 {hubs.length === 0 ? (
                   <Text type="secondary" style={{ fontSize: 'var(--cn-text-xs)' }}>（暂无连接）</Text>
                 ) : (
-                  <ol className="cn-graph-list cn-graph-hub-list" data-testid="graph-hub-list">
+                  <ol className="cn-stat-list cn-stat-hub-list" data-testid="graph-hub-list">
                     {hubs.map((node, index) => {
                       const degree = degrees.get(node.id) ?? 0
                       // 度数柱按首位归一：一眼比出「第一名比别人强多少」
                       const top = hubs[0] ? degrees.get(hubs[0].id) ?? 0 : 0
                       const ratio = top > 0 ? Math.min(1, degree / top) : 0
                       return (
-                        <li key={`hub-${node.id}`} className="cn-graph-list-row">
-                          <span className="cn-graph-list-rank" aria-hidden>{index + 1}</span>
+                        <li key={`hub-${node.id}`} className="cn-stat-list-row">
+                          <span className="cn-stat-list-rank" aria-hidden>{index + 1}</span>
                           <a
-                            className="cn-graph-list-link"
+                            className="cn-stat-list-link"
                             onClick={() => focusNode(node.id)}
                             role="button"
                             tabIndex={0}
@@ -1543,11 +1543,11 @@ export default function DocumentGraphPage() {
                           </a>
                           {/* 度数柱：纯装饰，真实数值仍由右侧数字给出 */}
                           <span
-                            className="cn-graph-list-bar"
+                            className="cn-stat-list-bar"
                             aria-hidden
-                            style={{ '--cn-graph-hub-ratio': ratio } as React.CSSProperties}
+                            style={{ '--cn-stat-ratio': ratio } as React.CSSProperties}
                           />
-                          <span className="cn-graph-list-count">{degree}</span>
+                          <span className="cn-stat-list-count">{degree}</span>
                         </li>
                       )
                     })}

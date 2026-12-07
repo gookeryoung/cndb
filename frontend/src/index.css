@@ -2129,15 +2129,122 @@ button.ant-btn-primary:not([disabled]):not(.ant-btn-dangerous):active {
 
 /* 列表页面板外壳（一把尺）：无工作区上下文的列表页把「标题 + 搜索 + 主操作 + 筛选 + 列表」
  * 收进同一张卡片，与右栏「我的视图」面板同款外观。
- * 使用方：全部工作区 `/w`（`WorkspaceList`）、全部团队 `/teams`（`TeamListPage`）——
- * 两页同一层级、读起来必须是同一套语言，所以只留这一处声明（原名 `.cn-home-main`，
- * 团队列表复用后已不是「home」专属，改名避免被当成首页私有样式再抄一份）。 */
+ * 使用方：全部工作区 `/w`（`WorkspaceList`）、全部团队 `/teams`（`TeamListPage`）、
+ * 数据表目录 `/w/:wid/tables`（`TablesList`）—— 三页同一层级、读起来必须是同一套语言，
+ * 所以只留这一处声明（原名 `.cn-home-main`，团队列表复用后已不是「home」专属，改名避免被当成首页私有样式再抄一份）。 */
 .cn-list-panel {
   min-width: 0;
   padding: var(--cn-space-lg);
   border: 1px solid var(--cn-border);
   border-radius: var(--cn-radius-lg);
   background: var(--cn-bg-container);
+}
+
+/* 数据表目录页工具行（需求 0228 C3 / C4）：面板内第一行放页面次要动作，第二行放筛选；
+ * 桌面横排、竖屏纵向堆叠（与全部工作区 / 全部团队的工具栏同一口径）。 */
+.cn-tables-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cn-space-md);
+  margin-bottom: var(--cn-space-md);
+}
+
+.cn-tables-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cn-space-md);
+  margin-bottom: var(--cn-space-lg);
+}
+
+/* 分组开关 + 分组管理入口收在一起，避免在工具行里散成两个互不相关的控件 */
+.cn-tables-group-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cn-space-sm);
+  white-space: nowrap;
+}
+
+/* 表格面（需求 0228 C6）：已在外层 `.cn-list-panel` 里，再套一层描边 + 圆角
+ * 就是双层边框（带内缩 1px 的脏边），所以只留背景与圆角，不再画投影，
+ * 跟分组视图的 `<section>` 成为同一级容器。 */
+.cn-table-surface {
+  border-radius: var(--cn-radius-base);
+  background: var(--cn-bg-container);
+  overflow: hidden;
+}
+
+/* 分组分节（需求 0228 C6）：与表格同宽、同一层背景，不再“裸奔”在面板底上 */
+.cn-table-group {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* 访问级别读数（需求 0228 C7）：色点 + 文字替代三色 Tag，弱化但不丢信息 */
+.cn-table-access {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cn-space-xs);
+  color: var(--cn-text-secondary);
+  font-size: var(--cn-text-2xs);
+  white-space: nowrap;
+}
+
+.cn-table-access-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+
+/* 拥有者 / 我的角色 双行单元格（需求 0228 C8）：两者合为一列后竖向堆叠，
+ * 省掉一列 92px，同时保留「谁拥有」「我能做什么」两个信息。 */
+.cn-table-owner-cell {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cn-space-hairline);
+  min-width: 0;
+}
+
+/* “我”标记：原来用红色 antd Tag，在紧凑行里太吵，改成品牌色小字 */
+.cn-table-owner-me {
+  margin-inline-start: var(--cn-space-xs);
+  color: var(--cn-brand-color);
+  font-size: var(--cn-text-2xs);
+}
+
+/* 结构列：等宽数字，三组读数在不同行之间对齐，能直接比大小 */
+.cn-table-structure {
+  color: var(--cn-text-secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* 深链定位高亮（需求 0228 C17）：关联图「在数据列表中查看」跳过来后，
+ * 目标行 / 卡片短暂描边 2s，让人一眼看到「跳的是它」。
+ * 描边用品牌色而不是 --cn-border：这是状态指示边框，不属 H25 约束的静态边界。 */
+.cn-table-list .ant-table-tbody > tr.cn-table-row-targeted > td {
+  background: var(--cn-mix-brand-color-10-transparent);
+  background: color-mix(in srgb, var(--cn-brand-color) 10%, transparent);
+  box-shadow: inset 0 0 0 1px var(--cn-brand-color);
+}
+
+.cn-table-list-card.cn-table-card-targeted {
+  border-color: var(--cn-brand-color);
+  box-shadow: 0 0 0 2px var(--cn-mix-brand-color-18-transparent);
+}
+
+@media (max-width: 767.98px) {
+  .cn-tables-toolbar {
+    align-items: stretch;
+  }
+
+  .cn-tables-filter .ant-segmented {
+    width: 100%;
+  }
 }
 
 /* 工作区行首拖拽把手 —— 只此一处绑定拖拽监听，行点击不受影响 */
@@ -5154,6 +5261,108 @@ body.theme-dark [style*="color:'#94a3b8'"] {
 
 .cn-table-list-card-actions > :first-child {
   margin-right: auto;
+}
+
+/* ── 排行清单原语（.cn-stat-list-*）──────────────────────────────────
+ * 知识图谱（孤立文档 / 枢纽 top N）与数据表关联图（孤立表 / 枢纽 top N）共用同一套
+ * 排行行：排名 / 标题 / 比例条 / 等宽数值。原先只有知识图谱一份，关联图那边是裸 <ul>，
+ * 同一视觉两处各写一遍；需求 0228 C14 把它上提为全局原语（单一来源）。
+ *
+ * 清单不自设滚动：由外层 Inspector 统一滚一条。若清单再叠 max-height + overflow，
+ * 一屏会出现**两条嵌套滚动条**，鼠标滚哪个都得先猜（知识图谱 0190 已踩过）。
+ * 条目数本身有上限（孤立 20 条 / 枢纽 10 条），不会无限长。 */
+.cn-stat-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--cn-space-hairline);
+}
+
+/* 排行行：排名 / 标题 / 度数柱 / 数值四列，标题单行省略不撑高 */
+.cn-stat-list-row {
+  display: flex;
+  align-items: center;
+  gap: var(--cn-space-sm);
+  min-width: 0;
+  padding: var(--cn-space-hairline) var(--cn-space-xs);
+  border-radius: var(--cn-radius-sm);
+  transition: background-color 0.15s ease;
+}
+
+.cn-stat-list-row:hover {
+  background: var(--cn-bg-subtle);
+}
+
+/* 排名：定宽等宽数字，前十位数对齐不跳动；非前三用次级文字色避免喧宾夺主 */
+.cn-stat-list-rank {
+  flex: none;
+  width: var(--cn-space-lg);
+  color: var(--cn-text-muted);
+  font-size: var(--cn-text-2xs);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* 前三名给品牌色，一眼看出「这是枢纽里的头部」 */
+.cn-stat-hub-list > .cn-stat-list-row:nth-child(-n+3) .cn-stat-list-rank {
+  color: var(--cn-brand-color);
+  font-weight: var(--cn-weight-semibold);
+}
+
+.cn-stat-list-link {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--cn-text-primary);
+  font-size: var(--cn-text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.cn-stat-list-link:hover {
+  color: var(--cn-brand-color);
+  text-decoration: underline;
+}
+
+/* 度数柱：按首位归一的比例条，纯装饰（真实数值在右侧），不抢标题宽度 */
+.cn-stat-list-bar {
+  flex: none;
+  width: var(--cn-space-4xl);
+  height: var(--cn-space-xs);
+  border-radius: var(--cn-radius-pill);
+  background: var(--cn-bg-subtle);
+  overflow: hidden;
+  /* 用伪元素画比例，避免在 CSS 里算 width 百分比（ratio 由内联变量传入） */
+  position: relative;
+}
+
+.cn-stat-list-bar::after {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  width: calc(var(--cn-stat-ratio, 0) * 100%);
+  border-radius: var(--cn-radius-pill);
+  background: var(--cn-mix-brand-color-30-border);
+  background: color-mix(in srgb, var(--cn-brand-color) 30%, var(--cn-bg-subtle));
+}
+
+/* 度数：等宽数字，右对齐，宽度固定避免数字位数变化时抖动 */
+.cn-stat-list-count {
+  flex: none;
+  min-width: var(--cn-space-lg);
+  color: var(--cn-text-secondary);
+  font-size: var(--cn-text-2xs);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* 无排名的清单（孤立项）：标题占满整行，点击区更大 */
+.cn-stat-list:not(.cn-stat-hub-list) .cn-stat-list-link {
+  padding-left: var(--cn-space-xs);
 }
 
 /* ─────────────── 系统管理台（AdminPanel）内容区 ───────────────

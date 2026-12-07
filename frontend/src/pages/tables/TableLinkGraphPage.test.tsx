@@ -65,7 +65,8 @@ const graphPayload = {
 
 function LocationProbe() {
   const location = useLocation()
-  return <div data-testid="loc">{`${location.pathname}${location.search}`}</div>
+  // hash 一起带上：C17 的列表深链是 `#table-<id>`（不算 query）
+  return <div data-testid="loc">{`${location.pathname}${location.search}${location.hash}`}</div>
 }
 
 /** 概览视图路由（ADR 0209 C2 起默认「结构」，旧用例显式带 view=overview） */
@@ -395,6 +396,157 @@ describe('关联图页（需求 0187 P0）', () => {
     const alert = await screen.findByTestId('table-graph-truncated-alert')
     expect(alert).toHaveTextContent('600 张')
     expect(alert).toHaveTextContent('另有 3 条关联指向未展示的表')
+  })
+
+  // ── 页面版式（需求 0228 C9 / C10 / C11 / C15）───────────────────
+
+  it('页头只留身份 + 搜索 + 筛选：画布控件全部下沉到画布右下控制簇', async () => {
+    renderPage()
+    await screen.findByTestId('table-graph-canvas')
+
+    const head = document.querySelector('.cn-page-head')
+    expect(head).not.toBeNull()
+    for (const id of [
+      'table-graph-view-switch',
+      'table-graph-view-schema',
+      'table-graph-view-overview',
+      'table-graph-zoom-in',
+      'table-graph-zoom-out',
+      'table-graph-reset',
+      'table-graph-schema-fit',
+      'table-graph-schema-collapse-all',
+      'table-graph-schema-zoom-in',
+      'table-graph-schema-reset',
+    ]) {
+      expect(head!.querySelector(`[data-testid="${id}"]`)).toBeNull()
+    }
+    // 搜索与筛选入口仍在页头
+    expect(head!.querySelector('[data-testid="table-graph-filter-keyword"]')).not.toBeNull()
+    expect(head!.querySelector('[data-testid="table-graph-filter-menu"]')).not.toBeNull()
+  })
+
+  it('控制簇是画布容器的子节点，且缩放读数嵌在 − / + 之间', async () => {
+    renderPage()
+    await screen.findByTestId('table-graph-canvas')
+
+    const controls = screen.getByTestId('table-graph-controls')
+    expect(controls.closest('.cn-tgraph-canvas-wrap')).not.toBeNull()
+    const readout = screen.getByTestId('table-graph-zoom-pct')
+    expect(readout.className).toContain('cn-tgraph-controls-readout')
+    // 视图切换与缩放同簇：切视图后控件仍在（不再整组替换到页头）
+    expect(within(controls).getByTestId('table-graph-view-switch')).toBeInTheDocument()
+  })
+
+  it('读数胶囊簇：显示可见 / 总数 · 关联 · 隐藏，页脚不再重复', async () => {
+    renderPage()
+    await screen.findByTestId('table-graph-canvas')
+
+    const stats = screen.getByTestId('table-graph-stats')
+    expect(stats.closest('.cn-tgraph-canvas-wrap')).not.toBeNull()
+    // 图数据是异步的：等读数落到真实节点数再断言
+    await waitFor(() => expect(within(stats).getByTestId('table-graph-footer-stats'))
+      .toHaveTextContent(`/ ${graphPayload.nodes.length} 张表`))
+    expect(within(stats).getByTestId('table-graph-footer-edges')).toBeInTheDocument()
+    // testid 全页唯一：原先页脚那行已移除
+    expect(screen.getAllByTestId('table-graph-footer-stats')).toHaveLength(1)
+  })
+
+  it('筛选：下拉/隐藏三态仍生效，生效项以可关闭 chip 呈现并可一键清除', async () => {
+    renderPage()
+    await screen.findByTestId('table-graph-canvas')
+
+    // 隐藏的三态控件仍是真实入口（既有用法不变）
+    fireEvent.click(screen.getByTestId('table-graph-filter-isolated'))
+    expect(await screen.findByTestId('table-graph-filter-chip-isolated')).toBeInTheDocument()
+
+    // chip 可关闭：去掉该项后 chip 消失
+    fireEvent.click(screen.getByTestId('table-graph-filter-chip-isolated').querySelector('.ant-tag-close-icon') as HTMLElement)
+    await waitFor(() => expect(screen.queryByTestId('table-graph-filter-chip-isolated')).toBeNull())
+
+    // 关键词同样以 chip 呈现，且「清除筛选」一次回到空筛选
+    fireEvent.change(screen.getByTestId('table-graph-filter-keyword'), { target: { value: '项目' } })
+    expect(await screen.findByTestId('table-graph-filter-chip-keyword')).toHaveTextContent('项目')
+    fireEvent.click(screen.getByTestId('table-graph-filter-clear'))
+    await waitFor(() => expect(screen.queryByTestId('table-graph-filter-chip-keyword')).toBeNull())
+    expect(screen.getByTestId('table-graph-filter-keyword')).toHaveValue('')
+  })
+
+  it('图例可收起：收起后分组 chip 不可见，再点恢复（需求 0228 C12）', async () => {
+    renderPage()
+    await screen.findByTestId('table-graph-canvas')
+
+    // 图例 chips 由图数据驱动，等第一枚 chip 出现
+    expect(await screen.findByTestId('table-graph-legend-none')).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('table-graph-legend-toggle'))
+    await waitFor(() => expect(screen.queryByTestId('table-graph-legend-none')).toBeNull())
+    // 收起态只留按钮，方向说明也一起收起
+    expect(screen.queryByTestId('table-graph-legend-note')).toBeNull()
+    expect(screen.getByTestId('table-graph-legend-toggle')).toHaveAttribute('aria-expanded', 'false')
+
+    fireEvent.click(screen.getByTestId('table-graph-legend-toggle'))
+    expect(await screen.findByTestId('table-graph-legend-none')).toBeInTheDocument()
+  })
+
+  it('结构视图图例同样可收起（需求 0228 C12）', async () => {
+    server.use(
+      http.get('/api/v1/workspaces/:wid/tables/link-graph', () => HttpResponse.json(graphPayload)),
+      http.get('/api/v1/workspaces/:wid/tables/link-graph/schema', () => HttpResponse.json(schemaPayload)),
+    )
+    renderPage('/w/10/tables/graph')
+    await screen.findByTestId('table-graph-schema-view')
+    const legend = await screen.findByTestId('table-graph-schema-legend')
+
+    expect(within(legend).getByTestId('table-graph-schema-legend-text')).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('table-graph-schema-legend-toggle'))
+    await waitFor(() =>
+      expect(screen.queryByTestId('table-graph-schema-legend-text')).toBeNull())
+  })
+
+  it('Inspector 概览清单用共用排行行原语（.cn-stat-list-*），枢纽带排名与比例条', async () => {
+    renderPage()
+    await screen.findByTestId('table-graph-canvas')
+
+    const hubs = await screen.findByTestId('table-graph-hub-list')
+    expect(hubs).toHaveClass('cn-stat-list')
+    expect(hubs).toHaveClass('cn-stat-hub-list')
+    const rows = hubs.querySelectorAll('.cn-stat-list-row')
+    expect(rows.length).toBeGreaterThan(0)
+    expect(rows[0].querySelector('.cn-stat-list-rank')).not.toBeNull()
+    expect(rows[0].querySelector('.cn-stat-list-link')).not.toBeNull()
+    expect(rows[0].querySelector('.cn-stat-list-bar')).not.toBeNull()
+    expect(rows[0].querySelector('.cn-stat-list-count')).not.toBeNull()
+    const ratio = (rows[0].querySelector('.cn-stat-list-bar') as HTMLElement).style.getPropertyValue('--cn-stat-ratio')
+    expect(Number(ratio)).toBeCloseTo(1)
+
+    // 孤立表清单无排名与比例条（与知识图谱同一口径）
+    const isolated = screen.getByTestId('table-graph-isolated-list')
+    expect(isolated).toHaveClass('cn-stat-list')
+    expect(isolated.querySelector('.cn-stat-list-rank')).toBeNull()
+  })
+
+  it('Inspector「在数据列表中查看」跳回目录深链（需求 0228 C17）', async () => {
+    renderPage()
+    await screen.findByTestId('table-graph-canvas')
+    await waitFor(() => expect(lastGraphOption()).toBeDefined())
+
+    // 选中一个真实表节点（id=1 项目）：沿用页面已有的 clickNode 辅助函数
+    clickNode(1)
+    const detail = await screen.findByTestId('table-graph-inspector-detail')
+    expect(detail).toBeInTheDocument()
+
+    fireEvent.click(screen.getByTestId('table-graph-inspector-to-list'))
+    await waitFor(() => expect(screen.getByTestId('loc')).toHaveTextContent('/w/10/tables#table-1'))
+  })
+
+  it('副标题不随视图切换：两种视图同一句交互提示', async () => {
+    renderPage()
+    await screen.findByTestId('table-graph-canvas')
+    const subtitle = document.querySelector('.cn-page-head-sub')?.textContent
+    expect(subtitle).toContain('单击选中、双击打开表')
+
+    fireEvent.click(screen.getByTestId('table-graph-view-schema'))
+    await screen.findByTestId('table-graph-schema-view')
+    expect(document.querySelector('.cn-page-head-sub')?.textContent).toBe(subtitle)
   })
 })
 

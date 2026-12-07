@@ -74,9 +74,15 @@ afterEach(() => {
   }
 })
 
+/** 访问级别 chips（需求 0228 C4：Segmented → chips）：按可访问名称取按钮，不受计数文本影响 */
+function accessChip(label: string): HTMLElement {
+  return screen.getByRole('button', { name: new RegExp(`^${label}`) })
+}
+
+/** 位置探针：pathname + search（含 focus 等查询参数，便于断言深链） */
 function LocationProbe() {
   const loc = useLocation()
-  return <span data-testid="location">{loc.pathname}</span>
+  return <span data-testid="location">{`${loc.pathname}${loc.search}`}</span>
 }
 
 const WORKSPACE = {
@@ -116,6 +122,177 @@ function setupWorkspace() {
   )
 }
 
+/** 版式用例的夹具：五张表覆盖四档访问级别（owner / write / read / 回退比对） */
+const CHIP_TABLES: TableSummary[] = [
+  { id: 1, name: '甲表', record_count: 0, field_count: 0, view_count: 0, my_access: 'owner' },
+  { id: 2, name: '乙表', record_count: 0, field_count: 0, view_count: 0, my_access: 'write' },
+  { id: 3, name: '丙表', record_count: 0, field_count: 0, view_count: 0, my_access: 'read' },
+  { id: 4, name: '丁表', record_count: 0, field_count: 0, view_count: 0, owner: { id: 1, username: 'alice' } },
+  { id: 5, name: '戊表', record_count: 0, field_count: 0, view_count: 0, owner: { id: 2, username: 'bob' } },
+]
+
+describe('TablesList 页面版式（需求 0228）', () => {
+  /** 已登录渲染：owner 回退比对（my_access 缺失时比对 owner.id）需要 user */
+  function renderPageAsUser() {
+    return renderProviders(
+      <Routes>
+        <Route path="/w/:wid/tables" element={<TablesList />} />
+        <Route path="/w/:wid/tables/:tid" element={<LocationProbe />} />
+      </Routes>,
+      { route: '/w/10/tables', initialAuth: { user: mockUser, token: 'fake-token' } },
+    )
+  }
+
+  it('页面根是 .cn-page + .cn-list-panel，且无内联 padding', async () => {
+    setupWorkspace()
+    renderPage()
+
+    const page = await screen.findByTestId('tables-page')
+    expect(page.className).toContain('cn-page')
+    expect(page.getAttribute('style')).toBeNull()
+    const panel = screen.getByTestId('tables-list-panel')
+    expect(panel.className).toContain('cn-list-panel')
+    // 面板包住工具行与列表（与全部工作区 / 全部团队同一把尺）
+    expect(panel.contains(screen.getByTestId('tables-toolbar'))).toBe(true)
+  })
+
+  it('页头只留「新建表」一个动作，其余动作下沉到面板工具行', async () => {
+    setupWorkspace()
+    renderPage()
+    await screen.findByTestId('tables-page')
+
+    // 工作区元信息是异步 query，等标题从兜底文案变成真实工作区名
+    await waitFor(() =>
+      expect(document.querySelector('.cn-page-head-title')).toHaveTextContent('研发部工作区 · 数据表'))
+    const head = document.querySelector('.cn-page-head') as HTMLElement
+    const buttons = head.querySelectorAll('.cn-page-head-actions button')
+    expect(buttons).toHaveLength(1)
+    expect(buttons[0]).toHaveAttribute('data-testid', 'table-create-entry')
+
+    for (const id of ['tables-import-entry', 'api-import-entry', 'workspace-links-entry', 'table-groups-manage-btn']) {
+      expect(head.querySelector(`[data-testid="${id}"]`)).toBeNull()
+      expect(screen.getByTestId('tables-toolbar').querySelector(`[data-testid="${id}"]`)).not.toBeNull()
+    }
+  })
+
+  it('访问级别从 Segmented 改为带计数的 chips（需求 0228 C4）', async () => {
+    setupWorkspace()
+    server.use(http.get('/api/v1/workspaces/10/tables', () => HttpResponse.json(CHIP_TABLES)))
+    renderPageAsUser()
+
+    await screen.findByText('共 5 / 5 张表')
+    const chips = screen.getByRole('group', { name: '按我的访问级别筛选' })
+    expect(within(chips).getByTestId('tables-access-chip-all')).toHaveTextContent('5')
+    // owner: 甲表 + 丁表（回退比对）＝2；write: 甲/乙＝2；read: 甲/乙/丙＝3
+    expect(within(chips).getByTestId('tables-access-chip-owner')).toHaveTextContent('2')
+    expect(within(chips).getByTestId('tables-access-chip-write')).toHaveTextContent('2')
+    expect(within(chips).getByTestId('tables-access-chip-read')).toHaveTextContent('3')
+    // 单选互斥：当前档位带 aria-pressed
+    expect(within(chips).getByTestId('tables-access-chip-all')).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(within(chips).getByTestId('tables-access-chip-owner'))
+    expect(within(chips).getByTestId('tables-access-chip-owner')).toHaveAttribute('aria-pressed', 'true')
+    expect(within(chips).getByTestId('tables-access-chip-all')).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  it('搜索匹配表名与描述，零命中给「清除筛选」出口（需求 0228 C5）', async () => {
+    setupWorkspace()
+    server.use(http.get('/api/v1/workspaces/10/tables', () => HttpResponse.json([
+      { ...TWO_TABLES[0], description: '客户主数据' },
+      { ...TWO_TABLES[1], description: '归档只读' },
+    ])))
+    renderPage()
+
+    const search = await screen.findByTestId('tables-search')
+    // 匹配名称
+    fireEvent.change(search, { target: { value: '我方' } })
+    expect(await screen.findByText('共 1 / 2 张表')).toBeInTheDocument()
+    // 匹配描述（大小写不敏感）
+    fireEvent.change(search, { target: { value: '归档' } })
+    expect(await screen.findByText('共 1 / 2 张表')).toBeInTheDocument()
+    expect(screen.getByText('只读表')).toBeInTheDocument()
+
+    // 零命中：空态 + 清除筛选
+    fireEvent.change(search, { target: { value: '不存在的表名' } })
+    expect(await screen.findByText('当前筛选条件下没有表')).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('tables-clear-filters'))
+    expect(await screen.findByText('共 2 / 2 张表')).toBeInTheDocument()
+    expect(screen.getByTestId('tables-search')).toHaveValue('')
+  })
+
+  it('列口径收敛：拥有者/我的角色合并、记录·字段·成员合成「结构」（需求 0228 C8）', async () => {
+    setupWorkspace()
+    server.use(http.get('/api/v1/workspaces/10/tables', () => HttpResponse.json([
+      { ...TWO_TABLES[0], owner: { id: 1, username: 'alice' }, member_count: 3 },
+    ])))
+    renderPageAsUser()
+
+    const table = await screen.findByRole('table')
+    await waitFor(() => expect(document.querySelector('[data-testid^="table-row-"]')).not.toBeNull())
+    const headers = within(table).getAllByRole('columnheader').map(th => th.textContent)
+    expect(headers).toEqual(['', '表名', '描述', '拥有者 / 我的角色', '结构', '更新时间', '操作'])
+    // 拥有者与访问级别在同一单元格
+    const access = screen.getByTestId('table-access-100')
+    expect(access).toHaveTextContent('所有者')
+    expect(access.closest('td')).toHaveTextContent('alice')
+    // 结构列三读数合并
+    expect(within(table).getByText('1 条 · 2 字段 · 3 成员')).toBeInTheDocument()
+  })
+
+  it('表格外壳与分组分节同一层容器，不再双层描边（需求 0228 C6）', async () => {
+    setupWorkspace()
+    server.use(
+      http.get('/api/v1/workspaces/10/tables', () => HttpResponse.json([
+        { id: 100, name: '销售明细', record_count: 1, field_count: 2, view_count: 1, my_access: 'owner' as const, group_id: 5 },
+      ])),
+      http.get('/api/v1/workspaces/10/table-groups', () => HttpResponse.json([
+        { id: 5, workspace_id: 10, name: '销售组', order: 0 },
+      ])),
+    )
+    renderPage()
+
+    await screen.findByText('销售明细')
+    // 平铺态：表格面在面板内，不再是 .cn-grid-card（避免面板 + 卡片两层边框）
+    expect(document.querySelector('.cn-table-surface')).not.toBeNull()
+    expect(document.querySelector('.cn-grid-card')).toBeNull()
+  })
+
+  it('行菜单「查看关联关系」带 focus 跳关联图（需求 0228 C17）', async () => {
+    setupWorkspace()
+    renderPage()
+
+    await openMoreMenu(100)
+    fireEvent.click(await screen.findByText('查看关联关系'))
+    expect(await screen.findByTestId('location')).toHaveTextContent('/w/10/tables/graph?focus=100')
+  })
+
+  it('深链 `#table-<id>` 高亮目标行并在 2s 后回落（需求 0228 C17）', async () => {
+    setupWorkspace()
+    server.use(http.get('/api/v1/workspaces/10/tables', () => HttpResponse.json(TWO_TABLES)))
+    const { unmount } = renderProviders(
+      <Routes>
+        <Route path="/w/:wid/tables" element={<TablesList />} />
+      </Routes>,
+      { route: '/w/10/tables#table-100' },
+    )
+
+    await waitFor(() =>
+      expect(document.querySelector('.cn-table-row-targeted')).not.toBeNull())
+    expect(document.querySelector('.cn-table-row-targeted')).toHaveAttribute('data-testid', 'table-row-100')
+    unmount()
+  })
+
+  it('分组开关与分组管理入口同在工具行，计数也在工具行', async () => {
+    setupWorkspace()
+    renderPage()
+    await screen.findByTestId('tables-toolbar')
+
+    const toolbar = screen.getByTestId('tables-toolbar')
+    expect(toolbar.querySelector('[data-testid="tables-group-toggle"]')).not.toBeNull()
+    expect(toolbar.querySelector('[data-testid="table-groups-manage-btn"]')).not.toBeNull()
+    expect(await screen.findByTestId('tables-count')).toHaveTextContent('共 1 / 1 张表')
+  })
+})
+
 describe('TablesList 工作区表列表页', () => {
   it('表列表请求未返回时表格显示加载态', async () => {
     setupWorkspace()
@@ -153,7 +330,7 @@ describe('TablesList 工作区表列表页', () => {
     renderPage()
 
     expect(await screen.findByText('共 2 / 2 张表')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('radio', { name: '我拥有的' }))
+    fireEvent.click(accessChip('我拥有的'))
 
     expect(await screen.findByText('共 1 / 2 张表')).toBeInTheDocument()
     expect(screen.queryByText('只读表')).not.toBeInTheDocument()
@@ -383,19 +560,19 @@ describe('TablesList 拥有者列与筛选边界', () => {
     expect(await screen.findByText('共 5 / 5 张表')).toBeInTheDocument()
 
     // 我拥有的：甲表(owner) + 丁表（无 my_access 回退比对 owner.id 命中）
-    fireEvent.click(screen.getByRole('radio', { name: '我拥有的' }))
+    fireEvent.click(accessChip('我拥有的'))
     expect(await screen.findByText('共 2 / 5 张表')).toBeInTheDocument()
     expect(screen.getByText('丁表')).toBeInTheDocument()
     expect(screen.queryByText('丙表')).not.toBeInTheDocument()
 
     // 我可编辑的：owner/write 命中，丁表回退不参与该档位 → 甲表、乙表
-    fireEvent.click(screen.getByRole('radio', { name: '我可编辑的' }))
+    fireEvent.click(accessChip('我可编辑的'))
     expect(await screen.findByText('乙表')).toBeInTheDocument()
     expect(screen.queryByText('丁表')).not.toBeInTheDocument()
     expect(screen.queryByText('戊表')).not.toBeInTheDocument()
 
     // 我可读的：read/write/owner 命中 → 甲表、乙表、丙表
-    fireEvent.click(screen.getByRole('radio', { name: '我可读的' }))
+    fireEvent.click(accessChip('我可读的'))
     expect(await screen.findByText('丙表')).toBeInTheDocument()
     expect(screen.queryByText('戊表')).not.toBeInTheDocument()
     expect(screen.getByText('共 3 / 5 张表')).toBeInTheDocument()
@@ -406,7 +583,7 @@ describe('TablesList 拥有者列与筛选边界', () => {
     renderAsOwner()
 
     expect(await screen.findByText('客户表')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('radio', { name: '我拥有的' }))
+    fireEvent.click(accessChip('我拥有的'))
 
     expect(await screen.findByText('当前筛选条件下没有表')).toBeInTheDocument()
     expect(screen.getByText('共 0 / 1 张表')).toBeInTheDocument()
@@ -444,7 +621,7 @@ describe('TablesList 移动端适配', () => {
     const cards = await screen.findAllByTestId(/^table-card-/)
     expect(cards.length).toBeGreaterThan(0)
     expect(cards[0]).toHaveTextContent('客户表')
-    expect(cards[0]).toHaveTextContent('条记录')
+    expect(cards[0]).toHaveTextContent('条')
   })
 
   it('桌面端保留表格与横向滚动兜底（scroll.x）；窄屏则无表格', async () => {
@@ -485,8 +662,8 @@ describe('TablesList 窄屏卡片列表', () => {
     const card = await screen.findByTestId('table-card-100')
     expect(document.querySelector('.ant-table')).toBeNull()
     expect(card).toHaveTextContent('我方表')
-    expect(card).toHaveTextContent('1 条记录 · 2 字段')
-    expect(card).toHaveTextContent('owner')
+    expect(card).toHaveTextContent('1 条 · 2 字段 · 0 成员')
+    expect(card).toHaveTextContent('所有者')
     expect(card).toHaveTextContent('打开')
     expect(screen.getByTestId('table-card-101')).toHaveTextContent('只读表')
   })
@@ -629,7 +806,7 @@ describe('TablesList 表顺序拖拽', () => {
 
     expect(await screen.findByText('表三')).toBeInTheDocument()
     // 「我拥有的」只留 100 / 102，把 102 拖到 100 之前
-    fireEvent.click(screen.getByRole('radio', { name: '我拥有的' }))
+    fireEvent.click(accessChip('我拥有的'))
     expect(await screen.findByText('共 2 / 4 张表')).toBeInTheDocument()
 
     fireDragEnd(102, 100)
@@ -742,7 +919,7 @@ describe('TablesList 分页', () => {
     expect(await screen.findByText('表060')).toBeInTheDocument()
 
     // 切到「我拥有的」：60 张全是 read，筛选后为空，回到第一页并显示筛选空态
-    fireEvent.click(screen.getByRole('radio', { name: '我拥有的' }))
+    fireEvent.click(accessChip('我拥有的'))
     expect(await screen.findByText('当前筛选条件下没有表')).toBeInTheDocument()
     expect(screen.queryByTestId('tables-list-pagination')).toBeNull()
   })

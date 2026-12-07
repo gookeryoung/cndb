@@ -1,22 +1,112 @@
-/* 数据表关联图页（需求 0187 P0）——本页由 App.tsx 动态 import（H31），
+/* 数据表关联图页（需求 0187 P0；版式重构需求 0228）——本页由 App.tsx 动态 import（H31），
  * 这里的样式随页面 chunk 一起加载，不进主入口 CSS，避免首屏为「点了才出现」的
  * 图谱屏白付体积（docs/BUNDLE_BUDGET.md 第 ① 类处置）。
  * 只用 --cn-* token，断点同全局口径（767.98 / 575.98）。 */
 
-/* 布局：筛选栏 → 画布 + 右侧 Inspector 两栏；窄屏（<768px）改为上下堆叠，
- * Inspector 退到画布下方，避免 390px 屏上画布被挤到只剩 100px。 */
+/* 布局：页头（身份 + 搜索/筛选）→ 生效筛选 chip 行 → 画布 + 右侧 Inspector 两栏；
+ * 窄屏（<768px）改为上下堆叠，Inspector 退到画布下方，避免 390px 屏上画布被挤到只剩 100px。
+ * 画布内浮层（需求 0228 C11 / C9，对齐知识图谱 0189 C5–C8）：
+ *   右上 = 读数胶囊簇，右下 = 视图控制簇，左下 = 图例。 */
 /* 页面填满内容区高度（对齐知识图谱 0189 C7）：只在本页加修饰类，不改全局 .cn-page */
 .cn-tgraph-page {
   height: 100%;
   min-height: 0;
 }
 
+/* 读数胶囊簇（需求 0228 C11）：样式与知识图谱 .cn-graph-stats 同构，
+ * 两边共用一套「画布浮层」语言（底色 + 1px 描边 + 94% 不透明度）。 */
+.cn-tgraph-stats {
+  position: absolute;
+  top: var(--cn-space-md);
+  right: var(--cn-space-md);
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cn-space-xs);
+  max-width: calc(100% - var(--cn-space-2xl));
+  padding: var(--cn-space-xs) var(--cn-space-sm);
+  border: 1px solid var(--cn-border);
+  border-radius: var(--cn-radius-base);
+  background: var(--cn-bg-container);
+  opacity: 0.94;
+}
+
+.cn-tgraph-stats-item {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--cn-space-xs);
+  padding: 0 var(--cn-space-xs);
+  color: var(--cn-text-secondary);
+  font-size: var(--cn-text-xs);
+  white-space: nowrap;
+}
+
+/* 相邻两项用竖线分隔，与控制簇同款 */
+.cn-tgraph-stats-item + .cn-tgraph-stats-item {
+  border-left: 1px solid var(--cn-border);
+}
+
+.cn-tgraph-stats-num {
+  color: var(--cn-text-primary);
+  font-weight: var(--cn-weight-medium);
+  font-variant-numeric: tabular-nums;
+}
+
+.cn-tgraph-stats-dim {
+  color: var(--cn-text-muted);
+}
+
+/* 隐藏项弱化，避免与「当前可见」读数混滑 */
+.cn-tgraph-stats-item-hidden .cn-tgraph-stats-num {
+  color: var(--cn-text-muted);
+}
+
+/* 中心表 Tag 在胶囊簇里不加垂直 padding，避免撑高浮层 */
+.cn-tgraph-stats .ant-tag {
+  margin-inline-end: 0;
+}
+
+/* 视图控制簇（需求 0228 C9）：画布右下角，控件竖排右对齐；
+ * 以前这 8 个控件平铺在页头、切视图整组替换，是「乱」的主因。 */
+.cn-tgraph-controls {
+  position: absolute;
+  right: var(--cn-space-md);
+  bottom: var(--cn-space-md);
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--cn-space-xs);
+  max-width: calc(100% - var(--cn-space-2xl));
+}
+
+/* 缩放读数碇在 − / + 之间，等宽数字避免跳动 */
+.cn-tgraph-controls-readout {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--cn-space-4xl);
+  padding: 0 var(--cn-space-xs);
+  border: 1px solid var(--cn-border);
+  border-left: none;
+  border-right: none;
+  background: var(--cn-bg-container);
+  color: var(--cn-text-secondary);
+  font-size: var(--cn-text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
 .cn-tgraph-toolbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--cn-space-md);
-  margin-bottom: var(--cn-space-md);
+  gap: var(--cn-space-sm);
+}
+
+/* 生效筛选 chip 行为空时不占高度（无筛选时完全不渲染子节点，仍保留容器与 testid） */
+.cn-tgraph-toolbar:empty {
+  display: none;
 }
 
 .cn-tgraph-body {
@@ -74,7 +164,8 @@
 
 .cn-tgraph-inspector {
   flex: none;
-  width: 260px;
+  /* 与知识图谱 Inspector（280px）同宽：两页右侧详情栏切页时不再跳宽 */
+  width: 280px;
   max-height: 100%;
   overflow: auto;
   padding: var(--cn-space-lg);
@@ -117,8 +208,6 @@
   display: flex;
   flex-direction: column;
   gap: var(--cn-space-xs);
-  max-height: 180px;
-  overflow: auto;
 }
 
 .cn-tgraph-inspector-list a {
@@ -161,6 +250,20 @@
   text-decoration: line-through;
 }
 
+/* 图例收起按钮（需求 0228 C12）：形状与知识图谱 .cn-graph-legend-toggle 一致，
+ * 收起后只留这一个按钮，不再压住画布左下角的节点 */
+.cn-tgraph-legend-toggle {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--cn-space-xs);
+  border: none;
+  background: transparent;
+  color: var(--cn-text-secondary);
+  font-size: var(--cn-text-xs);
+  font-weight: var(--cn-weight-medium);
+  cursor: pointer;
+}
+
 /* 方向说明项：只作图例，不参与分组显隐 */
 .cn-tgraph-legend-note {
   display: inline-flex;
@@ -192,6 +295,24 @@
   .cn-tgraph-inspector {
     width: 100%;
     max-height: 320px;
+  }
+
+  /* 窄屏无处安放浮层：读数 / 控制簇落列到画布下方，不再挡住本就不多的画布面积 */
+  .cn-tgraph-canvas-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: var(--cn-space-sm);
+  }
+
+  .cn-tgraph-stats,
+  .cn-tgraph-controls {
+    position: static;
+    max-width: 100%;
+    opacity: 1;
+  }
+
+  .cn-tgraph-controls {
+    align-items: stretch;
   }
 }
 

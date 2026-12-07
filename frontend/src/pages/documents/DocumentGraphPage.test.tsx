@@ -413,23 +413,23 @@ describe('知识图谱页（需求 0168 / 0182）', () => {
     const hubs = await screen.findByTestId('graph-hub-list')
     // 排行语义用 ol（不是 ul）：屏幕阅读器能读出「第几名」
     expect(hubs.tagName).toBe('OL')
-    expect(hubs).toHaveClass('cn-graph-hub-list')
+    expect(hubs).toHaveClass('cn-stat-hub-list')
 
-    const rows = hubs.querySelectorAll('.cn-graph-list-row')
+    const rows = hubs.querySelectorAll('.cn-stat-list-row')
     expect(rows.length).toBeGreaterThan(0)
     // 每行四列：排名 / 标题 / 度数柱 / 数值
     for (const row of Array.from(rows)) {
-      expect(row.querySelector('.cn-graph-list-rank')).not.toBeNull()
-      expect(row.querySelector('.cn-graph-list-link')).not.toBeNull()
-      expect(row.querySelector('.cn-graph-list-bar')).not.toBeNull()
-      expect(row.querySelector('.cn-graph-list-count')).not.toBeNull()
+      expect(row.querySelector('.cn-stat-list-rank')).not.toBeNull()
+      expect(row.querySelector('.cn-stat-list-link')).not.toBeNull()
+      expect(row.querySelector('.cn-stat-list-bar')).not.toBeNull()
+      expect(row.querySelector('.cn-stat-list-count')).not.toBeNull()
     }
     // 排名从 1 递增
-    const ranks = Array.from(hubs.querySelectorAll('.cn-graph-list-rank')).map(el => el.textContent)
+    const ranks = Array.from(hubs.querySelectorAll('.cn-stat-list-rank')).map(el => el.textContent)
     expect(ranks[0]).toBe('1')
     // 度数柱比例按首位归一：首位是 1，其余不超过 1
-    const bars = Array.from(hubs.querySelectorAll('.cn-graph-list-bar')) as HTMLElement[]
-    expect(bars[0].style.getPropertyValue('--cn-graph-hub-ratio')).toBe('1')
+    const bars = Array.from(hubs.querySelectorAll('.cn-stat-list-bar')) as HTMLElement[]
+    expect(bars[0].style.getPropertyValue('--cn-stat-ratio')).toBe('1')
 
     // 单层滚动：清单自身不再 max-height + overflow（原先与外层 Inspector 叠成两条滚动条）
     const listClass = hubs.className
@@ -441,11 +441,11 @@ describe('知识图谱页（需求 0168 / 0182）', () => {
     expect(await screen.findByTestId('document-graph-canvas')).toBeInTheDocument()
 
     const isolated = await screen.findByTestId('graph-isolated-list')
-    expect(isolated).toHaveClass('cn-graph-list')
+    expect(isolated).toHaveClass('cn-stat-list')
     expect(isolated).not.toHaveClass('cn-graph-inspector-list')
     // 孤立文档没有排名与度数柱，标题独占整行（点击区更大）
-    expect(isolated.querySelector('.cn-graph-list-rank')).toBeNull()
-    expect(isolated.querySelector('.cn-graph-list-count')).toBeNull()
+    expect(isolated.querySelector('.cn-stat-list-rank')).toBeNull()
+    expect(isolated.querySelector('.cn-stat-list-count')).toBeNull()
   })
 
   it('未选中时 Inspector 给出孤岛与枢纽清单，点击可定位（C8）', async () => {
