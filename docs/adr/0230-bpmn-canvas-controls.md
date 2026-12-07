@@ -1,6 +1,6 @@
 # ADR 0230: 流程图画布功能按钮（历史 / 缩放 / 自动排布 / 对齐分布）
 
-Status: Accepted（已评审）
+Status: Implemented（全期落地，2026-12-07）
 Date: 2026-12-07
 Related: `frontend/src/pages/documents/bpmn/BpmnEditor.tsx`、`frontend/src/pages/documents/bpmn/BpmnEditor.css`、`frontend/src/pages/documents/bpmn/BpmnViewer.tsx`、`frontend/src/pages/documents/bpmn/BpmnViewer.css`、`frontend/src/pages/documents/bpmn/bpmnDocument.ts`、`frontend/src/pages/help/content/tutorials/documents.tsx`、`frontend/package.json`、`frontend/scripts/bundle-budget.json`、`THIRD_PARTY_NOTICES.md`、`docs/adr/0212-formal-diagrams.md`、`docs/requirements/0228-tables-linkgraph-ui.md`
 新增（本期创建）：`frontend/src/pages/documents/bpmn/bpmnAutoLayout.ts`、`frontend/src/pages/documents/bpmn/CanvasControls.tsx`
@@ -195,9 +195,9 @@ export async function layoutBpmn(xml: string): Promise<string>
 
 | 期 | 状态 | 代码落点 | 测试 | 提交 |
 |---|---|---|---|---|
-| P0 | 已落地 | `frontend/src/pages/documents/bpmn/CanvasControls.tsx`、`frontend/src/pages/documents/bpmn/BpmnViewer.tsx` | `frontend/src/pages/documents/bpmn/BpmnViewer.test.tsx` | 本轮 |
-| P1 | 已落地 | `frontend/src/pages/documents/bpmn/BpmnEditor.tsx` | `frontend/src/pages/documents/bpmn/BpmnEditor.test.tsx` | 本轮 |
-| P2 | 已落地 | `frontend/src/pages/documents/bpmn/bpmnAutoLayout.ts`、`frontend/src/types/bpmn-auto-layout.d.ts` | `frontend/src/pages/documents/bpmn/bpmnAutoLayout.test.ts` | 本轮 |
+| P0 | 已落地 | `frontend/src/pages/documents/bpmn/CanvasControls.tsx`、`frontend/src/pages/documents/bpmn/BpmnViewer.tsx` | `frontend/src/pages/documents/bpmn/BpmnViewer.test.tsx` | `93a7183b` |
+| P1 | 已落地 | `frontend/src/pages/documents/bpmn/BpmnEditor.tsx` | `frontend/src/pages/documents/bpmn/BpmnEditor.test.tsx` | `93a7183b` |
+| P2 | 已落地 | `frontend/src/pages/documents/bpmn/bpmnAutoLayout.ts`、`frontend/src/types/bpmn-auto-layout.d.ts` | `frontend/src/pages/documents/bpmn/bpmnAutoLayout.test.ts` | `93a7183b` |
 
 > 全期落地后由人确认 `Status` 是否改 `Implemented`；`make adr-check` 校验本表与代码 / 测试 / CHANGELOG 的对应关系。
 

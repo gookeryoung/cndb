@@ -1,6 +1,6 @@
 # ADR 0229: 维护任务的分发与审查（待办收件箱 + 显式指派 + 审查留痕）
 
-Status: Accepted（已评审）
+Status: Implemented（全期落地，2026-12-07）
 Date: 2026-12-07
 Related: `src/cndb/plugins/workspaces/services/home_summary.py`、`src/cndb/plugins/workspaces/routers/home.py`、`src/cndb/plugins/change_requests/models.py`、`src/cndb/plugins/change_requests/services.py`、`src/cndb/plugins/change_requests/routers/change_requests.py`、`src/cndb/plugins/change_requests/schemas.py`、`src/cndb/plugins/documents/models.py`、`src/cndb/plugins/documents/services/change_requests.py`、`src/cndb/plugins/tables/services/core/access.py`、`src/cndb/core/events.py`、`src/cndb/cli/ops/tasks/tick.py`、`src/cndb/plugins/workspaces/services/backup_io.py`、`frontend/src/pages/changeRequests/ChangeRequestsPage.tsx`、`frontend/src/pages/documents/DocumentChangeRequestsDrawer.tsx`、`frontend/src/components/HomeNav.tsx`、`frontend/src/App.tsx`
 新增（本期创建）：`src/cndb/plugins/workspaces/services/inbox.py`、`src/cndb/plugins/workspaces/routers/inbox.py`、`frontend/src/pages/inbox/`、`frontend/src/api/inbox.ts`
@@ -238,10 +238,10 @@ Related: `src/cndb/plugins/workspaces/services/home_summary.py`、`src/cndb/plug
 
 | 期 | 状态 | 代码落点 | 测试 | 提交 |
 |---|---|---|---|---|
-| P0 | 已落地 | `src/cndb/plugins/workspaces/services/inbox.py`、`src/cndb/plugins/workspaces/routers/inbox.py`、`frontend/src/pages/inbox/InboxPage.tsx` | `tests/test_inbox.py`（21 例）、`frontend/src/pages/inbox/InboxPage.test.tsx`（11 例） | 本轮 |
-| P1 | 已落地 | `src/cndb/plugins/change_requests/models.py`、`src/cndb/plugins/change_requests/services.py`、`src/cndb/plugins/change_requests/schemas.py`、`src/cndb/core/events.py`、`src/cndb/alembic/versions/d4964118e486_add_review_dispatch_columns.py` | `tests/test_review_dispatch.py`（23 例）、`tests/test_migration_review_dispatch.py`（3 例） | 本轮 |
-| P2 | 已落地 | `src/cndb/plugins/documents/models.py`、`src/cndb/plugins/documents/services/change_requests.py`、`src/cndb/cli/ops/tasks/tick.py` | `tests/test_review_dispatch.py`、`tests/test_inbox.py` | 本轮 |
-| P3 | 已落地 | `frontend/src/pages/changeRequests/ChangeRequestDetailPage.tsx`、`frontend/src/components/HomeNav.tsx`、`frontend/src/App.tsx`、`frontend/src/api/inbox.ts`、`frontend/src/api/changeRequests.ts` | `frontend/src/pages/inbox/InboxPage.test.tsx`、`frontend/tests/e2e/critical/inbox.spec.ts` | 本轮 |
+| P0 | 已落地 | `src/cndb/plugins/workspaces/services/inbox.py`、`src/cndb/plugins/workspaces/routers/inbox.py`、`frontend/src/pages/inbox/InboxPage.tsx` | `tests/test_inbox.py`（21 例）、`frontend/src/pages/inbox/InboxPage.test.tsx`（11 例） | `8f83c425` |
+| P1 | 已落地 | `src/cndb/plugins/change_requests/models.py`、`src/cndb/plugins/change_requests/services.py`、`src/cndb/plugins/change_requests/schemas.py`、`src/cndb/core/events.py`、`src/cndb/alembic/versions/d4964118e486_add_review_dispatch_columns.py` | `tests/test_review_dispatch.py`（23 例）、`tests/test_migration_review_dispatch.py`（3 例） | `8f83c425` |
+| P2 | 已落地 | `src/cndb/plugins/documents/models.py`、`src/cndb/plugins/documents/services/change_requests.py`、`src/cndb/cli/ops/tasks/tick.py` | `tests/test_review_dispatch.py`、`tests/test_inbox.py` | `8f83c425` |
+| P3 | 已落地 | `frontend/src/pages/changeRequests/ChangeRequestDetailPage.tsx`、`frontend/src/components/HomeNav.tsx`、`frontend/src/App.tsx`、`frontend/src/api/inbox.ts`、`frontend/src/api/changeRequests.ts` | `frontend/src/pages/inbox/InboxPage.test.tsx`、`frontend/tests/e2e/critical/inbox.spec.ts` | `8f83c425` |
 
 ## 交接（会话结束更新）
 

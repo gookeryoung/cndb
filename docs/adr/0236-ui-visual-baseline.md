@@ -1,6 +1,6 @@
 # ADR 0236: 界面视觉基线 v2（两级描边 + 主色可达性 + 表面层次）
 
-Status: Accepted（2026-12-07 人工确认；P0–P2 均未开工）
+Status: Implemented（全期落地，2026-12-07）
 Date: 2026-12-07
 Related: `frontend/src/theme/theme.ts`、`frontend/src/theme/presets/light.ts`、`frontend/src/theme/presets/dark.ts`、`frontend/src/theme/presets/common.ts`、`frontend/src/theme/tokens.ts`、`frontend/src/theme/ThemeProvider.tsx`、`frontend/src/theme/theme.test.ts`、`frontend/src/theme/tokens.test.ts`、`frontend/src/index.css`、`docs/DESIGN_SYSTEM.md`、`docs/CONSTRAINTS.md`
 需求卡片: `docs/requirements/0236-ui-visual-baseline.md`（需求原文与约束编号的唯一副本）
@@ -209,9 +209,9 @@ export function lineColor(mode: ThemeMode): string // 兼容既有 import，返�
 
 | 期 | 状态 | 代码落点 | 测试 | 提交 |
 |---|---|---|---|---|
-| P0 | 已落地 | `frontend/src/theme/presets/light.ts`（3 套主色换档 + 7 套 Layout trigger）、`frontend/src/theme/presets/dark.ts`（3 套 Layout trigger）、`frontend/src/theme/theme.ts`（前景色表改为导出供 H102 单测遍历） | `frontend/src/theme/theme.test.ts`（主色可达性 2 例 + 折叠条 1 例；既有 Segmented 断言随 D2 主色更新） | 待回填 |
-| P1 | 已落地 | `frontend/src/theme/theme.ts`（两档派生 + 三 token 分档 + 三变量下发）、`frontend/src/theme/ThemeProvider.tsx`（内联白名单）、`frontend/src/index.css`（10 套主题块结构档 + 控件规则换档）、`frontend/src/theme/presets/light.ts`、`frontend/src/theme/presets/dark.ts`（删顶层线色死值） | `frontend/src/theme/theme.test.ts`（H25 改写为三变量两档 + D3 取值 + I3 对比度 + I4 派生 + D5 无死值）、`frontend/src/layouts/headerBorders.test.ts`（顶栏按钮换控件档） | 待回填 |
-| P2 | 已落地 | `docs/DESIGN_SYSTEM.md`（线条与描边改两级口径） | `frontend/src/theme/theme.test.ts`（I3 表面分级：页面底/容器 ≥1.02） | 待回填 |
+| P0 | 已落地 | `frontend/src/theme/presets/light.ts`（3 套主色换档 + 7 套 Layout trigger）、`frontend/src/theme/presets/dark.ts`（3 套 Layout trigger）、`frontend/src/theme/theme.ts`（前景色表改为导出供 H102 单测遍历） | `frontend/src/theme/theme.test.ts`（主色可达性 2 例 + 折叠条 1 例；既有 Segmented 断言随 D2 主色更新） | `2341f2c7` |
+| P1 | 已落地 | `frontend/src/theme/theme.ts`（两档派生 + 三 token 分档 + 三变量下发）、`frontend/src/theme/ThemeProvider.tsx`（内联白名单）、`frontend/src/index.css`（10 套主题块结构档 + 控件规则换档）、`frontend/src/theme/presets/light.ts`、`frontend/src/theme/presets/dark.ts`（删顶层线色死值） | `frontend/src/theme/theme.test.ts`（H25 改写为三变量两档 + D3 取值 + I3 对比度 + I4 派生 + D5 无死值）、`frontend/src/layouts/headerBorders.test.ts`（顶栏按钮换控件档） | `2f25027c` |
+| P2 | 已落地 | `docs/DESIGN_SYSTEM.md`（线条与描边改两级口径） | `frontend/src/theme/theme.test.ts`（I3 表面分级：页面底/容器 ≥1.02） | `2f25027c` |
 
 > 状态只取「未开始 / 进行中 / 已落地」。标「已落地」的期必须有代码落点与测试文件；全期落地后由人确认 `Status` 是否改 `Accepted` / `Implemented`。`make adr-check` 会校验本表与代码、测试、CHANGELOG 的对应关系。
 
