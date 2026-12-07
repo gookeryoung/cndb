@@ -1,6 +1,6 @@
 # ADR 0227: 多 worker 并发（单例组件跨进程化）
 
-Status: Proposed（待评审）
+Status: Accepted
 Date: 2026-12-07
 Related: `src/cndb/core/runtime_mode.py`、`src/cndb/core/ratelimit.py`、`src/cndb/plugins/accounts/routers/auth.py`、`src/cndb/plugins/accounts/routers/wechat.py`、`src/cndb/plugins/tables/services/importing/import_tasks.py`、`src/cndb/core/storage_refresh.py`、`src/cndb/core/fts_refresh.py`、`src/cndb/plugins/help/services/figures/store.py`、`src/cndb/core/task_runner.py`
 需求卡片: `docs/requirements/0227-multi-worker.md`（需求原文与约束编号的唯一副本）
@@ -202,15 +202,17 @@ COMMIT
 
 | 期 | 状态 | 代码落点 | 测试 | 提交 |
 |---|---|---|---|---|
-| P0 | 未开始 | `core/ratelimit_store.py`、`core/ratelimit.py`、`routers/auth.py`、`routers/wechat.py` | `tests/test_ratelimit_cross_process.py` | — |
+| P0 | 已落地 | `src/cndb/core/ratelimit_store.py`、`src/cndb/core/ratelimit.py`、`src/cndb/plugins/accounts/routers/auth.py`、`tests/conftest.py` | `tests/test_ratelimit_cross_process.py`（11 例，含 4 进程精确断言） | 待填 |
 | P1 | 未开始 | `core/singleton_lease.py`、`importing/import_tasks.py` | `tests/test_singleton_lease.py` | — |
 | P2 | 未开始 | `core/storage_refresh.py`、`core/fts_refresh.py`、`plugins/help/services/figures/store.py`、`core/task_runner.py` | 各 refresher 单测 | — |
 | P3 | 未开始 | `core/runtime_mode.py`（`shared` 分类 + `singleton_state`）、`/api/health/ready` | `tests/test_runtime_mode.py` | — |
 
 ## 交接
 
-- 当前阶段：**Proposed，待人工评审**
+- 当前阶段：**Accepted，P0 已落地；P1–P3 待做**
 - 已完成：两个关键方案的**跨进程可行性实测**（限流 4 进程精确 30/30、写闸 4 进程仅 1 个成功）、单次开销实测（2.61 ms）、9 处现状代码定位
-- 下一步：人工评审 D1 分类 / D2 存储形态 / D7 风险取舍；通过后转 `Accepted`，按 P0→P1→P2→P3 落地
+- 下一步：继续 P1（`singleton_lease` + 写闸）、P2（三个 refresher）、P3（`shared` 分类与 `/ready` 口径）
+- P0 落地要点：`SqliteSlidingWindowStore` 用 `BEGIN IMMEDIATE` 保证「判 + 写」原子；`SlidingWindowLimiter` 加 `store` 参数（None = 进程内降级）；`auth.py` 惰性绑定当前 engine（测试会换库，钉死会清错地方）；`conftest.py` 新增 `_bind_ratelimit_store` 在**测试开始前**绑定 + 清空，用例结束再清表
 - 待确认：**是否接受「SQLite 承载跨进程共享」这个前提**（D6）—— 若未来要多机部署，本方案需换成 Redis，属另一次 ADR
-- 已知坑：①限流不能放全局中间件（会白吃 2.6 ms/请求）；②租约必须有 TTL，否则进程被强杀后该表永久不可导入；③`_reset_login_limiter` 等测试隔离手段要同步改（清表而非重置对象）；④`degraded_components` 在多 worker 下**不应为空**，空列表是「假装已共享」
+- 已知坑（P0 实测补充）：⑤**测试用内存库、限流默认落全局 engine** —— 两者不同库，必须由 `conftest` 显式绑过去，否则计数跨用例残留（表现为莫名其妙的 429）；⑥`_reset_login_limiter()` 必须先刷新 store 指向再清，顺序反了会清到上一个库
+- 原有坑：①限流不能放全局中间件（会白吃 2.6 ms/请求）；②租约必须有 TTL，否则进程被强杀后该表永久不可导入；③`_reset_login_limiter` 等测试隔离手段要同步改（清表而非重置对象）；④`degraded_components` 在多 worker 下**不应为空**，空列表是「假装已共享」

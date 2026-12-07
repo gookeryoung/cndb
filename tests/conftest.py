@@ -259,6 +259,25 @@ def db(_session_factory):
         session.close()
 
 
+def _bind_ratelimit_store(engine) -> None:
+    """把登录限流 store 绑到给定 engine 并清空计数（测试隔离，ADR 0227 风险 3）."""
+    from cndb.plugins.accounts.routers import auth as _auth_router
+
+    try:
+        from cndb.core.ratelimit_store import SqliteSlidingWindowStore
+
+        store = SqliteSlidingWindowStore(engine)
+        if not store.ensure_schema():
+            return
+        _auth_router._limiter_store_box[:] = [engine, store]
+        limiter = _auth_router._limiter()
+        limiter.user_limiter._store = store
+        limiter.ip_limiter._store = store
+        store.reset_all()
+    except Exception:  # pragma: no cover - 限流未接跨进程时忽略
+        pass
+
+
 @pytest.fixture(autouse=True)
 def _cleanup_tables(db_engine):
     """autouse：每个测试后等后台线程结束，再清空全部表 + 重置自增计数器.
@@ -267,6 +286,12 @@ def _cleanup_tables(db_engine):
     上一条用例留下的 ``UPLOAD_DIR/{ws_id}``、``docs/{doc_id}`` 会被下一条用例
     按同名 id 统计进用量（曾导致「空工作区已用空间不为 0」）。
     """
+    # ADR 0227：限流状态默认落**全局** engine（跨请求共享），但测试用内存库 db_engine，
+    # 两者不是同一个库 —— 不显式绑过来的话，登录失败计数会落磁盘库并跨用例残留，
+    # 表现为「莫名其妙的 429」。这里在**测试开始前**把它绑到当前测试的 engine，
+    # 并清空计数；用例结束后 fixture 会再清一次（见下方 DELETE core_ratelimit）。
+    _bind_ratelimit_store(db_engine)
+
     yield
     # 等待 import/治理/流水线后台线程完成，避免残留线程与清表冲突
     from cndb.plugins.pipeline.services.runner import join_background_threads as join_pipeline
@@ -288,6 +313,11 @@ def _cleanup_tables(db_engine):
         for fts_table in ("documents_fts", "documents_fts_tri"):
             with suppress(Exception):
                 conn.execute(text(f"DELETE FROM {fts_table}"))
+        # 限流 / 单例租约表同样由裸 SQL 创建（ADR 0227），不在 Base.metadata 中。
+        # 不清的话上一个用例的登录失败计数会带进下一个用例，表现为莫名其妙的 429。
+        for aux_table in ("core_ratelimit", "core_singleton_lease", "core_table_write_gate"):
+            with suppress(Exception):
+                conn.execute(text(f"DELETE FROM {aux_table}"))
         conn.commit()
 
     from cndb.plugins.documents.services import content as content_service

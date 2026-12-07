@@ -9,7 +9,8 @@
 
 from __future__ import annotations
 
-from typing import cast
+import logging
+from typing import Any, cast
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.exc import IntegrityError
@@ -48,20 +49,67 @@ from cndb.plugins.accounts.schemas.auth import (
 )
 from cndb.plugins.accounts.services import sessions as session_service
 
+logger = logging.getLogger(__name__)
+
 router = APIRouter(prefix="/auth", tags=["auth"])
 
-# 登录失败限流（进程内滑动窗口）：单机部署下与 Redis 等价，多实例才需要共享存储
-_login_limiter = LoginRateLimiter(settings.LOGIN_MAX_FAILURES, settings.LOGIN_WINDOW_SECONDS)
+# 登录失败限流（ADR 0227 D2）：多 worker 下必须跨进程共享，否则实际阈值 ×N（防爆破失效）。
+# 落 SQLite（`BEGIN IMMEDIATE` 原子判定）；SQLite 不可用时自动退回进程内并在启动日志告警。
+# 惰性状态用单元素列表承载，避免 `global`（ruff PLW0603；与 core/runtime_mode.py 同套路）。
+# 存的不是「store 实例」而是「(engine, store)」：测试会换库，若把 store 钉死在
+# import 时的 engine 上，测试隔离（reset_all 清旧库、写入新库）就会全部错位。
+_limiter_store_box: list[Any] = []
+
+
+def _get_limiter_store() -> Any:
+    """按**当前** engine 取跨进程限流存储；SQLite 不可用返回 None（退回进程内）.
+
+    **为什么取全局 engine 而不是请求 session**：限流状态必须跨请求、跨 worker 共享，
+    不能用请求级 session（它随请求结束关闭）。测试里 `get_db` 被覆盖到临时库，但限流
+    仍写全局库 —— 这正是测试隔离需要显式 `_reset_login_limiter()` 的原因。
+    """
+    from cndb.core.database import engine
+
+    if _limiter_store_box and _limiter_store_box[0] is engine:
+        return _limiter_store_box[1]
+    store = None
+    try:
+        from cndb.core.ratelimit_store import SqliteSlidingWindowStore
+
+        candidate = SqliteSlidingWindowStore(engine)
+        store = candidate if candidate.ensure_schema() else None
+    except Exception:  # pragma: no cover - 初始化失败退回进程内
+        logger.warning("[ratelimit] 跨进程限流初始化异常，退回进程内", exc_info=True)
+        store = None
+    _limiter_store_box[:] = [engine, store]
+    return store
+
+
+_login_limiter = LoginRateLimiter(
+    settings.LOGIN_MAX_FAILURES, settings.LOGIN_WINDOW_SECONDS, store=_get_limiter_store()
+)
 
 
 def _reset_login_limiter() -> None:
-    """重置限流计数（测试隔离用）."""
+    """重置限流计数（测试隔离用）.
+
+    先把 store 绑到**当前** engine 再清 —— 测试会换库，若顺序反了就会清到上一个库，
+    表现为「已 reset 却仍被 429 拦」或「没有 reset 却没被拦」（ADR 0227 风险 3）。
+    """
+    _limiter()  # 刷新 store 指向 + 同步阈值
     _login_limiter.user_limiter.reset_all()
     _login_limiter.ip_limiter.reset_all()
 
 
 def _limiter() -> LoginRateLimiter:
-    """取限流器并按**当前**设置同步阈值（支持运行时调整与单测 monkeypatch）."""
+    """取限流器并按**当前**设置同步阈值（支持运行时调整与单测 monkeypatch）.
+
+    每次都把 store 重新指向当前 engine —— 测试会换库，钉死在 import 时的库上会让
+    `_reset_login_limiter()` 清错地方（HTTP 风险 3 的实测表现：429 变成 401）。
+    """
+    store = _get_limiter_store()
+    _login_limiter.user_limiter._store = store
+    _login_limiter.ip_limiter._store = store
     _login_limiter.configure(settings.LOGIN_MAX_FAILURES, settings.LOGIN_WINDOW_SECONDS)
     return _login_limiter
 
