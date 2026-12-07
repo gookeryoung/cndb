@@ -20,6 +20,7 @@ const LoginPage = lazy(() => import('@/pages/auth/LoginPage'))
 const RegisterPage = lazy(() => import('@/pages/auth/RegisterPage'))
 const WechatCallbackPage = lazy(() => import('@/pages/auth/WechatCallbackPage'))
 const HomeLanding = lazy(() => import('@/pages/home/HomeLanding'))
+const InboxPage = lazy(() => import('@/pages/inbox/InboxPage'))
 const WorkspaceList = lazy(() => import('@/pages/workspace/WorkspaceList'))
 const TeamListPage = lazy(() => import('@/pages/team/TeamListPage'))
 const TeamPage = lazy(() => import('@/pages/team/TeamPage'))
@@ -110,6 +111,8 @@ function AuthenticatedApp() {
           {/* 概览首页（需求 0206 C1）：/ 与登录后落到这里，与工作区列表 / 团队列表分层 */}
           <Route index element={<Navigate to="/home" replace />} />
           <Route path="home" element={<HomeLanding />} />
+          {/* 待办收件箱（ADR 0229 P0）：跨工作区明细，rail 徽标点它进入 */}
+          <Route path="inbox" element={<InboxPage />} />
           <Route path="w" element={<WorkspaceList />} />
           {/* 全部团队列表（需求 0206 C3）：此前 /teams 直接重定向到第一个团队，缺列表层 */}
           <Route path="teams" element={<TeamListPage />} />

@@ -27,6 +27,7 @@ from cndb.core.database import get_db
 from cndb.plugins.accounts.models import User
 from cndb.plugins.documents import services
 from cndb.plugins.documents.schemas import (
+    DocumentAssignPayload,
     DocumentChangeRequestCreate,
     DocumentChangeRequestReview,
     DocumentChangeRequestUpdateBase,
@@ -71,6 +72,34 @@ def create_change_request(
         base_version_number=payload.base_version_number,
     )
     return services.change_requests.serialize_request(db, cr, with_diff=True)
+
+
+@router.post("/{request_id}/assign")
+def assign_change_request(
+    workspace_id: int,
+    request_id: int,
+    payload: DocumentAssignPayload,
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+) -> dict[str, Any]:
+    """指派 / 改派 / 撤销指派（文档侧，与表侧同口径）."""
+    cr = services.change_requests.assign_request(
+        db, workspace_id, request_id, current_user, assignee_id=payload.assignee_id, note=payload.note
+    )
+    return services.change_requests.serialize_request(db, cr, with_diff=False)
+
+
+@router.get("/assignable-users")
+def list_assignable_users(
+    workspace_id: int,
+    document_id: Annotated[int, Query(description="目标文档 id")],
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+) -> dict[str, Any]:
+    """可指派候选：维护人 → 创建人 → 工作区 owner（前端下拉用）."""
+    doc = services.change_requests._visible_document_or_404(db, workspace_id, document_id, current_user)
+    candidates = services.change_requests.assignable_users(db, workspace_id, doc)
+    return {"items": [{"id": user.id, "username": user.username, "nickname": user.nickname} for user in candidates]}
 
 
 @router.get("/{request_id}")

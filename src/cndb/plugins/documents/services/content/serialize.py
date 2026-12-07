@@ -153,6 +153,10 @@ def _serialize_document(
         "is_folder": doc.is_folder,
         "sort_order": doc.sort_order,
         "export_template_ref": doc.export_template_ref,
+        # 维护责任人 + 复审节律（ADR 0229 P2）：NULL = 未指定 / 不参与复审
+        "maintainer_id": doc.maintainer_id,
+        "review_cycle_days": doc.review_cycle_days,
+        "last_reviewed_at": doc.last_reviewed_at,
         "content_size": doc.content_size,
         "created_at": doc.created_at,
         "updated_at": doc.updated_at,

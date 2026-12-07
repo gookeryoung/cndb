@@ -16,7 +16,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from fastapi import HTTPException
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 
 from cndb.plugins.accounts.models import User
 from cndb.plugins.change_requests.models import (
@@ -29,6 +29,7 @@ from cndb.plugins.change_requests.models import (
     CR_ACTION_MERGE,
     CR_ACTION_REOPEN,
     CR_ACTION_UPDATE_BASE,
+    CR_PRIORITY_NORMAL,
     CR_STATUS_CLOSED,
     CR_STATUS_MERGED,
     CR_STATUS_OPEN,
@@ -47,6 +48,28 @@ from cndb.plugins.workspaces.permissions import raise_permission_denied, workspa
 WRITE_MODE_DIRECT = "direct"  # 原地修改直存
 WRITE_MODE_CHANGE_REQUEST = "change_request"  # 写路径自动转为修改申请（202）
 WRITE_MODE_DENIED = "denied"  # 有直编资格但表级 EDIT_RECORDS 受限（写操作 403）
+
+
+def _event(cr: ChangeRequest, action: str, user: User, summary: str = "", **detail: Any) -> None:
+    """统一的审批留痕入口：绑定当前会话写 ``core_event``（ADR 0229 I3）."""
+    from cndb.core.events import TARGET_CHANGE_REQUEST, record_event
+
+    # 会话从 ORM 对象上取：调用点都持有已绑定的 cr，不必再传参
+    session = object_session(cr)
+    if session is None:
+        return
+    record_event(
+        session,
+        action,
+        summary=summary or action,
+        target_type=TARGET_CHANGE_REQUEST,
+        target_id=cr.id,
+        workspace_id=cr.workspace_id,
+        actor_id=user.id,
+        actor_name=user.nickname or user.username,
+        detail={"status": cr.status, "title": cr.title, **detail},
+        commit=False,
+    )
 
 
 def _invalidate_home_summary() -> None:
@@ -148,10 +171,15 @@ def create_request(
     title: str | None,
     description: str,
     items: list[dict[str, Any]],
+    priority: str = CR_PRIORITY_NORMAL,
+    due_at: dt.datetime | None = None,
 ) -> ChangeRequest:
     """创建修改申请（POST 端点用，支持多 item）.
 
     payload 的 base_values 不采信，一律服务端快照（update/delete 需目标行存在）。
+
+    **I2 / H88：无孤儿申请**——创建时刻必须存在至少一个「可审且非提交人」的用户，
+    否则 400 ``no_eligible_reviewer``。否则会出现一条谁都处理不了的待办。
     """
     engine = db.get_bind()
     prepared: list[tuple[str, int | None, dict[str, Any], dict[str, Any]]] = []
@@ -180,7 +208,25 @@ def create_request(
 
     if not title:
         title = _auto_title(prepared)
-    return _persist_request(db, table, user, title=title, items=prepared, description=description)
+    if not eligible_reviewers(db, table, user):
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "code": "no_eligible_reviewer",
+                "message": "工作区没有其他可审批的人（owner/editor），这条申请无人能处理；请先添加编辑者",
+            },
+        )
+    cr = _persist_request(db, table, user, title=title, items=prepared, description=description)
+    cr.priority = priority
+    cr.due_at = due_at
+
+    from cndb.core.events import ACTION_CHANGE_REQUEST_CREATE
+
+    _event(cr, ACTION_CHANGE_REQUEST_CREATE, user, f"提交申请 #{cr.id}")
+    db.commit()
+    db.refresh(cr)
+    _invalidate_home_summary()
+    return cr
 
 
 def list_requests(
@@ -354,6 +400,9 @@ def merge_request(
     - 其余 open 申请引用本申请 apply 过的行 → 置 stale。
     """
     _require_reviewer(db, cr, user)
+    # I1 / H87：不可自审。放在状态校验之前——否则自己提交的已 close 申请会先报 409，
+    # 让人误以为是状态问题而不是「不能审自己」。
+    assert_not_self_review(cr, user)
     if cr.status != CR_STATUS_OPEN:
         raise HTTPException(status_code=409, detail=f"当前状态 {cr.status} 不允许合并")
 
@@ -407,6 +456,9 @@ def merge_request(
     cr.review_comment = comment
     db.add(ChangeRequestAction(request_id=cr.id, action=CR_ACTION_MERGE, comment=comment, acted_by_id=user.id))
     _mark_others_stale(db, cr.table_id, exclude_ids={cr.id}, row_ids=applied_row_ids)
+    from cndb.core.events import ACTION_CHANGE_REQUEST_MERGE
+
+    _event(cr, ACTION_CHANGE_REQUEST_MERGE, user, f"合并申请 #{cr.id}", applied=applied, skipped=skipped)
     db.commit()
     db.refresh(cr)
     _invalidate_home_summary()
@@ -426,6 +478,9 @@ def close_request(db: Session, cr: ChangeRequest, user: User, role: WorkspaceRol
     cr.reviewed_by_id = user.id
     cr.reviewed_at = dt.datetime.now(dt.UTC)
     db.add(ChangeRequestAction(request_id=cr.id, action=CR_ACTION_CLOSE, acted_by_id=user.id))
+    from cndb.core.events import ACTION_CHANGE_REQUEST_CLOSE
+
+    _event(cr, ACTION_CHANGE_REQUEST_CLOSE, user, f"关闭申请 #{cr.id}")
     db.commit()
     db.refresh(cr)
     _invalidate_home_summary()
@@ -438,6 +493,9 @@ def reopen_request(db: Session, cr: ChangeRequest, user: User) -> ChangeRequest:
         raise HTTPException(status_code=409, detail=f"当前状态 {cr.status} 不允许重开")
     cr.status = CR_STATUS_OPEN
     db.add(ChangeRequestAction(request_id=cr.id, action=CR_ACTION_REOPEN, acted_by_id=user.id))
+    from cndb.core.events import ACTION_CHANGE_REQUEST_REOPEN
+
+    _event(cr, ACTION_CHANGE_REQUEST_REOPEN, user, f"重开申请 #{cr.id}")
     db.commit()
     db.refresh(cr)
     _invalidate_home_summary()
@@ -470,6 +528,186 @@ def update_base(db: Session, cr: ChangeRequest, table: DataTable, user: User) ->
     db.commit()
     db.refresh(cr)
     return cr
+
+
+def assignable_reasons(db: Session, table: DataTable, user: User) -> list[str]:
+    """该用户在这张表上的**归属理由**（表 owner / 字段 owner / 工作区 owner）。
+
+    只解释「为什么这条待办派给我」，不参与任何放行判定（H64：放行仍只由
+    :func:`_require_reviewer` 决定）。理由与 :func:`assignable_users` 的派生顺序一致。
+    """
+    from cndb.plugins.tables.models import DataField
+    from cndb.plugins.workspaces.models import WorkspaceMember
+
+    reasons: list[str] = []
+    if table.owner_id == user.id:
+        reasons.append("table_owner")
+    field_owner = db.query(DataField.id).filter(DataField.table_id == table.id, DataField.owner_id == user.id).first()
+    if field_owner is not None:
+        reasons.append("field_owner")
+    owner_row = (
+        db.query(WorkspaceMember.id)
+        .filter(
+            WorkspaceMember.workspace_id == table.workspace_id,
+            WorkspaceMember.user_id == user.id,
+            WorkspaceMember.role == WorkspaceRole.OWNER,
+        )
+        .first()
+    )
+    if owner_row is not None:
+        reasons.append("ws_owner")
+    # 兜底：能审但不在三档归属里（editor）→ 机制理由，避免 reasons 为空
+    if not reasons and can_write_directly(db, table, user):
+        reasons.append("editor")
+    return reasons
+
+
+def assign_request(
+    db: Session,
+    cr: ChangeRequest,
+    table: DataTable,
+    user: User,
+    *,
+    assignee_id: int | None,
+    note: str = "",
+) -> ChangeRequest:
+    """指派 / 改派 / 撤销指派（ADR 0229 §3）.
+
+    三条口径：
+    1. 指派目标必须 ∈ :func:`assignable_users`（否则 400）——既防「派给看不见该表的人」，
+       也让下拉与后端用同一集合；
+    2. 指派权 = owner/editor 或表 owner（与审批权同源，不新增权限概念）；
+    3. 指派**只表达谁该审**，不改变谁能审（放行仍只由 ``_require_reviewer``，H64）。
+    """
+    role = require_reviewer_role(db, table, user)
+    if role not in (WorkspaceRole.OWNER, WorkspaceRole.EDITOR) and table.owner_id != user.id:
+        raise_permission_denied(db, table.workspace, user, requirement="仅 owner/editor 或表 owner 可指派")
+    if cr.status != CR_STATUS_OPEN:
+        raise HTTPException(status_code=409, detail=f"当前状态 {cr.status} 不允许指派")
+
+    if assignee_id is not None:
+        candidates = {candidate.id for candidate in assignable_users(db, table)}
+        if assignee_id not in candidates:
+            raise HTTPException(
+                status_code=400,
+                detail={
+                    "code": "invalid_assignee",
+                    "message": "指派目标不在可审候选里（需具备该表审批资格）",
+                },
+            )
+    reassign = cr.assignee_id is not None and cr.assignee_id != assignee_id
+    cr.assignee_id = assignee_id
+    cr.assigned_by_id = user.id if assignee_id is not None else None
+    cr.assigned_at = dt.datetime.now(dt.UTC) if assignee_id is not None else None
+
+    from cndb.core.events import ACTION_CHANGE_REQUEST_ASSIGN, ACTION_CHANGE_REQUEST_REASSIGN
+
+    _event(
+        cr,
+        ACTION_CHANGE_REQUEST_REASSIGN if reassign else ACTION_CHANGE_REQUEST_ASSIGN,
+        user,
+        f"{'改派' if reassign else '指派'}申请 #{cr.id}",
+        assignee_id=assignee_id,
+        note=note,
+    )
+    db.commit()
+    db.refresh(cr)
+    _invalidate_home_summary()
+    return cr
+
+
+def assignable_users(db: Session, table: DataTable) -> list[User]:
+    """该表的**候选审批人**，按「表 owner → 字段 owner → 工作区 owner」去重排序。
+
+    只做候选排序（用于指派下拉与收件箱的归属理由），**不做放行**：最终能否审批仍由
+    :func:`_require_reviewer` 判定（H64 不放宽）。顺序即优先级，前端按此渲染。
+    """
+    from cndb.plugins.tables.models import DataField
+    from cndb.plugins.workspaces.models import WorkspaceMember
+
+    ordered: list[User] = []
+    seen: set[int] = set()
+
+    def _push(candidate: User | None) -> None:
+        if candidate is None or candidate.id in seen:
+            return
+        seen.add(candidate.id)
+        ordered.append(candidate)
+
+    _push(db.get(User, table.owner_id) if table.owner_id else None)
+    field_owner_ids = [
+        row[0]
+        for row in db.query(DataField.owner_id)
+        .filter(DataField.table_id == table.id, DataField.owner_id.is_not(None))
+        .order_by(DataField.id)
+        .all()
+    ]
+    for owner_id in field_owner_ids:
+        _push(db.get(User, owner_id))
+    workspace_owner_ids = [
+        row[0]
+        for row in db.query(WorkspaceMember.user_id)
+        .filter(
+            WorkspaceMember.workspace_id == table.workspace_id,
+            WorkspaceMember.role == WorkspaceRole.OWNER,
+        )
+        .order_by(WorkspaceMember.id)
+        .all()
+    ]
+    for owner_id in workspace_owner_ids:
+        _push(db.get(User, owner_id))
+    # 兜底：所有具备审批资格的人（owner/editor）都可被指派——派生顺序只决定先后，
+    # 不应把「能审但三种归属都不命中」的人排除在候选之外（否则指派下拉会缺人）。
+    from cndb.plugins.workspaces.models import WorkspaceMember as _Member
+
+    reviewer_ids = [
+        row[0]
+        for row in db.query(_Member.user_id)
+        .filter(
+            _Member.workspace_id == table.workspace_id,
+            _Member.role.in_([WorkspaceRole.OWNER, WorkspaceRole.EDITOR]),
+        )
+        .order_by(_Member.id)
+        .all()
+    ]
+    for reviewer_id in reviewer_ids:
+        _push(db.get(User, reviewer_id))
+    return ordered
+
+
+def assert_not_self_review(cr: ChangeRequest, user: User) -> None:
+    """不可自审（ADR 0229 I1 / H87）：提交人不得审批自己的申请.
+
+    调用点：``merge_request`` / ``merge_row_requests``（``close`` 不受限——撤回是提交人的
+    正当权利）。403 且不落库：在写库之前抛出。
+    """
+    if cr.submitted_by_id is not None and cr.submitted_by_id == user.id:
+        raise HTTPException(
+            status_code=403,
+            detail={
+                "code": "self_review_forbidden",
+                "message": "不能审批自己提交的修改申请；可自行撤回（关闭），或由其他审批人处理",
+            },
+        )
+
+
+def eligible_reviewers(db: Session, table: DataTable, submitter: User) -> list[User]:
+    """可审且非提交人的用户（ADR 0229 I2 的判定基础）.
+
+    「可审」= 工作区数据角色为 owner/editor（与 :func:`_require_reviewer` 同源）。
+    """
+    from cndb.plugins.workspaces.models import WorkspaceMember
+
+    rows = (
+        db.query(User)
+        .join(WorkspaceMember, WorkspaceMember.user_id == User.id)
+        .filter(
+            WorkspaceMember.workspace_id == table.workspace_id,
+            WorkspaceMember.role.in_([WorkspaceRole.OWNER, WorkspaceRole.EDITOR]),
+        )
+        .all()
+    )
+    return [candidate for candidate in rows if candidate.id != submitter.id]
 
 
 def require_reviewer_role(db: Session, table: DataTable, user: User) -> WorkspaceRole | None:
@@ -782,6 +1020,8 @@ def merge_row_requests(
     items: list[dict[str, Any]] = []
     for rid in request_ids:
         cr = get_request_or_404(db, table, rid)
+        # I1 / H87：批量审批逐条校验，不能因为「一起批」就绕过不可自审
+        assert_not_self_review(cr, user)
         if cr.status != CR_STATUS_OPEN:
             raise HTTPException(status_code=409, detail=f"申请 #{rid} 当前状态 {cr.status} 不允许合并")
         crs.append(cr)
@@ -887,6 +1127,12 @@ def serialize_request(
         "reviewed_by_id": cr.reviewed_by_id,
         "reviewed_at": _iso(cr.reviewed_at),
         "review_comment": cr.review_comment,
+        # 分发字段（ADR 0229 P1）：NULL 指派 = 未指派，前端按派生规则展示
+        "assignee_id": cr.assignee_id,
+        "assigned_by_id": cr.assigned_by_id,
+        "assigned_at": _iso(cr.assigned_at),
+        "priority": cr.priority or CR_PRIORITY_NORMAL,
+        "due_at": _iso(cr.due_at),
         "created_at": _iso(cr.created_at),
         "updated_at": _iso(cr.updated_at),
     }

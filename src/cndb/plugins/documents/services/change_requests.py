@@ -18,10 +18,11 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from cndb.core.errors import BadRequestError, ConflictError, NotFoundError
+from cndb.core.errors import BadRequestError, ConflictError, NotFoundError, PermissionDeniedError
 from cndb.core.textdiff import unified_diff
 from cndb.plugins.accounts.models import User
 from cndb.plugins.documents.models import (
+    DCR_PRIORITY_NORMAL,
     DCR_STATUS_CLOSED,
     DCR_STATUS_MERGED,
     DCR_STATUS_OPEN,
@@ -74,6 +75,118 @@ def _require_reviewer(db: Session, workspace_id: int, user: User) -> WorkspaceRo
             db, _get_workspace(db, workspace_id), user, requirement="仅编辑者及以上角色可审核修改申请"
         )
     return role
+
+
+def can_review_document_request(db: Session, doc: Document, user: User) -> bool:
+    """能否审批该文档的修改申请（ADR 0229 I4：收件箱复用本判定，不另写一套）.
+
+    口径与 :func:`_require_reviewer` 同源（工作区数据角色 owner/editor），
+    额外排除自己提交的申请（I1 的收件箱侧：自己提交的不需要自己处理）。
+    """
+    from cndb.plugins.workspaces.models import Workspace
+
+    workspace = db.get(Workspace, doc.workspace_id)
+    if workspace is None:
+        return False
+    role = workspace_data_role(user, workspace, db)
+    return role in (WorkspaceRole.OWNER, WorkspaceRole.EDITOR)
+
+
+def assignable_users(db: Session, workspace_id: int, doc: Document) -> list[User]:
+    """文档的候选审批人：维护人 → 创建人 → 工作区 owner（去重排序，不做放行）.
+
+    与表侧的 :func:`change_requests.services.assignable_users` 同构：只排序候选，
+    能否审批仍由 :func:`_require_reviewer` 决定（H64）。
+    """
+    from cndb.plugins.workspaces.models import WorkspaceMember
+
+    ordered: list[User] = []
+    seen: set[int] = set()
+
+    def _push(candidate: User | None) -> None:
+        if candidate is None or candidate.id in seen:
+            return
+        seen.add(candidate.id)
+        ordered.append(candidate)
+
+    _push(db.get(User, doc.maintainer_id) if getattr(doc, "maintainer_id", None) else None)
+    _push(db.get(User, doc.created_by_id) if doc.created_by_id else None)
+    owner_ids = [
+        row[0]
+        for row in db.query(WorkspaceMember.user_id)
+        .filter(
+            WorkspaceMember.workspace_id == workspace_id,
+            WorkspaceMember.role == WorkspaceRole.OWNER,
+        )
+        .order_by(WorkspaceMember.id)
+        .all()
+    ]
+    for owner_id in owner_ids:
+        _push(db.get(User, owner_id))
+    return ordered
+
+
+def assert_not_self_review(cr: DocumentChangeRequest, user: User) -> None:
+    """不可自审（ADR 0229 I1 / H87），文档侧同口径；``close`` 不受限."""
+    if cr.submitted_by_id is not None and cr.submitted_by_id == user.id:
+        # 复用项目统一的错误类型（403 + code），与表侧同口径（ADR 0229 I1 / H87）
+        raise PermissionDeniedError(
+            "不能审批自己提交的修改申请；可自行撤回（关闭），或由其他审批人处理", code="self_review_forbidden"
+        )
+
+
+def assign_request(
+    db: Session,
+    workspace_id: int,
+    request_id: int,
+    user: User,
+    *,
+    assignee_id: int | None,
+    note: str = "",
+) -> DocumentChangeRequest:
+    """指派 / 改派 / 撤销指派（文档侧，ADR 0229 §3，与表侧同口径）.
+
+    指派权 = owner/editor（与审批权同源）；目标须 ∈ :func:`assignable_users`；
+    指派只表达「谁该审」，不改变「谁能审」（H64）。
+    """
+    _require_reviewer(db, workspace_id, user)
+    cr = get_request_or_404(db, workspace_id, request_id, user)
+    if cr.status != DCR_STATUS_OPEN:
+        raise ConflictError("仅待审核的修改申请可指派")
+
+    if assignee_id is not None:
+        doc = content_service.get_document_any_state_or_404(db, workspace_id, cr.document_id)
+        candidates = {candidate.id for candidate in assignable_users(db, workspace_id, doc)}
+        if assignee_id not in candidates:
+            raise BadRequestError("指派目标不在可审候选里（需具备该文档审批资格）", code="invalid_assignee")
+    reassign = cr.assignee_id is not None and cr.assignee_id != assignee_id
+    cr.assignee_id = assignee_id
+    cr.assigned_by_id = user.id if assignee_id is not None else None
+    cr.assigned_at = dt.datetime.now(dt.UTC) if assignee_id is not None else None
+
+    from cndb.core.events import (
+        ACTION_DOCUMENT_CHANGE_REQUEST_ASSIGN,
+        ACTION_DOCUMENT_CHANGE_REQUEST_REASSIGN,
+        TARGET_DOCUMENT_CHANGE_REQUEST,
+        record_event,
+    )
+
+    # 事件尽力而为：写失败不影响指派结果（ADR 0229 I3）
+    record_event(
+        db,
+        ACTION_DOCUMENT_CHANGE_REQUEST_REASSIGN if reassign else ACTION_DOCUMENT_CHANGE_REQUEST_ASSIGN,
+        summary=f"{'改派' if reassign else '指派'}文档申请 #{cr.id}",
+        target_type=TARGET_DOCUMENT_CHANGE_REQUEST,
+        target_id=cr.id,
+        workspace_id=workspace_id,
+        actor_id=user.id,
+        actor_name=user.nickname or user.username,
+        detail={"assignee_id": assignee_id, "note": note},
+        commit=False,
+    )
+    db.commit()
+    db.refresh(cr)
+    return cr
 
 
 def require_member(db: Session, workspace_id: int, user: User) -> WorkspaceRole:
@@ -210,6 +323,17 @@ def is_bpmn_document(doc: Document) -> bool:
     return kind_of(doc.content_type, doc.is_folder) == KIND_BPMN
 
 
+def _dispatch_fields(cr: DocumentChangeRequest) -> dict[str, Any]:
+    """分发字段（ADR 0229 P1）：与表侧同名字段，前端可共用一套展示逻辑."""
+    return {
+        "assignee_id": cr.assignee_id,
+        "assigned_by_id": cr.assigned_by_id,
+        "assigned_at": cr.assigned_at.isoformat() if cr.assigned_at else None,
+        "priority": cr.priority or DCR_PRIORITY_NORMAL,
+        "due_at": cr.due_at.isoformat() if cr.due_at else None,
+    }
+
+
 def serialize_request(
     db: Session,
     cr: DocumentChangeRequest,
@@ -234,6 +358,7 @@ def serialize_request(
         "reviewed_by_id": cr.reviewed_by_id,
         "reviewed_at": cr.reviewed_at.isoformat() if cr.reviewed_at else None,
         "review_comment": cr.review_comment,
+        **_dispatch_fields(cr),
         "created_at": cr.created_at.isoformat() if cr.created_at else None,
         "updated_at": cr.updated_at.isoformat() if cr.updated_at else None,
     }
@@ -353,6 +478,8 @@ def merge_request(
     """
     _require_reviewer(db, workspace_id, user)
     cr = get_request_or_404(db, workspace_id, request_id, user)
+    # I1 / H87：不可自审（文档侧同口径；`close` 不受限）
+    assert_not_self_review(cr, user)
     if cr.status != DCR_STATUS_OPEN:
         raise ConflictError("仅待审核的修改申请可通过")
 

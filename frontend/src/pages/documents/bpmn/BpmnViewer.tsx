@@ -83,6 +83,33 @@ function downloadBlob(blob: Blob, filename: string) {
 }
 
 /** 文件名按下载内容消毒（与后端 `export_filename` 同一口径） */
+/**
+ * 安全适配视图（`zoom('fit-viewport')`）。
+ *
+ * 空画布 / 零包围盒时引擎算出的缩放是 `NaN` / `Infinity`，`SVGGraphicsElement.getScreenCTM()`
+ * 的 `SVGMatrix.scale(f)` 会直接抛
+ * 「Failed to execute 'scale' on 'SVGMatrix': The provided float value is non-finite」。
+ * 这个异常若冒泡到 `importXML` 的 try 里，整篇文档会被误报成「无法渲染」——
+ * 而正文其实是好的。因此适配只做「锦上添花」：失败就保持引擎默认视图，绝不改变状态。
+ */
+export function safeZoom(canvas: EngineCanvas | undefined, level: number | 'fit-viewport'): void {
+  if (!canvas) return
+  try {
+    const scale = canvas.zoom(level)
+    if (!Number.isFinite(scale) || scale <= 0) {
+      // 非有限值说明图形包围盒为空（空画布 / 刚导入还没算布局）：退回 100%，视图仍可用
+      canvas.zoom(1)
+    }
+  } catch {
+    // 空画布 / 引擎未就绪 / SVGMatrix 拒绝非有限值：保持现状，绝不抛出
+  }
+}
+
+/** 适配视图的便捷入口（`safeZoom` 的 `fit-viewport` 特例） */
+export function safeFitViewport(canvas: EngineCanvas | undefined): void {
+  safeZoom(canvas, 'fit-viewport')
+}
+
 function safeName(title: string | undefined, fallback: string): string {
   const cleaned = (title ?? '').replace(/[\\/:*?"<>|]/g, '_').trim()
   return cleaned || fallback
@@ -133,9 +160,10 @@ export default function BpmnViewer({
         // 历史文档（早期空白模板）没有 BPMNDiagram：补空画布后再交给引擎
         await viewer.importXML(ensureBpmnDiagram(content))
         if (disposed) return
-        // 初始视图交给引擎算：图形在画布里居中且完整可见（原来是 CSS 撑满，小图缩在角落）
-        ;(viewer.get('canvas') as EngineCanvas | undefined)?.zoom('fit-viewport')
+        // 先置 ready 再做视图适配：适配失败只影响「居中缩放」，不能让整篇文档被判成
+        // 「无法渲染」（下面 safeFitViewport 内部已兜异常）。
         setState('ready')
+        safeFitViewport(viewer.get('canvas') as EngineCanvas | undefined)
       } catch (err) {
         if (disposed) return
         // 分层失败：引擎本身没加载起来 vs XML 不可渲染。前者重试有意义，后者只能下载正文
@@ -190,7 +218,8 @@ export default function BpmnViewer({
   const handleZoom = useCallback((next: number | 'fit-viewport') => {
     const viewer = instanceRef.current
     if (!viewer) return
-    ;(viewer.get('canvas') as EngineCanvas | undefined)?.zoom(next)
+    // 与 safeFitViewport 同口径：缩放失败只影响视图，不得打断阅读
+    safeZoom(viewer.get('canvas') as EngineCanvas | undefined, next)
   }, [])
 
   return (

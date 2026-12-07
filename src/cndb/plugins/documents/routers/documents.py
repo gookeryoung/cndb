@@ -30,6 +30,7 @@
 
 from __future__ import annotations
 
+import datetime as dt
 import io
 import logging
 import re
@@ -1533,6 +1534,37 @@ def _batch_rename(
     return {"action": "rename", "updated": len(renamed), "skipped": skipped}
 
 
+@router.post("/{doc_id}/mark-reviewed")
+def mark_document_reviewed(
+    workspace_id: int,
+    doc_id: int,
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+) -> dict[str, Any]:
+    """标记文档已复审（ADR 0229 P2）：写 ``last_reviewed_at``，仅让待复审条目出队.
+
+    权限：editor+ 或维护人本人（维护人可能只是 viewer，但「我维护的文档我来复审」成立）。
+    **不改正文、不产生版本、不影响可见性**（I5：复审不阻断任何写路径）。
+    """
+    doc = services.visibility.get_visible_document_or_404(db, workspace_id, doc_id, current_user)
+    is_maintainer = doc.maintainer_id is not None and doc.maintainer_id == current_user.id
+    if not is_maintainer:
+        services.content.require_editor(db, workspace_id, current_user)
+    doc.last_reviewed_at = dt.datetime.now(dt.UTC)
+    db.commit()
+    db.refresh(doc)
+    _audit_document(
+        db,
+        workspace_id,
+        current_user,
+        "document.mark_reviewed",
+        doc,
+        summary="标记已复审",
+        detail={"review_cycle_days": doc.review_cycle_days},
+    )
+    return {"id": doc.id, "last_reviewed_at": doc.last_reviewed_at.isoformat() if doc.last_reviewed_at else None}
+
+
 @router.patch("/{doc_id}")
 def update_document_meta(
     workspace_id: int,
@@ -1576,6 +1608,14 @@ def update_document_meta(
             )
         except ValueError as exc:
             raise BadRequestError(str(exc)) from exc
+    # 维护责任人 / 复审周期（ADR 0229 P2）：只有显式传键才改，避免 PATCH 其它字段时被清空
+    if "maintainer_id" in payload.model_fields_set:
+        if payload.maintainer_id is not None and db.get(User, payload.maintainer_id) is None:
+            raise BadRequestError("维护人不存在", code="invalid_maintainer")
+        doc.maintainer_id = payload.maintainer_id
+    if "review_cycle_days" in payload.model_fields_set:
+        # NULL = 不参与复审（I5：只影响收件箱队列，不阻断任何写路径）
+        doc.review_cycle_days = payload.review_cycle_days
     if payload.parent_id is not None and payload.parent_id != doc.parent_id:
         # 校验复用批量移动的同一实现（services.content.move_target_reason）
         reason = services.content.move_target_reason(db, workspace_id, doc, payload.parent_id)

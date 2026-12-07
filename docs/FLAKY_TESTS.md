@@ -40,6 +40,7 @@
 |---|---|---|---|---|---|
 | `Frontend Test shard 2/4`（原 2/3；用例名待 default reporter 捕获） | run 1113 / `1782c604` | 同分片 5 分钟后退出 1；同 commit 后续 run 1114 与本地 101 文件 / 1210 例全绿 | 尚未拿到用例名：旧 CI 仅 `blob` reporter，日志不含失败用例；下一次失败可直接看 JUnit / default 输出 | 观测中 | 2026-12-10 |
 | `ContentTemplatePanel.test.tsx` 自动选中竞态 | 需求 0184 记录 | 并发 worker 下偶发找不到 `content-template-duplicate` / `content-template-export-template` | 两个查询（自定义列表 + 内置库）就绪前测试就操作右栏；已加 `data-ready` 与统一等待，待压力跑确认 | 修复验证中 | 2026-12-10 |
+| 导入后台任务三例（`test_data_robustness.py::TestXlsxStructuralGuard::test_task_structural_bad_xlsx_fails_with_message`、`test_import_column_mapping.py::TestColumnMappingImport::test_confirm_with_mapping_writes_target_fields`、`test_import_cleaning_chain.py::TestExecuteImportTaskPassesCleaningActions::test_passes_none_when_empty`） | 2026-12-07（ADR 0229 实施期，`make cov-changed` 两次连跑各红一条，用例不同） | `cov-changed` 的 8900 例全量跑里随机红其中一条；单独跑该文件 / 全量 `make test` 均全绿（exit 0，重跑 3 次一致） | 当前假设：三条都是 `execute_import_task` 的同步路径，`tests/conftest.py` 的 `_sync_import_tasks` 把后台线程改成同步以规避 StaticPool 单连接回滚，但覆盖率插桩 + `-n 32` 下仍偶发（撞到时 `error_message` 为空 / 目标字段未写入）。与本次改动的模块无交集（改的是 workspaces/inbox + change_requests 分发），且全量 `make test` 连跑 3 次全绿（exit 0） | 观测中 | 2026-12-21 |
 
 > 历史已修项不必长期保留；关闭时在 CHANGELOG 或对应 ADR 交接里留一句即可。
 

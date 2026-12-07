@@ -24,6 +24,7 @@ from cndb.core.database import get_db
 from cndb.plugins.accounts.models import User
 from cndb.plugins.change_requests import services
 from cndb.plugins.change_requests.schemas import (
+    AssignPayload,
     ChangeCommentCreate,
     ChangeRequestCreate,
     MergePayload,
@@ -70,6 +71,8 @@ def create_request(
         title=payload.title,
         description=payload.description,
         items=[item.model_dump() for item in payload.items],
+        priority=payload.priority,
+        due_at=payload.due_at,
     )
     return services.get_request_detail(db, cr, table)
 
@@ -109,6 +112,19 @@ def list_workspace_requests(
     table_ids = [table.id for table in readable_tables(db, workspace_id, current_user)]
     items = services.list_workspace_requests(db, workspace_id, table_ids, scope=scope, user=current_user)
     return {"items": items, "total": len(items)}
+
+
+@router.get("/assignable-users")
+def list_assignable_users(
+    workspace_id: int,
+    table_id: int,
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+) -> dict[str, Any]:
+    """可指派候选（前端下拉用）：按「表 owner → 字段 owner → 工作区 owner」排序."""
+    table = _table_for_read(workspace_id, table_id, current_user, db)
+    candidates = services.assignable_users(db, table)
+    return {"items": [{"id": user.id, "username": user.username, "nickname": user.nickname} for user in candidates]}
 
 
 @router.get("/{request_id}")
@@ -189,6 +205,22 @@ def _transition(
     else:  # update-base
         cr = services.update_base(db, cr, table, current_user)
     # 返回完整详情（含 items/actions），与详情页缓存契约一致（缺 items 会致前端渲染崩溃）
+    return services.get_request_detail(db, cr, table)
+
+
+@router.post("/{request_id}/assign")
+def assign_request(
+    workspace_id: int,
+    table_id: int,
+    request_id: int,
+    payload: AssignPayload,
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+) -> dict[str, Any]:
+    """指派 / 改派 / 撤销指派（owner/editor 或表 owner；目标须 ∈ 可审候选）."""
+    table = _table_for_read(workspace_id, table_id, current_user, db)
+    cr = services.get_request_or_404(db, table, request_id)
+    services.assign_request(db, cr, table, current_user, assignee_id=payload.assignee_id, note=payload.note)
     return services.get_request_detail(db, cr, table)
 
 

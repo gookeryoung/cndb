@@ -211,6 +211,9 @@ export default function ChangeRequestDetailPage() {
             {cr.stale && <Tag color="warning" style={{ marginInlineEnd: 0 }}>基准已过期</Tag>}
             <span className="cn-page-head-meta">
               #{cr.id} · {memberDisplayName(nameById, cr.submitted_by_id, '未知')} 提交于 {formatDateTime(cr.created_at)}
+              {cr.assignee_id != null && <> · 指派给 {memberDisplayName(nameById, cr.assignee_id, '未知')}</>}
+              {cr.priority && cr.priority !== 'normal' && <> · 优先级 {cr.priority === 'high' ? '高' : '低'}</>}
+              {cr.due_at && <> · 期限 {cr.due_at.slice(0, 10)}</>}
             </span>
           </>
         }
@@ -365,7 +368,12 @@ export default function ChangeRequestDetailPage() {
             icon={<CheckOutlined />}
             testId="cr-approval-box"
           >
-            {canMergeNow ? (
+            {canMergeNow && isSubmitter ? (
+              // ADR 0229 I1 / H87：不可自审。前端先禁用并说明，避免「点了才报 403」。
+              <Text type="secondary" data-testid="cr-self-review-blocked">
+                不能审批自己提交的申请；可自行关闭（撤回），或由其他 owner/editor 处理。
+              </Text>
+            ) : canMergeNow ? (
               <div className="cn-cr-approval-form">
                 <Input.TextArea
                   rows={3}

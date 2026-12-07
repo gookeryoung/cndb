@@ -175,6 +175,11 @@ class TestPendingCounts:
 
     def test_own_submitted_request_not_counted(self, client, env: Env) -> None:
         auth_owner = _login(client, env.owner.username)
+        # 本用例需要「有别人可审」才能创建申请（ADR 0229 I2）：给工作区补一个 editor
+        db = env.table._sa_instance_state.session
+        extra = _make_user(db, "home_editor")
+        db.add(WorkspaceMember(workspace_id=env.ws.id, user_id=extra.id, role=WorkspaceRole.EDITOR))
+        db.commit()
         _submit_request(client, env, auth_owner, "我自己提的")
 
         body = client.get(SUMMARY, headers=auth_owner).json()

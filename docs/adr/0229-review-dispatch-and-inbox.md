@@ -238,15 +238,15 @@ Related: `src/cndb/plugins/workspaces/services/home_summary.py`、`src/cndb/plug
 
 | 期 | 状态 | 代码落点 | 测试 | 提交 |
 |---|---|---|---|---|
-| P0 | 未开始 | `src/cndb/plugins/workspaces/services/inbox.py`、`src/cndb/plugins/workspaces/routers/inbox.py`、`frontend/src/pages/inbox/InboxPage.tsx` | `tests/test_inbox.py`、`frontend/src/pages/inbox/InboxPage.test.tsx` | — |
-| P1 | 未开始 | `src/cndb/plugins/change_requests/models.py`、`services.py`、`src/cndb/core/events.py` | `tests/test_change_request_dispatch.py`、`tests/test_change_request_self_review.py` | — |
-| P2 | 未开始 | `src/cndb/plugins/documents/models.py`、`src/cndb/plugins/documents/services/change_requests.py`、`src/cndb/cli/ops/tasks/tick.py` | `tests/test_document_maintainer.py`、`tests/test_ops_inbox_overdue.py` | — |
-| P3 | 未开始 | `frontend/src/pages/changeRequests/`、`frontend/src/pages/documents/` | `frontend/src/pages/changeRequests/*.test.tsx`、`frontend/tests/e2e/critical/inbox.spec.ts` | — |
+| P0 | 已落地 | `src/cndb/plugins/workspaces/services/inbox.py`、`src/cndb/plugins/workspaces/routers/inbox.py`、`frontend/src/pages/inbox/InboxPage.tsx` | `tests/test_inbox.py`（21 例）、`frontend/src/pages/inbox/InboxPage.test.tsx`（11 例） | 本轮 |
+| P1 | 已落地 | `src/cndb/plugins/change_requests/models.py`、`src/cndb/plugins/change_requests/services.py`、`src/cndb/plugins/change_requests/schemas.py`、`src/cndb/core/events.py`、`src/cndb/alembic/versions/d4964118e486_add_review_dispatch_columns.py` | `tests/test_review_dispatch.py`（23 例）、`tests/test_migration_review_dispatch.py`（3 例） | 本轮 |
+| P2 | 已落地 | `src/cndb/plugins/documents/models.py`、`src/cndb/plugins/documents/services/change_requests.py`、`src/cndb/cli/ops/tasks/tick.py` | `tests/test_review_dispatch.py`、`tests/test_inbox.py` | 本轮 |
+| P3 | 已落地 | `frontend/src/pages/changeRequests/ChangeRequestDetailPage.tsx`、`frontend/src/components/HomeNav.tsx`、`frontend/src/App.tsx`、`frontend/src/api/inbox.ts`、`frontend/src/api/changeRequests.ts` | `frontend/src/pages/inbox/InboxPage.test.tsx`、`frontend/tests/e2e/critical/inbox.spec.ts` | 本轮 |
 
 ## 交接（会话结束更新）
 
-- 当前阶段：P0 未开始（本 ADR 与需求卡片已建，等人工评审）
-- 已完成：需求卡片 `docs/requirements/0229-review-dispatch-and-inbox.md`、本 ADR（Proposed）
-- 下一步：人工评审 ADR（含 H27 登记 I1–I5 到 `docs/CONSTRAINTS.md`），确认后 Status 改 `Accepted`，再进 P0
-- 已知坑：`/home/summary` 载荷不得扩张（ADR 0160 I3）；`_require_reviewer` 是唯一放行口，不可在其外另写角色判定（H64）；站内通知表历史教训见 `2c3d4e5f6a70`；P0 抽取 `collect_pending` 时不得改动 `/home/summary` 的响应字段，否则会打破 ADR 0160 的既有接口测试
-- 最近一次全绿：`make check-docs` + `make check-fast` @ 3bc160d4（2026-12-07）
+- 当前阶段：全期落地（P0 / P1 / P2 / P3 已落地）
+- 已完成：P0 `collect_pending` 抽取（`/home/summary` 与 `/inbox` 同源，C2 已由 `test_inbox.py` 逐条对拍）+ `GET /api/v1/inbox` / `GET /{wid}/inbox` + 收件箱页；P1 迁移补列（revision `d4964118e486`）+ `assignable_users` / `assignable_reasons` / `assign_request` / 不可自审 / `core_event` 六动作留痕；P2 `Document.maintainer_id` / `review_cycle_days` / `last_reviewed_at` + 待复审队列 + `ops tick --task inbox.overdue` 超期摘要；P3 收件箱页 + rail 徽标改挂 `/inbox` + 详情页自审禁用与指派信息
+- 下一步：人工确认 `Status` 是否改 `Implemented`；e2e（`frontend/tests/e2e/critical/inbox.spec.ts`）由 CI 跑
+- 已知坑：① `/home/summary` 载荷**未扩张**（ADR 0160 I3 维持），计数改为消费 `inbox.collect_pending`；② `_require_reviewer` 仍是唯一放行口，`assignable_users` 只排序不做放行（H64）；③ 文档侧「可见性优先于审批资格」——他人草稿上的申请不进收件箱（实测构造：owner 建草稿、editor 提交，editor 收件箱不出现）；④ `assignable_users` 末尾追加了「全部 owner/editor」兜底，否则「能审但三种归属都不命中」的人无法被指派；⑤ `doc_review_due` 的周期只能经 `PATCH /documents/{id}` 设置（创建端点不接该字段）；⑥ 新增迁移 `d4964118e486` 在 `cov-changed` 中被显式豁免行覆盖（alembic 经 `exec_module` 加载，coverage 记录不到），与既有全部迁移同口径
+- 最近一次全绿：`make check-fast`（total 6.75s）+ `make cov-changed`（16 files ≥95%）+ `make test` exit 0（8906 passed / 17 skipped）+ `npm run check` @ 本轮（2026-12-07）

@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from cndb.plugins.accounts.models import User
@@ -65,64 +65,19 @@ def visible_workspaces(db: Session, user: User) -> list[Workspace]:
 
 
 def _workspace_pending(db: Session, workspace: Workspace, user: User) -> dict[str, int]:
-    """单个工作区的待办计数（全部建立在既有判定之上）."""
-    from cndb.plugins.change_requests.models import CR_STATUS_OPEN, ChangeRequest
-    from cndb.plugins.change_requests.services import can_write_directly
-    from cndb.plugins.issues.models import ISSUE_STATUS_OPEN, Issue
-    from cndb.plugins.tables.services.core.access import readable_tables
-    from cndb.plugins.workspaces.models import WorkspaceLink, WorkspaceLinkStatus
-    from cndb.plugins.workspaces.permissions import WorkspaceCapability, resolve_capabilities
+    """单个工作区的待办计数（ADR 0229 C2：判定已抽到 ``inbox.collect_pending``）.
 
-    counts = {"change_requests": 0, "issues": 0, "link_requests": 0}
+    这里**只做字段名映射**，不再自己写计数查询 —— 否则 ``/home/summary`` 与 ``/inbox``
+    会各有一套判定，数字一旦漂移就是用户可见的「13 项待办点进去只有 9 条」（ADR 0229 I4）。
+    """
+    from cndb.plugins.workspaces.services.inbox import collect_pending
 
-    tables = readable_tables(db, workspace.id, user)
-    readable_ids = [table.id for table in tables]
-
-    # 修改申请：只算「我能审」的表上的 open，且排除自己提交的（自己提交的不需要自己处理）
-    reviewable_ids = [table.id for table in tables if can_write_directly(db, table, user)]
-    if reviewable_ids:
-        counts["change_requests"] = int(
-            db.scalar(
-                select(func.count())
-                .select_from(ChangeRequest)
-                .where(
-                    ChangeRequest.table_id.in_(reviewable_ids),
-                    ChangeRequest.status == CR_STATUS_OPEN,
-                    ChangeRequest.submitted_by_id != user.id,
-                )
-            )
-            or 0
-        )
-
-    # 问题：可读表上的 open（所有成员都能看 / 回复，不额外要求审批资格）
-    if readable_ids:
-        counts["issues"] = int(
-            db.scalar(
-                select(func.count())
-                .select_from(Issue)
-                .where(
-                    Issue.table_id.in_(readable_ids),
-                    Issue.status == ISSUE_STATUS_OPEN,
-                )
-            )
-            or 0
-        )
-
-    # 链接审批：源工作区的 MANAGE_LINKS（与 `links/inbox` 同一判定）
-    capabilities = resolve_capabilities(user, workspace, db)
-    if capabilities.allows(WorkspaceCapability.MANAGE_LINKS):
-        counts["link_requests"] = int(
-            db.scalar(
-                select(func.count())
-                .select_from(WorkspaceLink)
-                .where(
-                    WorkspaceLink.source_workspace_id == workspace.id,
-                    WorkspaceLink.status == WorkspaceLinkStatus.PENDING,
-                )
-            )
-            or 0
-        )
-    return counts
+    counts = collect_pending(db, workspace, user)["counts"]
+    return {
+        "change_requests": counts["table_change_request"] + counts["document_change_request"],
+        "issues": counts["issue"],
+        "link_requests": counts["link_request"],
+    }
 
 
 def build_home_summary(db: Session, user: User) -> dict[str, Any]:
@@ -134,7 +89,10 @@ def build_home_summary(db: Session, user: User) -> dict[str, Any]:
     for workspace in workspaces:
         try:
             counts = _workspace_pending(db, workspace, user)
-        except Exception:
+        except Exception as exc:
+            import logging
+
+            logging.getLogger(__name__).warning("home summary workspace %s failed: %s", workspace.id, exc)
             partial = True
             continue
         for key, value in counts.items():

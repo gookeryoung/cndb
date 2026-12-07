@@ -45,6 +45,9 @@ class DocumentUpdate(BaseModel):
     tag_ids: list[int] | None = None  # None=不变；[] = 清空
     # 文档级默认排版模板（ADR 0177 C6）：传 null = 清除绑定；不传 = 不变
     export_template_ref: str | None = Field(default=None, max_length=64)
+    # 维护责任人 + 复审周期（ADR 0229 P2）：用 model_fields_set 区分「不传」与「传 null」
+    maintainer_id: int | None = None
+    review_cycle_days: int | None = Field(default=None, ge=1, le=3650)
 
 
 class DocumentAiActionRequest(BaseModel):
@@ -131,6 +134,10 @@ class DocumentOut(BaseModel):
     sort_order: int
     # 文档级默认排版模板（ADR 0177 C6）：NULL = 跟随工作区默认
     export_template_ref: str | None = None
+    # 维护责任人 + 复审节律（ADR 0229 P2）：NULL = 未指定 / 不参与复审
+    maintainer_id: int | None = None
+    review_cycle_days: int | None = None
+    last_reviewed_at: dt.datetime | None = None
     content_size: int
     created_at: dt.datetime
     updated_at: dt.datetime
@@ -310,6 +317,22 @@ class DocumentChangeRequestUpdateBase(BaseModel):
     base_version_number: int | None = Field(default=None, ge=0)
 
 
+class DocumentAssignPayload(BaseModel):
+    """文档修改申请的指派 / 改派（ADR 0229）：``assignee_id=null`` 撤销指派."""
+
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    assignee_id: int | None = None
+    note: str = Field(default="", max_length=500)
+
+
+class DocumentMaintainerUpdate(BaseModel):
+    """文档维护责任人 / 复审周期（ADR 0229 P2，两者都可置空）."""
+
+    maintainer_id: int | None = None
+    review_cycle_days: int | None = Field(default=None, ge=1, le=3650)
+
+
 # ── 图表实例（ADR 0048） ──
 
 
@@ -456,6 +479,7 @@ __all__ = [
     "ContentTemplateUpdate",
     "ContentUpdate",
     "DiffResponse",
+    "DocumentAssignPayload",
     "DocumentChangeRequestCreate",
     "DocumentChangeRequestReview",
     "DocumentChangeRequestUpdateBase",
@@ -465,6 +489,7 @@ __all__ = [
     "DocumentDuplicateRequest",
     "DocumentIssueCommentCreate",
     "DocumentIssueCreate",
+    "DocumentMaintainerUpdate",
     "DocumentMoveRequest",
     "DocumentOut",
     "DocumentSubmit",

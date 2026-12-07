@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -25,6 +26,18 @@ class ChangeRequestCreate(BaseModel):
     title: str | None = Field(default=None, max_length=255)
     description: str = ""
     items: list[ChangeItemIn] = Field(min_length=1)
+    # 分发与审查（ADR 0229 P1）：可选优先级 / 期限，缺省 normal / 无期限
+    priority: Literal["low", "normal", "high"] = "normal"
+    due_at: datetime | None = None
+
+
+class AssignPayload(BaseModel):
+    """指派 / 改派请求体（ADR 0229 §3）：``assignee_id=null`` 表示撤销指派."""
+
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    assignee_id: int | None = None
+    note: str = ""
 
 
 class MergeDecision(BaseModel):

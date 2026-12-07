@@ -33,6 +33,23 @@ export interface ChangeRequest {
   item_count?: number
   /** 工作区级列表附带的数据表名（表级列表不返回） */
   table_name?: string
+  /** 责任人（ADR 0229 P1）：NULL = 未指派，前端按派生规则提示 */
+  assignee_id?: ID | null
+  assigned_by_id?: ID | null
+  assigned_at?: string | null
+  /** 优先级 / 期限：只做展示与排序提示，不阻断审批（§4 边界 4） */
+  priority?: CRPriority
+  due_at?: string | null
+}
+
+/** 优先级（ADR 0229 §1：low / normal / high） */
+export type CRPriority = 'low' | 'normal' | 'high'
+
+/** 可指派候选（按「表 owner → 字段 owner → 工作区 owner」排序） */
+export interface AssignableUser {
+  id: ID
+  username: string
+  nickname: string
 }
 
 /** 申请内单条变更项（详情响应含字段级 diff 与冲突标记） */
@@ -76,6 +93,9 @@ export interface CRCreatePayload {
   title?: string
   description?: string
   items: Array<{ op: ChangeOp; row_id?: ID; values?: Record<string, unknown> }>
+  /** 优先级 / 期限（ADR 0229 P1）：缺省 normal / 无期限 */
+  priority?: CRPriority
+  due_at?: string | null
 }
 
 export interface CRMergePayload {

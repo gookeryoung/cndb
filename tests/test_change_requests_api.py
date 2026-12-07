@@ -59,6 +59,23 @@ def ws(db, owner):
     return w
 
 
+@pytest.fixture(autouse=True)
+def _eligible_reviewer(db, ws):
+    """保证工作区里始终存在「可审且非提交人」的用户（ADR 0229 I2 / H88）.
+
+    创建申请要求至少一个可审者，否则 400 ``no_eligible_reviewer``。本文件历史用例
+    大多是「owner 单独一个工作区」，需要这条基线成员才能继续覆盖原有行为
+    （owner 自己提交 → 由 reviewer 审批）；不额外改变任何用例的断言。
+    """
+    u = User(username="cr_api_reviewer", nickname="CrApiReviewer")
+    u.set_password("passw0rd")
+    db.add(u)
+    db.flush()
+    db.add(WorkspaceMember(workspace_id=ws.id, user_id=u.id, role=WorkspaceRole.EDITOR))
+    db.commit()
+    return u
+
+
 def _add_member(db: Session, ws: Workspace, username: str, role: WorkspaceRole) -> User:
     u = User(username=username, nickname=username)
     u.set_password("passw0rd")

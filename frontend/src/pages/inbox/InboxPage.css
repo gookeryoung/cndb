@@ -1,0 +1,94 @@
+/* 待办收件箱（ADR 0229 P0/P3）—— 与质量检查页同款方盒语言。
+ * 只用 --cn-* token；静态边界 1px --cn-border（H25）；断点只用既有两档（H30）。 */
+
+.cn-inbox-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cn-space-md);
+}
+
+.cn-inbox-groups {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cn-space-lg);
+}
+
+.cn-inbox-group {
+  border: 1px solid var(--cn-border);
+  border-radius: var(--cn-radius-base);
+  background: var(--cn-bg-container);
+  overflow: hidden;
+}
+
+.cn-inbox-group-title {
+  display: flex;
+  align-items: center;
+  gap: var(--cn-space-sm);
+  margin: 0;
+  padding: var(--cn-space-sm) var(--cn-space-md);
+  border-bottom: 1px solid var(--cn-border);
+  background: var(--cn-bg-subtle);
+  font-size: var(--cn-text-sm);
+  font-weight: var(--cn-weight-medium);
+}
+
+/* Badge 在标题里不额外占位 */
+.cn-inbox-group-count {
+  margin-inline-start: auto;
+}
+
+.cn-inbox-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cn-inbox-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cn-space-md);
+  padding: var(--cn-space-sm) var(--cn-space-md);
+  border-top: 1px solid var(--cn-border);
+}
+
+/* 第一行没有上边界（组标题已有下边界） */
+.cn-inbox-row:first-child {
+  border-top: none;
+}
+
+.cn-inbox-row:hover {
+  background: var(--cn-bg-subtle);
+}
+
+.cn-inbox-row-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cn-space-xs);
+  min-width: 0;
+}
+
+.cn-inbox-row-title {
+  font-size: var(--cn-text-sm);
+  color: var(--cn-text-primary);
+  /* 长标题截断：行高固定，避免一条长标题把整行撑成两行 */
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cn-inbox-row-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--cn-space-sm);
+  flex-wrap: wrap;
+  font-size: var(--cn-text-xs);
+}
+
+/* 窄屏（575.98px）：操作按钮换行到标题下方，避免压缩标题到不可读 */
+@media (max-width: 575.98px) {
+  .cn-inbox-row {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}

@@ -55,13 +55,36 @@
   flex: 0 0 auto;
 }
 
-/* 排布提示条：浮在画布上方而不是挤占工具条（工具条已满载，ADR 0230 D9）。
- * 底边同样避让 bpmn.io 水印（见 CanvasControls.css：许可要求水印不被遮挡）。 */
-.cn-bpmn-edit-layout-notice {
+/* 右下角浮层的**唯一**定位点：提示条与控制簇都在这个纵向堆叠里。
+ * 以前两者各自 `position: absolute` 到同一个角落，「重新排布」的提示条必然盖住按钮；
+ * 现在由 flex 顺序决定上下（提示条在上、控件在下），结构上不可能重叠。
+ * 底边避让 bpmn.io 水印（许可要求水印不被遮挡，见 CanvasControls.css）。 */
+.cn-bpmn-edit-overlays {
   position: absolute;
-  left: var(--cn-space-md);
   right: var(--cn-space-md);
   bottom: calc(var(--cn-space-md) + 32px);
+  left: var(--cn-space-md);
   z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--cn-space-xs);
+  /* 容器不拦引擎手势；只有子元素（按钮 / 可关闭的 Alert）可点 */
+  pointer-events: none;
+}
+
+/* 提示条：占满除按钮列以外的宽度，右对齐（按钮列宽度由内容决定，故用 100% 再靠自身外边距） */
+.cn-bpmn-edit-layout-notice {
+  position: static;
+  align-self: stretch;
   margin: 0;
+  pointer-events: auto;
+}
+
+/* 堆叠里的控制簇：撤销自身绝对定位（容器已经定位好了） */
+.cn-bpmn-edit-overlays .cn-canvas-controls {
+  position: static;
+  right: auto;
+  bottom: auto;
+  max-width: 100%;
 }

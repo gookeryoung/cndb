@@ -33,6 +33,15 @@ CR_ACTION_MERGE = "merge"
 CR_ACTION_CLOSE = "close"
 CR_ACTION_REOPEN = "reopen"
 CR_ACTION_UPDATE_BASE = "update_base"
+# 指派 / 改派动作（ADR 0229 I3：六个动作各留一条 core_event，这两个也要进动作流水）
+CR_ACTION_ASSIGN = "assign"
+CR_ACTION_REASSIGN = "reassign"
+
+# 优先级枚举（ADR 0229 §1：low / normal / high）
+CR_PRIORITY_LOW = "low"
+CR_PRIORITY_NORMAL = "normal"
+CR_PRIORITY_HIGH = "high"
+CR_PRIORITIES = (CR_PRIORITY_LOW, CR_PRIORITY_NORMAL, CR_PRIORITY_HIGH)
 
 
 class ChangeRequest(TimestampMixin, Base):
@@ -68,6 +77,24 @@ class ChangeRequest(TimestampMixin, Base):
     )
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     review_comment: Mapped[str] = mapped_column(Text, nullable=False, default="")
+
+    # ── 分发与审查（ADR 0229 P1）─────────────────────────────
+    # `assignee_id IS NULL` = 未指派，读取时回退派生规则（assignable_users 的首位）。
+    # 指派只表达「谁该审」，不改变「谁能审」：放行仍只由 _require_reviewer 判定（H64）。
+    assignee_id: Mapped[int | None] = mapped_column(
+        ForeignKey("accounts_user.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    assigned_by_id: Mapped[int | None] = mapped_column(
+        ForeignKey("accounts_user.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    assigned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # 优先级：复用 String 列（SQLite 上 enum 迁移成本高于收益），默认 normal
+    priority: Mapped[str] = mapped_column(String(8), nullable=False, default=CR_PRIORITY_NORMAL)
+    # 期限：只做展示与超期摘要，不阻断审批（ADR 0229 边界 4）
+    due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     # 关系
     items: Mapped[list[ChangeItem]] = relationship(back_populates="request", cascade="all, delete-orphan")

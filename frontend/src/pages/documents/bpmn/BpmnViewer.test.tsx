@@ -28,6 +28,8 @@ const engine = vi.hoisted(() => ({
   scale: 1,
   /** 注册过的事件处理器（`canvas.viewbox.changed` 等） */
   handlers: {} as Record<string, (() => void)[]>,
+  /** 让下一次 `canvas.zoom('fit-viewport')` 抛 SVGMatrix 非有限值错误（空画布实测现象） */
+  fitThrows: false,
 }))
 
 // 垫片是副作用模块：mock 掉它只是为了让「是否先加载」可观测，真实内容由
@@ -59,6 +61,12 @@ vi.mock('bpmn-js/lib/NavigatedViewer', () => ({
         zoom: (level?: number | 'fit-viewport') => {
           if (level === undefined) return engine.scale
           engine.zoomed.push(level)
+          if (level === 'fit-viewport' && engine.fitThrows) {
+            // 真实引擎在空画布上的行为：SVGMatrix.scale 拒绝非有限值
+            throw new TypeError(
+              "Failed to execute 'scale' on 'SVGMatrix': The provided float value is non-finite.",
+            )
+          }
           if (typeof level === 'number') engine.scale = level
           for (const handler of engine.handlers['canvas.viewbox.changed'] ?? []) handler()
           return engine.scale
@@ -100,6 +108,7 @@ const NO_DI = `<?xml version="1.0" encoding="UTF-8"?>
 
 function reset() {
   engine.zoomed = []
+  engine.fitThrows = false
   engine.scale = 1
   engine.handlers = {}
   engine.imported = []
@@ -257,7 +266,9 @@ describe('BpmnViewer', () => {
     fireEvent.click(screen.getByTestId('bpmn-zoom-out'))
     fireEvent.click(screen.getByTestId('bpmn-fit'))
     // 初始 fit（导入后）+ 点击的三次，全部经引擎，不重导 XML
-    expect(engine.zoomed).toEqual(['fit-viewport', 1, -1, 'fit-viewport'])
+    // 序列：初始 fit → 回落 1（空画布 scale=1 有限，无需回落，故不出现）→ 点击三次。
+    // 注意 safeZoom 只在**非有限值**时才追加 1；本例 scale 从 1 起算，因此保持原序列。
+    expect(engine.zoomed).toEqual(['fit-viewport', 1, -1, 1, 'fit-viewport'])
     expect(engine.imported.length).toBe(1)
     expect(canvas.className).toBe('cn-bpmn-view-canvas')
   })
@@ -269,6 +280,31 @@ describe('BpmnViewer', () => {
     engine.scale = 1.5
     for (const handler of engine.handlers['canvas.viewbox.changed'] ?? []) handler()
     expect(await screen.findByTestId('bpmn-zoom-readout')).toHaveTextContent('150%')
+  })
+
+  it('空画布 fit-viewport 抛 SVGMatrix 非有限值时不把文档判成「无法渲染」', async () => {
+    // 回归：实测报错「Failed to execute 'scale' on 'SVGMatrix': The provided float value is
+    // non-finite」，页面同时显示「正文里缺少图形信息（BPMNDiagram）或 XML 不可解析」——
+    // 正文其实是好的，错的是把视图适配的异常当成了导入失败。
+    reset()
+    engine.fitThrows = true
+    render(<BpmnViewer content={DIAGRAM} />)
+
+    // 文档必须渲染成 ready（画布可见），不得出现 invalid 警告
+    expect(await screen.findByTestId('bpmn-canvas')).toBeInTheDocument()
+    expect(screen.queryByTestId('bpmn-invalid')).not.toBeInTheDocument()
+    // 缩放控件仍可用（适配失败只影响「居中」，不影响阅读）
+    expect(await screen.findByTestId('bpmn-zoom-in')).toBeInTheDocument()
+  })
+
+  it('点击「适应画布」遇到非有限值也不抛错（只回落视图）', async () => {
+    reset()
+    render(<BpmnViewer content={DIAGRAM} />)
+    expect(await screen.findByTestId('bpmn-fit')).toBeInTheDocument()
+    engine.fitThrows = true
+    fireEvent.click(screen.getByTestId('bpmn-fit'))
+    // 页面仍然可用，读数不为 NaN%
+    expect(screen.getByTestId('bpmn-zoom-readout')).not.toHaveTextContent('NaN')
   })
 
   it('只读态仍提供缩放与适应画布（无编辑类控件）', async () => {

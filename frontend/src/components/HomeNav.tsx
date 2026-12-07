@@ -28,7 +28,13 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Menu } from 'antd'
 import type { MenuProps } from 'antd'
-import { ApartmentOutlined, ClockCircleOutlined, FolderOpenOutlined, HomeOutlined } from '@ant-design/icons'
+import {
+  ApartmentOutlined,
+  ClockCircleOutlined,
+  FolderOpenOutlined,
+  HomeOutlined,
+  InboxOutlined,
+} from '@ant-design/icons'
 import { homeApi, teamApi, workspaceApi } from '@/api'
 import type { Team, Workspace } from '@/api'
 import { normalizeModules, WORKSPACE_MODULE_LABEL } from '@/utils/workspaceModules'
@@ -124,18 +130,41 @@ export default function HomeNav({ mobile = false, onNavigate }: HomeNavProps) {
           {...currentAria('/home')}
         >
           <span className="cn-home-nav-row-name">首页</span>
-          {pendingTotal > 0 && (
-            <span
-              className="cn-home-nav-pending"
-              data-testid="home-nav-pending"
-              title={`待我处理：修改申请 ${summary?.pending.change_requests ?? 0} · 问题 ${summary?.pending.issues ?? 0} · 待审链接 ${summary?.pending.link_requests ?? 0}`}
-            >
-              {pendingTotal}
-            </span>
-          )}
         </span>
       ),
     }],
+  })
+
+  // ── 分区 1b：待办收件箱（ADR 0229 P0）──
+  // 徽标现在挂在这一项上：数字点进去就是明细（以前挂在「首页」上，点进去只有概览，还得再找）。
+  pushWithDivider({
+    type: 'group',
+    label: '待办',
+    children: [
+      {
+        key: '/inbox',
+        icon: <InboxOutlined />,
+        label: (
+          <span
+            className="cn-home-nav-row"
+            data-testid="home-nav-inbox"
+            title="待我处理 · 明细：表/文档修改申请、问题、链接审批、待复审文档"
+            {...currentAria('/inbox')}
+          >
+            <span className="cn-home-nav-row-name">待我处理</span>
+            {pendingTotal > 0 && (
+              <span
+                className="cn-home-nav-pending"
+                data-testid="home-nav-pending"
+                title={`待我处理：修改申请 ${summary?.pending.change_requests ?? 0} · 问题 ${summary?.pending.issues ?? 0} · 待审链接 ${summary?.pending.link_requests ?? 0}`}
+              >
+                {pendingTotal}
+              </span>
+            )}
+          </span>
+        ),
+      },
+    ],
   })
 
   // ── 分区 2 / 3：两条列表页入口（0206 C4：只做导航，不再平铺清单）──

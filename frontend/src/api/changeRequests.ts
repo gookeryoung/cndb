@@ -2,7 +2,7 @@
 
 import api from './client'
 import type {
-  CRCreatePayload, CRMergePayload, CRRowMergePayload, CRRowMergeResponse,
+  AssignableUser, CRCreatePayload, CRMergePayload, CRRowMergePayload, CRRowMergeResponse,
   ChangeRequestDetail, ChangeRequestPage, ChangeRowGroupPage,
 } from './types'
 
@@ -43,6 +43,17 @@ export const changeRequestsApi = {
   /** 基准刷新（仅提交人，stale 时重读当前行快照 base_values） */
   updateBase: (wid: number | string, tid: number | string, requestId: number | string) =>
     api.post<ChangeRequestDetail>(`/v1/workspaces/${wid}/tables/${tid}/change-requests/${requestId}/update-base`).then(r => r.data),
+  /** 可指派候选（ADR 0229 P1）：按「表 owner → 字段 owner → 工作区 owner」排序 */
+  assignableUsers: (wid: number | string, tid: number | string) =>
+    api.get<{ items: AssignableUser[] }>(
+      `/v1/workspaces/${wid}/tables/${tid}/change-requests/assignable-users`,
+    ).then(r => r.data.items),
+  /** 指派 / 改派 / 撤销指派（`assignee_id=null` = 撤销）；仅 owner/editor 或表 owner */
+  assign: (wid: number | string, tid: number | string, requestId: number | string, assigneeId: number | null) =>
+    api.post<ChangeRequestDetail>(
+      `/v1/workspaces/${wid}/tables/${tid}/change-requests/${requestId}/assign`,
+      { assignee_id: assigneeId },
+    ).then(r => r.data),
   /** 评论（所有成员），返回动作流水实体 */
   addComment: (wid: number | string, tid: number | string, requestId: number | string, content: string) =>
     api.post<{ id: number; action: string; comment: string | null; acted_by_id: number | null; created_at?: string }>(

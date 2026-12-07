@@ -141,6 +141,15 @@ class Document(TimestampMixin, Base):
         ForeignKey("accounts_user.id", ondelete="SET NULL"), nullable=True
     )
 
+    # ── 维护责任人 + 复审节律（ADR 0229 P2）────────────────────
+    # 解析链：maintainer_id → created_by_id → 工作区 owner（读时计算，不落冗余列）。
+    maintainer_id: Mapped[int | None] = mapped_column(
+        ForeignKey("accounts_user.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    # 复审周期（天）。NULL = 不参与复审（I5：只产收件箱条目，不阻断任何写路径）
+    review_cycle_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    last_reviewed_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
     # 关系
     versions: Mapped[list[DocumentVersion]] = relationship(
         back_populates="document",
@@ -274,6 +283,11 @@ class DocumentDraft(TimestampMixin, Base):
 # ── 文档修改申请（双轨制写入：viewer / 关闭直编的 editor 保存时生成） ──
 
 DCR_STATUS_OPEN = "open"
+# 优先级枚举：与表侧 change_requests.models 同值（ADR 0229 §1，两侧共用一套词）
+DCR_PRIORITY_LOW = "low"
+DCR_PRIORITY_NORMAL = "normal"
+DCR_PRIORITY_HIGH = "high"
+DCR_PRIORITIES = (DCR_PRIORITY_LOW, DCR_PRIORITY_NORMAL, DCR_PRIORITY_HIGH)
 DCR_STATUS_MERGED = "merged"
 DCR_STATUS_CLOSED = "closed"
 DCR_STATUSES = (DCR_STATUS_OPEN, DCR_STATUS_MERGED, DCR_STATUS_CLOSED)
@@ -319,6 +333,18 @@ class DocumentChangeRequest(TimestampMixin, Base):
     )
     reviewed_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     review_comment: Mapped[str] = mapped_column(Text, nullable=False, default="")
+
+    # ── 分发与审查（ADR 0229 P1，与表侧同口径）────────────────
+    # NULL = 未指派，读取时回退派生规则；指派不改变审批资格（H64）。
+    assignee_id: Mapped[int | None] = mapped_column(
+        ForeignKey("accounts_user.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    assigned_by_id: Mapped[int | None] = mapped_column(
+        ForeignKey("accounts_user.id", ondelete="SET NULL"), nullable=True
+    )
+    assigned_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    priority: Mapped[str] = mapped_column(String(8), nullable=False, default=DCR_PRIORITY_NORMAL)
+    due_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     def __repr__(self) -> str:  # pragma: no cover - 调试辅助
         return f"DocumentChangeRequest(id={self.id}, document_id={self.document_id}, status={self.status!r})"
@@ -532,6 +558,10 @@ __all__ = [
     "CONTENT_TYPE_SCENE",
     "CONTENT_TYPE_WORD",
     "CONTENT_TYPE_XLSX",
+    "DCR_PRIORITIES",
+    "DCR_PRIORITY_HIGH",
+    "DCR_PRIORITY_LOW",
+    "DCR_PRIORITY_NORMAL",
     "DCR_STATUSES",
     "DCR_STATUS_CLOSED",
     "DCR_STATUS_MERGED",

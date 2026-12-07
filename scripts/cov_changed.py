@@ -103,6 +103,11 @@ def changed_sources(changed: list[str], patterns: list[str] | None = None) -> li
             continue
         if verify_changed.module_of(path) is None:
             continue
+        # Alembic 迁移只被 `command.upgrade()` 经 exec_module 加载，coverage 记录不到任何行；
+        # 把它们当「未导入」判 FAIL 会让每次加迁移都红，而迁移的正确性由专门的
+        # migration 回归测试验证（upgrade/downgrade/幂等），本来就不是行覆盖率能表达的。
+        if path.startswith("src/cndb/alembic/"):
+            continue
         if is_omitted(path, omit):
             continue
         sources.append(path)

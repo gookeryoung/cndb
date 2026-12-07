@@ -51,6 +51,19 @@ ACTION_AUTH_WECHAT_UNBIND = "auth.wechat_unbind"
 
 # 数据同步（datasource 插件）：每次同步运行留一条事件，便于跨插件事后追溯
 ACTION_DATASOURCE_SYNC = "datasource.sync"
+# 修改申请的六个动作（ADR 0229 I3：提交 / 指派 / 改派 / merge / close / reopen 各留一条）
+ACTION_CHANGE_REQUEST_CREATE = "change_request.create"
+ACTION_CHANGE_REQUEST_ASSIGN = "change_request.assign"
+ACTION_CHANGE_REQUEST_REASSIGN = "change_request.reassign"
+ACTION_CHANGE_REQUEST_MERGE = "change_request.merge"
+ACTION_CHANGE_REQUEST_CLOSE = "change_request.close"
+ACTION_CHANGE_REQUEST_REOPEN = "change_request.reopen"
+ACTION_DOCUMENT_CHANGE_REQUEST_CREATE = "document_change_request.create"
+ACTION_DOCUMENT_CHANGE_REQUEST_ASSIGN = "document_change_request.assign"
+ACTION_DOCUMENT_CHANGE_REQUEST_REASSIGN = "document_change_request.reassign"
+ACTION_DOCUMENT_CHANGE_REQUEST_MERGE = "document_change_request.merge"
+ACTION_DOCUMENT_CHANGE_REQUEST_CLOSE = "document_change_request.close"
+ACTION_DOCUMENT_CHANGE_REQUEST_REOPEN = "document_change_request.reopen"
 
 # 目标类型
 TARGET_USER = "user"
@@ -59,6 +72,9 @@ TARGET_DOCUMENT = "document"
 TARGET_TABLE = "table"
 TARGET_RECORD = "record"
 TARGET_DATASOURCE = "datasource"
+# 修改申请（表侧 / 文档侧共用，ADR 0229 I3）：审批留痕统一走 core_event
+TARGET_CHANGE_REQUEST = "change_request"
+TARGET_DOCUMENT_CHANGE_REQUEST = "document_change_request"
 TARGET_SYSTEM = "system"
 
 # 摘要模板（域内动作 → 人类可读）
@@ -325,7 +341,9 @@ __all__ = [
     "ACTION_AUTH_WECHAT_BIND",
     "ACTION_AUTH_WECHAT_LOGIN",
     "ACTION_AUTH_WECHAT_UNBIND",
+    "TARGET_CHANGE_REQUEST",
     "TARGET_DOCUMENT",
+    "TARGET_DOCUMENT_CHANGE_REQUEST",
     "TARGET_RECORD",
     "TARGET_SESSION",
     "TARGET_SYSTEM",

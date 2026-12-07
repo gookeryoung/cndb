@@ -206,5 +206,5 @@ export async function layoutBpmn(xml: string): Promise<string>
 - 当前阶段：全期落地（P0 / P1 / P2 已落地）
 - 已完成：P0 `CanvasControls` 原语（antd `Space.Compact` + 图标按钮，与知识图谱同范式）+ 缩放组 + 查看器退役 CSS 缩放；P1 撤销 / 重做（读 `commandStack`）、网格吸附、定位到选中、对齐 / 分布（按选中数置灰）；P2 `bpmn-auto-layout@1.3.0` + `autoLayoutBlock()` 唯一判定入口 + 确认框 + 快照回滚 + 提示条
 - 下一步：人工确认 `Status` 是否改 `Implemented`；e2e 三条真实引擎断言交 CI（`frontend/tests/e2e/critical/document-bpmn-diagram.spec.ts`）
-- 已知坑：① `importXML` 会清空命令栈，撤销排布必须走快照而非 `undo()`（边界 4）；② 排布路径必须显式保持 dirty（边界 5）；③ `bpmn-auto-layout` 只排第一个 participant，因此多池**硬拒绝**（D1）；④ 对齐 / 分布门槛（≥2 / ≥3）按钮层必须先判；⑤ **bpmn.io 水印是许可义务**，控制簇与提示条必须 `bottom: calc(... + 32px)` 让出条带（D18）；⑥ 控制簇行数预算是 3 行（D17），加控件前先问「并进哪行 / 删哪个」；⑦ antd 会在两个中文字之间插空格（「取 消」），测试按 `role` + `/取\s*消/` 匹配
+- 已知坑：⓪ **右下角浮层必须放进 `.cn-bpmn-edit-overlays`**，任何新浮层不要再单独绝对定位（D21）；**视图适配必须走 `safeZoom()`**，空画布的 `SVGMatrix` 非有限值异常不得冒泡（D22）；① `importXML` 会清空命令栈，撤销排布必须走快照而非 `undo()`（边界 4）；② 排布路径必须显式保持 dirty（边界 5）；③ `bpmn-auto-layout` 只排第一个 participant，因此多池**硬拒绝**（D1）；④ 对齐 / 分布门槛（≥2 / ≥3）按钮层必须先判；⑤ **bpmn.io 水印是许可义务**，控制簇与提示条必须 `bottom: calc(... + 32px)` 让出条带（D18）；⑥ 控制簇行数预算是 3 行（D17），加控件前先问「并进哪行 / 删哪个」；⑦ antd 会在两个中文字之间插空格（「取 消」），测试按 `role` + `/取\s*消/` 匹配
 - 最近一次全绿：`npm run check`（tsc + eslint + pure-tests）与 `pnpm build && node scripts/bundle-budget.mjs`（BPMN 两项均在预算内）+ `vitest src/pages/documents/bpmn/` 60 例 @ 本轮（2026-12-07）

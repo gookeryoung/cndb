@@ -75,8 +75,40 @@ def tick_workspace_links(ctx: TaskContext) -> dict[str, Any]:
     return {**payload, "summary": f"过期链接 {payload['expired']} 条"}
 
 
+@register(
+    "inbox.overdue",
+    "tick",
+    "待办超期摘要（cron 每天；跨进程去重，写 core_event 不写通知表）",
+    notes="deploy/ops.sh tick inbox.overdue",
+)
+def tick_inbox_overdue(ctx: TaskContext) -> dict[str, Any]:
+    """扫描已过 ``due_at`` 的 open 申请，写一条聚合摘要事件（ADR 0229 C14 / D13）.
+
+    **不新增通知表**：超期只作为 ``core_event`` 的一条摘要存在，与审批留痕同一条流；
+    跨进程去重靠 ADR 0227 的租约，保证多个 worker 同一轮只发一次摘要。
+    """
+    from cndb.core.events import record_event
+    from cndb.plugins.workspaces.services.inbox import overdue_summary
+
+    summary = overdue_summary(ctx.db, now=dt.datetime.now(dt.UTC))
+    if summary["total"] > 0:
+        record_event(
+            ctx.db,
+            "inbox.overdue",
+            summary=summary["message"],
+            target_type="system",
+            detail={"counts": summary["counts"], "total": summary["total"]},
+        )
+    return {**summary, "summary": summary["message"]}
+
+
 def _optional_int(value: Any) -> int | None:
     return int(value) if value not in (None, "") else None
 
 
-__all__ = ["tick_datasource_sync", "tick_pipeline", "tick_workspace_links"]
+__all__ = [
+    "tick_datasource_sync",
+    "tick_inbox_overdue",
+    "tick_pipeline",
+    "tick_workspace_links",
+]

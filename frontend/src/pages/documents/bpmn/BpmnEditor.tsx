@@ -437,12 +437,31 @@ const BpmnEditor = forwardRef<BpmnEditorHandle, BpmnEditorProps>(function BpmnEd
     ;(modeler.get('distributeElements') as EngineDistributeElements | undefined)?.trigger(selection, axis)
   }, [])
 
-  /** 按引擎倍率缩放；`'fit-viewport'` 交给引擎自己算（不自己求图形包围盒） */
+  /**
+   * 按引擎倍率缩放；`'fit-viewport'` 交给引擎自己算（不自己求图形包围盒）。
+   *
+   * 空画布时引擎算出的缩放是 `NaN` / `Infinity`，`SVGMatrix.scale` 会抛
+   * 「The provided float value is non-finite」。这里必须兜住：否则用户点一次
+   * 「适应画布」就把编辑器打到异常态（与只看不编辑的场景同样脆）。
+   */
   const handleZoom = useCallback((next: number | 'fit-viewport') => {
     const modeler = instanceRef.current
     if (!modeler) return
-    const actions = modeler.get('editorActions') as EngineEditorActions | undefined
-    actions?.zoom(next)
+    const canvas = modeler.get('canvas') as EngineCanvas | undefined
+    try {
+      const actions = modeler.get('editorActions') as EngineEditorActions | undefined
+      actions?.zoom(next)
+      // 非有限缩放说明图形包围盒为空：退回 100%，视图仍可用
+      const scale = canvas?.viewbox().scale
+      if (scale !== undefined && (!Number.isFinite(scale) || scale <= 0)) canvas?.zoom(1)
+    } catch {
+      // 缩放失败只影响视图，不得打断编辑（文档内容与脏标记都不受影响）
+      try {
+        canvas?.zoom(1)
+      } catch {
+        /* 引擎未就绪：保持现状 */
+      }
+    }
   }, [])
 
   useImperativeHandle(
@@ -549,17 +568,20 @@ const BpmnEditor = forwardRef<BpmnEditorHandle, BpmnEditorProps>(function BpmnEd
           data-testid="bpmn-edit-canvas"
           hidden={!engineReady && !engineFailed}
         />
-        {layoutNotice && (
-          <Alert
-            className="cn-bpmn-edit-layout-notice"
-            type="info"
-            showIcon
-            closable
-            onClose={() => setLayoutNotice(null)}
-            data-testid="bpmn-edit-layout-notice"
-            title={layoutNotice}
-          />
-        )}
+        {/* 提示条与控制簇同处右下角：放进同一个纵向堆叠容器，靠 flex 顺序消除重叠
+            （此前两者各自绝对定位，必然打架）。 */}
+        <div className="cn-bpmn-edit-overlays">
+          {layoutNotice && (
+            <Alert
+              className="cn-bpmn-edit-layout-notice"
+              type="info"
+              showIcon
+              closable
+              onClose={() => setLayoutNotice(null)}
+              data-testid="bpmn-edit-layout-notice"
+              title={layoutNotice}
+            />
+          )}
         {engineReady && !engineFailed && (
           <CanvasControls
             testId="bpmn-edit-controls"
@@ -704,6 +726,7 @@ const BpmnEditor = forwardRef<BpmnEditorHandle, BpmnEditorProps>(function BpmnEd
             }
           />
         )}
+        </div>
       </div>
 
       {/* 自动排布的确认：排布会重写 DI 坐标且 undo() 回不去，必须先确认（I4 / 边界 4） */}

@@ -52,6 +52,8 @@ const engine = vi.hoisted(() => ({
   /** `alignElements.trigger` / `distributeElements.trigger` 收到的参数 */
   aligned: [] as string[],
   distributed: [] as string[],
+  /** 让下一次 fit-viewport 抛 SVGMatrix 非有限值错误（空画布实测现象） */
+  fitThrows: false,
 }))
 
 vi.mock('./bpmnPolyfills', () => {
@@ -139,6 +141,11 @@ vi.mock('bpmn-js/lib/Modeler', () => ({
         return {
           zoom: (level: number | 'fit-viewport') => {
             engine.zoomed.push(level)
+            if (level === 'fit-viewport' && engine.fitThrows) {
+              throw new TypeError(
+                "Failed to execute 'scale' on 'SVGMatrix': The provided float value is non-finite.",
+              )
+            }
             if (typeof level === 'number') engine.scale += level
             this.handlers.get('canvas.viewbox.changed')?.()
           },
@@ -194,6 +201,7 @@ function reset() {
   engine.snap = true
   engine.aligned = []
   engine.distributed = []
+  engine.fitThrows = false
   paletteRef.style.display = ''
 }
 
@@ -545,6 +553,40 @@ describe('流程图编辑器：画布控制簇（ADR 0230 P0）', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: /排\s*布/ }))
     await waitFor(() => expect(engine.imported.length).toBe(2))
     await waitFor(() => expect(screen.getByTestId('bpmn-edit-dirty-tag')).toHaveTextContent('未保存'))
+  })
+
+  it('空画布点「适应画布」遇到 SVGMatrix 非有限值不抛错（只回落视图）', async () => {
+    // 与查看器同源的回归：引擎在空画布上算出 NaN/Infinity 时 SVGMatrix.scale 会抛，
+    // 编辑器不能因此变成异常态（正文与脏标记都不受影响）。
+    reset()
+    engine.fitThrows = true
+    renderProviders(<BpmnEditor content={DIAGRAM} />)
+    await waitFor(() => expect(engine.imported).toHaveLength(1))
+    fireEvent.click(screen.getByTestId('bpmn-edit-zoom-fit'))
+    // 控件仍在、读数不是 NaN%
+    expect(screen.getByTestId('bpmn-edit-zoom-readout')).not.toHaveTextContent('NaN')
+    expect(screen.getByTestId('bpmn-edit-controls')).toBeInTheDocument()
+  })
+
+  it('排布提示条与控制簇在同一个堆叠容器里（结构上不可能重叠）', async () => {
+    // 回归：此前提示条与控制簇各自绝对定位到右下角，「已重新排布」一出就盖住按钮。
+    // 现在两者同属 .cn-bpmn-edit-overlays，由 flex 顺序决定上下。
+    reset()
+    renderProviders(<BpmnEditor content={WITH_TASK} />)
+    await waitFor(() => expect(engine.imported).toHaveLength(1))
+
+    fireEvent.click(screen.getByTestId('bpmn-edit-auto-layout'))
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.click(within(dialog).getByRole('button', { name: /排\s*布/ }))
+
+    const notice = await screen.findByTestId('bpmn-edit-layout-notice')
+    const controls = screen.getByTestId('bpmn-edit-controls')
+    const overlay = notice.parentElement
+    // 同一个父容器 = 同一堆叠，CSS 无从让它们互相覆盖
+    expect(overlay).toBe(controls.parentElement)
+    expect(overlay).toHaveClass('cn-bpmn-edit-overlays')
+    // 提示条在控件之前（DOM 顺序即纵向顺序：提示条在上）
+    expect(overlay?.firstElementChild).toBe(notice)
   })
 
   it('引擎不可用时不渲染控制簇（点了也没反应比不渲染更糟）', async () => {
