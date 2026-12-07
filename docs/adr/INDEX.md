@@ -114,3 +114,4 @@
 | [0230](0230-bpmn-canvas-controls.md) | 流程图画布功能按钮（历史 / 缩放 / 自动排布 / 对齐分布） | Implemented | 0230-bpmn-canvas-controls.md | frontend/src/pages/documents/bpmn/BpmnEditor.tsx, frontend/src/pages/documents/bpmn/BpmnEditor.css |
 | [0231](0231-doc-quality-gates.md) | 文档质量门禁（doc-lint） | Implemented | 0231-doc-quality-gates.md | scripts/gates.py, .github/workflows/ci.yml |
 | [0236](0236-ui-visual-baseline.md) | 界面视觉基线 v2（两级描边 + 主色可达性 + 表面层次） | Implemented | 0236-ui-visual-baseline.md | frontend/src/theme/theme.ts, frontend/src/theme/presets/light.ts |
+| [0237](0237-pending-count-parity.md) | 待办计数的单一口径与收件箱深层链接 | Proposed | 0237-pending-count-parity.md | src/cndb/plugins/workspaces/services/home_summary.py, src/cndb/plugins/workspaces/services/inbox.py |

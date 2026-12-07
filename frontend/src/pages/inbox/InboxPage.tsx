@@ -8,14 +8,24 @@
  * - **同权**：本页条目集合 == 徽标数字代表的集合（`inbox.collect_pending` 单一入口）；
  * - **不外泄**：后端载荷本身不含字段名与行值，前端也不额外请求；
  * - **分页不改计数**：`limit` 只截断列表，类型 chip 上的数字始终是全量。
+ *
+ * 布局（需求 0233）：页头 / 方盒 / 行态全部复用既有原语（`PageHead` / `SectionBox` /
+ * `SelectableListRow` + `CnListMeta`），本页只留自己的样式；类型筛选用自绘 chip 行
+ * 替换 antd Segmented，窄屏才收得进两档断点（H30）。
  */
 
 import { useMemo, useState } from 'react'
-import { Badge, Button, Empty, Segmented, Skeleton, Tag, Typography } from 'antd'
-import { ReloadOutlined } from '@ant-design/icons'
+import type { ReactNode } from 'react'
+import { Alert, Button, Empty, Skeleton, Typography } from 'antd'
+import { InboxOutlined, ReloadOutlined } from '@ant-design/icons'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 
+import CnListMeta from '@/components/CnListMeta'
+import PageHead from '@/components/PageHead'
+import SectionBox from '@/components/SectionBox'
+import SelectableListRow from '@/components/SelectableListRow'
+import { workspaceApi } from '@/api'
 import {
   INBOX_KINDS,
   INBOX_KIND_LABELS,
@@ -38,6 +48,18 @@ export function formatAge(hours: number): string {
   return `${Math.floor(days / 30)} 个月`
 }
 
+/** 期限紧急度：已超期 / 48 小时内 / 正常（`now` 可注入，便于单测不依赖真实时钟） */
+export type DueState = 'overdue' | 'soon' | 'normal'
+
+export function dueState(dueAt: string | null, now: number = Date.now()): DueState {
+  if (!dueAt) return 'normal'
+  const ts = Date.parse(dueAt)
+  if (Number.isNaN(ts)) return 'normal'
+  if (ts < now) return 'overdue'
+  if (ts - now <= 48 * 3600 * 1000) return 'soon'
+  return 'normal'
+}
+
 /** 归属理由 → 中文（后端只发机器标签，文案在前端维护） */
 export const REASON_LABELS: Record<string, string> = {
   table_owner: '我是表所有者',
@@ -50,18 +72,24 @@ export const REASON_LABELS: Record<string, string> = {
   manage_links: '我可管理链接',
 }
 
-/** 条目 → 处理跳转地址（每类落点不同，集中在这里，避免行组件里散落路由字符串） */
+/** 条目 → 处理跳转地址.
+ *
+ * 路由以 `App.tsx` 为准（0233 C10）：表 / 问题的明细页在 `tables/` 段下，
+ * 文档修改申请只有工作区级列表（没有按文档收窄的路由）。
+ */
 export function itemHref(item: InboxItem): string {
   const base = `/w/${item.workspace_id}`
   switch (item.kind) {
     case 'table_change_request':
-      return item.table_id ? `${base}/t/${item.table_id}/change-requests` : `${base}/change-requests`
+      return item.table_id
+        ? `${base}/tables/${item.table_id}/change-requests`
+        : `${base}/tables/change-requests`
     case 'document_change_request':
-      return item.target_id
-        ? `${base}/documents/${item.target_id}/change-requests`
-        : `${base}/change-requests`
+      return `${base}/documents/change-requests`
     case 'issue':
-      return item.table_id ? `${base}/t/${item.table_id}/issues` : `${base}/issues`
+      return item.table_id
+        ? `${base}/tables/${item.table_id}/issues`
+        : `${base}/tables/issues`
     case 'link_request':
       return `${base}/settings?section=links`
     case 'doc_review_due':
@@ -71,52 +99,118 @@ export function itemHref(item: InboxItem): string {
   }
 }
 
-/** 单条待办行：标题 + 归属理由 + 等待时长 + 优先级/期限 + 「去处理」 */
-function InboxRow({ item, onGo }: { item: InboxItem; onGo: (item: InboxItem) => void }) {
-  const reasons = item.reasons.map(reason => REASON_LABELS[reason] ?? reason)
+/** 紧急度 / 优先级标记（语义底来自主题变量，不跟随 antd 预设色） */
+function Marks({ item, now }: { item: InboxItem; now: number }) {
+  const due = dueState(item.due_at, now)
+  const dueText = due === 'overdue' ? '已超期' : due === 'soon' ? '即将到期' : '期限'
   return (
-    <li className="cn-inbox-row" data-testid={`inbox-item-${item.kind}-${item.target_id ?? 'x'}`}>
-      <div className="cn-inbox-row-main">
-        <span className="cn-inbox-row-title">{item.title}</span>
-        <span className="cn-inbox-row-meta">
-          {reasons.length > 0 && <Text type="secondary">{reasons.join(' · ')}</Text>}
-          <Text type="secondary">等待 {formatAge(item.age_hours)}</Text>
-          {item.priority === 'high' && <Tag color="red">高</Tag>}
-          {item.priority === 'low' && <Tag>低</Tag>}
-          {item.due_at && <Tag color="orange">期限 {item.due_at.slice(0, 10)}</Tag>}
-          {item.stale && <Tag color="warning">基准过期</Tag>}
+    <>
+      {item.priority === 'high' && <span className="cn-inbox-mark cn-inbox-mark--alert">高</span>}
+      {item.priority === 'low' && <span className="cn-inbox-mark">低</span>}
+      {item.due_at && (
+        <span className={`cn-inbox-mark${due === 'overdue' ? ' cn-inbox-mark--alert' : due === 'soon' ? ' cn-inbox-mark--warn' : ''}`}>
+          {dueText} {item.due_at.slice(0, 10)}
         </span>
-      </div>
-      <Button size="small" type="link" onClick={() => onGo(item)} data-testid={`inbox-go-${item.kind}`}>
-        去处理
-      </Button>
-    </li>
+      )}
+      {item.stale && <span className="cn-inbox-mark">基准过期</span>}
+    </>
   )
 }
 
-/** 一个类型分组的区块（空分组不渲染，避免「0 条」占位刷屏） */
-function InboxGroup({
-  kind,
-  items,
+/** 单条待办行：整行可点（键盘可达），尾部按钮是窄屏下的显式出口 */
+function InboxRow({
+  item,
+  workspaceName,
+  now,
   onGo,
 }: {
-  kind: InboxKind
-  items: InboxItem[]
+  item: InboxItem
+  workspaceName?: string
+  now: number
   onGo: (item: InboxItem) => void
+}) {
+  // 归属理由保持单个文本节点：拆成多个 span / Tag 会让「我是表所有者 · 我是工作区所有者」
+  // 变成碎片，读屏与单测都按整串识别（0233 C7）
+  const reasons = item.reasons.map(reason => REASON_LABELS[reason] ?? reason).join(' · ')
+  return (
+    <SelectableListRow
+      className="cn-inbox-row"
+      testId={`inbox-item-${item.kind}-${item.target_id ?? 'x'}`}
+      onClick={() => onGo(item)}
+    >
+      <CnListMeta
+        title={(
+          <span className="cn-inbox-row-title">
+            {workspaceName && (
+              <span className="cn-inbox-row-ws" title={workspaceName}>{workspaceName}</span>
+            )}
+            <span className="cn-inbox-row-name" title={item.title}>{item.title}</span>
+          </span>
+        )}
+        description={(
+          <span className="cn-inbox-row-meta">
+            {reasons && <Text type="secondary">{reasons}</Text>}
+            <Marks item={item} now={now} />
+          </span>
+        )}
+      />
+      <span className="cn-inbox-row-tail">
+        <span className="cn-inbox-row-age">等待 {formatAge(item.age_hours)}</span>
+        <Button
+          size="small"
+          type="link"
+          data-testid={`inbox-go-${item.kind}`}
+          // 整行已经可点：按钮只负责「显式动作」，不能顺带上抛成第二次跳转
+          onClick={event => {
+            event.stopPropagation()
+            onGo(item)
+          }}
+        >
+          去处理
+        </Button>
+      </span>
+    </SelectableListRow>
+  )
+}
+
+/** 一个类型分组的方盒（空分组不渲染，避免「0 条」占位刷屏） */
+function InboxGroup({
+  kind,
+  title,
+  items,
+  nameById,
+  now,
+  onGo,
+  footer,
+}: {
+  kind: InboxKind
+  /** 盒头标题：默认是类型名；筛到单一类型时由调用方给「筛选结果」避免与 chip 重名 */
+  title?: ReactNode
+  items: InboxItem[]
+  nameById: Map<number | string, string>
+  now: number
+  onGo: (item: InboxItem) => void
+  footer?: ReactNode
 }) {
   if (items.length === 0) return null
   return (
-    <section className="cn-inbox-group" data-testid={`inbox-group-${kind}`}>
-      <h3 className="cn-inbox-group-title">
-        {INBOX_KIND_LABELS[kind]}
-        <Badge count={items.length} showZero={false} className="cn-inbox-group-count" />
-      </h3>
-      <ul className="cn-inbox-list">
-        {items.map(item => (
-          <InboxRow key={`${item.kind}-${item.target_id ?? item.title}`} item={item} onGo={onGo} />
-        ))}
-      </ul>
-    </section>
+    <SectionBox
+      title={title ?? INBOX_KIND_LABELS[kind]}
+      extra={<span className="cn-ws-tab-count" title={`共 ${items.length} 条`}>{items.length}</span>}
+      footer={footer}
+      flush
+      testId={`inbox-group-${kind}`}
+    >
+      {items.map(item => (
+        <InboxRow
+          key={`${item.kind}-${item.target_id ?? item.title}`}
+          item={item}
+          workspaceName={nameById.get(item.workspace_id)}
+          now={now}
+          onGo={onGo}
+        />
+      ))}
+    </SectionBox>
   )
 }
 
@@ -133,6 +227,19 @@ export default function InboxPage() {
     placeholderData: previousData => previousData,
   })
 
+  // 行内工作区名：与首页 / 作用域切换器共用 ['workspaces'] 缓存，零新增请求（0233 C5）。
+  // 失败静默降级为「不显示工作区名」，不阻断列表本身。
+  const { data: workspaces = [] } = useQuery({
+    queryKey: ['workspaces'],
+    queryFn: () => workspaceApi.list(),
+    staleTime: 5 * 60_000,
+    retry: false,
+  })
+  const nameById = useMemo(
+    () => new Map(workspaces.map(workspace => [workspace.id, workspace.name] as const)),
+    [workspaces],
+  )
+
   const groups = useMemo(() => {
     const byKind = new Map<InboxKind, InboxItem[]>()
     for (const item of data?.items ?? []) {
@@ -146,72 +253,125 @@ export default function InboxPage() {
   const onGo = (item: InboxItem) => navigate(itemHref(item))
 
   const counts = data?.counts
-  const options = [
-    { label: `全部 ${counts?.total ?? 0}`, value: 'all' as const },
+  const items = data?.items ?? []
+  // 渲染期取一次时钟：同一次渲染里所有行用同一个 now，避免同批条目出现两种紧急度
+  const now = Date.now()
+  const oldest = items.length > 0 ? Math.max(...items.map(item => item.age_hours)) : 0
+
+  const chips: Array<{ value: 'all' | InboxKind; label: string; count: number }> = [
+    { value: 'all' as const, label: '全部', count: counts?.total ?? 0 },
     ...INBOX_KINDS.map(kind => ({
-      label: `${INBOX_KIND_LABELS[kind]} ${counts?.[kind] ?? 0}`,
       value: kind,
+      label: INBOX_KIND_LABELS[kind],
+      count: counts?.[kind] ?? 0,
     })),
   ]
 
+  /** 分页截断提示（counts 是全量，可见条数小于总数时必须说明，否则像「丢条」） */
+  const truncated = data && counts && items.length < counts.total
+  const truncationNote = truncated ? (
+    <Text type="secondary" data-testid="inbox-truncated">
+      仅显示等待最久的 {items.length} 条（共 {counts.total} 条）。
+    </Text>
+  ) : undefined
+
+  // 「全部」视图逐个类型成盒；筛到单一类型时不再摆一个与 chip 同名的盒头，
+  // 只留一个「筛选结果」盒，避免同一信息（类型名 + 计数）出现两遍。
+  const visibleKinds = active === 'all' ? INBOX_KINDS : [active]
+  const sections = visibleKinds
+    .map(kind => ({ kind, items: groups.get(kind) ?? [] }))
+    .filter(section => section.items.length > 0)
+  const lastKind = sections.length > 0 ? sections[sections.length - 1].kind : null
+
   return (
     <div className="cn-page cn-inbox-page" data-testid="inbox-page">
-      <header className="cn-page-header">
-        <div>
-          <h2 className="cn-page-title">待我处理</h2>
-          <Text type="secondary">
-            汇总所有工作区里需要我处理的事项；数字与首页徽标同源，点开即可处理。
-          </Text>
-        </div>
-        <Button
-          icon={<ReloadOutlined />}
-          loading={isFetching}
-          onClick={() => void refetch()}
-          data-testid="inbox-refresh"
-        >
-          刷新
-        </Button>
-      </header>
-
-      <Segmented
-        options={options}
-        value={active}
-        onChange={value => setActive(value as 'all' | InboxKind)}
-        data-testid="inbox-filter"
+      <PageHead
+        icon={<InboxOutlined />}
+        title="待我处理"
+        subtitle={counts
+          ? `共 ${counts.total} 条${oldest > 0 ? ` · 最久等待 ${formatAge(oldest)}` : ''}`
+          : undefined}
+        meta="汇总所有工作区里需要我处理的事项；数字与首页徽标同源，点开即可处理。"
+        actions={(
+          <Button
+            icon={<ReloadOutlined />}
+            loading={isFetching}
+            onClick={() => void refetch()}
+            data-testid="inbox-refresh"
+          >
+            刷新
+          </Button>
+        )}
+        testId="inbox-page-head"
       />
 
+      {/* 类型筛选（自绘 chip 行）：数字恒为全量计数（ADR 0229 边界 6），0 值仍可见但禁用 */}
+      <div className="cn-inbox-chips" role="group" aria-label="按类型筛选" data-testid="inbox-filter">
+        {chips.map(chip => (
+          <button
+            key={chip.value}
+            type="button"
+            className={`cn-inbox-chip${chip.value === active ? ' cn-inbox-chip--active' : ''}`}
+            aria-pressed={chip.value === active}
+            disabled={chip.value !== 'all' && chip.count === 0}
+            onClick={() => setActive(chip.value)}
+            data-testid={`inbox-chip-${chip.value}`}
+          >
+            <span className="cn-inbox-chip-label">
+              {chip.label}
+              <span className="cn-ws-tab-count">{chip.count}</span>
+            </span>
+          </button>
+        ))}
+      </div>
+
       {data?.partial && (
-        <Text type="warning" data-testid="inbox-partial">
-          部分工作区统计失败，列表可能不完整；稍后刷新重试。
-        </Text>
+        <Alert
+          type="warning"
+          showIcon
+          data-testid="inbox-partial"
+          title="部分工作区统计失败，列表可能不完整；稍后刷新重试。"
+        />
       )}
 
       {isError && (
-        <Empty description="加载失败，请刷新重试" data-testid="inbox-error">
+        <Empty className="cn-state" description="加载失败，请刷新重试" data-testid="inbox-error">
           <Button onClick={() => void refetch()}>重试</Button>
         </Empty>
       )}
 
-      {!isError && isFetching && !data && <Skeleton active data-testid="inbox-loading" />}
-
-      {!isError && data && data.items.length === 0 && (
-        <Empty description="没有待你处理的事项" data-testid="inbox-empty" />
-      )}
-
-      {!isError && data && data.items.length > 0 && (
-        <div className="cn-inbox-groups">
-          {INBOX_KINDS.map(kind => (
-            <InboxGroup key={kind} kind={kind} items={groups.get(kind) ?? []} onGo={onGo} />
-          ))}
+      {!isError && isFetching && !data && (
+        <div className="cn-box cn-box--flush" data-testid="inbox-loading">
+          <div className="cn-box-body">
+            {[0, 1, 2].map(row => (
+              <div className="cn-inbox-skeleton" key={row}>
+                <Skeleton active title={false} paragraph={{ rows: 1, width: '100%' }} />
+              </div>
+            ))}
+          </div>
         </div>
       )}
 
-      {/* 分页截断提示：counts 是全量，可见条数小于总数时必须说明，否则像「丢条」 */}
-      {data && counts && data.items.length < counts.total && (
-        <Text type="secondary" data-testid="inbox-truncated">
-          仅显示等待最久的 {data.items.length} 条（共 {counts.total} 条）。
-        </Text>
+      {!isError && data && items.length === 0 && (
+        <Empty
+          className="cn-state"
+          description={active === 'all' ? '没有待你处理的事项' : '该类型下没有待你处理的事项'}
+          data-testid="inbox-empty"
+        />
       )}
+
+      {!isError && sections.map(section => (
+        <InboxGroup
+          key={section.kind}
+          kind={section.kind}
+          title={active === 'all' ? undefined : '筛选结果'}
+          items={section.items}
+          nameById={nameById}
+          now={now}
+          onGo={onGo}
+          footer={section.kind === lastKind ? truncationNote : undefined}
+        />
+      ))}
     </div>
   )
 }

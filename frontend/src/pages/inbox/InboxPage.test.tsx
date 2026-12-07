@@ -1,21 +1,23 @@
-/** 待办收件箱（ADR 0229 P0/P3）—— 分组 / 筛选 / 分页提示 / 跳转.
+/** 待办收件箱（ADR 0229 P0/P3；布局口径见需求 0233）—— 分组 / 筛选 / 分页提示 / 跳转.
  *
  * 覆盖要点：
  * 1) 按 kind 分组渲染，空分组不出现（避免「0 条」占位）；
  * 2) 类型 chip 上的数字来自 `counts`，**不随筛选变化**（ADR 0229 边界 6）；
- * 3) 归属理由与等待时长用中文展示；高优先级 / 期限 / 基准过期有标记；
- * 4) 「去处理」按类型跳到正确路由；
+ * 3) 归属理由（整串单节点）与等待时长用中文展示；高优先级 / 期限 / 基准过期有标记；
+ * 4) 整行与「去处理」按类型跳到正确路由；
  * 5) `partial` 与截断都有可见提示；
- * 6) 空态 / 错误态可恢复。
+ * 6) 空态 / 错误态 / 加载态可恢复；
+ * 7) 行内工作区名复用 `['workspaces']` 缓存（零新增请求）；
+ * 8) 期限紧急度 `dueState` 三档。
  */
 
 import { describe, expect, it } from 'vitest'
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { Route, Routes, useLocation } from 'react-router-dom'
 
-import InboxPage, { formatAge, itemHref, REASON_LABELS } from './InboxPage'
+import InboxPage, { dueState, formatAge, itemHref, REASON_LABELS } from './InboxPage'
 import { renderProviders } from '@/test/render-providers'
 import { server } from '@/test/msw'
 import type { InboxItem, InboxPayload } from '@/api/inbox'
@@ -76,6 +78,11 @@ function renderInbox() {
   )
 }
 
+/** chip 文本把标签与数字放在同一层（`全部` + 数字胶囊），按 testid 取整块比对 */
+function chipText(value: string): string {
+  return screen.getByTestId(`inbox-chip-${value}`).textContent ?? ''
+}
+
 describe('收件箱：分组与展示', () => {
   it('按类型分组；空分组不渲染', async () => {
     server.use(
@@ -98,9 +105,26 @@ describe('收件箱：分组与展示', () => {
     // 没有的类别不出现
     expect(screen.queryByTestId('inbox-group-link_request')).not.toBeInTheDocument()
     expect(screen.queryByTestId('inbox-group-doc_review_due')).not.toBeInTheDocument()
+    // 分组盒统一走 SectionBox 的 flush 变体（0233 C2）
+    expect(screen.getByTestId('inbox-group-issue')).toHaveClass('cn-box', 'cn-box--flush')
   })
 
-  it('归属理由 / 等待时长 / 优先级 / 期限 / 基准过期都有可见标记', async () => {
+  it('页头用 PageHead 原语，标题下给总数与最久等待', async () => {
+    server.use(
+      http.get('/api/v1/inbox', () =>
+        HttpResponse.json(payload([item({ age_hours: 50 })], { counts: { total: 1 } as never })),
+      ),
+    )
+    renderInbox()
+
+    const head = await screen.findByTestId('inbox-page-head')
+    expect(head).toHaveClass('cn-page-head')
+    expect(within(head).getByRole('heading', { level: 1 })).toHaveTextContent('待我处理')
+    // 副标题依赖载荷，等首次查询落地
+    await waitFor(() => expect(head).toHaveTextContent('共 1 条 · 最久等待 2 天'))
+  })
+
+  it('归属理由（整串）/ 等待时长 / 优先级 / 期限 / 基准过期都有可见标记', async () => {
     server.use(
       http.get('/api/v1/inbox', () =>
         HttpResponse.json(
@@ -109,7 +133,8 @@ describe('收件箱：分组与展示', () => {
               item({
                 reasons: ['table_owner', 'ws_owner'],
                 priority: 'high',
-                due_at: '2026-12-01T00:00:00+00:00',
+                // 远期期限：不断言「已超期」，避免用例随真实时钟漂移
+                due_at: '2099-12-01T00:00:00+00:00',
                 stale: true,
                 age_hours: 50,
               }),
@@ -121,11 +146,29 @@ describe('收件箱：分组与展示', () => {
     )
     renderInbox()
 
+    // 归属理由保持单个文本节点（0233 C7）
     expect(await screen.findByText('我是表所有者 · 我是工作区所有者')).toBeInTheDocument()
     expect(screen.getByText('等待 2 天')).toBeInTheDocument()
     expect(screen.getByText('高')).toBeInTheDocument()
-    expect(screen.getByText('期限 2026-12-01')).toBeInTheDocument()
+    expect(screen.getByText('期限 2099-12-01')).toBeInTheDocument()
     expect(screen.getByText('基准过期')).toBeInTheDocument()
+  })
+
+  it('行内补工作区名，复用 [workspaces] 缓存不额外请求', async () => {
+    let workspaceCalls = 0
+    server.use(
+      http.get('/api/v1/workspaces', () => {
+        workspaceCalls += 1
+        return HttpResponse.json([{ id: 3, name: '科研项目管理' }])
+      }),
+      http.get('/api/v1/inbox', () =>
+        HttpResponse.json(payload([item()], { counts: { total: 1 } as never })),
+      ),
+    )
+    renderInbox()
+
+    expect(await screen.findByText('科研项目管理')).toBeInTheDocument()
+    expect(workspaceCalls).toBe(1)
   })
 
   it('空态给出明确文案', async () => {
@@ -144,14 +187,17 @@ describe('收件箱：分组与展示', () => {
     expect(await screen.findByTestId('inbox-partial')).toBeInTheDocument()
   })
 
-  it('条目被截断时说明「共 N 条」', async () => {
+  it('条目被截断时在盒脚说明「共 N 条」', async () => {
     server.use(
       http.get('/api/v1/inbox', () =>
         HttpResponse.json(payload([item()], { counts: { table_change_request: 5, total: 5 } as never })),
       ),
     )
     renderInbox()
-    expect(await screen.findByTestId('inbox-truncated')).toHaveTextContent('共 5 条')
+    const note = await screen.findByTestId('inbox-truncated')
+    expect(note).toHaveTextContent('共 5 条')
+    // 提示落在分组盒脚，不悬挂页尾（0233 C8）
+    expect(note.closest('.cn-box-foot')).not.toBeNull()
   })
 
   it('加载失败可重试', async () => {
@@ -179,12 +225,29 @@ describe('收件箱：筛选与跳转', () => {
     renderInbox()
     expect(await screen.findByTestId('inbox-group-issue')).toBeInTheDocument()
 
-    await userEvent.click(screen.getByText(/问题 1/))
+    await userEvent.click(screen.getByTestId('inbox-chip-issue'))
     await waitFor(() =>
       expect(screen.queryByTestId('inbox-group-table_change_request')).not.toBeInTheDocument(),
     )
+    // 单一类型下只留一个「筛选结果」盒，不再重复类型名
+    expect(screen.getByTestId('inbox-group-issue')).toHaveTextContent('筛选结果')
     // chip 上仍是全量 2 条
-    expect(screen.getByText(/全部 2/)).toBeInTheDocument()
+    expect(chipText('all')).toContain('2')
+    expect(chipText('issue')).toContain('1')
+  })
+
+  it('0 值的类型 chip 可见但禁用', async () => {
+    server.use(
+      http.get('/api/v1/inbox', () =>
+        HttpResponse.json(payload([item()], { counts: { table_change_request: 1, total: 1 } as never })),
+      ),
+    )
+    renderInbox()
+    const linkChip = await screen.findByTestId('inbox-chip-link_request')
+    // chip 在载荷落地前全是 0（禁用），等 counts 到齐再断言
+    await waitFor(() => expect(screen.getByTestId('inbox-chip-table_change_request')).toBeEnabled())
+    expect(screen.getByTestId('inbox-chip-link_request')).toBeDisabled()
+    expect(linkChip).toBeInTheDocument()
   })
 
   it('「去处理」按类型跳转到对应路由', async () => {
@@ -194,8 +257,19 @@ describe('收件箱：筛选与跳转', () => {
     renderInbox()
     const go = await screen.findByTestId('inbox-go-table_change_request')
     await userEvent.click(go)
-    // 表修改申请 → /w/{wid}/t/{tid}/change-requests
-    expect(await screen.findByTestId('location')).toHaveTextContent('/w/3/t/12/change-requests')
+    // 表修改申请 → /w/{wid}/tables/{tid}/change-requests（与 App.tsx 路由一致）
+    expect(await screen.findByTestId('location')).toHaveTextContent('/w/3/tables/12/change-requests')
+  })
+
+  it('整行可点，落到同一路由', async () => {
+    server.use(
+      http.get('/api/v1/inbox', () => HttpResponse.json(payload([item()], { counts: { total: 1 } as never }))),
+    )
+    renderInbox()
+    const row = await screen.findByTestId('inbox-item-table_change_request-88')
+    expect(row).toHaveClass('cn-qc-row', 'cn-qc-row--selectable')
+    await userEvent.click(row)
+    expect(await screen.findByTestId('location')).toHaveTextContent('/w/3/tables/12/change-requests')
   })
 })
 
@@ -208,11 +282,31 @@ describe('格式化与路由映射（纯函数）', () => {
     expect(formatAge(24 * 70)).toBe('2 个月')
   })
 
-  it('itemHref 覆盖五种 kind', () => {
-    expect(itemHref(item({ kind: 'document_change_request', target_id: 7 }))).toBe(
-      '/w/3/documents/7/change-requests',
+  it('dueState 三档：已超期 / 48 小时内 / 正常', () => {
+    const now = Date.parse('2026-12-07T00:00:00Z')
+    expect(dueState('2026-12-01T00:00:00Z', now)).toBe('overdue')
+    expect(dueState('2026-12-08T00:00:00Z', now)).toBe('soon')
+    expect(dueState('2026-12-20T00:00:00Z', now)).toBe('normal')
+    // 无期限 / 非法值都归「正常」，不制造假紧急度
+    expect(dueState(null, now)).toBe('normal')
+    expect(dueState('not-a-date', now)).toBe('normal')
+  })
+
+  it('itemHref 覆盖五种 kind，且单表 / 工作区级两种入参', () => {
+    // 表：有 table_id 落单表，否则落工作区级列表
+    expect(itemHref(item({ kind: 'table_change_request', table_id: 12 }))).toBe(
+      '/w/3/tables/12/change-requests',
     )
-    expect(itemHref(item({ kind: 'issue', table_id: 12 }))).toBe('/w/3/t/12/issues')
+    expect(itemHref(item({ kind: 'table_change_request', table_id: null }))).toBe(
+      '/w/3/tables/change-requests',
+    )
+    // 文档修改申请只有工作区级列表（没有按文档收窄的路由）
+    expect(itemHref(item({ kind: 'document_change_request', target_id: 7 }))).toBe(
+      '/w/3/documents/change-requests',
+    )
+    // 问题：同上
+    expect(itemHref(item({ kind: 'issue', table_id: 12 }))).toBe('/w/3/tables/12/issues')
+    expect(itemHref(item({ kind: 'issue', table_id: null }))).toBe('/w/3/tables/issues')
     expect(itemHref(item({ kind: 'link_request' }))).toBe('/w/3/settings?section=links')
     expect(itemHref(item({ kind: 'doc_review_due', target_id: 9 }))).toBe('/w/3/documents/9')
   })

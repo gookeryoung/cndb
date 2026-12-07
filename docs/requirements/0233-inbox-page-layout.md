@@ -29,7 +29,7 @@
 | C7 | 「美化」 | 归属理由文案**保持单个文本节点**（`reasons.join(' · ')` 后整体包一层弱化样式），不得拆成多个 span / Tag —— 现有单测按整串 `getByText('我是表所有者 · 我是工作区所有者')` 断言 | `InboxPage.tsx` | 现有 `InboxPage.test.tsx` 的归属理由用例不改即通过 |
 | C8 | 「布局」 | 状态态统一：加载态在 `.cn-box--flush` 内给 3 行骨架（保留 `data-testid="inbox-loading"`）；空态 / 错误态用 `<Empty className="cn-state">`（对齐 `pages/admin/UsersPage.tsx:650` 口径）；`partial` 由裸文本升为 `Alert type="warning" showIcon`；分页截断提示移入分组盒脚（`.cn-box-foot`），不悬挂页尾 | `InboxPage.tsx`、`InboxPage.css` | 前端单测：`inbox-loading` / `inbox-empty` / `inbox-error` / `inbox-partial` / `inbox-truncated` 五个 testid 全部命中（e2e 依赖） |
 | C9 | 「布局」 | 响应式只用既有两档断点（H30）：`≤767.98px` 页头操作区独占整行（`.cn-page-head-actions` 已内置该规则）+ chip 行横向滚动 + 行改上下两段；`≤575.98px` 标记列降到标题下方；标题由 `nowrap + ellipsis` 改为**最多 2 行截断**（`-webkit-line-clamp: 2`） | `InboxPage.css` | `make frontend-coverage`（H30 断点白名单）+ 目视 |
-| C10 | 「UI 布局」 | 修 `itemHref` 两处死三元（`case 'table_change_request'` 与 `case 'issue'` 的两个分支返回同一字符串）：表申请按 `table_id` 落单表路由，问题按 `table_id` 落单表 / 工作区级 | `InboxPage.tsx` | 前端单测：`itemHref` 覆盖五 kind 且单表 / 工作区级两种入参各 1 例 |
+| C10 | 「UI 布局」 | 修 `itemHref` 的路由口径：现状写的是 `/w/{wid}/t/{tid}/…` 与 `/w/{wid}/change-requests`、`/w/{wid}/issues`，`App.tsx` 里**没有**这些路径（真实路径在 `tables/` 段下），所有「去处理」都落到 catch-all 重定向回 `/home`。改为 `tables/{tid}/change-requests` / `tables/change-requests` / `tables/{tid}/issues` / `tables/issues`；文档修改申请只有工作区级 `documents/change-requests`（不存在按文档收窄的路由） | `InboxPage.tsx` | 前端单测：`itemHref` 覆盖五 kind 且单表 / 工作区级两种入参各 1 例，断言值与 `App.tsx` 路由逐字对齐 |
 | C11 | 「美化」 | 样式落点（DESIGN_SYSTEM §1.1）：新增类只进 `pages/inbox/InboxPage.css`（仅此页使用），**不往 `index.css` 加**；只用 `--cn-*` 标尺与颜色、静态边界 1px `--cn-border`（H25）、断点两档（H30）、不新增 `[style*="..."]` 兜底 | `InboxPage.css` | `make check-fast`（`tokens.test.ts` 扫全部 `.css`）+ `make pre-push`（`check-browser-compat --strict`） |
 | C12 | 边界（不做） | 不做：虚拟滚动 / 新增前端依赖；不改后端载荷或新增接口；不新增通知表 / 推送；不把分组做成默认收起（会破坏「一眼看全」）；不重构 `Segmented` 以外的公共组件；不把 `.cn-inbox-*` 提升为全局原语 | — | 需求方确认 |
 
@@ -46,7 +46,7 @@
 | 7 | 优先级 / 期限 / 基准过期用 antd 预设色 `Tag color="red"/"orange"` | `InboxPage.tsx:84-87` | 不随 10 套主题语义色走；`due_at` 已超期与未到期用同一「期限」标签 | C6 |
 | 8 | 归属理由是 `.cn-inbox-row-meta` 内的独立 `<Text>` 节点 | `InboxPage.tsx:82` | 现有单测按整串断言，改动须保形 | C7 |
 | 9 | 加载 / 空 / 错误态混用 `Skeleton` 与 antd `Empty`；`partial` 是一行裸文本 | `InboxPage.tsx:180-196` | 违反 DESIGN_SYSTEM §4.2「空态 / 加载态用 `.cn-state`」；提示无容器 | C8 |
-| 10 | `itemHref` 的 `table_change_request` 与 `issue` 分支三元两侧返回值相同 | `InboxPage.tsx:57-58`、`:63-64` | 死代码，且暗示单表落点存在而实际恒定落到工作区级 | C10 |
+| 10 | `itemHref` 缺 `tables/` 段（`/w/{wid}/t/{tid}/…`、`/w/{wid}/change-requests`、`/w/{wid}/issues`），文档申请还拼了不存在的按文档路由 `/documents/{id}/change-requests` | `InboxPage.tsx:57-64`、对照 `App.tsx:152-176` | 五类里三类「去处理」落到 catch-all `<Navigate to="/home" />`，等于点了回首页 | C10 |
 | 11 | 标题 `nowrap + ellipsis`，窄屏仅改 `flex-direction` | `InboxPage.css:71-78`、`:89-93` | 手机上长标题被截成不可读片段 | C9 |
 | 12 | `.cn-inbox-page` 重复声明 `flex column + gap` | `InboxPage.css:4-8` | `.cn-page` 已声明同款，冗余 | C1 |
 
@@ -58,13 +58,23 @@
 - [x] **是否顺带把 `.cn-inbox-*` 提升为全局原语？** 不提升：目前只有收件箱一个使用者，按 DESIGN_SYSTEM §1.1 应留在页面级样式表（C11 / C12）。
 - [x] **定级为何是 S1 而不是 S0？** 单页但跨 3 个既有原语（`PageHead` / `SectionBox` / `SelectableListRow`）+ 4 条 H 约束（H25 / H29 / H30 / Chrome 81），且带一个功能缺陷修复（C10），按 AGENTS §3.1「拿不准升一级」判 S1。
 
+## 落地状态（2026-12-07 实施）
+
+C1–C12 全部落地，只改了 `InboxPage.tsx` / `InboxPage.css` / `InboxPage.test.tsx` 三个文件。
+
+- 门禁：`make go` 绿（`gates.py` 静态链 + `vitest related` 16 例）。
+- 两处与卡片文字的偏差，均在本卡边界内：
+  1. **筛到单一类型时**盒头给「筛选结果」而不是重复类型名（`inbox-group-<kind>` testid 保留，e2e 的 `[data-testid^="inbox-group-"]` 计数不破），避免 chip 与盒头讲同一件事（对应建议 P1-1）。
+  2. **C10 的真实缺陷**是路径缺 `tables/` 段（不是「两个分支返回同一字符串」），已按 `App.tsx` 路由逐字改正，见上表第 10 行。
+    e2e `critical/inbox.spec.ts` 只按 `data-testid` 与 `/全部/` 文本定位，chip 把数字放在标签的同一父节点内，`Number(textContent)` 仍取得到全量计数。
+
 ## 卡点
 
 - [x] 每条需求句都有 C 编号约束（无遗漏、无「待定」）
 - [x] 未决问题全部有结论
 - [x] 需求方确认卡片（S1：确认后进入实现，H5）—— 2026-12-07 用户「按建议确认，但先不开工」
 
-## 开工前置（未完成，本卡暂不开工）
+## 开工前置（已满足，2026-12-07 开工）
 
 确认只解除了「可以开工」的门禁，不等于可以立刻写码。开工前必须先满足：
 
