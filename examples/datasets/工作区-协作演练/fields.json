@@ -1,0 +1,31 @@
+{
+  "settings": {
+    "研发排期": {
+      "任务编号": {
+        "required": true,
+        "unique": true
+      },
+      "任务名称": {
+        "required": true
+      }
+    },
+    "需求评审": {
+      "评审编号": {
+        "required": true,
+        "unique": true
+      },
+      "评审对象": {
+        "required": true
+      }
+    },
+    "交付验收": {
+      "交付物编号": {
+        "required": true,
+        "unique": true
+      },
+      "交付物名称": {
+        "required": true
+      }
+    }
+  }
+}

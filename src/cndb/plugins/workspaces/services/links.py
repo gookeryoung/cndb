@@ -16,6 +16,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from cndb.plugins.workspaces.models import (
+    LINK_AUDIENCE_TEAM,
+    LINK_DEFAULT_TTL_DAYS,
     LINK_MAX_GRANTEES,
     LINK_TARGET_TABLE,
     LINK_TARGET_VALUES,
@@ -31,6 +33,26 @@ from cndb.plugins.workspaces.models import (
 
 if TYPE_CHECKING:
     from cndb.plugins.accounts.models import User
+
+#: 同一 (消费方, 源表) 只允许一条 active 链接（ADR 0154 §4.2）。
+#: 放在服务层是因为「发起申请」的判定只有一份实现（路由与 seed 共用，ADR 0229 I1）。
+ACTIVE_DUPLICATE_DETAIL = "该表已存在生效中的链接，请先撤回或等待到期"
+
+
+def default_link_alias(db: Session, consumer_workspace_id: int, table_name: str) -> str:
+    """默认别名 = 表名；消费方内重名时追加 `-2` / `-3` …"""
+    base = (table_name or "链接表")[:56]
+    candidate = base
+    suffix = 2
+    while (
+        db.query(WorkspaceLink.id)
+        .filter(WorkspaceLink.workspace_id == consumer_workspace_id, WorkspaceLink.alias == candidate)
+        .first()
+        is not None
+    ):
+        candidate = f"{base}-{suffix}"[:64]
+        suffix += 1
+    return candidate
 
 
 def _now() -> dt.datetime:
@@ -80,6 +102,114 @@ def validate_target(
     if view is None or view.table_id != table.id:
         raise HTTPException(status_code=400, detail="目标视图不属于该数据表")
     return table, view
+
+
+def create_link_request(
+    db: Session,
+    consumer_workspace: Workspace,
+    source_workspace: Workspace,
+    user: User,
+    *,
+    target_table_id: int,
+    target_view_id: int | None = None,
+    alias: str | None = None,
+    audience: str = "members",
+    team_id: int | None = None,
+    ttl_days: int | None = None,
+    note: str = "",
+) -> WorkspaceLink:
+    """发起跨工作区只读链接申请（**唯一实现**，路由与 seed 共用，ADR 0229 I1）.
+
+    为什么从路由下沉到这里：链接申请此前只在 `routers/links.py` 内联构造，
+    于是任何「造一条 pending 链接」的路径（seed / 测试 / 将来的批量导入）都只有两个
+    选择——复制这套校验，或绕过它直插 ORM。前者必然漂移，后者会产出违反
+    `_ACTIVE_DUPLICATE_DETAIL` / 别名唯一 / 受众校验的脏数据。因此判定只留一份。
+
+    Raises:
+        HTTPException(400): 链接自身 / 别名占用 / 同表已有有效链接 / 受众非法。
+        HTTPException(403): 不是所授团队的成员。
+        HTTPException(404): 源工作区 / 团队 / 目标表或视图不存在。
+    """
+    from cndb.plugins.workspaces.models import LINK_AUDIENCE_MEMBERS
+    from cndb.plugins.workspaces.permissions import WorkspaceCapability, require_capability
+
+    require_capability(
+        WorkspaceCapability.EDIT_SETTINGS,
+        db,
+        consumer_workspace,
+        user,
+        requirement="仅工作区所有者或团队管理员可发起链接申请",
+    )
+    if source_workspace.id == consumer_workspace.id:
+        raise HTTPException(status_code=400, detail="不能链接当前工作区自身")
+
+    table, view = validate_target(
+        db,
+        source_workspace_id=source_workspace.id,
+        target_table_id=target_table_id,
+        target_view_id=target_view_id,
+    )
+    target_type = LINK_TARGET_VIEW if view is not None else LINK_TARGET_TABLE
+
+    duplicate = (
+        db.query(WorkspaceLink)
+        .filter(
+            WorkspaceLink.workspace_id == consumer_workspace.id,
+            WorkspaceLink.source_workspace_id == source_workspace.id,
+            WorkspaceLink.target_table_id == table.id,
+            WorkspaceLink.status == WorkspaceLinkStatus.ACTIVE,
+        )
+        .first()
+    )
+    if duplicate is not None and not is_expired(duplicate):
+        raise HTTPException(status_code=400, detail=ACTIVE_DUPLICATE_DETAIL)
+
+    granted_team = None
+    if audience == LINK_AUDIENCE_TEAM:
+        if team_id is None:
+            raise HTTPException(status_code=400, detail="授给团队时必须指定 team_id")
+        from cndb.plugins.workspaces.models import Team, TeamMember
+
+        granted_team = db.get(Team, team_id)
+        if granted_team is None:
+            raise HTTPException(status_code=404, detail="团队不存在")
+        # 只能把你所在团队列为受众（避免替别人团队申请数据权）
+        if (
+            db.query(TeamMember.id).filter(TeamMember.team_id == granted_team.id, TeamMember.user_id == user.id).first()
+            is None
+        ):
+            raise HTTPException(status_code=403, detail="只能把链接授给你所在的团队")
+    elif audience != LINK_AUDIENCE_MEMBERS:
+        raise HTTPException(status_code=400, detail=f"非法受众类型: {audience}")
+
+    final_alias = (alias or "").strip() or default_link_alias(db, consumer_workspace.id, table.name)
+    if (
+        db.query(WorkspaceLink.id)
+        .filter(WorkspaceLink.workspace_id == consumer_workspace.id, WorkspaceLink.alias == final_alias)
+        .first()
+        is not None
+    ):
+        raise HTTPException(status_code=400, detail="该别名已被使用，请换一个")
+
+    link = WorkspaceLink(
+        workspace_id=consumer_workspace.id,
+        source_workspace_id=source_workspace.id,
+        target_type=target_type,
+        target_table_id=table.id,
+        target_view_id=view.id if view is not None else None,
+        alias=final_alias,
+        audience=audience,
+        granted_team_id=granted_team.id if granted_team is not None else None,
+        status=WorkspaceLinkStatus.PENDING,
+        ttl_days=ttl_days or LINK_DEFAULT_TTL_DAYS,
+        granted_member_ids=[],
+        created_member_ids=[],
+        created_by_id=user.id,
+        note=note or "",
+    )
+    db.add(link)
+    db.flush()
+    return link
 
 
 def _invalidate_membership_caches(workspace_id: int) -> int:

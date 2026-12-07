@@ -1,0 +1,196 @@
+{
+  "_readme": "协作演练工作区的「分发与审查」种子（ADR 0229 / 需求 0232）。全部经服务层注入，保证 I1 不可自审 / I2 无孤儿 / I3 留痕三条不变量在种子里也成立。时间一律相对 today（due_in_days / days_ago），因此任何一天 seed 都能演示出「超期」与「待复审」。行定位用业务键 (row_match)，不用 row_id。",
+  "scenario": "typical",
+  "members": [
+    { "username": "demo", "role": "editor", "note": "演示编辑者：可审、被指派" },
+    { "username": "sec_admin", "role": "editor", "note": "第二个可审者，使「不可自审」有正当出路" },
+    { "username": "audit_admin", "role": "viewer", "note": "查看者：只能提交申请，不能审批" }
+  ],
+  "document_maintainers": [
+    { "document": "项目章程", "maintainer": "demo", "review_cycle_days": 90 },
+    { "document": "验收报告", "maintainer": "sec_admin", "review_cycle_days": 30, "last_reviewed_days_ago": 45 }
+  ],
+  "issues": [
+    {
+      "table": "研发排期",
+      "title": "T-1006 子系统 A 人力不足，进度长期停在 15%",
+      "description": "连续两周无进展，已申请增援但未批复。",
+      "category": "data_error",
+      "created_by": "audit_admin",
+      "days_ago": 9
+    },
+    {
+      "table": "研发排期",
+      "title": "T-1002 技术方案评审会迟迟未排期",
+      "description": "计划 09-30 完成，至今无实际评审日。",
+      "category": "question",
+      "created_by": "demo",
+      "days_ago": 5
+    },
+    {
+      "table": "需求评审",
+      "title": "R-2002 技术方案说明书停留在 V0.9",
+      "description": "V1.0 迟迟未出，后续 4 个评审全部阻塞。",
+      "category": "suggestion",
+      "created_by": "sec_admin",
+      "days_ago": 3
+    },
+    {
+      "table": "交付验收",
+      "title": "D-3003 技术方案说明书逾期未提交",
+      "description": "计划交付日 2026-10-30 已过。",
+      "category": "data_error",
+      "created_by": "audit_admin",
+      "days_ago": 2
+    },
+    {
+      "table": "研发排期",
+      "title": "T-1009 压测环境未申请",
+      "description": "M4 阶段前置条件缺失。",
+      "category": "other",
+      "created_by": "demo",
+      "days_ago": 1
+    }
+  ],
+  "change_requests": [
+    {
+      "_comment": "① 正常待审：viewer 提交、指派给表 owner（admin）→ 收件箱「我是表所有者」",
+      "table": "研发排期",
+      "title": "调整 M2 里程碑资源投入",
+      "description": "核心模块设计进度落后，需把赵敏从数据模型调到核心模块。",
+      "submitted_by": "audit_admin",
+      "items": [
+        { "op": "update", "row_match": { "任务编号": "T-1003" }, "values": { "负责人": "赵敏", "进度": 40 } },
+        { "op": "update", "row_match": { "任务编号": "T-1004" }, "values": { "进度": 40 } }
+      ],
+      "priority": "high",
+      "due_in_days": -2,
+      "assign_to": "admin",
+      "state": "open"
+    },
+    {
+      "_comment": "② 归属理由第二档：指派给字段责任人（此表 owner 也是 admin，故用工作区 owner 演示第二档）",
+      "table": "需求评审",
+      "title": "R-2002 技术方案评审提前到本周",
+      "description": "后续 4 个评审都被 R-2002 阻塞，建议本周内安排。",
+      "submitted_by": "audit_admin",
+      "items": [
+        { "op": "update", "row_match": { "评审编号": "R-2002" }, "values": { "计划评审日": "2026-10-02" } }
+      ],
+      "priority": "normal",
+      "assign_to": "sec_admin",
+      "state": "open"
+    },
+    {
+      "_comment": "③ 不可自审演示：admin 自己提交并指派给自己 → 打开审批页看到禁用态与说明",
+      "table": "交付验收",
+      "title": "D-3003 技术方案说明书延期到 11-05",
+      "description": "方案 V1.0 需补一轮内部评审，申请延期一周。",
+      "submitted_by": "admin",
+      "items": [
+        { "op": "update", "row_match": { "交付物编号": "D-3003" }, "values": { "计划交付日": "2026-11-05" } }
+      ],
+      "priority": "high",
+      "assign_to": "admin",
+      "state": "open"
+    },
+    {
+      "_comment": "④ 冲突演示：与 ② 改同一行同一字段为不同值 → 行组冲突处理页出现待裁决项",
+      "table": "需求评审",
+      "title": "R-2002 评审日改到 10-08",
+      "description": "与另一条申请口径不同，需在冲突处理页裁决。",
+      "submitted_by": "demo",
+      "items": [
+        { "op": "update", "row_match": { "评审编号": "R-2002" }, "values": { "计划评审日": "2026-10-08" } }
+      ],
+      "priority": "low",
+      "state": "open"
+    },
+    {
+      "_comment": "⑤ 已合并留痕：提交人 ≠ 审批人（否则撞 I1），core_event 有 create + merge 两条",
+      "table": "研发排期",
+      "title": "T-1005 开发环境搭建标记完成",
+      "description": "环境已交付，实际完成日 2026-10-11。",
+      "submitted_by": "audit_admin",
+      "items": [
+        { "op": "update", "row_match": { "任务编号": "T-1005" }, "values": { "进度": 100, "状态": "已完成" } }
+      ],
+      "priority": "normal",
+      "state": "merged",
+      "reviewed_by": "admin"
+    },
+    {
+      "_comment": "⑥ 已关闭留痕：提交人自行撤回（close 不受不可自审限制）",
+      "table": "交付验收",
+      "title": "D-3001 立项申请书退回重提",
+      "description": "发现用了旧模板，撤回后重新提交。",
+      "submitted_by": "audit_admin",
+      "items": [
+        { "op": "update", "row_match": { "交付物编号": "D-3001" }, "values": { "缺陷数": 1 } }
+      ],
+      "priority": "low",
+      "state": "closed",
+      "reviewed_by": "audit_admin"
+    },
+    {
+      "_comment": "⑦ 新建行申请：op=create，演示「新增」类申请（无基准漂移概念）",
+      "table": "研发排期",
+      "title": "新增 M4 阶段风险评估任务",
+      "description": "验收阶段需要一条专门的风险评估任务。",
+      "submitted_by": "demo",
+      "items": [
+        {
+          "op": "create",
+          "values": {
+            "任务编号": "T-1011",
+            "任务名称": "验收阶段风险评估",
+            "所属阶段": "M4 验收",
+            "负责人": "张伟",
+            "计划开始": "2027-01-05",
+            "计划完成": "2027-01-20",
+            "进度": 0,
+            "状态": "未开始",
+            "优先级": "中"
+          }
+        }
+      ],
+      "priority": "normal",
+      "state": "open"
+    }
+  ],
+  "document_change_requests": [
+    {
+      "_comment": "① 正常待审：viewer 改正文，维护人（demo）审批",
+      "document": "项目章程",
+      "title": "补充 M3 里程碑风险说明",
+      "change_summary": "M3 实现阶段新增人力不足风险与应对",
+      "submitted_by": "audit_admin",
+      "append": "\n## 六、M3 里程碑风险\n\n子系统 A 人力不足，已申请增援；若两周内未批复，需评估缩减范围。\n",
+      "assign_to": "demo",
+      "state": "open"
+    },
+    {
+      "_comment": "② 已合并留痕：提交人 audit_admin、审批人 sec_admin（≠ 提交人）",
+      "document": "验收报告",
+      "title": "补充遗留问题第 3 条",
+      "change_summary": "验收报告补一条压测环境排期问题",
+      "submitted_by": "audit_admin",
+      "append": "\n3. 压测环境申请需提前 3 周提报，当前未排期。\n",
+      "state": "merged",
+      "reviewed_by": "sec_admin"
+    }
+  ],
+  "link_requests": [
+    {
+      "_comment": "从「科研项目管理」申请只读链接到本工作区的研发排期表；审批方是源工作区（科研）owner → admin 也是科研 owner，故改由 demo 发起、admin 审批",
+      "consumer_workspace": "科研项目管理",
+      "source_workspace": "协作演练",
+      "target_table": "研发排期",
+      "alias": "协作演练研发排期",
+      "audience": "members",
+      "ttl_days": 30,
+      "note": "科研项目管理需查看研发排期以对齐里程碑",
+      "requested_by": "admin"
+    }
+  ]
+}

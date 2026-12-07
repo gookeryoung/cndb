@@ -1,0 +1,54 @@
+{
+  "研发排期": [
+    {
+      "name": "全部任务",
+      "view_type": "grid",
+      "sortings": [{ "field_name": "任务编号", "direction": "asc" }],
+      "is_default": true,
+      "order": 0
+    },
+    {
+      "name": "进行中",
+      "view_type": "grid",
+      "filters": [{ "field_name": "状态", "op": "=", "value": "进行中" }],
+      "sortings": [{ "field_name": "计划完成", "direction": "asc" }],
+      "order": 1
+    },
+    {
+      "name": "按阶段看板",
+      "view_type": "kanban",
+      "view_options": { "group_field": "所属阶段", "title_field": "任务名称" },
+      "order": 2
+    }
+  ],
+  "需求评审": [
+    {
+      "name": "全部评审",
+      "view_type": "grid",
+      "sortings": [{ "field_name": "评审编号", "direction": "asc" }],
+      "is_default": true,
+      "order": 0
+    },
+    {
+      "name": "待评审",
+      "view_type": "grid",
+      "filters": [{ "field_name": "状态", "op": "=", "value": "待评审" }],
+      "order": 1
+    }
+  ],
+  "交付验收": [
+    {
+      "name": "全部交付物",
+      "view_type": "grid",
+      "sortings": [{ "field_name": "交付物编号", "direction": "asc" }],
+      "is_default": true,
+      "order": 0
+    },
+    {
+      "name": "待验收",
+      "view_type": "grid",
+      "filters": [{ "field_name": "验收结论", "op": "=", "value": "待验收" }],
+      "order": 1
+    }
+  ]
+}

@@ -16,6 +16,7 @@ from cndb.cli.seed import (
     fields,
     paths,
     pipelines,
+    reviews,
     sqlite,
     templates,
     views,
@@ -197,6 +198,10 @@ def seed(args: argparse.Namespace) -> None:
                 print(f"[seed] 添加工作区成员: {label} → {sales_ws.name} ({role.value})")
             db.commit()
 
+        # 6) 分发与审查种子（ADR 0229 / 需求 0232）——**必须最后**：
+        #    依赖成员行已就位（审批资格）、文档已入库（文档申请）、表已建（申请挂载）。
+        review_stats = reviews._seed_reviews(db, owner, ws_map, tables_map, datasets_dir)
+
         total = csv_count + extra
         print(
             f"[seed] 完成！共 {total} 张数据表、{view_count} 个视图、"
@@ -204,6 +209,12 @@ def seed(args: argparse.Namespace) -> None:
             f"{analytics_count} 个分析模板、"
             f"{datasource_count} 个数据同步任务、"
             f"{pipeline_count} 条质量检查流水线、"
+            f"{review_stats['issues']} 条问题、"
+            f"{review_stats['open'] + review_stats['doc_open']} 条待审申请"
+            f"（另有 {review_stats['merged'] + review_stats['doc_merged']} 条已合并、"
+            f"{review_stats['closed']} 条已关闭留痕）、"
+            f"{review_stats['links']} 条链接审批、"
+            f"{review_stats['maintainers']} 篇带复审节律的文档、"
             f"4 个演示账号（三员 + 普通用户）。"
             "\n登录账号："
             "\n  系统管理员: admin / admin1234"

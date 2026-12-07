@@ -22,14 +22,12 @@ from cndb.api.deps import get_current_user
 from cndb.core.database import get_db
 from cndb.core.events import record_event
 from cndb.plugins.accounts.models import User
+from cndb.plugins.tables.models import DataTable
 from cndb.plugins.workspaces.models import (
     LINK_AUDIENCE_TEAM,
     LINK_DEFAULT_TTL_DAYS,
     LINK_MAX_TTL_DAYS,
-    LINK_TARGET_TABLE,
-    LINK_TARGET_VIEW,
     Team,
-    TeamMember,
     WorkspaceLink,
     WorkspaceLinkStatus,
 )
@@ -40,10 +38,10 @@ from cndb.plugins.workspaces.schemas import (
     WorkspaceLinkCreate,
     WorkspaceLinkResponse,
 )
+from cndb.plugins.workspaces.services import links as links_service
 from cndb.plugins.workspaces.services.links import (
     grant_team_access,
     grant_viewer_members,
-    is_expired,
     link_export_csv,
     link_fields,
     link_note_marker,
@@ -52,7 +50,6 @@ from cndb.plugins.workspaces.services.links import (
     resolve_link,
     revoke_created_members,
     revoke_link_team_access,
-    validate_target,
 )
 
 router = APIRouter(prefix="/workspaces", tags=["workspace-links"])
@@ -140,81 +137,31 @@ def create_link(
         current_user,
         requirement="仅工作区所有者或团队管理员可发起链接申请",
     )
-    if payload.source_workspace_id == workspace_id:
-        raise HTTPException(status_code=400, detail="不能链接当前工作区自身")
     source = _get_workspace_or_404(payload.source_workspace_id, db)
-
-    table, view = validate_target(
+    # 判定全部在服务层（唯一实现，seed / 测试共用同一口径）
+    link = links_service.create_link_request(
         db,
-        source_workspace_id=source.id,
+        consumer_workspace=ws,
+        source_workspace=source,
+        user=current_user,
         target_table_id=payload.target_table_id,
         target_view_id=payload.target_view_id,
-    )
-    target_type = LINK_TARGET_VIEW if view is not None else LINK_TARGET_TABLE
-
-    duplicate = (
-        db.query(WorkspaceLink)
-        .filter(
-            WorkspaceLink.workspace_id == workspace_id,
-            WorkspaceLink.source_workspace_id == source.id,
-            WorkspaceLink.target_table_id == table.id,
-            WorkspaceLink.status == WorkspaceLinkStatus.ACTIVE,
-        )
-        .first()
-    )
-    if duplicate is not None and not is_expired(duplicate):
-        raise HTTPException(status_code=400, detail=_ACTIVE_DUPLICATE_DETAIL)
-
-    granted_team: Team | None = None
-    if payload.audience == LINK_AUDIENCE_TEAM:
-        if payload.team_id is None:
-            raise HTTPException(status_code=400, detail="授给团队时必须指定 team_id")
-        granted_team = db.get(Team, payload.team_id)
-        if granted_team is None:
-            raise HTTPException(status_code=404, detail="团队不存在")
-        # 只能把你所在团队列为受众（避免替别人团队申请数据权）
-        if (
-            db.query(TeamMember.id)
-            .filter(TeamMember.team_id == granted_team.id, TeamMember.user_id == current_user.id)
-            .first()
-            is None
-        ):
-            raise HTTPException(status_code=403, detail="只能把链接授给你所在的团队")
-
-    alias = (payload.alias or "").strip() or _default_alias(db, workspace_id, table.name)
-    if (
-        db.query(WorkspaceLink.id)
-        .filter(WorkspaceLink.workspace_id == workspace_id, WorkspaceLink.alias == alias)
-        .first()
-        is not None
-    ):
-        raise HTTPException(status_code=400, detail="该别名已被使用，请换一个")
-
-    link = WorkspaceLink(
-        workspace_id=workspace_id,
-        source_workspace_id=source.id,
-        target_type=target_type,
-        target_table_id=table.id,
-        target_view_id=view.id if view is not None else None,
-        alias=alias,
+        alias=payload.alias,
         audience=payload.audience,
-        granted_team_id=granted_team.id if granted_team is not None else None,
-        status=WorkspaceLinkStatus.PENDING,
+        team_id=payload.team_id,
         ttl_days=payload.ttl_days,
-        granted_member_ids=[],
-        created_member_ids=[],
-        created_by_id=current_user.id,
         note=payload.note or "",
     )
-    db.add(link)
-    db.flush()
+    # 服务层已校验目标表存在（validate_target），这里只为取名字做摘要
+    target_table = db.get(DataTable, link.target_table_id)
+    assert target_table is not None  # 服务层 validate_target 已保证存在；断言帮助类型收窄
     _event(
         db,
         "workspace.link_request",
-        summary=f"申请只读链接「{alias}」→ 工作区「{source.name}」的表「{table.name}」",
+        summary=f"申请只读链接「{link.alias}」→ 工作区「{source.name}」的表「{target_table.name}」",
         workspace_id=workspace_id,
         user=current_user,
-        detail={"link_id": link.id, "source_workspace_id": source.id, "target_table_id": table.id},
+        detail={"link_id": link.id, "source_workspace_id": source.id, "target_table_id": target_table.id},
     )
     db.commit()
     db.refresh(link)

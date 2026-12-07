@@ -13,6 +13,7 @@ import datetime as dt
 import json
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
+from decimal import Decimal
 from typing import Any
 
 from fastapi import HTTPException
@@ -200,7 +201,7 @@ def create_request(
         if row is None:
             raise HTTPException(status_code=400, detail=f"行 #{row_id} 不存在")
         if op == CHANGE_OP_UPDATE:
-            base = {f: row.get(f) for f in values}
+            base = {f: _json_safe(row.get(f)) for f in values}
         else:
             base = _snapshot_row_fields(table, row)
             values = {}
@@ -772,9 +773,28 @@ def _persist_request(
     return cr
 
 
+def _json_safe(value: Any) -> Any:
+    """把行值归一成能进 JSON 列的形式（``ChangeItem.base_values`` / ``values`` 都是 JSON）.
+
+    实测缺陷：日期字段的实测值是 ``datetime.date``，``json.dumps`` 直接抛
+    ``Object of type date is not JSON serializable`` —— 于是**任何用户在含日期字段的表上
+    提交修改申请都会 500**（不是种子特有问题）。这里统一转 ISO 字符串：与
+    ``records.list_rows`` 的输出口径一致，回显 / 对比都不会变形。
+    """
+    if isinstance(value, dt.datetime | dt.date):
+        return value.isoformat()
+    if isinstance(value, Decimal):
+        return float(value)
+    if isinstance(value, dict):
+        return {key: _json_safe(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_json_safe(item) for item in value]
+    return value
+
+
 def _snapshot_row_fields(table: DataTable, row: dict[str, Any]) -> dict[str, Any]:
-    """整行字段快照：只取物理字段名，排除 id/link/lookup 附加键."""
-    return {f.name: row.get(f.name) for f in table.fields if f.name in row}
+    """整行字段快照：只取物理字段名，排除 id/link/lookup 附加键（值做 JSON 归一）."""
+    return {f.name: _json_safe(row.get(f.name)) for f in table.fields if f.name in row}
 
 
 def _auto_title(items: list[tuple[str, int | None, dict[str, Any], dict[str, Any]]]) -> str:

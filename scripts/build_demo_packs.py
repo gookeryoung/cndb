@@ -21,9 +21,14 @@ import tempfile
 from pathlib import Path
 
 #: 帮助页示例场景 → seed 建出的工作区显示名（设计示例随 ADR 0211 移除）
+#:
+#: `collab`（协作演练）是 ADR 0229 / 需求 0232 的分发展示工作区：它带着
+#: 五类待办（表申请 / 文档申请 / 问题 / 链接审批 / 待复审），因此帮助页的
+#: 「创建示例工作区」导出的包也能直接演示收件箱，而不是空态。
 SCENARIOS: dict[str, str] = {
     "sales": "某企业销售管理",
     "research": "科研项目管理",
+    "collab": "协作演练",
 }
 
 

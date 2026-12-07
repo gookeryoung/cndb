@@ -25,6 +25,7 @@
 | `pipelines` | pipelines/*.yaml 质量检查流水线种子（编译校验 + 表引用解析） |
 | `templates`| 部门/员工业务表与报告模板种子 |
 | `samples`  | 示例报告模板定义与落盘生成 |
+| `reviews`  | review-seeds.json 分发与审查种子（ADR 0229） |
 | `runner`   | `seed()` 编排入口 |
 
 本 `__init__` 保留 `cndb.cli.seed.<name>` 的历史可用性（CLI 入口 `main.py` 与
