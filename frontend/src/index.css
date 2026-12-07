@@ -111,6 +111,20 @@ body {
   color: var(--cn-text-primary);
 }
 
+/* 原生 <button> 基线（「深色主题看不清文字」类问题的根因之一）
+ * -----------------------------------------------------------------
+ * UA 样式里 `<button>` 的 `color` 是 `buttontext`（**不继承**），字体也不继承正文。
+ * 本项目大量用原生 <button> 承载「列表行 / 卡片 / 分段项」（如概览页
+ * `.cn-home-landing-row`、团队列表 `.cn-team-list-row`），颜色写在子元素上。
+ * 一旦某处漏写 color 或写了个不存在的变量，声明作废 → 落回 UA 的黑色：
+ * 浅色主题下黑字恰好接近正文，看不出问题；**深色主题就是黑字压黑底**。
+ * 这里给原生按钮一个继承基线，漏写时只会退化成正确颜色而不是黑字。
+ * 排除 antd 的 .ant-btn（其配色 / 字号由 Design Token 下发，不能被覆盖）。 */
+button:not([class*='ant-']) {
+  color: inherit;
+  font: inherit;
+}
+
 /* 确保 Ant Design Layout 没有默认边距 */
 .ant-layout {
   margin: 0 !important;
@@ -1952,7 +1966,7 @@ button.ant-btn-primary:not([disabled]):not(.ant-btn-dangerous):active {
 .cn-home-summary-item {
   display: flex;
   flex-direction: column;
-  gap: var(--cn-space-2xs);
+  gap: var(--cn-space-xs);
   min-width: 0;
   padding: var(--cn-space-md) var(--cn-space-lg);
   border: 1px solid var(--cn-border);
@@ -1973,7 +1987,7 @@ button.ant-btn-primary:not([disabled]):not(.ant-btn-dangerous):active {
   font-size: var(--cn-text-xl);
   font-weight: var(--cn-weight-semibold);
   line-height: 1.2;
-  color: var(--cn-text);
+  color: var(--cn-text-primary);
 }
 
 .cn-home-summary-label {
@@ -2053,7 +2067,8 @@ button.ant-btn-primary:not([disabled]):not(.ant-btn-dangerous):active {
 .cn-home-card-title {
   font-size: var(--cn-text-md);
   font-weight: var(--cn-weight-semibold);
-  color: var(--cn-text);
+  /* 曾写 `var(--cn-text)`（不存在）→ 声明作废、颜色落回 UA 黑字，深色主题下标题看不见 */
+  color: var(--cn-text-primary);
 }
 
 .cn-home-card-head-spacer {
@@ -2086,7 +2101,7 @@ button.ant-btn-primary:not([disabled]):not(.ant-btn-dangerous):active {
   width: 100%;
   padding: var(--cn-space-sm) var(--cn-space-xs);
   border: 0;
-  border-radius: var(--cn-radius-md);
+  border-radius: var(--cn-radius-base);
   background: transparent;
   text-align: left;
   cursor: pointer;
@@ -2103,7 +2118,7 @@ button.ant-btn-primary:not([disabled]):not(.ant-btn-dangerous):active {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-weight: var(--cn-weight-medium);
-  color: var(--cn-text);
+  color: var(--cn-text-primary);
 }
 
 .cn-home-landing-row-hint {
@@ -2177,7 +2192,7 @@ button.ant-btn-primary:not([disabled]):not(.ant-btn-dangerous):active {
   width: 100%;
   padding: var(--cn-space-sm) var(--cn-space-xs);
   border: 0;
-  border-radius: var(--cn-radius-md);
+  border-radius: var(--cn-radius-base);
   background: transparent;
   text-align: left;
   cursor: pointer;
@@ -2198,7 +2213,7 @@ button.ant-btn-primary:not([disabled]):not(.ant-btn-dangerous):active {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-weight: var(--cn-weight-medium);
-  color: var(--cn-text);
+  color: var(--cn-text-primary);
 }
 
 .cn-home-teams-hint {
@@ -6386,7 +6401,9 @@ body.theme-dark [style*="color:'#94a3b8'"] {
 }
 
 .cn-doc-series-icon {
-  color: var(--cn-warning);
+  /* --cn-warning 未在主题里声明：必须带回落值，否则声明作废、图标颜色落回正文色
+   * （与 index.css 内另两处 --cn-warning 用法保持同一口径） */
+  color: var(--cn-warning, #d46b08);
   font-size: var(--cn-text-lg);
   flex-shrink: 0;
 }

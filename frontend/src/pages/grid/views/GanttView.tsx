@@ -347,7 +347,7 @@ export default function GanttView({
             onClick={() => setZoomLevel(finalLevel - 1)}
             title="缩小"
           />
-          <span style={{ minWidth: 44, textAlign: 'center', fontWeight: WEIGHT.medium, color: 'var(--cn-text)' }}>
+          <span style={{ minWidth: 44, textAlign: 'center', fontWeight: WEIGHT.medium, color: 'var(--cn-text-primary)' }}>
             {levelDef.name}
           </span>
           <Button
@@ -453,7 +453,7 @@ export default function GanttView({
                       borderRight: '1px solid var(--cn-border)',
                       fontSize: ds.headerFontSize,
                       fontWeight: WEIGHT.semibold,
-                      color: 'var(--cn-text)',
+                      color: 'var(--cn-text-primary)',
                       whiteSpace: 'nowrap',
                       overflow: 'hidden',
                       textOverflow: 'ellipsis',

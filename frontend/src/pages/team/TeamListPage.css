@@ -31,7 +31,7 @@
 .cn-team-list-head {
   display: flex;
   flex-direction: column;
-  gap: var(--cn-space-2xs);
+  gap: var(--cn-space-xs);
   min-width: 0;
 }
 
@@ -136,7 +136,7 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--cn-space-2xs);
+  gap: var(--cn-space-xs);
 }
 
 .cn-team-list-name {
@@ -145,7 +145,7 @@
   gap: var(--cn-space-xs);
   min-width: 0;
   font-weight: var(--cn-weight-semibold);
-  color: var(--cn-text);
+  color: var(--cn-text-primary);
 }
 
 /* 名称本体占满剩余宽度并可省略：徽标（我的角色 Tag）不可收缩，否则会把名称挤没 */
@@ -199,15 +199,15 @@
 .cn-team-detail-grid dt {
   display: flex;
   align-items: center;
-  gap: var(--cn-space-2xs);
+  gap: var(--cn-space-xs);
   font-size: var(--cn-text-xs);
   color: var(--cn-text-muted);
 }
 
 .cn-team-detail-grid dd {
-  margin: var(--cn-space-2xs) 0 0;
+  margin: var(--cn-space-xs) 0 0;
   font-size: var(--cn-text-sm);
-  color: var(--cn-text);
+  color: var(--cn-text-primary);
 }
 
 .cn-team-detail-actions {

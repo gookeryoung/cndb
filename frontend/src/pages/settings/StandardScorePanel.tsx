@@ -108,7 +108,7 @@ export default function StandardScorePanel({ wid, tid, onJumpToField }: Standard
           <span style={{ fontSize: 'var(--cn-text-sm)', color: 'var(--cn-text-secondary)' }}>
             共 {data.field_count} 个字段 · 综合符合度 {overallPercent}%
           </span>
-          <div style={{ fontSize: 'var(--cn-text-xs)', color: 'var(--cn-text-tertiary, var(--cn-text-secondary))' }}>
+          <div style={{ fontSize: 'var(--cn-text-xs)', color: 'var(--cn-text-muted)' }}>
             六项指标的平均值，仅供参考，不构成门禁。
           </div>
         </div>

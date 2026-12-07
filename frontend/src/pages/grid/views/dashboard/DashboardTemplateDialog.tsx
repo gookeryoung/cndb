@@ -246,7 +246,7 @@ export default function DashboardTemplateDialog({
                     style={{
                       display: 'flex', alignItems: 'center', gap: 8, padding: '6px 8px', cursor: 'pointer',
                       borderRadius: 6,
-                      border: `1px solid ${active ? 'var(--cn-primary)' : 'var(--cn-border)'}`,
+                      border: `1px solid ${active ? 'var(--cn-brand-color)' : 'var(--cn-border)'}`,
                       background: active ? 'var(--cn-bg-selected)' : 'transparent',
                     }}
                   >

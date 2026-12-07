@@ -166,7 +166,7 @@
   display: inline-flex;
   align-items: center;
   padding: 0 var(--cn-space-xs);
-  color: var(--cn-text-tertiary);
+  color: var(--cn-text-muted);
   font-size: var(--cn-text-xs);
   cursor: default;
   user-select: none;
@@ -274,7 +274,11 @@
   border: 1px solid var(--cn-border);
   border-radius: var(--cn-radius-base);
   background: var(--cn-bg-container);
-  box-shadow: var(--cn-shadow-sm);
+  /* 曾写 `box-shadow: var(--cn-shadow-sm)`（无此变量）→ 声明作废，卡片没有投影。
+   * 全站只有 --cn-shadow-color（RGB 三元组），投影靠它派生，见下方各卡片。 */
+  box-shadow:
+    0 1px 2px rgb(var(--cn-shadow-color) / 0.06),
+    0 4px 12px rgb(var(--cn-shadow-color) / 0.06);
   overflow: hidden;
 }
 

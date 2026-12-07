@@ -137,7 +137,7 @@ export default function OutlineList({
               paddingRight: 8,
               fontSize: level <= 2 ? 13 : 12,
               fontWeight: level === 1 ? WEIGHT.semibold : WEIGHT.regular,
-              color: level <= 2 ? 'var(--cn-text, inherit)' : 'var(--cn-text-secondary, #666)',
+              color: level <= 2 ? 'var(--cn-text-primary)' : 'var(--cn-text-secondary)',
               cursor: 'pointer',
               display: 'flex',
               alignItems: 'stretch',
@@ -169,7 +169,7 @@ export default function OutlineList({
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    color: 'var(--cn-text-tertiary, #999)',
+                    color: 'var(--cn-text-muted)',
                     userSelect: 'none',
                   }}
                 >

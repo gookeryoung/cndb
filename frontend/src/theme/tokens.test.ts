@@ -6,8 +6,12 @@
  *   1. tokens.ts 声明的每个变量都必须在 :root 里存在且数值一致
  *   2. 样式表里不允许再出现游离的离散步长（字号 9/15px、圆角 3/10px、间距 3/5/7/10/14px）
  *   3. max-width 断点只允许登记过的几个口径
+ *   4. 引用的 `var(--cn-*)` 必须真有定义（否则声明作废，深色主题下变成黑字压黑底）
  *
  * 违反第 2/3 条说明有人绕过了标尺就地写字面量——请把新档位加进 tokens.ts 再引用变量。
+ * 违反第 4 条说明变量名写错或早已被改名：`--cn-text` / `--cn-text-tertiary` /
+ * `--cn-space-2xs` / `--cn-radius-md` / `--cn-shadow-sm` 都是这一类历史遗留，
+ * 在浅色主题下「看起来还行」（黑字≈正文），深色主题下直接不可见。
  *
  * 需求 0183 起，src 下除 index.css 外还有页面级样式（如
  * pages/documents/DocumentGraphPage.css）；扫描面是整个 src，搬出 index.css 不会漏检。
@@ -29,6 +33,7 @@ import {
   WEIGHT,
   radiusFamily,
 } from './tokens'
+import { MIX_REGISTRY } from './themeMix'
 
 // 直接读磁盘：vitest 会拦截 .css 的模块加载（?raw 也可能被 CSS 插件接管），
 // 这里要的是「写进文件的字面文本」，不经过任何转换。
@@ -56,9 +61,30 @@ function collectStylesheets(dir: string): string[] {
   return found.sort()
 }
 
+/** 递归收集源码（ts / tsx，跳过测试文件）：运行时下发的 CSS 变量写在这些文件里 */
+function collectSources(dir: string): string[] {
+  if (!dir || !existsSync(dir)) return []
+  const found: string[] = []
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name)
+    if (entry.isDirectory()) {
+      if (entry.name === 'node_modules') continue
+      found.push(...collectSources(full))
+      continue
+    }
+    if (/\.(ts|tsx)$/.test(entry.name) && !/\.test\.(ts|tsx)$/.test(entry.name)) found.push(full)
+  }
+  return found.sort()
+}
+
 /** 去掉注释，避免注释里的示例值被当成声明 */
 function stripComments(css: string): string {
   return css.replace(/\/\*[\s\S]*?\*\//g, '')
+}
+
+/** 源码（ts / tsx）去注释：文档注释里大量出现 `var(--cn-xxx)` 示例，不能算引用 */
+function stripSourceComments(code: string): string {
+  return code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"])\/\/[^\n]*/g, '$1')
 }
 
 /** 取出标尺块：:root { ... } 的第一处（排在主题变量之前） */
@@ -151,6 +177,65 @@ describe('样式表不出现游离字面量', () => {
       if (leftover) offenders.push(`${m[1]}${m[2] ?? ''}: ${m[3].trim()}`)
     }
     expect(offenders).toEqual([])
+  })
+})
+
+/** 变量定义的三个来源：
+ *  1. 样式表里的 `--cn-xxx: ...` 声明（index.css 的标尺 / 主题块 + 页面级样式）
+ *  2. TS 里以对象键 / setProperty 形式下发（tokens.ts 的 CSS_VARS、theme.ts 的 themeCssVars、
+ *     ThemeProvider 的 --cn-font-scale 等）
+ *  3. color-mix 兼容层生成的全部 `--cn-mix-*`（注册表驱动，源码里没有字面声明） */
+function declaredVars(): Set<string> {
+  const declared = new Set<string>()
+  for (const m of css.matchAll(/(--cn-[a-z0-9-]+)\s*:/g)) declared.add(m[1])
+  for (const file of collectSources(SRC_DIR)) {
+    const code = readFileSync(file, 'utf8')
+    for (const m of code.matchAll(/['"](--cn-[a-z0-9-]+)['"]\s*:/g)) declared.add(m[1])
+    for (const m of code.matchAll(/setProperty\(\s*['"](--cn-[a-z0-9-]+)['"]/g)) declared.add(m[1])
+  }
+  for (const name of Object.keys(MIX_REGISTRY)) declared.add(`--cn-mix-${name}`)
+  return declared
+}
+
+describe('CSS 变量引用必须真有定义', () => {
+  /** 收集 `var(--cn-xxx)` 中**没有回落值**的引用（带回落值的变量缺失是容错写法，不算错） */
+  function unresolvedRefs(
+    text: string,
+    where: string,
+    declared: Set<string>,
+  ): string[] {
+    const misses: string[] = []
+    for (const m of text.matchAll(/var\(\s*(--cn-[a-z0-9-]+)\s*(,)?/g)) {
+      if (m[2]) continue
+      if (declared.has(m[1])) continue
+      const line = text.slice(0, m.index).split('\n').length
+      misses.push(`${where}:${line} 引用未定义的 ${m[1]}`)
+    }
+    return misses
+  }
+
+  const declared = declaredVars()
+
+  it('样式表里没有指向不存在变量的 var(--cn-*)', () => {
+    const misses = STYLESHEETS.flatMap(f =>
+      unresolvedRefs(stripComments(readFileSync(f, 'utf8')), path.relative(SRC_DIR, f), declared),
+    )
+    expect(misses, '变量名写错 / 已改名 → 声明作废，深色主题下表现成黑字压黑底').toEqual([])
+  })
+
+  it('行内 style / 源码里的 var(--cn-*) 同样要能解析', () => {
+    const misses = collectSources(SRC_DIR).flatMap(f =>
+      unresolvedRefs(stripSourceComments(readFileSync(f, 'utf8')), path.relative(SRC_DIR, f), declared),
+    )
+    expect(misses).toEqual([])
+  })
+
+  it('确认校验真能拦住历史错例（防止扫描面失效后静默变绿）', () => {
+    const probe = declaredVars()
+    expect(unresolvedRefs('a { color: var(--cn-text); }', 'probe', probe)).toHaveLength(1)
+    expect(unresolvedRefs('a { color: var(--cn-text-primary); }', 'probe', probe)).toHaveLength(0)
+    // 带回落值的写法允许（--cn-warning / --cn-danger 这类未声明但有意回落的语义色）
+    expect(unresolvedRefs('a { color: var(--cn-warning, #d46b08); }', 'probe', probe)).toHaveLength(0)
   })
 })
 

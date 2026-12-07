@@ -82,7 +82,7 @@ export default function GridToolbar({
           <span
             className="cn-record-pill"
             data-testid="table-permission-pill"
-            style={permissionLabel === '只读' ? { color: 'var(--cn-text-tertiary, #8c8c8c)' } : undefined}
+            style={permissionLabel === '只读' ? { color: 'var(--cn-text-muted)' } : undefined}
           >
             {permissionLabel}
           </span>

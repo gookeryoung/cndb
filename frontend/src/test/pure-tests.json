@@ -57,7 +57,6 @@
     "src/pages/workspace/workspaceGroups.test.ts",
     "src/test/vitestQuiet.test.ts",
     "src/theme/fontAssets.test.ts",
-    "src/theme/tokens.test.ts",
     "src/utils/datetime.test.ts",
     "src/utils/disposition.test.ts",
     "src/utils/fieldIncrement.test.ts",

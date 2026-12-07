@@ -66,7 +66,7 @@
 
 /* 隐藏项弱化，避免与「当前可见」读数混滑 */
 .cn-graph-stats-item-hidden .cn-graph-stats-num {
-  color: var(--cn-text-tertiary);
+  color: var(--cn-text-muted);
 }
 
 .cn-graph-stats-num {
@@ -76,7 +76,7 @@
 }
 
 .cn-graph-stats-dim {
-  color: var(--cn-text-tertiary);
+  color: var(--cn-text-muted);
 }
 
 /* 中心文档 Tag 在胶囊簇里不加垂直 padding，避免撑高浮层 */
@@ -339,7 +339,7 @@
   display: inline-flex;
   align-items: center;
   padding: 0 var(--cn-space-xs);
-  color: var(--cn-text-tertiary);
+  color: var(--cn-text-muted);
   font-size: var(--cn-text-xs);
   cursor: default;
   user-select: none;

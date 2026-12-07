@@ -468,7 +468,7 @@ export default function MatrixView({
                   >
                     {duplicate ? (
                       <Tooltip title={`该对象在 ${ck} 存在 ${cell?.duplicateCount} 行重复记录，请在表格视图清理后再录入`}>
-                        <span style={{ fontSize: 12, color: 'var(--cn-status-danger)' }}>重复 {cell?.duplicateCount} 行</span>
+                        <span style={{ fontSize: 12, color: 'var(--cn-danger, #cf1322)' }}>重复 {cell?.duplicateCount} 行</span>
                       </Tooltip>
                     ) : editable ? (
                       <>
@@ -491,7 +491,7 @@ export default function MatrixView({
                         {isSaving && <Spin size="small" />}
                         {hasPending && (
                           <Tooltip title="该行有待审批的修改申请">
-                            <span style={{ fontSize: 11, color: 'var(--cn-status-warning)' }}>待审批</span>
+                            <span style={{ fontSize: 11, color: 'var(--cn-warning, #d46b08)' }}>待审批</span>
                           </Tooltip>
                         )}
                       </>
