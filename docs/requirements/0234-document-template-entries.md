@@ -135,3 +135,24 @@
 4. **反转 D4 的落点**：实现 `DocumentTemplatesPage.tsx` 页内分区器时，头注释须写明「本页按需求 0234 C3 / C4
    反转 ADR 0177 D4：导航层唯一页签，分区下沉页内」，并说明如何避免「两套开关」——即
    `MainLayout` 的模板页签**不再**按 `kind` 拆 key（C2），页签只有「选中 / 未选中」两态。
+
+## 落地状态（2026-12-07 全期落地）
+
+| 约束 | 状态 | 落点 |
+|---|---|---|
+| C1 | 已落地 | `MainLayout.tsx` 的 `DOCUMENT_SUBPAGES`：4 个模板页签 → 1 个「文档模板」 |
+| C2 | 已落地 | `MainLayout.tsx` 激活态判定：删 kind→tab 三元，任意 `?kind=` 均命中 `templates` |
+| C3 | 已落地 | `DocumentTemplatesPage.tsx` 页内 `Segmented` 分区器 + `DocumentTemplatesPage.css`；只读分区挂「内置」徽标 |
+| C4 | 已落地 | ADR 0177 D4 加删除线并写明反转理由；`DocumentTemplatesPage.tsx` 头注释详述「两套开关」如何消解 |
+| C5 | 已落地 | `DocumentsPage.tsx`「新建」下拉：3 项 + 分隔线 + `从模板新建 ▸` 子菜单（文档 / 白板 / 流程图） |
+| C6 | 已落地 | `?kind=` 四值、`App.tsx` 重定向、4 个 Panel、后端四套路由**零改动**（`git diff` 可验） |
+| C7 / C8 | 遵守 | 未合并模型 / 路由，未动其它域模板入口，未删任何 Panel |
+| C9 | 已落地 | 帮助教程改「文档区『文档模板』页 →『内容模板』分区」；`ContentTemplatePanel` 头注释同步；`rg "内容模板.*页签" frontend/src` 为 0 |
+
+**测试**：`MainLayout.test.tsx` 按 C2 改写 7 处旧断言（非放宽，是口径变更）+ 新增 `it.each` 覆盖 4 个 kind；
+`DocumentTemplatesPage.test.tsx` 重写为 10 例（分区器存在 / 只读徽标 / URL 写回 / 四分区渲染）；
+`DocumentsPageContentTemplate.test.tsx` 改两级菜单操作。前端全量 **4065 例绿**，`pnpm build` 通过。
+
+**一处实现选择需说明**：外层容器**不**复用 `.cn-page`。4 个 Panel 各自已是 `.cn-page`
+（16px 内边距 + 纵向 gap），嵌套会双重内边距；容器只负责「分区器 + Panel」纵向排列，
+内边距交给 Panel 自己 —— 这样也避免了把 4 套互不相同的页头操作区硬合并成一个。

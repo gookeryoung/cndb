@@ -1515,17 +1515,12 @@ export default function DocumentsPage() {
             )}
             <Dropdown
               menu={{
+                // 需求 0234 C5：主列表只留「动词」，把「新建 X / 从模板新建 X」这对同动作
+                // 的两个变体收进子菜单。原先 6 项平铺，其中 3 项是「从模板新建 …」，
+                // 顺序还是「文档 / 从模板 / 白板 / 从模板流程图 / 从模板白板 / 流程图」无规律，
+                // 主列表被动作变体稀释（飞书文档 / Notion 都是这个结构）。
                 items: [
                   { key: 'doc', icon: <FileAddOutlined />, label: '新建文档', onClick: () => openCreate('doc') },
-                  {
-                    key: 'from-template',
-                    icon: <SnippetsOutlined />,
-                    label: '从模板新建文档',
-                    onClick: () => {
-                      setTemplateKeyword('')
-                      setTemplatePickerOpen(true)
-                    },
-                  },
                   {
                     key: 'scene',
                     icon: <HighlightOutlined />,
@@ -1533,22 +1528,40 @@ export default function DocumentsPage() {
                     onClick: () => openCreate('scene'),
                   },
                   {
-                    key: 'bpmn-from-template',
-                    icon: <SnippetsOutlined />,
-                    label: '从模板新建流程图',
-                    onClick: () => navigate(`/w/${workspaceId}/documents/templates?kind=bpmn`),
-                  },
-                  {
-                    key: 'scene-from-template',
-                    icon: <SnippetsOutlined />,
-                    label: '从模板新建白板',
-                    onClick: () => navigate(`/w/${workspaceId}/documents/templates?kind=scene`),
-                  },
-                  {
                     key: 'bpmn',
                     icon: <PartitionOutlined />,
                     label: '新建流程图（BPMN）',
                     onClick: () => openCreate('bpmn'),
+                  },
+                  { type: 'divider' },
+                  {
+                    key: 'from-template',
+                    icon: <SnippetsOutlined />,
+                    label: '从模板新建',
+                    children: [
+                      {
+                        key: 'from-template-doc',
+                        label: '文档',
+                        // 测试定位用（子菜单由 hover 展开，文本「文档」会与列表页标题撞名）
+                        'data-testid': 'from-template-doc',
+                        onClick: () => {
+                          setTemplateKeyword('')
+                          setTemplatePickerOpen(true)
+                        },
+                      },
+                      {
+                        key: 'from-template-scene',
+                        label: '白板',
+                        'data-testid': 'from-template-scene',
+                        onClick: () => navigate(`/w/${workspaceId}/documents/templates?kind=scene`),
+                      },
+                      {
+                        key: 'from-template-bpmn',
+                        label: '流程图',
+                        'data-testid': 'from-template-bpmn',
+                        onClick: () => navigate(`/w/${workspaceId}/documents/templates?kind=bpmn`),
+                      },
+                    ],
                   },
                 ],
               }}

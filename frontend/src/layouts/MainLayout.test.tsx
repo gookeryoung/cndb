@@ -680,7 +680,7 @@ describe('MainLayout 表级导航（2026-11-03 取消）', () => {
 })
 
 describe('MainLayout 文档区二级导航', () => {
-    it('进入文档页显示二级导航：文档结构 / 内容模板 / 导出模板 / 修改申请 / 问题清单页签（ADR 0152 / 0177）', async () => {
+    it('进入文档页显示二级导航：文档结构 / 文档模板 / 修改申请 / 问题清单页签（需求 0234 C1）', async () => {
         renderLayout(mockUser, '/w/10/documents')
 
         await waitFor(() => {
@@ -690,18 +690,18 @@ describe('MainLayout 文档区二级导航', () => {
         expect(screen.getByTestId('document-tab-pipelines')).toBeVisible()
         expect(screen.getByTestId('document-tab-templates')).toBeVisible()
         expect(screen.getByTestId('document-tab-change-requests')).toBeVisible()
-        // 「内容模板」在「导出模板」左侧，两者共用同一模板页（ADR 0177 C3）
+        // 需求 0234 C1：模板只剩一个「文档模板」页签，紧跟在「质量检查」之后
         const tabs = Array.from(screen.getByTestId('documents-crumb').querySelectorAll('.cn-table-tab')).map(
             node => node.textContent ?? '',
         )
-        expect(tabs.findIndex(text => text.includes('内容模板'))).toBe(
+        expect(tabs.findIndex(text => text.includes('文档模板'))).toBe(
             tabs.findIndex(text => text.includes('质量检查')) + 1,
         )
-        expect(tabs.findIndex(text => text.includes('导出模板'))).toBe(
-            tabs.findIndex(text => text.includes('内容模板')) + 1,
-        )
-        // 「模板」不能作为泛称单独出现在页签上（ADR 0177 C2）
-        expect(tabs.some(text => text.trim() === '模板')).toBe(false)
+        // 四个模板页签合并后，页签上不再出现「内容模板 / 导出模板 / 流程图模板 / 白板模板」
+        expect(tabs.some(text => text.includes('内容模板'))).toBe(false)
+        expect(tabs.some(text => text.includes('导出模板'))).toBe(false)
+        expect(tabs.some(text => text.includes('流程图模板'))).toBe(false)
+        expect(tabs.some(text => text.includes('白板模板'))).toBe(false)
         expect(screen.getByTestId('document-tab-issues')).toBeVisible()
         // 未进入表上下文时表级页签不渲染
         expect(screen.queryByTestId('table-crumb')).toBeNull()
@@ -804,74 +804,45 @@ describe('MainLayout 文档区二级导航', () => {
         expect(screen.getByTestId('document-tab-structure')).toHaveAttribute('aria-selected', 'false')
     })
 
-    it('点击「内容模板」页签跳到同一模板页的 content 分区并激活（ADR 0177 C3 / D4）', async () => {
+    // 需求 0234 C1/C2：4 个模板页签合并为 1 个「文档模板」，页签只有选中/未选中两态，
+    // 分区开关下沉到页内（反转 ADR 0177 D4）。以下用例按新口径断言。
+
+    it('模板页只有一个「文档模板」页签，另三个模板页签已移除（需求 0234 C1）', async () => {
         renderLayout(mockUser, '/w/10/documents')
 
         await waitFor(() => {
             expect(screen.getByTestId('documents-crumb')).toBeVisible()
         })
-        fireEvent.click(screen.getByTestId('document-tab-content-templates'))
-
-        await waitFor(() => {
-            expect(screen.getByTestId('documents-page-stub')).toHaveTextContent('/w/10/documents/templates?kind=content')
-        })
+        expect(screen.getByTestId('document-tab-templates')).toHaveTextContent('文档模板')
+        expect(screen.queryByTestId('document-tab-content-templates')).toBeNull()
+        expect(screen.queryByTestId('document-tab-bpmn-templates')).toBeNull()
+        expect(screen.queryByTestId('document-tab-scene-templates')).toBeNull()
     })
 
-    it('落在 ?kind=content 时「内容模板」页签激活、「导出模板」不激活', async () => {
-        renderLayout(mockUser, '/w/10/documents/templates?kind=content')
+    it.each(['content', 'export', 'bpmn', 'scene'])(
+        '?kind=%s 时「文档模板」页签整体高亮（需求 0234 C2）',
+        async kind => {
+            const url = kind === 'export'
+                ? '/w/10/documents/templates'
+                : `/w/10/documents/templates?kind=${kind}`
+            renderLayout(mockUser, url)
+
+            await waitFor(() => {
+                expect(screen.getByTestId('documents-crumb')).toBeVisible()
+            })
+            // 任意 kind 都命中同一个页签：导航层不再暗示「这是 4 个不同页面」
+            expect(screen.getByTestId('document-tab-templates')).toHaveAttribute('aria-selected', 'true')
+            expect(screen.getByTestId('document-tab-structure')).toHaveAttribute('aria-selected', 'false')
+        },
+    )
+
+    it('旧路径 /documents/content-templates 重定向后仍命中「文档模板」页签（深链不断）', async () => {
+        renderLayout(mockUser, '/w/10/documents/content-templates')
 
         await waitFor(() => {
             expect(screen.getByTestId('documents-crumb')).toBeVisible()
         })
-        expect(screen.getByTestId('document-tab-content-templates')).toHaveAttribute('aria-selected', 'true')
-        expect(screen.getByTestId('document-tab-templates')).toHaveAttribute('aria-selected', 'false')
-    })
-
-    it('点击「白板模板」页签跳到模板页 scene 分区并激活（ADR 0203 P3）', async () => {
-        renderLayout(mockUser, '/w/10/documents')
-
-        await waitFor(() => {
-            expect(screen.getByTestId('documents-crumb')).toBeVisible()
-        })
-        fireEvent.click(screen.getByTestId('document-tab-scene-templates'))
-
-        await waitFor(() => {
-            expect(screen.getByTestId('documents-page-stub')).toHaveTextContent('/w/10/documents/templates?kind=scene')
-        })
-    })
-
-    it('点击「流程图模板」页签跳到模板页 bpmn 分区并激活（ADR 0215 P1）', async () => {
-        renderLayout(mockUser, '/w/10/documents')
-
-        await waitFor(() => {
-            expect(screen.getByTestId('documents-crumb')).toBeVisible()
-        })
-        fireEvent.click(screen.getByTestId('document-tab-bpmn-templates'))
-
-        await waitFor(() => {
-            expect(screen.getByTestId('documents-page-stub')).toHaveTextContent('/w/10/documents/templates?kind=bpmn')
-        })
-    })
-
-    it('落在 ?kind=bpmn 时「流程图模板」页签激活，白板模板不激活', async () => {
-        renderLayout(mockUser, '/w/10/documents/templates?kind=bpmn')
-
-        await waitFor(() => {
-            expect(screen.getByTestId('documents-crumb')).toBeVisible()
-        })
-        expect(screen.getByTestId('document-tab-bpmn-templates')).toHaveAttribute('aria-selected', 'true')
-        expect(screen.getByTestId('document-tab-scene-templates')).toHaveAttribute('aria-selected', 'false')
-    })
-
-    it('落在 ?kind=scene 时「白板模板」页签激活、内容与导出模板不激活', async () => {
-        renderLayout(mockUser, '/w/10/documents/templates?kind=scene')
-
-        await waitFor(() => {
-            expect(screen.getByTestId('documents-crumb')).toBeVisible()
-        })
-        expect(screen.getByTestId('document-tab-scene-templates')).toHaveAttribute('aria-selected', 'true')
-        expect(screen.getByTestId('document-tab-templates')).toHaveAttribute('aria-selected', 'false')
-        expect(screen.getByTestId('document-tab-content-templates')).toHaveAttribute('aria-selected', 'false')
+        expect(screen.getByTestId('document-tab-templates')).toHaveAttribute('aria-selected', 'true')
     })
 
     it('直接落在文档质量检查页时「质量检查」页签激活', async () => {

@@ -1,0 +1,46 @@
+/** 文档模板页的分区器样式（需求 0234 C3）.
+ *
+ * 只在本页使用，按 DESIGN_SYSTEM §1.1 留在页面级样式表，不往 index.css 加。
+ *
+ * 外层 `.cn-doc-tpl-page` **不**复用 `.cn-page`：四个 Panel 各自已是 `.cn-page`
+ * （带 16px 内边距与纵向 gap），嵌套会双重内边距。容器只负责「分区器 + Panel」的纵向排列，
+ * 内边距交给 Panel 自己。
+ */
+
+.cn-doc-tpl-page {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* 分区器条：与 Panel 的 16px 页边对齐，底部不额外留白（Panel 自带 gap） */
+.cn-doc-tpl-kinds-bar {
+  display: flex;
+  align-items: center;
+  padding: var(--cn-space-lg) var(--cn-space-xl) 0;
+}
+
+.cn-doc-tpl-kind-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cn-space-xs);
+}
+
+/* 「内置」徽标：弱化处理，避免与分区名抢视觉 */
+.cn-doc-tpl-kind-tag.ant-tag {
+  margin-inline-end: 0;
+  padding-inline: var(--cn-space-xs);
+  font-size: var(--cn-text-2xs);
+  line-height: 16px;
+  color: var(--cn-text-muted);
+  background: var(--cn-bg-subtle);
+  border-color: var(--cn-border);
+}
+
+/* 窄屏（H30 第一档）：分区器横向滚动，不压缩标签文字 */
+@media (max-width: 767.98px) {
+  .cn-doc-tpl-kinds-bar {
+    padding: var(--cn-space-md) var(--cn-space-lg) 0;
+    overflow-x: auto;
+  }
+}
