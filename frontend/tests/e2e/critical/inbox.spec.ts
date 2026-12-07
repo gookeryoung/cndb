@@ -46,6 +46,13 @@ async function createRow(request: APIRequestContext, tableId: number): Promise<n
 async function openInbox(page: Page): Promise<void> {
   await page.goto("/inbox");
   await expect(page.getByTestId("inbox-page")).toBeVisible({ timeout: 20_000 });
+  // 页壳先于载荷渲染：等首次查询落地（分组或空态出现）再读 chip 数字，
+  // 否则会把加载中的「全部 0」当成真实计数（并发跑时命中率很高）。
+  await expect(async () => {
+    const empty = await page.getByTestId("inbox-empty").count();
+    const groups = await page.locator('[data-testid^="inbox-group-"]').count();
+    expect(empty + groups).toBeGreaterThan(0);
+  }).toPass({ timeout: 15_000 });
 }
 
 test("收件箱：rail 徽标进明细，条目按类型分组且数字与首页一致", async ({ page, request }) => {
