@@ -10,12 +10,15 @@
  * - 0241 C7「模板子菜单保持独立」：删除。
  *
  * 载荷映射仍走 `docCreateTypes.ts`（单一来源），后端与 `?kind=` 契约零改动（0250 C5 / C7）。
+ *
+ * 0252（表现层精简，反转 0250 Q4）：弹窗不再收「初始 Markdown 内容」；选中模板后
+ * 就地给出**模板预览**（Markdown / 白板 SVG / 流程图只读查看器），预览模块整体懒加载（H31）。
  */
 
-import { useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
-  Alert, Button, Empty, Input, Modal, Segmented, Skeleton, Space, Typography, message,
+  Alert, Button, Empty, Input, Modal, Segmented, Skeleton, Space, Spin, Typography, message,
 } from 'antd'
 import {
   AppstoreOutlined,
@@ -40,12 +43,15 @@ import {
   DEFAULT_DOC_CREATE_TYPE,
   DOC_CREATE_TYPES,
   contentTypeForCreate,
-  hasMarkdownBody,
   hasTemplateSource,
   type DocCreateType,
 } from './docCreateTypes'
+import { templateIcon } from './templateIcon'
 
 const { Text } = Typography
+
+/** 模板预览整体懒加载：Markdown 渲染链与 bpmn-js 都不能进常驻 chunk（H31） */
+const TemplatePreview = lazy(() => import('./DocumentTemplatePreview'))
 
 const TYPE_ICONS: Record<DocCreateType, React.ReactNode> = {
   markdown: <MdIcon />,
@@ -115,17 +121,15 @@ export default function DocumentCreateDialog({
   const [title, setTitle] = useState('')
   // 用户手改过标题后，切换模板不再覆盖（否则「先填标题再挑模板」会被改名）
   const [titleDirty, setTitleDirty] = useState(false)
-  const [body, setBody] = useState('')
   const [templateKey, setTemplateKey] = useState<string | null>(null)
   const [keyword, setKeyword] = useState('')
 
-  /** 每次打开复位：类别回默认（0250：白板）、清空模板 / 正文 / 搜索，只保留外部预填标题 */
+  /** 每次打开复位：类别回默认（0250：白板）、清空模板 / 搜索，只保留外部预填标题 */
   useEffect(() => {
     if (!open) return
     setType(DEFAULT_DOC_CREATE_TYPE)
     setTitle(initialTitle ?? '')
     setTitleDirty(false)
-    setBody('')
     setTemplateKey(null)
     setKeyword('')
   }, [open, initialTitle])
@@ -271,14 +275,9 @@ export default function DocumentCreateDialog({
     setType(next)
     setTemplateKey(null)
     setKeyword('')
-    // 思维导图是「Markdown + mindmap 围栏」：切过去给一份骨架，切走则清掉自动骨架
-    setBody(next === 'mindmap' ? createMindmapDoc(title.trim()) : '')
   }
 
-  const pickBlank = () => {
-    setTemplateKey(null)
-    if (type === 'mindmap') setBody(createMindmapDoc(title.trim()))
-  }
+  const pickBlank = () => setTemplateKey(null)
 
   const pickTemplate = (t: CreateTemplate) => {
     setTemplateKey(t.key)
@@ -300,14 +299,14 @@ export default function DocumentCreateDialog({
         : {
           title: finalTitle,
           // 空白正文按体裁生成：白板 / 流程图用各自的空白工厂（ADR 0203 C2 / ADR 0212 P1），
-          // Markdown 取输入框，思维导图取 mindmap 骨架
+          // Markdown 空正文，思维导图给 mindmap 骨架（0252 C1：弹窗不再收正文）
           content: type === 'scene'
             ? createEmptyScene()
             : type === 'bpmn'
               ? createEmptyBpmn(finalTitle)
               : type === 'mindmap'
-                ? (body || createMindmapDoc(finalTitle))
-                : body,
+                ? createMindmapDoc(finalTitle)
+                : '',
           content_type: contentTypeForCreate(type),
           export_template_ref: null,
           is_folder: false,
@@ -325,7 +324,6 @@ export default function DocumentCreateDialog({
             : '文档'
       message.success(`${label}已创建`)
       setTitle('')
-      setBody('')
       setTemplateKey(null)
       void qc.invalidateQueries({ queryKey: ['documents', workspaceId] })
       onCreated(doc)
@@ -349,7 +347,7 @@ export default function DocumentCreateDialog({
           >
             <span className="cn-dcn-rail-icon">{TYPE_ICONS[opt.value]}</span>
             <span className="cn-dcn-rail-text">
-              <Text strong={active}>{opt.label}</Text>
+              <Text strong={active} className="cn-dcn-rail-name">{opt.label}</Text>
               <Text type="secondary" className="cn-dcn-rail-desc">{opt.desc}</Text>
             </span>
           </button>
@@ -438,7 +436,7 @@ export default function DocumentCreateDialog({
                         className={`cn-dcn-card${active ? ' is-active' : ''}`}
                         onClick={() => pickTemplate(t)}
                       >
-                        <span className="cn-dcn-card-icon">{t.icon || <SnippetsOutlined />}</span>
+                        <span className="cn-dcn-card-icon">{templateIcon(t.icon, <SnippetsOutlined />)}</span>
                         <span className="cn-dcn-card-name">
                           {t.name}
                           {/* 内置库只读、随应用发布：与模板页「内置」徽标同口径（0234 C3） */}
@@ -494,47 +492,37 @@ export default function DocumentCreateDialog({
               )}
             </div>
 
-            {/* 类别差异说明：白板 / 流程图不进双链与图谱、不导出文档格式（0241 C5 文案沿用） */}
-            {!selectedTemplate && type === 'scene' && (
-              <Alert
-                type="info"
-                showIcon
-                className="cn-dcn-note"
-                title="白板是独立体裁"
-                description="白板正文是场景 JSON，不进双链与知识图谱，也不导出为 Markdown / Word / PDF。创建后显示为只读预览（编辑能力在后续版本提供）。"
-              />
-            )}
-            {!selectedTemplate && type === 'bpmn' && (
-              <Alert
-                type="info"
-                showIcon
-                className="cn-dcn-note"
-                title="流程图是独立体裁"
-                description="正文是标准 BPMN 2.0 XML，不进双链与知识图谱，也不导出为 Markdown / Word / PDF。创建后可直接在浏览器里建模，也可导出 .bpmn 文件用本地工具编辑。"
-              />
-            )}
+            {/* 0252 C2：不再放体裁长说明；差异信息由类别短提示 + 模板预览承担 */}
 
-            {/* 选了模板就看已选摘要，不再与「初始正文」输入框抢注意力；清掉即回到空白 */}
-            {selectedTemplate ? (
-              <div className="cn-dcn-selected" data-testid="doc-create-selected-template">
-                <Text type="secondary">
-                  已套用模板「{selectedTemplate.name}」，创建后正文取自模板。
-                </Text>
-                <Button size="small" type="link" onClick={pickBlank}>改用空白{SHORT_LABEL[type]}</Button>
-              </div>
-            ) : hasMarkdownBody(type) && (
-              <Input.TextArea
-                className="cn-dcn-body-input"
-                placeholder={
-                  type === 'mindmap'
-                    ? '思维导图骨架（Markdown + mindmap 围栏，缩进即层级）'
-                    : '初始 Markdown 内容（可选）'
-                }
-                rows={type === 'mindmap' ? 8 : 5}
-                value={body}
-                data-testid="doc-create-body"
-                onChange={e => setBody(e.target.value)}
-              />
+            {/* 选中模板就地预览（0252 C4）：共享 testid 供既有单测 / e2e 定位 */}
+            {selectedTemplate && (
+              <section className="cn-dcn-preview" data-testid="doc-create-selected-template">
+                <div className="cn-dcn-preview-head">
+                  <span className="cn-dcn-preview-icon">
+                    {templateIcon(selectedTemplate.icon, <SnippetsOutlined />)}
+                  </span>
+                  <Text strong className="cn-dcn-preview-name">{selectedTemplate.name}</Text>
+                  {selectedTemplate.builtin && <span className="cn-dcn-card-badge">内置</span>}
+                  {selectedTemplate.description && (
+                    <Text type="secondary" className="cn-dcn-preview-desc">
+                      {selectedTemplate.description}
+                    </Text>
+                  )}
+                  <Button size="small" type="link" onClick={pickBlank}>
+                    改用空白{SHORT_LABEL[type]}
+                  </Button>
+                </div>
+                <div className="cn-dcn-preview-body" data-testid="doc-create-template-preview">
+                  <Suspense fallback={<div className="cn-dcn-preview-loading"><Spin size="small" /></div>}>
+                    <TemplatePreview
+                      name={selectedTemplate.name}
+                      contentType={selectedTemplate.contentType}
+                      content={selectedTemplate.content}
+                      workspaceId={workspaceId}
+                    />
+                  </Suspense>
+                </div>
+              </section>
             )}
           </section>
         </div>

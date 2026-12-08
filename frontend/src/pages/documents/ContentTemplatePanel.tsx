@@ -826,7 +826,7 @@ export default function ContentTemplatePanel() {
                   <Text type="secondary" style={{ fontSize: 'var(--cn-text-xs)' }}>
                     {viewMode === 'preview'
                       ? '预览：新建文档时将写入的正文骨架（只读）'
-                      : '正文在新建弹窗里选它时作为初始 Markdown 写入；左侧清单可拖拽排序'}
+                      : '正文在新建弹窗里选它时作为新文档正文写入；左侧清单可拖拽排序'}
                   </Text>
                   {viewMode === 'edit' && (
                     <Space size={SPACE.sm}>

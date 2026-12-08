@@ -11061,10 +11061,10 @@ body.cn-doc-focus-view .cn-doc-stats {
 
 .cn-dcn-rail-item {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: var(--cn-space-sm);
   width: 100%;
-  padding: var(--cn-space-md) var(--cn-space-lg);
+  padding: var(--cn-space-sm) var(--cn-space-md);
   border: 0;
   border-left: 2px solid transparent;
   border-radius: var(--cn-radius-sm);
@@ -11090,8 +11090,11 @@ body.cn-doc-focus-view .cn-doc-stats {
 }
 
 .cn-dcn-rail-icon {
+  display: flex;
+  flex: 0 0 auto;
   color: var(--cn-brand-color);
-  line-height: 1.6;
+  font-size: var(--cn-text-md);
+  line-height: 1;
 }
 
 .cn-dcn-rail-text {
@@ -11101,9 +11104,18 @@ body.cn-doc-focus-view .cn-doc-stats {
   min-width: 0;
 }
 
+.cn-dcn-rail-name {
+  font-size: var(--cn-text-sm);
+  line-height: 1.3;
+}
+
+/* 短提示单行：0252 起不再写体裁长说明，长文案会把这栏撑成两行 */
 .cn-dcn-rail-desc {
   font-size: var(--cn-text-2xs);
-  line-height: 1.35;
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .cn-dcn-panel {
@@ -11125,13 +11137,14 @@ body.cn-doc-focus-view .cn-doc-stats {
   max-width: 200px;
 }
 
-/* 模板网格：卡片最小 176px，2–3 列自适应；纵向滚动封顶，弹窗不超视口 */
+/* 模板网格：卡片最小 176px，2–3 列自适应；纵向滚动封顶。
+ * 0252 起选中模板会就地展开预览区，网格让出高度（34vh），弹窗不超视口。 */
 .cn-dcn-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(176px, 1fr));
   gap: var(--cn-space-sm);
   align-content: start;
-  max-height: 46vh;
+  max-height: 34vh;
   overflow-y: auto;
   padding: var(--cn-space-hairline);
 }
@@ -11233,22 +11246,85 @@ body.cn-doc-focus-view .cn-doc-stats {
   padding: var(--cn-space-sm) 0;
 }
 
-.cn-dcn-note {
-  margin-top: 0;
+/* 模板预览（0252 C4）：标题行 + 限高滚动预览体；三类体裁共享同一外壳 */
+.cn-dcn-preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cn-space-xs);
+  min-height: 0;
+  border: 1px solid var(--cn-border);
+  border-radius: var(--cn-radius-base);
+  background: var(--cn-bg-container);
+  overflow: hidden;
 }
 
-.cn-dcn-selected {
+.cn-dcn-preview-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: var(--cn-space-sm);
   padding: var(--cn-space-sm) var(--cn-space-md);
-  border-radius: var(--cn-radius-sm);
+  border-bottom: 1px solid var(--cn-border);
   background: var(--cn-bg-subtle);
 }
 
-.cn-dcn-body-input {
-  resize: vertical;
+.cn-dcn-preview-icon {
+  display: flex;
+  flex: 0 0 auto;
+  color: var(--cn-brand-color);
+  font-size: var(--cn-text-md);
+  line-height: 1;
+}
+
+.cn-dcn-preview-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cn-dcn-preview-desc {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: var(--cn-text-2xs);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cn-dcn-preview-body {
+  max-height: 26vh;
+  overflow: auto;
+  padding: var(--cn-space-sm) var(--cn-space-md);
+}
+
+.cn-dcn-preview-loading {
+  display: flex;
+  justify-content: center;
+  padding: var(--cn-space-lg);
+}
+
+/* Markdown 预览嵌在弹窗里：排版按 14px 正文档收一档，避免标题压过弹窗本身 */
+.cn-dcn-preview-md {
+  font-size: var(--cn-text-sm);
+  line-height: 1.6;
+}
+
+.cn-dcn-preview-scene {
+  display: flex;
+  justify-content: center;
+  padding: var(--cn-space-sm);
+}
+
+.cn-dcn-preview-scene img {
+  max-width: 100%;
+  max-height: 22vh;
+  object-fit: contain;
+}
+
+.cn-dcn-preview-bpmn {
+  height: 22vh;
+  min-height: 160px;
 }
 
 /* 底部标题栏：与类别 / 模板同屏但视觉上收口，主按钮固定右下 */
@@ -11273,7 +11349,11 @@ body.cn-doc-focus-view .cn-doc-stats {
 
   .cn-dcn-grid {
     grid-template-columns: 1fr;
-    max-height: 40vh;
+    max-height: 34vh;
+  }
+
+  .cn-dcn-preview-body {
+    max-height: 30vh;
   }
 
   .cn-dcn-foot > .ant-input {

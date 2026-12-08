@@ -16,7 +16,7 @@ import { Route, Routes } from 'react-router-dom'
 import DocumentCreateDialog from './DocumentCreateDialog'
 import DocumentsPage from './DocumentsPage'
 import {
-  DEFAULT_DOC_CREATE_TYPE, DOC_CREATE_TYPES, contentTypeForCreate, hasMarkdownBody, hasTemplateSource,
+  DEFAULT_DOC_CREATE_TYPE, DOC_CREATE_TYPES, contentTypeForCreate, hasTemplateSource,
 } from './docCreateTypes'
 import { renderProviders } from '@/test/render-providers'
 import { mockDocuments, mockUser, server } from '@/test/msw'
@@ -27,6 +27,13 @@ const desktop: ResponsiveState = {
   width: 1280, height: 800,
 }
 vi.mock('@/hooks/useResponsive', () => ({ useResponsive: () => desktop }))
+
+// 查看器懒加载 + 真引擎：jsdom 里起不来（bpmn-js 依赖 SVG 的 getBBox），换成桩只暴露收到的正文
+vi.mock('./bpmn/BpmnViewer', () => ({
+  default: ({ content }: { content: string }) => (
+    <div data-testid="bpmn-viewer-stub" data-has-diagram={content.includes('BPMNDiagram') ? '1' : '0'} />
+  ),
+}))
 
 const sceneLibrary = {
   categories: [
@@ -72,7 +79,8 @@ const bpmnLibrary = {
           key: 'business.approval',
           name: '审批流程',
           description: '提交 - 审批 - 归档',
-          icon: '📝',
+          // 后端内置流程图库的真实取值：Ant Design 图标名（不是 emoji）
+          icon: 'AuditOutlined',
           sort_order: 10,
           summary: '3 个流程节点',
           bpmn_xml: '<?xml version="1.0"?><bpmn:definitions><bpmn:process id="tpl" /></bpmn:definitions>',
@@ -159,12 +167,9 @@ async function openCreateDialog() {
 }
 
 describe('docCreateTypes 常量', () => {
-  it('默认类别是白板（0250），Markdown 与思维导图走正文框', () => {
+  it('默认类别是白板（0250），四个类别各有一行短提示（0252 C2）', () => {
     expect(DEFAULT_DOC_CREATE_TYPE).toBe('scene')
-    expect(hasMarkdownBody('markdown')).toBe(true)
-    expect(hasMarkdownBody('mindmap')).toBe(true)
-    expect(hasMarkdownBody('scene')).toBe(false)
-    expect(hasMarkdownBody('bpmn')).toBe(false)
+    expect(DOC_CREATE_TYPES.map(t => t.desc)).toEqual(['可双链 · 可导出', '自由画布', '流程建模', '层级大纲'])
   })
 
   it('取值与后端写入口白名单一致（ADR 0203 I2），模板来源按体裁判定', () => {
@@ -190,17 +195,22 @@ describe('DocumentCreateDialog 布局与类别切换', () => {
     // 模板库是异步加载的：网格出现后才断言首格（loading 时是骨架）
     expect(await screen.findByTestId('doc-create-blank')).toHaveTextContent('空白白板')
     expect(screen.getByTestId('doc-create-template-search')).toBeInTheDocument()
-    // 白板没有 Markdown 正文框，改显示体裁说明
+    // 0252 C1 / C2：不再有「初始 Markdown 内容」框与「X 是独立体裁」说明
     expect(screen.queryByTestId('doc-create-body')).toBeNull()
-    expect(screen.getByText('白板是独立体裁')).toBeInTheDocument()
+    expect(screen.queryByText(/是独立体裁/)).toBeNull()
+    expect(screen.queryByText(/初始 Markdown/)).toBeNull()
+    // 左栏每项只有名称 + 一行短提示
+    expect(within(screen.getByTestId('doc-create-type-scene')).getByText('自由画布')).toBeInTheDocument()
+    expect(within(screen.getByTestId('doc-create-type-markdown')).getByText('可双链 · 可导出')).toBeInTheDocument()
   })
 
-  it('思维导图没有模板库：不渲染搜索框，正文框预填 mindmap 骨架', async () => {
+  it('思维导图没有模板库：不渲染搜索框，也没有正文框 / 预览区', async () => {
     renderDialog()
     await userEvent.click(await screen.findByTestId('doc-create-type-mindmap'))
     expect(screen.queryByTestId('doc-create-template-search')).toBeNull()
-    const body = screen.getByTestId('doc-create-body') as HTMLTextAreaElement
-    expect(body.value).toContain('mindmap')
+    expect(screen.queryByTestId('doc-create-body')).toBeNull()
+    expect(screen.queryByTestId('doc-create-selected-template')).toBeNull()
+    expect(screen.getByTestId('doc-create-blank')).toHaveTextContent('空白思维导图')
   })
 
   it('切换类别会清空已选模板并保留同名空白首格', async () => {
@@ -212,6 +222,21 @@ describe('DocumentCreateDialog 布局与类别切换', () => {
     await userEvent.click(screen.getByTestId('doc-create-type-bpmn'))
     expect(screen.queryByTestId('doc-create-selected-template')).toBeNull()
     expect(screen.getByTestId('doc-create-blank')).toHaveTextContent('空白流程图')
+  })
+
+  it('「改用空白」收起预览并回到空白动作（0252 C4）', async () => {
+    server.use(http.get('/api/v1/workspaces/:wid/document-scene-templates/builtin', () => HttpResponse.json(sceneLibrary)))
+    renderDialog()
+    await userEvent.click(await screen.findByTestId('doc-create-template-scene-builtin:brainstorm.mindmap'))
+    const preview = screen.getByTestId('doc-create-selected-template')
+    expect(preview).toBeInTheDocument()
+    // 白板预览是只读 SVG（data URL + <img>，不执行脚本）
+    const image = await within(preview).findByRole('img')
+    expect(image.getAttribute('src')).toMatch(/^data:image\/svg\+xml[;,]/)
+
+    await userEvent.click(within(preview).getByRole('button', { name: /改用空白/ }))
+    expect(screen.queryByTestId('doc-create-selected-template')).toBeNull()
+    expect(screen.getByTestId('doc-create-blank')).toHaveAttribute('aria-pressed', 'true')
   })
 })
 
@@ -331,8 +356,15 @@ describe('DocumentsPage 新建入口（0250 C1 / C2）', () => {
 
     await openCreateDialog()
     await userEvent.click(screen.getByTestId('doc-create-type-bpmn'))
-    expect(screen.getByText('流程图是独立体裁')).toBeInTheDocument()
+    expect(screen.queryByText(/是独立体裁/)).toBeNull()
     await userEvent.click(await screen.findByTestId('doc-create-template-bpmn-builtin:business.approval'))
+    // 0252 C4：选中即预览；bpmn 走懒加载的只读查看器
+    expect(await screen.findByTestId('doc-create-template-preview')).toBeInTheDocument()
+    expect(await screen.findByTestId('bpmn-viewer-stub')).toBeInTheDocument()
+    // 0252 C3：图标名解析成图标组件，不再把 AuditOutlined 显示成文字
+    const card = screen.getByTestId('doc-create-template-bpmn-builtin:business.approval')
+    expect(card).not.toHaveTextContent('AuditOutlined')
+    expect(card.querySelector('.anticon')).not.toBeNull()
     await userEvent.click(screen.getByTestId('doc-create-submit'))
 
     await waitFor(() => expect(posted.length).toBe(1))
@@ -356,10 +388,13 @@ describe('DocumentsPage 新建入口（0250 C1 / C2）', () => {
     await userEvent.click(screen.getByTestId('doc-create-type-markdown'))
     expect(await screen.findByTestId('doc-create-group-builtin-research-pm')).toHaveTextContent('科研项目管理')
     expect(screen.getByTestId('doc-create-group-custom')).toHaveTextContent('我的模板')
-    // Markdown 类别仍保留「初始正文」框（0241 C5）
-    expect(screen.getByTestId('doc-create-body')).toBeInTheDocument()
+    // 0252 C1：Markdown 类别也不再收正文
+    expect(screen.queryByTestId('doc-create-body')).toBeNull()
 
     await userEvent.click(screen.getByTestId('doc-create-template-content-7'))
+    // 0252 C4：Markdown 模板就地渲染正文预览
+    const preview = await screen.findByTestId('doc-create-template-preview')
+    expect(await within(preview).findByText('会议纪要')).toBeInTheDocument()
     await userEvent.click(screen.getByTestId('doc-create-submit'))
 
     await waitFor(() => expect(posted.length).toBe(1))
@@ -372,6 +407,24 @@ describe('DocumentsPage 新建入口（0250 C1 / C2）', () => {
     })
   })
 
+  it('空白 Markdown：弹窗不再收正文，提交空内容（0252 C1）', async () => {
+    const posted: Array<Record<string, unknown>> = []
+    server.use(http.post('/api/v1/workspaces/:wid/documents', async ({ request }) => {
+      const body = await request.json() as Record<string, unknown>
+      posted.push(body)
+      return HttpResponse.json({ ...mockDocuments[1], id: 906, title: String(body.title), content_type: 'markdown' })
+    }))
+
+    await openCreateDialog()
+    await userEvent.click(screen.getByTestId('doc-create-type-markdown'))
+    await userEvent.click(await screen.findByTestId('doc-create-blank'))
+    await userEvent.type(screen.getByTestId('doc-create-title'), '空白文档')
+    await userEvent.click(screen.getByTestId('doc-create-submit'))
+
+    await waitFor(() => expect(posted.length).toBe(1))
+    expect(posted[0]).toMatchObject({ title: '空白文档', content: '', content_type: 'markdown' })
+  })
+
   it('Markdown 无模板时空态可跳模板页管理', async () => {
     await openCreateDialog()
     await userEvent.click(screen.getByTestId('doc-create-type-markdown'))
@@ -380,7 +433,7 @@ describe('DocumentsPage 新建入口（0250 C1 / C2）', () => {
     expect(within(empty).getByRole('button', { name: '去创建模板' })).toBeInTheDocument()
   })
 
-  it('思维导图：预填骨架，落库 content_type=markdown', async () => {
+  it('思维导图：落库 content_type=markdown，正文由弹窗在提交时生成骨架', async () => {
     const posted: Array<Record<string, unknown>> = []
     server.use(http.post('/api/v1/workspaces/:wid/documents', async ({ request }) => {
       const body = await request.json() as Record<string, unknown>
@@ -391,14 +444,13 @@ describe('DocumentsPage 新建入口（0250 C1 / C2）', () => {
     await openCreateDialog()
     await userEvent.type(screen.getByTestId('doc-create-title'), '季度规划')
     await userEvent.click(screen.getByTestId('doc-create-type-mindmap'))
-    const body = screen.getByTestId('doc-create-body') as HTMLTextAreaElement
-    expect(body.value).toContain('mindmap')
-    expect(body.value).toContain('季度规划')
 
     await userEvent.click(screen.getByTestId('doc-create-submit'))
     await waitFor(() => expect(posted.length).toBe(1))
     expect(posted[0].content_type).toBe('markdown')
     expect(String(posted[0].content)).toContain('```mermaid')
+    expect(String(posted[0].content)).toContain('mindmap')
+    expect(String(posted[0].content)).toContain('季度规划')
   })
 
   it('取消后再次打开，类别复位为白板、标题清空', async () => {

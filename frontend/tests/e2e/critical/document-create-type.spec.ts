@@ -2,10 +2,11 @@
  *
  * 覆盖 C1–C6 的用户可见面：
  * 1) 单击「新建」直接开弹窗，不再有下拉 / 「从模板新建」子菜单（0250 C1 / C2）；
- * 2) 默认类别是白板（0250），面板首格是「空白白板」，正文框不在（体裁说明在）；
- * 3) 切到 Markdown：出现「初始 Markdown 内容」框；
- * 4) 思维导图：预填 mindmap 骨架、落库 markdown；
- * 5) 取消后再开，类别复位为白板。
+ * 2) 默认类别是白板（0250），面板首格是「空白白板」；
+ * 3) 0252 起弹窗不收正文（「初始 Markdown 内容」框与「X 是独立体裁」说明都已移除）；
+ * 4) 思维导图：提交时生成 mindmap 骨架、落库 markdown；
+ * 5) 选中模板就地预览（0252 C4）；
+ * 6) 取消后再开，类别复位为白板。
  *
  * 文档建完由 afterEach 通过 API 清理，避免污染并行用例。
  */
@@ -30,7 +31,7 @@ test.describe("新建文档统一弹窗（需求 0250）", () => {
     }
   });
 
-  test("新建一次点击开弹窗 + 默认白板 + 切 Markdown 出现正文框", async ({ page }) => {
+  test("新建一次点击开弹窗 + 默认白板 + 弹窗不再收正文（0252）", async ({ page }) => {
     test.skip(ANON.includes(test.info().project.name), "anon 项目跳过");
 
     await page.goto(`/w/${wid}/documents`);
@@ -45,15 +46,19 @@ test.describe("新建文档统一弹窗（需求 0250）", () => {
     await expect(page.getByText("从模板新建", { exact: true })).toHaveCount(0);
     await expect(page.getByTestId("from-template-doc")).toHaveCount(0);
 
-    // 默认类别是白板：白板卡片选中、首格是空白白板、没有 Markdown 正文框
+    // 默认类别是白板：白板卡片选中、首格是空白白板
     await expect(page.getByTestId("doc-create-type-scene")).toHaveAttribute("aria-selected", "true");
     await expect(page.getByTestId("doc-create-blank")).toContainText("空白白板");
-    await expect(page.getByPlaceholder("初始 Markdown 内容（可选）")).toHaveCount(0);
-    await expect(page.getByText("白板是独立体裁")).toBeVisible();
 
-    // 切到 Markdown → 正文框出现
+    // 0252：弹窗不再收正文，也不再显示体裁长说明
+    await expect(page.getByTestId("doc-create-body")).toHaveCount(0);
+    await expect(page.getByPlaceholder("初始 Markdown 内容（可选）")).toHaveCount(0);
+    await expect(page.getByText(/是独立体裁/)).toHaveCount(0);
+
+    // 切到 Markdown：同样没有正文框（正文由编辑器里写）
     await page.getByTestId("doc-create-type-markdown").click();
-    await expect(page.getByPlaceholder("初始 Markdown 内容（可选）")).toBeVisible();
+    await expect(page.getByTestId("doc-create-body")).toHaveCount(0);
+    await expect(page.getByText("可双链 · 可导出")).toBeVisible();
     await page.getByTestId("doc-create-type-scene").click();
 
     // 真正建一块白板并落库为 scene 体裁
@@ -88,6 +93,8 @@ test.describe("新建文档统一弹窗（需求 0250）", () => {
     if (await firstTemplate.count()) {
       await firstTemplate.click();
       await expect(page.getByTestId("doc-create-selected-template")).toBeVisible();
+      // 0252 C4：选中模板就地预览（白板用只读 SVG）
+      await expect(page.getByTestId("doc-create-template-preview").locator("img")).toBeVisible();
       await page.getByTestId("doc-create-submit").click();
       await expect(page).toHaveURL(/\/documents\/\d+/, { timeout: 20_000 });
       createdIds.push(Number(/\/documents\/(\d+)/.exec(page.url())?.[1]));
@@ -98,7 +105,7 @@ test.describe("新建文档统一弹窗（需求 0250）", () => {
     }
   });
 
-  test("思维导图：预填 mindmap 骨架、落库 markdown、渲染出图（0241 延伸）", async ({ page }) => {
+  test("思维导图：提交时生成 mindmap 骨架、落库 markdown、渲染出图（0241 延伸 / 0252）", async ({ page }) => {
     test.skip(ANON.includes(test.info().project.name), "anon 项目跳过");
 
     await page.goto(`/w/${wid}/documents`);
@@ -109,10 +116,9 @@ test.describe("新建文档统一弹窗（需求 0250）", () => {
     await page.getByTestId("doc-create-title").fill(title);
     await page.getByTestId("doc-create-type-mindmap").click();
 
-    // 正文框仍在（思维导图就是 Markdown），且已预填 mindmap 骨架；该类没有模板库
-    const body = page.getByPlaceholder(/思维导图骨架/);
-    await expect(body).toBeVisible();
-    await expect(body).toHaveValue(/mindmap/);
+    // 0252：没有正文框，也没有模板库（骨架在提交时生成）
+    await expect(page.getByTestId("doc-create-body")).toHaveCount(0);
+    await expect(page.getByTestId("doc-create-blank")).toContainText("空白思维导图");
     await expect(page.getByTestId("doc-create-template-search")).toHaveCount(0);
 
     await page.getByTestId("doc-create-submit").click();
