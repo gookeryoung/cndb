@@ -300,3 +300,35 @@ def test_convertible_command_isolates_profile(tmp_path: Path):
     assert command[command.index("--convert-to") + 1] == "pdf"
     assert any(item.startswith("-env:UserInstallation=file://") for item in command)
     assert command[-1] == str(tmp_path / "source.pptx")
+
+
+class TestSourceSuffix:
+    """ADR 0238 D2：源文件名后缀决定 LibreOffice 用哪个导入过滤器。
+
+    PPTX 链路默认 `.pptx` 不变（ADR 0129 既有行为）；Visio 传真实后缀
+    `.vsdx` / `.vsd` —— 旧二进制与 OOXML 包混用会解析失败。
+    """
+
+    def test_default_suffix_is_pptx(self) -> None:
+        assert pdf_worker._safe_suffix("") == ".pptx"
+        assert pdf_worker._safe_suffix(None) == ".pptx"  # type: ignore[arg-type]
+
+    def test_accepts_visio_suffixes(self) -> None:
+        assert pdf_worker._safe_suffix(".vsdx") == ".vsdx"
+        assert pdf_worker._safe_suffix(".vsd") == ".vsd"
+        assert pdf_worker._safe_suffix(".VSDX") == ".vsdx"
+
+    def test_rejects_unknown_suffix_falls_back(self) -> None:
+        # 不在白名单一律回落 .pptx：调用方忘了传与传了非法值无法区分，
+        # 而默认值对既有 PPTX 链路总是正确的。
+        assert pdf_worker._safe_suffix(".exe") == ".pptx"
+        assert pdf_worker._safe_suffix("../../etc/passwd") == ".pptx"
+        assert pdf_worker._safe_suffix("vsdx") == ".pptx"
+
+    def test_convertible_command_carries_suffix(self, tmp_path: Path):
+        """后缀经 `convertible_command` 落到 soffice 的最后一个参数上。"""
+        for suffix in (".pptx", ".vsdx", ".vsd"):
+            source = tmp_path / f"source{suffix}"
+            command = pdf_worker.convertible_command("soffice", source, tmp_path / "out", tmp_path / "profile")
+            assert command[-1] == str(source)
+            assert command[-1].endswith(suffix)

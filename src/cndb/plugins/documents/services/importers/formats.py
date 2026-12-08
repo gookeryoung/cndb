@@ -23,6 +23,7 @@ from cndb.plugins.documents.models import (
     CONTENT_TYPE_PDF,
     CONTENT_TYPE_PPTX,
     CONTENT_TYPE_SCENE,
+    CONTENT_TYPE_VSDX,
     CONTENT_TYPE_WORD,
     CONTENT_TYPE_XLSX,
 )
@@ -64,6 +65,10 @@ ASSET_FORMATS: dict[str, AssetFormat] = {
         "PowerPoint",
     ),
     ".ppt": AssetFormat(CONTENT_TYPE_PPTX, "application/vnd.ms-powerpoint", "PowerPoint"),
+    # Visio 图文档（ADR 0238）：`.vsd` 与 `.vsdx` 同归 vsdx 体裁（同 `.ppt`/`.pptx` 先例）；
+    # 旧 `.vsd` 二进制格式 LibreOffice 能读但复杂形状可能降级（D7）
+    ".vsdx": AssetFormat(CONTENT_TYPE_VSDX, "application/vnd.ms-visio.drawing", "Visio"),
+    ".vsd": AssetFormat(CONTENT_TYPE_VSDX, "application/vnd.ms-visio.drawing", "Visio"),
     ".png": AssetFormat(CONTENT_TYPE_IMAGE, "image/png", "图片"),
     ".jpg": AssetFormat(CONTENT_TYPE_IMAGE, "image/jpeg", "图片"),
     ".jpeg": AssetFormat(CONTENT_TYPE_IMAGE, "image/jpeg", "图片"),

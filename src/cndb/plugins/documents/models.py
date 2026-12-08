@@ -56,6 +56,10 @@ CONTENT_TYPE_PPTX = "pptx"
 CONTENT_TYPE_MHTML = "mhtml"
 #: Word 原件存档（ADR 0087）：`.docx` 以 archive 模式导入时的渲染族
 CONTENT_TYPE_WORD = "word"
+#: Visio 图文档（ADR 0238）：`.vsdx` / `.vsd` 原样存档，正文只读。
+#: 取值用**中性格式名**而非第三方产品名（ADR 0203 D14）——LibreOffice 只是转换引擎。
+#: 查看走服务端转 PDF（复用 pdf-worker），不解析 VSDX 内部结构（D5）。
+CONTENT_TYPE_VSDX = "vsdx"
 #: 原件族集合：这些文档不参与 Markdown 写路径
 ASSET_CONTENT_TYPES = (
     CONTENT_TYPE_PDF,
@@ -64,6 +68,7 @@ ASSET_CONTENT_TYPES = (
     CONTENT_TYPE_PPTX,
     CONTENT_TYPE_MHTML,
     CONTENT_TYPE_WORD,
+    CONTENT_TYPE_VSDX,
 )
 
 CHANGE_TYPE_MANUAL = "manual"
@@ -556,6 +561,7 @@ __all__ = [
     "CONTENT_TYPE_PDF",
     "CONTENT_TYPE_PPTX",
     "CONTENT_TYPE_SCENE",
+    "CONTENT_TYPE_VSDX",
     "CONTENT_TYPE_WORD",
     "CONTENT_TYPE_XLSX",
     "DCR_PRIORITIES",

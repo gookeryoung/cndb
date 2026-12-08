@@ -14,7 +14,12 @@ from sqlalchemy.orm import Session
 
 from cndb.core.config import settings
 from cndb.plugins.accounts.models import User
-from cndb.plugins.documents.models import CONTENT_TYPE_MARKDOWN, CONTENT_TYPE_PPTX, Document
+from cndb.plugins.documents.models import (
+    CONTENT_TYPE_MARKDOWN,
+    CONTENT_TYPE_PPTX,
+    CONTENT_TYPE_VSDX,
+    Document,
+)
 from cndb.plugins.documents.services.preview import pdf_converter, pptx_pdf
 from cndb.plugins.workspaces.models import Workspace, WorkspaceMember, WorkspaceRole
 
@@ -188,7 +193,7 @@ class TestExecuteJob:
     def test_success_writes_atomic_pdf(self, db, monkeypatch):
         workspace, user = _workspace(db)
         doc = _doc(db, workspace, user)
-        monkeypatch.setattr(pdf_converter, "convert_pptx_to_pdf", lambda data: PDF_BYTES)
+        monkeypatch.setattr(pdf_converter, "convert_pptx_to_pdf", lambda data, suffix=".pptx": PDF_BYTES)
 
         pptx_pdf.execute_job(db, workspace.id, doc.id, doc.asset_file_key or "")
 
@@ -202,7 +207,7 @@ class TestExecuteJob:
         doc = _doc(db, workspace, user)
         attempts: list[int] = []
 
-        def _convert(data: bytes) -> bytes:
+        def _convert(data: bytes, suffix: str = ".pptx") -> bytes:
             attempts.append(1)
             if len(attempts) == 1:
                 raise pdf_converter.PdfConversionError("超时", retryable=True)
@@ -222,7 +227,7 @@ class TestExecuteJob:
         doc = _doc(db, workspace, user)
         attempts: list[int] = []
 
-        def _convert(data: bytes) -> bytes:
+        def _convert(data: bytes, suffix: str = ".pptx") -> bytes:
             attempts.append(1)
             raise pdf_converter.PdfConversionError("非 PDF", retryable=False)
 
@@ -240,7 +245,7 @@ class TestExecuteJob:
         monkeypatch.setattr(
             pdf_converter,
             "convert_pptx_to_pdf",
-            lambda data: attempts.append(1) or PDF_BYTES,
+            lambda data, suffix=".pptx": attempts.append(1) or PDF_BYTES,
         )
 
         pptx_pdf.execute_job(db, workspace.id, doc.id, "other-key.pptx")
@@ -459,3 +464,61 @@ class TestSweeperAndCache:
 
         assert not thread.is_alive()
         assert pptx_pdf._sweeper.thread is None
+
+
+class TestVisioConversion:
+    """ADR 0238 D2 / D3：Visio 与 PPTX 共用转换容器与状态机，后缀按体裁下发."""
+
+    def test_vsdx_is_convertible(self, db, monkeypatch):
+        workspace, user = _workspace(db)
+        doc = _doc(
+            db,
+            workspace,
+            user,
+            key="drawing.vsdx",
+            content_type=CONTENT_TYPE_VSDX,
+            mime="application/vnd.ms-visio.drawing",
+        )
+        seen: list[str] = []
+
+        def _convert(data: bytes, suffix: str = ".pptx") -> bytes:
+            seen.append(suffix)
+            return PDF_BYTES
+
+        monkeypatch.setattr(pdf_converter, "convert_pptx_to_pdf", _convert)
+
+        pptx_pdf.execute_job(db, workspace.id, doc.id, doc.asset_file_key or "")
+
+        # 后缀来自 asset_file_key，不是体裁默认值 —— .vsd / .vsdx 靠后缀区分
+        assert seen == [".vsdx"]
+        assert pptx_pdf._current_state(doc.id).status == pptx_pdf.STATUS_READY
+
+    def test_vsd_legacy_suffix_preserved(self, db, monkeypatch):
+        """旧二进制 .vsd 必须原样传给 worker，不能归一成 .vsdx（D7）."""
+        workspace, user = _workspace(db)
+        doc = _doc(
+            db,
+            workspace,
+            user,
+            key="legacy.vsd",
+            content_type=CONTENT_TYPE_VSDX,
+            mime="application/vnd.ms-visio.drawing",
+        )
+        seen: list[str] = []
+
+        def _convert(data: bytes, suffix: str = ".pptx") -> bytes:
+            seen.append(suffix)
+            return PDF_BYTES
+
+        monkeypatch.setattr(pdf_converter, "convert_pptx_to_pdf", _convert)
+
+        pptx_pdf.execute_job(db, workspace.id, doc.id, doc.asset_file_key or "")
+
+        assert seen == [".vsd"]
+
+    def test_source_suffix_for_helper(self):
+        # 体裁默认值兜底；真实后缀优先
+        assert pptx_pdf.source_suffix_for(CONTENT_TYPE_VSDX) == ".vsdx"
+        assert pptx_pdf.source_suffix_for(CONTENT_TYPE_VSDX, ".vsd") == ".vsd"
+        assert pptx_pdf.source_suffix_for(CONTENT_TYPE_PPTX) == ".pptx"
+        assert pptx_pdf.source_suffix_for("markdown") == ".pptx"

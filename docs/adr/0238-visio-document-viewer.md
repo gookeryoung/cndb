@@ -1,6 +1,6 @@
 # ADR 0238: Visio 图文档（VSDX）查看与多页放映
 
-Status: Proposed（等人工评审，2026-12-08）
+Status: Accepted（人工评审通过，2026-12-08）
 Date: 2026-12-08
 Related: `src/cndb/plugins/documents/models.py`、`src/cndb/plugins/documents/kinds.py`、`src/cndb/plugins/documents/services/importers/formats.py`、`src/cndb/plugins/documents/services/preview/pdf_worker.py`、`src/cndb/plugins/documents/services/preview/pdf_converter.py`、`src/cndb/plugins/documents/services/preview/office.py`、`deploy/Dockerfile.pdf-worker`、`frontend/src/pages/documents/DocumentEditorPage.tsx`、`frontend/src/pages/documents/pptxPdf.ts`、`frontend/src/pages/documents/PptxSlideshow.tsx`、`frontend/src/pages/documents/PptxSlideshow.test.tsx`
 新增（本期拟创建）：`frontend/src/pages/documents/Slideshow.tsx`、`frontend/src/pages/documents/Slideshow.css`、`frontend/src/pages/documents/Slideshow.test.tsx`
@@ -145,14 +145,14 @@ VSDX → PDF 由 LibreOffice 按 Visio 页序输出；前端只需按 PDF 页数
 
 | 期 | 状态 | 代码落点 | 测试 | 提交 |
 |---|---|---|---|---|
-| P0 | 未开始 | `src/cndb/plugins/documents/models.py`、`src/cndb/plugins/documents/services/importers/formats.py`、`src/cndb/plugins/documents/services/preview/pdf_worker.py` | `tests/test_documents_kind_matrix.py`、`tests/test_documents_import_formats.py`、`tests/test_pptx_pdf_worker.py` | — |
+| P0 | 已落地 | `src/cndb/plugins/documents/models.py`、`src/cndb/plugins/documents/services/importers/formats.py`、`src/cndb/plugins/documents/services/preview/pdf_worker.py` | `tests/test_documents_kind_matrix.py`、`tests/test_documents_import_formats_registry.py`、`tests/test_pptx_pdf_worker.py` | 待提交 |
 | P1 | 未开始 | `frontend/src/pages/documents/DocumentEditorPage.tsx`、`frontend/src/pages/documents/pptxPdf.ts` | VSDX 七态渲染单测 | — |
 | P2 | 未开始 | `frontend/src/pages/documents/Slideshow.tsx`、`frontend/src/pages/documents/PptxSlideshow.tsx` | `frontend/src/pages/documents/Slideshow.test.tsx`、`frontend/tests/e2e/critical/document-visio.spec.ts` | — |
 
 ## 交接
 
-- 当前阶段：**未开工**（P0 / P1 / P2 均未开始）
-- 下一步：等人工评审将 `Status` 改为 `Accepted` 后方可写码（H5）；建议先上 P0+P1（能看），P2（放映重构）单独一期
+- 当前阶段：**进行中**（ADR 已 Accepted，按 P0 → P1 → P2 落地）
+- 下一步：P0 后端体裁 + 导入白名单 + pdf-worker 后缀支持 → P1 前端分派 → P2 抽 Slideshow（评审确认：D4 接受重构、D7 支持 .vsd、P0+P1 先上线）
 - 已知坑：
   ① **`kind_of()` 不得新增分支** —— 把 `vsdx` 加进 `ASSET_CONTENT_TYPES` 就会自动归 `asset`，这是 ADR 0203 I1 的设计意图；写裸 `content_type == "vsdx"` 会让新体裁被文本管线误伤
   ② **pdf_worker 的源文件名不能写死** —— LibreOffice 靠后缀识别格式，写死 `source.pptx` 会让 VSDX 被当 PPTX 解析后报 422
@@ -160,7 +160,7 @@ VSDX → PDF 由 LibreOffice 按 Visio 页序输出；前端只需按 PDF 页数
   ④ **标记笔是 PPTX 专属** —— PDF / VSDX 不启用，抽组件时用插槽而非开关，避免“三个体裁都渲染一个用不上的 canvas”
   ⑤ **`.vsd` 旧格式保真度有限** —— LibreOffice 能读但复杂形状可能降级，导入提示与帮助文档必须写明，不能静默降级
   ⑥ **页序只认 PDF** —— 不读 `pages/pages.xml`；两套页序来源必然分家（D5）
-- 评审要点：
-  1. D4 抽 `Slideshow` 会动已上线的 `PptxSlideshow`，是否接受这次重构？（不接受则退化为「VSDX 单写一套翻页」）
-  2. D7 `.vsd` 旧格式支持但保真度有限，是否接受？
-  3. 是否需要 P0 先单独上线（只做“能看”），P2 的放映后置？
+- 评审结论（2026-12-08 人工确认）：
+  1. D4 抽 `Slideshow` 重构**接受** —— 三方共用一套翻页逻辑，PDF 顺带获得放映能力
+  2. D7 `.vsd` **支持**，按 D7 写明保真度风险
+  3. 分期：**P0 + P1 先上线**（能看），**P2 放映重构单独一期**

@@ -39,8 +39,11 @@ def is_configured() -> bool:
     return bool((settings.PPTX_PDF_CONVERTER_URL or "").strip())
 
 
-def convert_pptx_to_pdf(data: bytes) -> bytes:
-    """把 PPTX 字节发送给 pdf-worker，返回校验过的 PDF 字节.
+def convert_pptx_to_pdf(data: bytes, suffix: str = ".pptx") -> bytes:
+    """把原件字节发送给 pdf-worker，返回校验过的 PDF 字节.
+
+    ``suffix`` 决定 worker 侧临时文件扩展名（LibreOffice 靠后缀识别格式）。
+    默认 ``.pptx`` 保持既有调用方行为；Visio 传 ``.vsdx`` / ``.vsd``（ADR 0238 D2）。
 
     Raises:
         PdfConverterDisabledError: 未配置转换器地址。
@@ -53,6 +56,7 @@ def convert_pptx_to_pdf(data: bytes) -> bytes:
     headers = {
         "Content-Type": "application/octet-stream",
         "Accept": "application/pdf",
+        "X-Source-Suffix": suffix or ".pptx",
     }
     token = (settings.PPTX_PDF_CONVERTER_TOKEN or "").strip()
     if token:

@@ -25,6 +25,7 @@ from cndb.plugins.documents.models import (
     CONTENT_TYPE_FOLDER,
     CONTENT_TYPE_MARKDOWN,
     CONTENT_TYPE_SCENE,
+    CONTENT_TYPE_VSDX,
 )
 from cndb.plugins.documents.services import content as content_service
 from cndb.plugins.documents.services.content import fts
@@ -100,7 +101,16 @@ class TestNoCapabilityLoss:
     """C16：既有取值与集合逐条不变."""
 
     def test_asset_types_unchanged(self) -> None:
-        assert ASSET_CONTENT_TYPES == ("pdf", "image", "xlsx", "pptx", "mhtml", "word")
+        # ADR 0238 D1 新增 vsdx（Visio 图文档）；既有六项取值与顺序不变。
+        assert ASSET_CONTENT_TYPES == ("pdf", "image", "xlsx", "pptx", "mhtml", "word", "vsdx")
+
+    def test_vsdx_is_asset(self) -> None:
+        # ADR 0238 C1 / C8：vsdx 进 ASSET_CONTENT_TYPES 后自动归 asset，
+        # 不进文本管线（双链 / 图谱 / 全文索引）—— 零 kind 分支改动是 I1 的设计意图。
+        assert CONTENT_TYPE_VSDX in ASSET_CONTENT_TYPES
+        assert kinds.kind_of(CONTENT_TYPE_VSDX) == kinds.KIND_ASSET
+        assert kinds.is_text_writable(CONTENT_TYPE_VSDX) is False
+        assert CONTENT_TYPE_VSDX not in kinds.excluded_types()
 
     def test_scene_is_not_asset(self) -> None:
         assert CONTENT_TYPE_SCENE not in ASSET_CONTENT_TYPES

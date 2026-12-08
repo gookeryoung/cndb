@@ -102,6 +102,22 @@ class ConversionError(Exception):
         self.detail = detail
 
 
+#: 允许的输入扩展名白名单（ADR 0238 D2）。
+#: LibreOffice 靠后缀识别格式，后缀来自请求方，必须白名单校验：
+#: 自由字符串会变成路径片段（``source/../../x``），容器内虽隔离但没必要留这个面。
+ALLOWED_SUFFIXES = (".pptx", ".ppt", ".vsdx", ".vsd")
+
+
+def _safe_suffix(suffix: str) -> str:
+    """归一化并校验输入后缀，不在白名单则回落 ``.pptx``.
+
+    回落而非报错：转换器无法区分「调用方忘了传」与「传了非法值」，
+    而默认值对既有 PPTX 链路总是正确的（ADR 0129 的既有行为）。
+    """
+    candidate = (suffix or "").strip().lower()
+    return candidate if candidate in ALLOWED_SUFFIXES else ".pptx"
+
+
 def convertible_command(soffice_bin: str, source: Path, outdir: Path, profile: Path) -> list[str]:
     """组装 LibreOffice 转换命令（独立 profile + 无界面 + 不恢复文档）."""
     return [
@@ -146,8 +162,12 @@ def _prepare_profile(profile: Path) -> None:
     (user / "registrymodifications.xcu").write_text(_PROFILE_REGISTRY, encoding="utf-8")
 
 
-def convert_bytes(data: bytes, config: WorkerConfig) -> bytes:
-    """把一份 PPTX 字节转换成 PDF 字节.
+def convert_bytes(data: bytes, config: WorkerConfig, suffix: str = ".pptx") -> bytes:
+    """把一份原件字节转换成 PDF 字节.
+
+    ``suffix`` 决定临时文件扩展名 —— LibreOffice 靠**后缀**识别输入格式，
+    文件名本身无所谓。默认 ``.pptx`` 保持既有调用方行为不变（ADR 0129）；
+    Visio 传 ``.vsdx`` / ``.vsd``（ADR 0238 D2）。
 
     临时目录内含原件、输出目录与独立用户 profile，函数返回前整体删除。
 
@@ -156,7 +176,7 @@ def convert_bytes(data: bytes, config: WorkerConfig) -> bytes:
     """
     workdir = Path(tempfile.mkdtemp(prefix="pptx-pdf-"))
     try:
-        source = workdir / "source.pptx"
+        source = workdir / f"source{_safe_suffix(suffix)}"
         source.write_bytes(data)
         outdir = workdir / "out"
         outdir.mkdir()
@@ -250,7 +270,9 @@ class PdfWorkerHandler(BaseHTTPRequestHandler):
             data = self._read_body(length)
             if data is None:
                 return
-            pdf = convert_bytes(data, self.config)
+            # ADR 0238 D2：后缀由请求头传入（X-Source-Suffix），缺省按 .pptx 处理
+            suffix = self.headers.get("X-Source-Suffix") or ".pptx"
+            pdf = convert_bytes(data, self.config, suffix)
         except ConversionError as exc:
             logger.warning(
                 "pdf_worker result=failed status=%s bytes_in=%s duration_ms=%s detail=%s",

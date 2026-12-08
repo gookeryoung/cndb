@@ -28,12 +28,33 @@ from sqlalchemy.orm import Session
 from cndb.core.config import settings
 from cndb.core.database import SessionLocal
 from cndb.core.errors import BadRequestError
-from cndb.plugins.documents.models import CONTENT_TYPE_PPTX, Document
+from cndb.plugins.documents.models import CONTENT_TYPE_PPTX, CONTENT_TYPE_VSDX, Document
 from cndb.plugins.files.services import resolve_workspace_file
 
 from . import pdf_converter
 
 logger = logging.getLogger(__name__)
+
+#: 可转 PDF 的体裁（ADR 0238 D2）：PPTX 与 Visio 共用同一转换容器与状态机。
+#: 新增可转体裁只改这里 —— 散落的 `content_type != CONTENT_TYPE_PPTX` 分支会让
+#: 新体裁静默落到 unsupported（表现是「能上传、永远转不出来」）。
+PDF_CONVERTIBLE_CONTENT_TYPES: tuple[str, ...] = (CONTENT_TYPE_PPTX, CONTENT_TYPE_VSDX)
+
+#: 扩展名 → worker 侧临时文件名后缀（LibreOffice 靠后缀识别格式）。
+#: 不在表里的按体裁默认，保证既有 PPTX 链路行为不变。
+_SOURCE_SUFFIX: dict[str, str] = {CONTENT_TYPE_PPTX: ".pptx", CONTENT_TYPE_VSDX: ".vsdx"}
+
+
+def source_suffix_for(content_type: str | None, asset_suffix: str | None = None) -> str:
+    """决定传给 pdf-worker 的源文件后缀（ADR 0238 D2）.
+
+    Visio 有 ``.vsd`` / ``.vsdx`` 两种扩展名（同归 vsdx 体裁），worker 侧都要
+    按真实后缀命名 —— 旧二进制格式与 OOXML 包靠后缀区分，混用会解析失败。
+    """
+    if content_type == CONTENT_TYPE_VSDX and asset_suffix in (".vsd", ".vsdx"):
+        return asset_suffix
+    return _SOURCE_SUFFIX.get(content_type or "", ".pptx")
+
 
 #: 缓存版本：LibreOffice 大版本或转换参数变化时递增，旧目录由补扫按 TTL 清理
 CONVERTER_CACHE_VERSION = "lo-1"
@@ -223,7 +244,11 @@ def _submit(
         doc = session.get(Document, doc_id)
         if doc is None or doc.workspace_id != workspace_id or doc.is_folder:
             return PdfJobState(STATUS_FAILED, "pdf_conversion_failed")
-        if doc.content_type != CONTENT_TYPE_PPTX or doc.asset_mime == LEGACY_PPT_MIME or not doc.asset_file_key:
+        if (
+            doc.content_type not in PDF_CONVERTIBLE_CONTENT_TYPES
+            or doc.asset_mime == LEGACY_PPT_MIME
+            or not doc.asset_file_key
+        ):
             return PdfJobState(STATUS_UNSUPPORTED, "pdf_preview_unsupported")
         try:
             source = resolve_workspace_file(workspace_id, doc.asset_file_key)
@@ -280,7 +305,7 @@ def execute_job(db: Session, workspace_id: int, doc_id: int, asset_file_key: str
     if (
         doc is None
         or doc.workspace_id != workspace_id
-        or doc.content_type != CONTENT_TYPE_PPTX
+        or doc.content_type not in PDF_CONVERTIBLE_CONTENT_TYPES
         or doc.asset_file_key != asset_file_key
     ):
         _set_state(doc_id, PdfJobState(STATUS_FAILED, "pdf_conversion_failed"))
@@ -293,7 +318,11 @@ def execute_job(db: Session, workspace_id: int, doc_id: int, asset_file_key: str
         try:
             source = resolve_workspace_file(workspace_id, asset_file_key)
             data = source.read_bytes()
-            pdf_bytes = pdf_converter.convert_pptx_to_pdf(data)
+            # ADR 0238 D2：后缀随请求下发 —— Visio 的 .vsd / .vsdx 靠后缀区分，
+            # 混用会让 LibreOffice 用错导入过滤器。asset_file_key 保留原扩展名。
+            pdf_bytes = pdf_converter.convert_pptx_to_pdf(
+                data, source_suffix_for(doc.content_type, Path(asset_file_key).suffix.lower())
+            )
             _atomic_write(derived_pdf_path(workspace_id, asset_file_key), pdf_bytes)
         except (pdf_converter.PdfConversionError, pdf_converter.PdfConverterDisabledError) as exc:
             retryable = getattr(exc, "retryable", False)
