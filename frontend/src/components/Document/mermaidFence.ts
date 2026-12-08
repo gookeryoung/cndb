@@ -5,14 +5,17 @@
  *
  * 为什么要有白名单：Mermaid 支持二十多种图类型，但其中一部分（cynefin、architecture、
  * sankey…）依赖体量很大的可选包，且语义与「文档内轻量图」的定位不符。ADR 0212
- * 边界 4 只承诺 flowchart / sequence / class / state / er / gantt / journey 七类；
- * 其余类型给可读占位，**不动态执行任意 JS**。
+ * 边界 4 只承诺 flowchart / sequence / class / state / er / gantt / journey 七类，
+ * 需求 0241 追加思维导图（mindmap，8 类）；其余类型给可读占位，**不动态执行任意 JS**。
+ *
+ * mindmap 的引擎定义块（`mermaid.core/mindmap-definition-*.mjs`）实测 42.5 KiB 原始 /
+ * 10.3 KiB gzip，随 Mermaid 主包懒加载，不新增依赖、不进首屏。
  */
 
 /** Mermaid 的围栏语言标识（大小写不敏感；`mmd` 是 Mermaid 官方 CLI 的扩展名） */
 const MERMAID_LANGUAGES = /^(mermaid|mmd)$/i
 
-/** ADR 0212 边界 4 承诺支持的图类型 → 中文名 */
+/** ADR 0212 边界 4 承诺支持的图类型 → 中文名（需求 0241 追加 思维导图） */
 const SUPPORTED_DIAGRAM_TYPES: Record<string, string> = {
   flowchart: '流程图',
   sequence: '时序图',
@@ -21,6 +24,7 @@ const SUPPORTED_DIAGRAM_TYPES: Record<string, string> = {
   er: 'ER 图',
   gantt: '甘特图',
   journey: '用户旅程图',
+  mindmap: '思维导图',
 }
 
 /** 图类型首行关键字 → 规范类型（Mermaid 里 `graph` 是 `flowchart` 的旧写法，
@@ -82,7 +86,8 @@ export function supportedDiagramTypes(): string[] {
 export function unsupportedDiagramText(code: string): string {
   const keyword = diagramKeyword(code)
   const head = keyword ? `暂不支持 ${keyword} 图` : '未识别出图类型'
-  return `${head}：文档内轻量图只渲染 ${supportedDiagramTypes().join(' / ')} 七类，其余类型保留源码、不执行渲染。`
+  const count = Object.keys(SUPPORTED_DIAGRAM_TYPES).length
+  return `${head}：文档内轻量图只渲染 ${supportedDiagramTypes().join(' / ')} 共 ${count} 类，其余类型保留源码、不执行渲染。`
 }
 
 /** 首个非空、非注释行（Mermaid 允许在类型行前写 `%%` 注释与 `---` front-matter） */

@@ -24,7 +24,7 @@ describe('Mermaid 围栏识别', () => {
 })
 
 describe('图类型识别', () => {
-  it('识别七类白名单图型与它们的别名写法', () => {
+  it('识别八类白名单图型与它们的别名写法', () => {
     const cases: Array<[string, string]> = [
       ['flowchart TD\n  A --> B', 'flowchart'],
       ['graph LR\n  A --> B', 'flowchart'],
@@ -34,6 +34,8 @@ describe('图类型识别', () => {
       ['erDiagram\n  A ||--o{ B : has', 'er'],
       ['gantt\n  title 排期', 'gantt'],
       ['journey\n  title 旅程', 'journey'],
+      // 需求 0241 延伸：思维导图入白名单
+      ['mindmap\n  root((需求))\n    分支', 'mindmap'],
     ]
     for (const [code, expected] of cases) {
       expect(detectDiagramType(code), code).toBe(expected)
@@ -47,17 +49,24 @@ describe('图类型识别', () => {
 
   it('白名单外与无法识别的类型不算支持', () => {
     expect(isSupportedDiagramType('pie\n  "a": 1')).toBe(false)
-    expect(isSupportedDiagramType('mindmap\n  root')).toBe(false)
+    expect(isSupportedDiagramType('sankey-beta\n  A,B,1')).toBe(false)
     expect(isSupportedDiagramType('')).toBe(false)
     expect(detectDiagramType('pie title x')).toBeNull()
+  })
+
+  it('思维导图有中文名且可渲染（需求 0241 延伸）', () => {
+    expect(diagramTypeLabel('mindmap\n  root((x))\n    a')).toBe('思维导图')
+    expect(isSupportedDiagramType('mindmap\n  root((x))')).toBe(true)
+    // 前导注释/空行同样能识别
+    expect(detectDiagramType('\n%% 脑图\nmindmap\n  root')).toBe('mindmap')
   })
 
   it('中文名与占位文案可读', () => {
     expect(diagramTypeLabel('erDiagram\n A ||--o{ B : has')).toBe('ER 图')
     expect(diagramTypeLabel('pie\n "a": 1')).toBeNull()
-    expect(supportedDiagramTypes()).toHaveLength(7)
+    expect(supportedDiagramTypes()).toHaveLength(8)
     expect(unsupportedDiagramText('pie\n "a": 1')).toContain('暂不支持 pie 图')
-    expect(unsupportedDiagramText('pie\n "a": 1')).toContain('七类')
+    expect(unsupportedDiagramText('pie\n "a": 1')).toContain('共 8 类')
     expect(unsupportedDiagramText('')).toContain('未识别出图类型')
   })
 })

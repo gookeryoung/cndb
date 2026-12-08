@@ -71,6 +71,43 @@ test.describe("新建文档体裁选择（需求 0241）", () => {
     expect((res.body as { content_type: string }).content_type).toBe("scene");
   });
 
+  test("思维导图：预填 mindmap 骨架、落库 markdown、渲染出图（需求 0241 延伸）", async ({ page }) => {
+    test.skip(ANON.includes(test.info().project.name), "anon 项目跳过");
+
+    await page.goto(`/w/${wid}/documents`);
+    await page.getByTestId("doc-create-menu").click();
+    await page.getByTestId("doc-create-menu-doc").click();
+    await expect(page.getByTestId("doc-create-modal")).toBeVisible({ timeout: 10_000 });
+
+    const title = `e2e脑图-${uniq}`;
+    await page.getByTestId("doc-create-title").fill(title);
+    await page.getByTestId("doc-create-type-mindmap").click();
+
+    // 正文框仍在（思维导图就是 Markdown），且已预填 mindmap 骨架
+    const body = page.getByPlaceholder(/思维导图骨架/);
+    await expect(body).toBeVisible();
+    await expect(body).toHaveValue(/mindmap/);
+
+    await page.getByRole("button", { name: /确\s*定|OK/ }).click();
+    await expect(page).toHaveURL(/\/documents\/\d+/, { timeout: 20_000 });
+    const docId = Number(/\/documents\/(\d+)/.exec(page.url())?.[1]);
+    createdIds.push(docId);
+
+    // 不是独立体裁：落库 content_type 是 markdown，正文含 mindmap 围栏
+    const token = await getAdminToken(page.request);
+    const res = await apiCall(page.request, token, "get", `/workspaces/${wid}/documents/${docId}/content`);
+    expect(res.status).toBe(200);
+    const payload = res.body as { content_type: string; content: string };
+    expect(payload.content_type).toBe("markdown");
+    expect(payload.content).toContain("mindmap");
+
+    // 只读预览里 Mermaid 应把 mindmap 渲染成 SVG，并标出「思维导图」（不是显示源码块）
+    const block = page.getByTestId("cn-mermaid-block");
+    await expect(block).toBeVisible({ timeout: 30_000 });
+    await expect(block.getByTestId("cn-mermaid-badge")).toContainText("思维导图");
+    await expect(block.locator("svg").first()).toBeVisible({ timeout: 30_000 });
+  });
+
   test("取消后再打开，体裁复位为 Markdown（C2）", async ({ page }) => {
     test.skip(ANON.includes(test.info().project.name), "anon 项目跳过");
 

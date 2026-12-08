@@ -1,4 +1,4 @@
-# 需求卡片：新建文档在弹窗内选择文档类别（默认 Markdown）
+# 需求卡片：新建文档在弹窗内选择文档类别（默认 Markdown）+ 思维导图类别
 
 > 需求原文与约束编号 C1..Cn 的唯一副本在本卡片，ADR 只引用不复制（H26）。
 
@@ -14,6 +14,12 @@
 
 （评审确认：**按建议**，即方案 A —— 菜单收敛 + 树弹窗同步 + 非 Markdown 隐藏正文框。）
 
+**后续追加（2026-12-08 同日，同一轮）：**
+
+> 针对思维导图类别文档有无可行方案
+
+（评审确认：**按建议**，即方案 A —— Mermaid `mindmap` 白名单 + 弹窗第 4 张卡片，**不新增文档体裁**。）
+
 ## 可实施约束（C1..Cn）
 
 | # | 需求片段（引用） | 可实施约束 | 涉及模块 | 验收方式 |
@@ -27,7 +33,10 @@
 | C7 | （审计与既有入口） | 「从模板新建」三个子项（文档 / 白板 / 流程图）保持不变：仍按其各自体裁建文档，不经过本弹窗的类别选择 | `DocumentsPage.tsx` | 前端既有 `DocumentsPageContentTemplate.test.tsx` 等全绿 |
 | C8 | （无障碍与测试定位） | 类别选择器有稳定 `data-testid`（`doc-create-type`）与 `aria-label`；键盘可达（Radio 组 Tab / 方向键） | 两处弹窗 | 前端单测 + 既有 e2e 断言可定位 |
 | C9 | （既有 e2e 跟随） | `document-scene-whiteboard.spec.ts` / `document-bpmn-diagram.spec.ts` 中通过**菜单**新建白板 / 流程图的路径改为「新建 → 弹窗选类别」；直接调 API 的用例零改动 | `frontend/tests/e2e/critical/` | `make e2e-affected`（CI 全量） |
-| C10 | （帮助文案） | 帮助教程「文档」一节补一句：新建文档时可在弹窗内选 Markdown / 白板 / 流程图，默认 Markdown | `pages/help/content/tutorials/documents.tsx` | 前端帮助用例全绿 + `bundle:budget` 不超限 |
+| C10 | （帮助文案） | 帮助教程「文档」一节补一句：新建文档时可在弹窗内选 Markdown / 白板 / 流程图 / 思维导图，默认 Markdown | `pages/help/content/tutorials/documents.tsx` | 前端帮助用例全绿 + `bundle:budget` 不超限 |
+| C11 | 「思维导图类别」 | 弹窗类别选择器增第 4 项「思维导图」；建出的文档 **`content_type=markdown`**（不新增体裁），正文为 Markdown + ```` ```mermaid mindmap ```` 骨架，标题进根节点 | `docCreateTypes.ts`、`docMindmap.ts`、`DocumentsPage.tsx`、`DocumentTree.tsx` | 前端单测：落库 markdown 且正文含 mindmap 围栏 |
+| C12 | 「有无可行方案」的结论落地 | `mermaidFence.ts` 白名单增 `mindmap`（第 8 类），复用既有 `MermaidBlock` 懒渲染；**零新增依赖、零后端改动**（mindmap 定义块 42.5 KiB 原始 / 10.3 KiB gzip，随 Mermaid 主包同 chunk） | `components/Document/mermaidFence.ts` | `mermaidFence.test.ts` 8 类断言 + `MermaidBlock` 用例 |
+| C13 | （已知代价，明确接受） | 思维导图**无拖拽编辑**：改缩进即改结构；不做独立体裁、不引第三方脑图引擎。真需要拖拽时另立 ADR 评估自研树编辑器 | — | 需求方确认 |
 
 ## 现状影响面（已核实）
 
@@ -50,6 +59,8 @@
 - [x] **树弹窗是否也允许建白板 / 流程图？** 允许（C4），否则「新建框在两处行为不同」，用户右键建白板时无处可去。
 - [x] **升 S2 吗？** 不升。无数据 / 迁移 / 权限 / 对外契约变化，后端零改动（C6），属 S1。
 - [x] **要不要新增 H 条目？** 不新增：体裁白名单口径不变（ADR 0203 I2 原文有效）。
+- [x] **思维导图为什么不新增体裁？** 它的产物本来就是层级列表，Markdown 缩进 + `mindmap` 围栏同时满足可渲染、可 diff、可检索、可导出 md/docx/pdf；独立体裁要配新引擎 + 新导出门禁 + 备份往返 + e2e（按白板先例 4 期），收益不抵成本。代价（无拖拽）已记入 C13。
+- [x] **Mermaid 的 mindmap 会不会撑大体积？** 实测 `mermaid.core/mindmap-definition-*.mjs` 为 42.5 KiB 原始 / 10.3 KiB gzip，且 Mermaid 本来就是文档 chunk 内的懒加载依赖，不新增依赖、不进首屏；`bundle:budget` 实测未超限。
 
 ## 方案（S1 并入，无 ADR）
 

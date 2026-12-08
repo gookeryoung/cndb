@@ -36,6 +36,8 @@ import SearchInput from '@/components/SearchInput'
 import { formatMeta } from '@/components/Document/docFormat'
 import { createEmptyScene } from './scene/sceneValidate'
 import { createEmptyBpmn } from './bpmn/bpmnDocument'
+import { createMindmapDoc } from './docMindmap'
+import { contentTypeForCreate } from './docCreateTypes'
 import {
   DOC_SORT_OPTIONS,
   describeSort,
@@ -283,15 +285,25 @@ export default function DocumentTree({ onNavigate }: { onNavigate?: () => void }
             ? createEmptyScene()
             : vars.contentType === 'bpmn'
               ? createEmptyBpmn(vars.title)
-              : '',
+              : // markdown 与思维导图共用：思维导图正文就是带 mindmap 围栏的 Markdown
+                vars.contentType === 'mindmap'
+                ? createMindmapDoc(vars.title)
+                : '',
         is_folder: vars.isFolder,
-        // 体裁白名单与后端 kinds.WRITABLE_CONTENT_TYPES 对齐（ADR 0203 I2）
-        content_type: vars.isFolder ? 'markdown' : vars.contentType,
+        // 体裁白名单与后端 kinds.WRITABLE_CONTENT_TYPES 对齐（ADR 0203 I2）；
+        // 思维导图落库为 markdown（不是独立体裁）
+        content_type: vars.isFolder ? 'markdown' : contentTypeForCreate(vars.contentType),
         parent_id: vars.parentId,
       }),
     onSuccess: doc => {
       message.success(
-        doc.is_folder ? '文件夹已创建' : doc.content_type === 'scene' ? '白板已创建' : doc.content_type === 'bpmn' ? '流程图已创建' : '文档已创建',
+        doc.is_folder
+          ? '文件夹已创建'
+          : doc.content_type === 'scene'
+            ? '白板已创建'
+            : doc.content_type === 'bpmn'
+              ? '流程图已创建'
+              : '文档已创建',
       )
       setDialog(null)
       setInputValue('')

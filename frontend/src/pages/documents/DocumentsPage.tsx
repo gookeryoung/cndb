@@ -38,7 +38,13 @@ import MoveDocumentModal, { moveSummary } from './MoveDocumentModal'
 import { createEmptyScene } from './scene/sceneValidate'
 import { createEmptyBpmn } from './bpmn/bpmnDocument'
 import DocCreateTypePicker from './DocCreateTypePicker'
-import { DEFAULT_DOC_CREATE_TYPE, hasMarkdownBody, type DocCreateType } from './docCreateTypes'
+import {
+  DEFAULT_DOC_CREATE_TYPE,
+  contentTypeForCreate,
+  hasMarkdownBody,
+  type DocCreateType,
+} from './docCreateTypes'
+import { createMindmapDoc } from './docMindmap'
 import {
   ApartmentOutlined,
   AppstoreOutlined,
@@ -347,21 +353,24 @@ export default function DocumentsPage() {
               ? createEmptyScene()
               : createType === 'bpmn'
                 ? createEmptyBpmn(newTitle.trim())
-                : newContent,
+                : // markdown 与思维导图都走这里：思维导图的正文就是带 mindmap 围栏的 Markdown
+                  newContent || (createType === 'mindmap' ? createMindmapDoc(newTitle.trim()) : ''),
         // 从模板新建一定是文档（模板不给文件夹用）
         is_folder: override ? false : createIsFolder,
         parent_id: parentId,
         // 内容模板的排版模板绑定随「从模板新建」写入文档（ADR 0177 C6）
         export_template_ref: override?.export_template_ref ?? null,
         // 体裁白名单与后端 kinds.WRITABLE_CONTENT_TYPES 对齐（ADR 0203 I2）
-        content_type: override ? 'markdown' : createIsFolder ? 'markdown' : createType,
+        content_type: override ? 'markdown' : createIsFolder ? 'markdown' : contentTypeForCreate(createType),
       }),
     onSuccess: (doc, override) => {
       message.success(
         override || !createIsFolder
           ? createType === 'markdown'
             ? '文档已创建'
-            : createType === 'scene'
+            : createType === 'mindmap'
+              ? '思维导图已创建'
+              : createType === 'scene'
               ? '白板已创建'
               : '流程图已创建'
           : '文件夹已创建',
@@ -699,6 +708,17 @@ export default function DocumentsPage() {
   /** 当前层级**可见**的可选项：全选与已选统计只用它 */
   const selectableIds = visibleOrder
   const allSelected = selectableIds.length > 0 && selectedIds.length === selectableIds.length
+
+  /** 切换体裁：思维导图需要一份骨架（mindmap 围栏），其它体裁不动正文（需求 0241 延伸） */
+  const changeCreateType = (next: DocCreateType) => {
+    setCreateType(next)
+    if (next === 'mindmap') {
+      setNewContent(createMindmapDoc(newTitle.trim()))
+    } else if (createType === 'mindmap') {
+      // 从思维导图切回其它体裁：如果正文还是自动生成的骨架（未被改过），清掉
+      setNewContent('')
+    }
+  }
 
   /** 打开新建弹窗（需求 0241）.
    *
@@ -2195,7 +2215,9 @@ export default function DocumentsPage() {
               ? '新建白板'
               : createType === 'bpmn'
                 ? '新建流程图'
-                : '新建文档'
+                : createType === 'mindmap'
+                  ? '新建思维导图'
+                  : '新建文档'
         }
         open={createOpen}
         onCancel={() => setCreateOpen(false)}
@@ -2205,7 +2227,7 @@ export default function DocumentsPage() {
       >
         <Space orientation="vertical" style={{ width: '100%' }} size={12}>
           {!createIsFolder && (
-            <DocCreateTypePicker value={createType} onChange={setCreateType} disabled={createMut.isPending} />
+            <DocCreateTypePicker value={createType} onChange={changeCreateType} disabled={createMut.isPending} />
           )}
           <Input
             placeholder={
@@ -2215,7 +2237,9 @@ export default function DocumentsPage() {
                   ? '白板名称'
                   : createType === 'bpmn'
                     ? '流程图名称'
-                    : '文档标题'
+                    : createType === 'mindmap'
+                      ? '思维导图标题'
+                      : '文档标题'
             }
             value={newTitle}
             onChange={e => setNewTitle(e.target.value)}
@@ -2225,8 +2249,12 @@ export default function DocumentsPage() {
           {/* C5：只有 Markdown 有「初始正文」；其它体裁正文由空白工厂生成 */}
           {!createIsFolder && hasMarkdownBody(createType) && (
             <Input.TextArea
-              placeholder="初始 Markdown 内容（可选）"
-              rows={6}
+              placeholder={
+                createType === 'mindmap'
+                  ? '思维导图骨架（Markdown + mindmap 围栏，缩进即层级）'
+                  : '初始 Markdown 内容（可选）'
+              }
+              rows={createType === 'mindmap' ? 10 : 6}
               value={newContent}
               onChange={e => setNewContent(e.target.value)}
             />

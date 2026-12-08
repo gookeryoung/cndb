@@ -14,7 +14,7 @@ import { Route, Routes } from 'react-router-dom'
 
 import DocCreateTypePicker from './DocCreateTypePicker'
 import DocumentsPage from './DocumentsPage'
-import { DOC_CREATE_TYPES, DEFAULT_DOC_CREATE_TYPE, hasMarkdownBody } from './docCreateTypes'
+import { DOC_CREATE_TYPES, DEFAULT_DOC_CREATE_TYPE, contentTypeForCreate, hasMarkdownBody } from './docCreateTypes'
 import { renderProviders } from '@/test/render-providers'
 import { mockUser, server } from '@/test/msw'
 import type { ResponsiveState } from '@/hooks/useResponsive'
@@ -37,26 +37,33 @@ function renderPage() {
 }
 
 describe('docCreateTypes 常量', () => {
-  it('默认体裁是 markdown，且只有它走正文输入框', () => {
+  it('默认体裁是 markdown；Markdown 与思维导图都走正文输入框', () => {
     expect(DEFAULT_DOC_CREATE_TYPE).toBe('markdown')
     expect(hasMarkdownBody('markdown')).toBe(true)
+    expect(hasMarkdownBody('mindmap')).toBe(true)
     expect(hasMarkdownBody('scene')).toBe(false)
     expect(hasMarkdownBody('bpmn')).toBe(false)
   })
 
   it('取值与后端写入口白名单一致（ADR 0203 I2）', () => {
-    expect(DOC_CREATE_TYPES.map(t => t.value)).toEqual(['markdown', 'scene', 'bpmn'])
+    // 思维导图不在后端白名单里——它落库是 markdown（见 contentTypeForCreate）
+    expect(DOC_CREATE_TYPES.map(t => t.value)).toEqual(['markdown', 'scene', 'bpmn', 'mindmap'])
+    expect(contentTypeForCreate('mindmap')).toBe('markdown')
+    expect(contentTypeForCreate('scene')).toBe('scene')
+    expect(contentTypeForCreate('bpmn')).toBe('bpmn')
+    expect(contentTypeForCreate('markdown')).toBe('markdown')
   })
 })
 
 describe('DocCreateTypePicker', () => {
-  it('渲染三项，aria-checked 落在当前值上', () => {
+  it('渲染四项，aria-checked 落在当前值上', () => {
     renderProviders(
       <DocCreateTypePicker value="markdown" onChange={() => {}} />,
     )
     expect(screen.getByTestId('doc-create-type-markdown')).toHaveAttribute('aria-checked', 'true')
     expect(screen.getByTestId('doc-create-type-scene')).toHaveAttribute('aria-checked', 'false')
     expect(screen.getByTestId('doc-create-type-bpmn')).toHaveAttribute('aria-checked', 'false')
+    expect(screen.getByTestId('doc-create-type-mindmap')).toHaveAttribute('aria-checked', 'false')
   })
 
   it('点击与键盘（Enter）都能切换', async () => {
@@ -67,7 +74,8 @@ describe('DocCreateTypePicker', () => {
     await userEvent.click(screen.getByTestId('doc-create-type-scene'))
     screen.getByTestId('doc-create-type-bpmn').focus()
     await userEvent.keyboard('{Enter}')
-    expect(picked).toEqual(['scene', 'bpmn'])
+    await userEvent.click(screen.getByTestId('doc-create-type-mindmap'))
+    expect(picked).toEqual(['scene', 'bpmn', 'mindmap'])
   })
 
   it('disabled 时不触发 onChange', async () => {
@@ -145,6 +153,31 @@ describe('DocumentsPage 新建弹窗体裁选择（需求 0241）', () => {
     await userEvent.click(await screen.findByTestId('doc-create-menu-doc'))
     await screen.findByTestId('doc-create-modal')
     expect(screen.getByTestId('doc-create-type-markdown')).toHaveAttribute('aria-checked', 'true')
+  })
+
+  it('思维导图：预填 mindmap 骨架，落库 content_type=markdown（需求 0241 延伸）', async () => {
+    const posted: Array<Record<string, unknown>> = []
+    server.use(http.post('/api/v1/workspaces/:wid/documents', async ({ request }) => {
+      const body = await request.json() as Record<string, unknown>
+      posted.push(body)
+      return HttpResponse.json({ id: 997, title: body.title, content_type: 'markdown', is_folder: false }, { status: 201 })
+    }))
+
+    await openCreateModal()
+    await userEvent.type(screen.getByTestId('doc-create-title'), '季度规划')
+    await userEvent.click(screen.getByTestId('doc-create-type-mindmap'))
+
+    // 正文框仍在（思维导图就是 Markdown），且已预填骨架
+    const textarea = screen.getByPlaceholderText(/思维导图骨架/)
+    expect((textarea as HTMLTextAreaElement).value).toContain('mindmap')
+    expect((textarea as HTMLTextAreaElement).value).toContain('季度规划')
+
+    await userEvent.click(screen.getByRole('button', { name: /确\s*定|OK/ }))
+    await waitFor(() => expect(posted.length).toBe(1))
+    // 不是独立体裁：落库 markdown
+    expect(posted[0].content_type).toBe('markdown')
+    expect(String(posted[0].content)).toContain('```mermaid')
+    expect(String(posted[0].content)).toContain('mindmap')
   })
 
   it('顶层菜单不再出现「新建白板 / 新建流程图」（C3）', async () => {

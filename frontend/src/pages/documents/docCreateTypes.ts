@@ -8,7 +8,7 @@
  * 新增体裁时两边同改；后端不在白名单内会直接 400，前端提前用不到的类型没有意义。
  */
 
-export type DocCreateType = 'markdown' | 'scene' | 'bpmn'
+export type DocCreateType = 'markdown' | 'scene' | 'bpmn' | 'mindmap'
 
 export interface DocCreateTypeOption {
   value: DocCreateType
@@ -34,12 +34,28 @@ export const DOC_CREATE_TYPES: readonly DocCreateTypeOption[] = [
     label: '流程图（BPMN）',
     desc: 'BPMN 2.0 XML 正文，可在浏览器里建模，可导出 .bpmn',
   },
+  // 需求 0241 延伸：思维导图**不是**独立体裁——正文仍是 Markdown，里面放 mindmap 围栏。
+  // 好处是可 diff / 可检索 / 能导出 md·docx·pdf；代价是没有拖拽编辑（改缩进即改结构）。
+  {
+    value: 'mindmap',
+    label: '思维导图',
+    desc: 'Markdown 正文 + Mermaid mindmap 围栏，可导出文档格式；无拖拽编辑',
+  },
 ]
 
 /** 默认类别（需求 0241 C2：每次打开弹窗都复位到这里，不复用上次选择） */
 export const DEFAULT_DOC_CREATE_TYPE: DocCreateType = 'markdown'
 
-/** 该类别是否走 Markdown 正文输入框（C5：非 Markdown 隐藏正文框，改显示说明） */
+/** 该类别是否走 Markdown 正文输入框（C5：非 Markdown 隐藏正文框，改显示说明）.
+ *
+ * 思维导图**走**正文框：它本身就是 Markdown（mindmap 围栏在里面），
+ * 让用户能直接看到并可改骨架，而不是“建完打开才知道长什么样”。
+ */
 export function hasMarkdownBody(type: DocCreateType): boolean {
-  return type === 'markdown'
+  return type === 'markdown' || type === 'mindmap'
+}
+
+/** 提交给后端的 ``content_type``：思维导图落库为 markdown（不新增体裁） */
+export function contentTypeForCreate(type: DocCreateType): 'markdown' | 'scene' | 'bpmn' {
+  return type === 'mindmap' ? 'markdown' : type
 }

@@ -8,6 +8,7 @@
 import { Card, Space, Typography } from 'antd'
 import {
   FileTextOutlined as MdIcon, HighlightOutlined as SceneIcon, PartitionOutlined as BpmnIcon,
+  BranchesOutlined as MindmapIcon,
 } from '@ant-design/icons'
 
 import { DOC_CREATE_TYPES, type DocCreateType } from './docCreateTypes'
@@ -18,6 +19,7 @@ const ICONS: Record<DocCreateType, React.ReactNode> = {
   markdown: <MdIcon />,
   scene: <SceneIcon />,
   bpmn: <BpmnIcon />,
+  mindmap: <MindmapIcon />,
 }
 
 export interface DocCreateTypePickerProps {
