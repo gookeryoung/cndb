@@ -7990,7 +7990,7 @@ body.theme-dark [style*="color:'#94a3b8'"] {
   min-width: 0;
 }
 
- * 抓手用弱色文案色，hover 行时提到正文色；落点提示用品牌色上边线，
+/* 抓手用弱色文案色，hover 行时提到正文色；落点提示用品牌色上边线，
  * 所有取值走 --cn-* token 与 1px 口径（H25 / H29）。 */
 .cn-qc-row-handle {
   display: inline-flex;

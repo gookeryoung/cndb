@@ -78,7 +78,9 @@ describe('顶栏线条契约（搜索框 / 图标按钮 / 分界线）', () => {
 
   it('侧栏与内容区分层：底色降一档 + 1px 右边框，把手常态可见（0190 C9）', () => {
     const sider = ruleBody('.cn-app-sider')
-    expect(sider).toContain('background: var(--cn-bg-subtle)')
+    // ADR 0236 H103：侧栏底色与折叠条同源（都取 Layout.siderBg），不再写 --cn-bg-subtle ——
+    // 两套取值在 oled 上会分家（#050505 vs #000000），同一条侧栏出现两个底色。
+    expect(sider).toContain('background: var(--cn-sider-bg')
     expect(sider).toContain('border-right: 1px solid var(--cn-border)')
 
     // 拖拽把手常态就有 1px 中性线（原先透明，用户不知道可拖），hover 才转品牌色

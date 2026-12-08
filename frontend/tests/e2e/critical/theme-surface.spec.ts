@@ -121,7 +121,6 @@ test.describe("视觉基线 v2：两档线色与折叠条", () => {
         }
       })
       if (trigger) {
-        console.log(`[diag ${mode}] trigger=${trigger.triggerBg} sider=${trigger.siderBg}`)
         expect(
           toHex(trigger.triggerBg).toLowerCase(),
           "折叠条底色必须等于侧栏底色（H103）",
