@@ -101,7 +101,9 @@ test.describe("新建文档体裁选择（需求 0241）", () => {
     expect(payload.content_type).toBe("markdown");
     expect(payload.content).toContain("mindmap");
 
-    // 只读预览里 Mermaid 应把 mindmap 渲染成 SVG，并标出「思维导图」（不是显示源码块）
+    // 只读预览里 Mermaid 应把 mindmap 渲染成 SVG，并标出「思维导图」（不是显示源码块）。
+    // 草稿新建后默认进编辑态，Mermaid 只在查看态渲染，先切过去。
+    await page.getByTestId("doc-mode-switch").getByRole("button", { name: /查\s*看/ }).click();
     const block = page.getByTestId("cn-mermaid-block");
     await expect(block).toBeVisible({ timeout: 30_000 });
     await expect(block.getByTestId("cn-mermaid-badge")).toContainText("思维导图");

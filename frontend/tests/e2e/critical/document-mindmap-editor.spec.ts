@@ -58,17 +58,22 @@ test.describe("思维导图编辑（ADR 0243）", () => {
     await expect(panel).toBeVisible();
     await expect(page.getByTestId("mindmap-text-0")).toContainText(title);
 
-    // 预览区已有 Mermaid 渲染
+    // 预览区已有 Mermaid 渲染。草稿文档**默认进编辑态**（D1：未发布 = 要改），
+    // 而 Mermaid 渲染只存在于查看态，所以先切到查看再看图 —— 之前这里直接断言
+    // 编辑态里有 `cn-mermaid-block`，必然落空。
+    await page.getByTestId("doc-mode-switch").getByRole("button", { name: /查\s*看/ }).click();
     const block = page.getByTestId("cn-mermaid-block");
     await expect(block.locator("svg").first()).toBeVisible({ timeout: 30_000 });
 
-    // 进入编辑模式，用面板给「分支一」加一个子节点
-    await page.getByRole("button", { name: /编辑/ }).first().click();
+    // 回到编辑态，用面板给「分支一」加一个子节点
+    await page.getByTestId("doc-mode-switch").getByRole("button", { name: /编\s*辑/ }).click();
     await page.getByTestId("mindmap-add-child-0.0").click();
     await expect(page.getByTestId("mindmap-text-0.0.0")).toContainText("新节点", { timeout: 10_000 });
 
-    // 保存并校验服务端正文已含新节点（面板改的是正文）
+    // 保存并校验服务端正文已含新节点（面板改的是正文）。
+    // 「提交」是两段式：先开确认弹窗，再点「确认提交」—— 只点第一步不会落库。
     await page.getByTestId("doc-submit-btn").click();
+    await page.getByRole("button", { name: /确认提交/ }).click();
     await expect
       .poll(async () => {
         const res = await apiCall(request, token, "get", `/workspaces/${wid}/documents/${docId}/content`);

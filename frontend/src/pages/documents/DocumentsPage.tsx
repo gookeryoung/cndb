@@ -2223,6 +2223,9 @@ export default function DocumentsPage() {
         onCancel={() => setCreateOpen(false)}
         onOk={() => createMut.mutate()}
         okButtonProps={{ disabled: !newTitle.trim(), loading: createMut.isPending }}
+        // 关闭即卸载：否则内容留在 DOM 里（宽高归零但仍在），`toHaveCount(0)` 类断言
+        // 与「重开后体裁复位」都读不到干净初态。与同文件其余 Modal 口径一致。
+        destroyOnHidden
       >
         {/* 测试锚点必须挂在**内容**上，不能写在上面的 <Modal> 上：antd 会把 data-testid
             透传到 `.ant-modal-root` 包装层，该层是 height: 0 的定位壳，Playwright 的
