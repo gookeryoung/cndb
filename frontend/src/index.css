@@ -6406,9 +6406,12 @@ body.theme-dark [style*="color:'#94a3b8'"] {
   background: var(--cn-brand-color);
 }
 
-/* 应用侧栏容器（需求 0190 C9）：底色比内容区容器低一档，形成层次；右边框保留 1px。 */
+/* 应用侧栏容器（需求 0190 C9）：底色比内容区容器低一档，形成层次；右边框保留 1px。
+ * 底色必须取 `--cn-sider-bg`（= 主题的 `Layout.siderBg`）而不是 `--cn-bg-subtle`：
+ * 折叠条的 triggerBg 也取 siderBg，两处各写一套时 oled 上就分家了
+ * （侧栏 #050505 / 折叠条 #000000，同一条侧栏两个底色）—— H103 要求两者相等。 */
 .cn-app-sider {
-  background: var(--cn-bg-subtle);
+  background: var(--cn-sider-bg, var(--cn-bg-subtle));
   border-right: 1px solid var(--cn-border);
 }
 

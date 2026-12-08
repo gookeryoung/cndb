@@ -213,6 +213,7 @@ export function themeCssVars(mode: ThemeMode): Record<string, string> {
   const base = THEMES[mode].token?.borderRadius ?? RADIUS.base
   const { sm, lg } = radiusFamily(base)
   const lines = lineColors(mode)
+  const siderBg = THEMES[mode].components?.Layout?.siderBg
   return {
     '--cn-radius-base': `${base}px`,
     '--cn-radius-sm': `${sm}px`,
@@ -221,5 +222,9 @@ export function themeCssVars(mode: ThemeMode): Record<string, string> {
     '--cn-border': lines.structural,
     '--cn-border-soft': lines.structural,
     '--cn-border-control': lines.control,
+    // H103：侧栏底色只有一个来源（`Layout.siderBg`），CSS 里的 `.cn-app-sider` 必须用它，
+    // 不能再写 `--cn-bg-subtle` —— 两套取值在 oled 上就分家了（#050505 vs #000000），
+    // 折叠条取 siderBg 而侧栏取 bg-subtle，同一条侧栏出现两个底色。
+    ...(siderBg ? { '--cn-sider-bg': siderBg } : {}),
   }
 }

@@ -290,6 +290,24 @@ describe('折叠条取主题色板（H103 / ADR 0236 I5）', () => {
       expect(layout?.triggerBg?.toLowerCase()).not.toBe('#002140')
     }
   })
+
+  it('H103：侧栏底色只有一个来源 —— CSS 的 .cn-app-sider 取 --cn-sider-bg，不再写 --cn-bg-subtle', () => {
+    // triggerBg 取 siderBg、而 .cn-app-sider 自己写 --cn-bg-subtle 时，两者在 oled 上就分家
+    // （侧栏 #050505 / 折叠条 #000000）—— 同一条侧栏两个底色。e2e 能抳到，单测先抳。
+    const css = fs.readFileSync(path.resolve(process.cwd(), 'src/index.css'), 'utf-8')
+    const rule = /\.cn-app-sider\s*\{([^}]*)\}/.exec(css)?.[1] ?? ''
+    expect(rule, '未找到 .cn-app-sider 规则').toBeTruthy()
+    // 只认主值：fallback 里留 --cn-bg-subtle 是给未下发变量的旧快照兜底，不算「各写一套」
+    const background = /background\s*:\s*([^;]+);/.exec(rule)?.[1] ?? ''
+    expect(background, '.cn-app-sider 主色值应取 --cn-sider-bg').toMatch(/var\(--cn-sider-bg\b/)
+
+    for (const mode of THEME_MODES) {
+      const siderBg = THEMES[mode].components?.Layout?.siderBg
+      expect(siderBg, `${mode} 缺 siderBg`).toBeTruthy()
+      // 变量必须与 Layout.siderBg 同值，否则 CSS 侧栏与 antd 折叠条仍然不同色
+      expect(themeCssVars(mode)['--cn-sider-bg'], `${mode} --cn-sider-bg 未与 siderBg 对齐`).toBe(siderBg)
+    }
+  })
 })
 
 describe('界面线条硬约束（H25 / ADR 0236 I1 / I4）', () => {
