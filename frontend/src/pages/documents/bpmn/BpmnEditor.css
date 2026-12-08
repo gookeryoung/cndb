@@ -88,3 +88,38 @@
   bottom: auto;
   max-width: 100%;
 }
+
+/* ── 调色板悬浮提示（可拖拽元素的中文说明） ─────────────────────────
+ * 引擎的调色板条目只有 aria-label，没有 title：宿主把标签复制到 data-cn-tip，
+ * 这里用 ::after 渲染气泡。放在条目右侧（调色板贴左边），不遮挡图标本身。
+ * 只走 --cn-* token；静态边界 1px（H25），不加重投影（H25）。 */
+.cn-bpmn-edit-canvas .djs-palette .entry[data-cn-tip] {
+  position: relative;
+}
+
+.cn-bpmn-edit-canvas .djs-palette .entry[data-cn-tip]::after {
+  content: attr(data-cn-tip);
+  position: absolute;
+  top: 50%;
+  left: calc(100% + var(--cn-space-xs));
+  z-index: 20;
+  padding: var(--cn-space-xs) var(--cn-space-sm);
+  border: 1px solid var(--cn-border);
+  border-radius: var(--cn-radius-sm);
+  background: var(--cn-bg-container);
+  color: var(--cn-text-primary);
+  font-size: var(--cn-text-2xs);
+  font-weight: var(--cn-weight-regular);
+  line-height: 1.4;
+  white-space: nowrap;
+  transform: translateY(-50%);
+  /* 提示气泡不能拦住拖拽起点 */
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+
+.cn-bpmn-edit-canvas .djs-palette .entry[data-cn-tip]:hover::after,
+.cn-bpmn-edit-canvas .djs-palette .entry[data-cn-tip]:focus::after {
+  opacity: 1;
+}

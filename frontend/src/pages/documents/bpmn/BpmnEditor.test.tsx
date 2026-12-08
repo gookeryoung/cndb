@@ -58,6 +58,8 @@ const engine = vi.hoisted(() => ({
   distributed: [] as string[],
   /** 让下一次 fit-viewport 抛 SVGMatrix 非有限值错误（空画布实测现象） */
   fitThrows: false,
+  /** 构造 Modeler 时收到的 options（断言中文词表真的挂上了） */
+  options: null as null | { additionalModules?: unknown[] },
 }))
 
 vi.mock('./bpmnPolyfills', () => {
@@ -69,8 +71,9 @@ vi.mock('bpmn-js/lib/Modeler', () => ({
   default: class StubModeler {
     private handlers = new Map<string, () => void>()
 
-    constructor() {
+    constructor(options?: { additionalModules?: unknown[] }) {
       engine.loadOrder.push('engine')
+      engine.options = options ?? null
       engine.emitChange = () => this.handlers.get('commandStack.changed')?.()
     }
 
@@ -246,6 +249,34 @@ describe('流程图编辑器：引擎加载', () => {
     await screen.findByTestId('bpmn-edit-canvas')
 
     await waitFor(() => expect(engine.loadOrder).toEqual(['polyfills', 'engine']))
+  })
+
+  it('构造引擎时挂中文词表，调色板条目因此是中文说明', async () => {
+    reset()
+    renderProviders(<BpmnEditor content={DIAGRAM} />)
+    await waitFor(() => expect(engine.options).not.toBeNull())
+
+    const modules = engine.options?.additionalModules ?? []
+    expect(modules).toHaveLength(1)
+    const translate = (modules[0] as { translate: [string, (s: string) => string] }).translate
+    expect(translate[0]).toBe('value')
+    // 引擎调 translate(title) 取按钮提示：这里验证它确实换成中文
+    expect(translate[1]('Create start event')).toContain('开始事件')
+    expect(translate[1]('Create task')).toContain('任务')
+  })
+
+  it('把调色板条目的中文 aria-label 复制成 data-cn-tip，供悬浮提示渲染', async () => {
+    reset()
+    // 桩调色板：引擎的 `_update()` 只写 aria-label，不写 title（diagram-js 15 如此），
+    // 所以宿主要自己补一层可被 CSS 读取的属性
+    paletteRef.innerHTML =
+      '<div class="entry" data-action="create.task" aria-label="任务：拖到画布创建活动节点"></div>'
+    renderProviders(<BpmnEditor content={DIAGRAM} />)
+    await waitFor(() => expect(engine.imported).toHaveLength(1))
+
+    const entry = paletteRef.querySelector<HTMLElement>('.entry[data-action="create.task"]')
+    expect(entry?.getAttribute('data-cn-tip')).toBe('任务：拖到画布创建活动节点')
+    paletteRef.innerHTML = ''
   })
 
   it('正文原样交给引擎，且监听 commandStack.changed', async () => {

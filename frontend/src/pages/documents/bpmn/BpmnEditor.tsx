@@ -34,6 +34,7 @@ import {
 } from '@ant-design/icons'
 
 import { classifyBpmnFailure, ensureBpmnDiagram, type BpmnFailure } from './bpmnDocument'
+import { bpmnTranslateModule } from './bpmnI18n'
 import { fitViewport, type EngineCanvas } from './bpmnCanvas'
 import CanvasControls from './CanvasControls'
 import { autoLayoutBlock, layoutBpmn } from './bpmnAutoLayout'
@@ -266,7 +267,12 @@ const BpmnEditor = forwardRef<BpmnEditorHandle, BpmnEditorProps>(function BpmnEd
       if (seq !== mountSeqRef.current) return
       // 不再显式传 `keyboard.bindTo`：当前 diagram-js 已移除该配置（传了会打一条
       // 「unsupported configuration」错误），键盘绑定随容器隐式生效（需求 0214 C4）
-      const modeler = new Modeler({ container }) as unknown as BpmnModelerInstance
+      // 调色板（左侧可拖拽元素）的 title 由引擎调 `translate()` 生成：挂中文词表后
+      // 渲染出来就是中文说明 tooltip，未命中的条目回退英文。
+      const modeler = new Modeler({
+        container,
+        additionalModules: [bpmnTranslateModule],
+      }) as unknown as BpmnModelerInstance
       instanceRef.current = modeler
 
       modeler.on('commandStack.changed', () => {
@@ -341,6 +347,26 @@ const BpmnEditor = forwardRef<BpmnEditorHandle, BpmnEditorProps>(function BpmnEd
     if (!container) return
     container.style.display = readOnly ? 'none' : ''
   }, [readOnly, engineReady])
+
+  /**
+   * 调色板悬浮提示：diagram-js 15 的 `Palette` 只给条目写 `aria-label`（供读屏），
+   * **不写 `title`**，所以鼠标悬停在可拖拽元素上什么提示都没有。
+   *
+   * 这里把引擎给出的标签（已被 `bpmnI18n` 换成中文说明）复制到 `data-cn-tip`，
+   * 由 `BpmnEditor.css` 渲染成贴着条目的提示气泡。为什么不直接写 `title`：
+   * 原生 tooltip 有约 1 秒延迟且样式不可控，与全站 antd Tooltip 的观感差太远。
+   */
+  useEffect(() => {
+    if (!engineReady) return
+    const modeler = instanceRef.current as unknown as { get?: (name: string) => unknown } | null
+    const palette = modeler?.get?.('palette') as { _container?: HTMLElement } | undefined
+    const container = palette?._container
+    if (!container) return
+    for (const entry of Array.from(container.querySelectorAll<HTMLElement>('.entry[data-action]'))) {
+      const label = entry.getAttribute('aria-label')
+      if (label) entry.setAttribute('data-cn-tip', label)
+    }
+  }, [engineReady])
 
   /**
    * 自动排布：确认 → 存快照 → 排布 → 再导入。

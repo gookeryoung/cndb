@@ -172,10 +172,10 @@ test("编辑态加载 Modeler：能改、能存、刷新后改动还在", async 
   await expect(page.getByTestId("bpmn-edit-dirty-tag")).toHaveText("已同步", { timeout: 30_000 });
 
   // 用调色板放一个新任务：这个改动只存在于引擎里，宿主必须能通过 saveXML 取回来。
-  // （直接在空白画布上拖拽不会产生元素——bpmn-js 必须先选调色板里的「Create task」。）
+  // （直接在空白画布上拖拽不会产生元素——bpmn-js 必须先选调色板里的「任务」。）
   const canvasBox = await page.getByTestId("bpmn-edit-canvas").boundingBox();
   if (!canvasBox) throw new Error("流程图画布不可见");
-  await page.getByRole("button", { name: "Create task" }).click();
+  await page.getByRole("button", { name: /任务：拖到画布创建活动节点/ }).click();
   // 调色板工具是「拖拽」语义：必须先 move 到落点再按下抬起，直接 click 不会落下形状
   await page.mouse.move(canvasBox.x + canvasBox.width * 0.62, canvasBox.y + canvasBox.height * 0.62);
   await page.waitForTimeout(200);
@@ -190,6 +190,14 @@ test("编辑态加载 Modeler：能改、能存、刷新后改动还在", async 
   const painted = page.getByTestId("bpmn-edit-canvas").locator("[data-element-id]");
   await expect(painted.first()).toBeVisible({ timeout: 20_000 });
   expect(await painted.count()).toBeGreaterThan(3);
+
+  // 调色板条目的悬浮提示是中文说明（不只 aria-label）：宿主把标签复制到 data-cn-tip
+  const paletteEntry = page.locator('.djs-palette .entry[data-action="create.task"]');
+  await expect(paletteEntry).toHaveAttribute("data-cn-tip", /任务/);
+  await expect(page.locator('.djs-palette .entry[data-action="create.start-event"]')).toHaveAttribute(
+    "data-cn-tip",
+    /开始事件/,
+  );
 
   const saveBtn = page.getByTestId("doc-save-btn");
   await expect(saveBtn).toBeEnabled({ timeout: 20_000 });
@@ -329,7 +337,7 @@ test("空白流程图（无 BPMNDiagram）不再报加载失败：可建模、�
   // 空画布可以真的建模：放一个 task，脏标记出现后保存
   const canvasBox = await page.getByTestId("bpmn-edit-canvas").boundingBox();
   if (!canvasBox) throw new Error("流程图画布不可见");
-  await page.getByRole("button", { name: "Create task" }).click();
+  await page.getByRole("button", { name: /任务：拖到画布创建活动节点/ }).click();
   await page.mouse.move(canvasBox.x + canvasBox.width * 0.62, canvasBox.y + canvasBox.height * 0.62);
   await page.waitForTimeout(200);
   await page.mouse.down();
@@ -493,7 +501,7 @@ test("画布控制簇：缩放读数跟随引擎、撤销可回退、多池排�
   const idleCount = await canvasElements.count();
   const canvasBox = await page.getByTestId("bpmn-edit-canvas").boundingBox();
   if (!canvasBox) throw new Error("流程图画布不可见");
-  await page.getByRole("button", { name: "Create task" }).click();
+  await page.getByRole("button", { name: /任务：拖到画布创建活动节点/ }).click();
   await page.mouse.move(canvasBox.x + canvasBox.width * 0.5, canvasBox.y + canvasBox.height * 0.45);
   await page.waitForTimeout(200);
   await page.mouse.down();
