@@ -18,7 +18,7 @@
 | C1 | 「查看和编辑增加专注模式」 | 文档页提供「专注模式」入口（桌面顶栏图标 + 窄屏「更多」菜单）；查看态、编辑态均可进入，可用退出按钮 / Esc 退出 | `frontend/src/pages/documents/DocumentEditorPage.tsx` | 前端单测：进入后出现极简操作条，常规顶栏 / 查看编辑切换隐藏；退出后恢复 |
 | C2 | 「便于聚焦编辑」 | 专注模式隐藏应用顶栏 / 工作区页签 / 侧栏与右侧大纲栏；保留极简条上的查看 / 编辑切换、保存草稿 / 提交、退出；编辑区不受影响 | 同上、`frontend/src/index.css` | 前端单测：切到编辑后极简条出现草稿 / 提交；大纲不渲染 |
 | C3 | 「便于演讲」 | 查看态专注模式叠加 `.cn-doc-focus-view`：标题条默认半透明、悬停恢复；正文居中、最大宽度 880px、字号 17px / 行高 1.95，隐藏字数状态栏 | `frontend/src/index.css` | 前端单测：body 增加 `cn-doc-focus-view`；退出 / 切编辑后移除 |
-| C4 | （全屏体验） | 进入时尝试对文档容器调用浏览器 Fullscreen API；拒绝 / 不支持时退化为普通专注布局；浏览器 Esc 退出全屏时同步退出专注模式 | `DocumentEditorPage.tsx` | 单测环境无 Fullscreen API，验证 fallback；真实浏览器人工确认全屏 |
+| C4 | （全屏体验） | 进入时尝试对**文档根元素（`<html>`）**调用浏览器 Fullscreen API：antd 的 Modal / Drawer / Dropdown / message 都 portal 到 `body`，只全屏页面容器会让提交确认框、抽屉、提示落在全屏子树之外（表现为「专注模式点提交看不到弹窗」）；拒绝 / 不支持时退化为普通专注布局；浏览器 Esc 退出全屏时同步退出专注模式 | `DocumentEditorPage.tsx`、`frontend/src/index.css` | 单测：全屏请求落在 `document.documentElement`，专注态的提交弹窗不在页面容器内但在全屏子树内；真实浏览器人工确认全屏 |
 | C5 | （工程口径） | 不新增接口 / 数据模型；CHANGELOG / CONTEXT 同步；前端静态与全量测试通过 | 文档 | `make check-fast` / `pnpm test` |
 
 约束编号在实现中原样引用；不重编号、不合并。

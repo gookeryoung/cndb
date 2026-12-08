@@ -256,13 +256,16 @@ export default function DocumentEditorPage() {
   const handleModeChangeRef = useRef<(next: 'view' | 'edit') => Promise<void>>(async () => {})
   /** 专注模式：隐藏应用外壳 / 文档操作栏，可进入浏览器全屏；查看态用于演讲 */
   const [focusMode, setFocusMode] = useState(false)
-  const pageRef = useRef<HTMLDivElement | null>(null)
   /** 编辑器的渲染模式：实时预览（Obsidian 风格）/ 源码 */
   const [editorMode, setEditorMode] = useState<MarkdownEditorMode>('live')
 
   const enterFocusMode = useCallback(() => {
     setFocusMode(true)
-    const el = pageRef.current
+    // 全屏目标是文档根元素 <html>，不是文档页容器：antd 的 Modal / Drawer / Dropdown /
+    // message 全部 portal 到 body，只把页面容器放进全屏会让这些弹层落在全屏子树之外，
+    // 表现就是「专注模式下点提交没有任何弹窗」（需求 0096 C4）。全屏 <html> 把整棵
+    // body 子树（含弹层容器）一起带进全屏。
+    const el = typeof document !== 'undefined' ? document.documentElement : null
     if (el && typeof el.requestFullscreen === 'function') {
       try {
         const result = el.requestFullscreen()
@@ -1720,7 +1723,6 @@ export default function DocumentEditorPage() {
 
   return (
     <div
-      ref={pageRef}
       className={`cn-doc-page${focusMode ? ' cn-doc-focus-page' : ''}${focusMode && viewMode === 'view' && !isAssetDoc ? ' cn-doc-focus-view' : ''}`}
       data-testid={focusMode ? 'doc-focus-mode' : 'doc-page'}
       style={{ height: '100%', display: 'flex', flexDirection: 'column' }}
@@ -1767,6 +1769,7 @@ export default function DocumentEditorPage() {
                   loading={submitMut.isPending}
                   disabled={!hasChanges}
                   onClick={openSubmit}
+                  data-testid="doc-focus-submit"
                 >
                   提交
                 </Button>

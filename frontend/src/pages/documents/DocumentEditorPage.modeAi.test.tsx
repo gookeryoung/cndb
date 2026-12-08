@@ -934,4 +934,47 @@ describe('DocumentEditorPage 专注模式（需求 0096）', () => {
         await waitFor(() => expect(screen.queryByTestId('doc-focus-bar')).not.toBeInTheDocument())
         expect(document.body.classList.contains('cn-doc-focus')).toBe(false)
     })
+
+    it('全屏目标是 <html>：专注态提交弹窗仍然可见（弹层 portal 在全屏子树内）', async () => {
+        const root = document.documentElement
+        const originalRequest = Object.getOwnPropertyDescriptor(root, 'requestFullscreen')
+        const originalCurrent = Object.getOwnPropertyDescriptor(document, 'fullscreenElement')
+        let fullscreenEl: Element | null = null
+        Object.defineProperty(document, 'fullscreenElement', { configurable: true, get: () => fullscreenEl })
+        const requestSpy = vi.fn(() => {
+            fullscreenEl = root
+            document.dispatchEvent(new Event('fullscreenchange'))
+            return Promise.resolve()
+        })
+        Object.defineProperty(root, 'requestFullscreen', {
+            configurable: true,
+            writable: true,
+            value: requestSpy,
+        })
+
+        try {
+            renderEditor()
+            const ta = await enterSourceMode()
+            await waitFor(() => expect(ta.value).toContain('需求说明'))
+            fireEvent.change(ta, { target: { value: '# 需求说明\n\n专注态提交。\n' } })
+
+            fireEvent.click(screen.getByTestId('doc-focus-toggle'))
+            const bar = await screen.findByTestId('doc-focus-bar')
+            await waitFor(() => expect(requestSpy).toHaveBeenCalledTimes(1))
+            // 只对根元素请求全屏：antd 弹层 portal 到 body，根元素全屏才能把它们带进全屏
+            expect(fullscreenEl).toBe(root)
+
+            fireEvent.click(within(bar).getByTestId('doc-focus-submit'))
+            const summary = await screen.findByTestId('doc-submit-summary')
+            const page = screen.getByTestId('doc-focus-mode')
+            // 弹窗不在页面容器里（所以只全屏页面容器时看不见），但在全屏子树内 → 可见
+            expect(page.contains(summary)).toBe(false)
+            expect(document.fullscreenElement?.contains(summary)).toBe(true)
+        } finally {
+            if (originalRequest) Object.defineProperty(root, 'requestFullscreen', originalRequest)
+            else delete (root as unknown as Record<string, unknown>).requestFullscreen
+            if (originalCurrent) Object.defineProperty(document, 'fullscreenElement', originalCurrent)
+            else delete (document as unknown as Record<string, unknown>).fullscreenElement
+        }
+    })
 })
