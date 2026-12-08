@@ -1,0 +1,96 @@
+/* 思维导图结构化编辑面板（ADR 0243 P1）
+ *
+ * 外壳与既有「大纲」栏同款（同一右侧区域、同样的分隔线），避免出现第二种侧栏观感。
+ * 层级用左侧缩进表达，与正文里的两个空格缩进一一对应。
+ */
+
+.cn-mindmap-panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  height: 100%;
+  border-left: 1px solid var(--cn-border);
+  background: var(--cn-bg-container);
+}
+
+.cn-mindmap-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--cn-space-sm);
+  flex-wrap: wrap;
+  padding: var(--cn-space-sm) var(--cn-space-md);
+  border-bottom: 1px solid var(--cn-border);
+}
+
+.cn-mindmap-hint,
+.cn-mindmap-readonly {
+  font-size: var(--cn-text-xs);
+}
+
+.cn-mindmap-readonly {
+  padding: var(--cn-space-xs) var(--cn-space-md);
+  border-top: 1px solid var(--cn-border);
+}
+
+.cn-mindmap-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--cn-space-xs) 0;
+}
+
+.cn-mindmap-row {
+  display: flex;
+  align-items: center;
+  gap: var(--cn-space-xs);
+  padding-right: var(--cn-space-sm);
+  min-height: 28px;
+  border-left: 2px solid transparent;
+}
+
+.cn-mindmap-row:hover {
+  background: var(--cn-bg-subtle);
+}
+
+/* 拖拽落点：用左侧色条 + 浅底提示「将成为这个节点的子节点」 */
+.cn-mindmap-row.is-drop {
+  border-left-color: var(--cn-brand-color);
+  background: var(--cn-primary-bg);
+}
+
+.cn-mindmap-row.is-dragging {
+  opacity: 0.5;
+}
+
+.cn-mindmap-drag {
+  color: var(--cn-text-tertiary, var(--cn-text-secondary));
+  cursor: grab;
+  flex: none;
+}
+
+.cn-mindmap-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: text;
+  font-size: var(--cn-text-sm);
+}
+
+.cn-mindmap-actions {
+  flex: none;
+  opacity: 0;
+}
+
+.cn-mindmap-row:hover .cn-mindmap-actions,
+.cn-mindmap-row:focus-within .cn-mindmap-actions {
+  opacity: 1;
+}
+
+/* 触屏没有 hover：常驻显示操作按钮，否则无法操作 */
+@media (hover: none) {
+  .cn-mindmap-actions {
+    opacity: 1;
+  }
+}

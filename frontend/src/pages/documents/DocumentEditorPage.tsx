@@ -153,6 +153,8 @@ import InsertChartModal from './InsertChartModal'
 import InsertTableModal from './InsertTableModal'
 import LinksDrawer from './LinksDrawer'
 import OutlineDrawer from './OutlineDrawer'
+import MindmapPanel from '@/components/Document/MindmapPanel'
+import { canEditMindmap } from '@/components/Document/mindmapTree'
 import OutlinePanel from './OutlinePanel'
 import {
   clampOutlineWidth,
@@ -234,6 +236,8 @@ export default function DocumentEditorPage() {
   // 跨工作区移动后的引用修复（ADR 0156）
   const [repairRefsOpen, setRepairRefsOpen] = useState(false)
   const [outlineDrawerOpen, setOutlineDrawerOpen] = useState(false)
+  /** 思维导图面板开关（ADR 0243 C8）：默认展开，仅当正文含**可解析的** mindmap 围栏才出现 */
+  const [mindmapOpen, setMindmapOpen] = useState(true)
   /** 桌面端右侧大纲栏偏好（展开态 + 宽度，存 localStorage） */
   const [outlinePrefs, setOutlinePrefs] = useState<OutlinePrefs>(() => loadOutlinePrefs())
   /** 拖动中的同步写入靠 ref 取最新值，避免闭包读到旧状态 */
@@ -1354,6 +1358,14 @@ export default function DocumentEditorPage() {
   // 大纲：从当前内容实时解析（不依赖保存后的 toc_json），点击定位预览区锚点
   const outline = useMemo(() => parseOutline(content), [content])
 
+  /**
+   * 思维导图面板门控（ADR 0243 C1 / C8）。
+   *
+   * 只认「能解析」的 mindmap 围栏 —— 结构非法时不提供编辑入口（面板里也没有可操作项），
+   * 与解析侧 I3「失败不回写」是同一条口径的两个面。
+   */
+  const mindmapEditable = useMemo(() => canEditMindmap(content), [content])
+
   const scrollToAnchor = useCallback((anchor: string) => {
     // 锚点位于预览区：先切到查看模式，等渲染后再滚动定位
     setViewMode('view')
@@ -2119,6 +2131,17 @@ export default function DocumentEditorPage() {
               onClick={() => (isDesktop ? toggleOutline() : setOutlineDrawerOpen(true))}
             />
           )}
+          {/* 思维导图面板开关（ADR 0243 C8）：只在正文含可解析 mindmap 围栏时出现，
+              与大纲并列，避免给无关文档加上无用按钮 */}
+          {!isAssetDoc && mindmapEditable && (
+            <IconBtn
+              icon={<ApartmentOutlined />}
+              label="思维导图"
+              data-testid="doc-mindmap-toggle"
+              aria-expanded={isDesktop ? mindmapOpen : undefined}
+              onClick={() => setMindmapOpen(open => !open)}
+            />
+          )}
         </div>
         )}
       </div>
@@ -2354,6 +2377,15 @@ export default function DocumentEditorPage() {
             onAnchorClick={scrollToAnchor}
           />
         )}
+        {/* 思维导图结构化编辑（ADR 0243）：仅「正文含可解析 mindmap 围栏」时出现，
+            与大纲并列各占一栏；面板改的是正文文本（正文仍是唯一真相） */}
+        {!isAssetDoc && !focusMode && isDesktop && mindmapEditable && mindmapOpen && (
+          <MindmapPanel
+            content={content}
+            onChange={setContent}
+            readOnly={!editable || viewMode === 'view'}
+          />
+        )}
       </div>
 
       {/* 跨工作区移动（ADR 0155）：单篇 / 多篇 / 文件夹都走后端同一端点 */}
@@ -2397,6 +2429,24 @@ export default function DocumentEditorPage() {
         outline={outline}
         onAnchorClick={scrollToAnchor}
       />
+
+      {/* 思维导图抽屉（ADR 0243 C8）：窄屏沿用大纲的抽屉范式，不另造移动端形态 */}
+      {mindmapEditable && (
+        <Drawer
+          open={!isDesktop && mindmapOpen}
+          onClose={() => setMindmapOpen(false)}
+          placement="right"
+          width={Math.min(360, Math.round((typeof window !== 'undefined' ? window.innerWidth : 360) * 0.9))}
+          title="思维导图"
+          data-testid="mindmap-drawer"
+        >
+          <MindmapPanel
+            content={content}
+            onChange={setContent}
+            readOnly={!editable || viewMode === 'view'}
+          />
+        </Drawer>
+      )}
 
       {/* 反链抽屉：引用了 [[本文档标题]] 的文档列表，点击跳转 */}
       <BacklinksDrawer
