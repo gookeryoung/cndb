@@ -70,4 +70,22 @@ describe('侧栏折叠条边界（需求 0246）', () => {
     expect(body).toContain('bottom: var(--cn-control-trigger)')
     expect(body).not.toContain('bottom: 0')
   })
+
+  it('折叠条补右边框：与侧栏 border-right 同档同色，收口不断口', () => {
+    const body = ruleBody('.ant-layout-sider-trigger')
+    // 折叠条是 fixed 且宽度 = 侧栏宽度，横向盖住侧栏右缘那条线；缺 border-right
+    // 时侧栏竖线在这 32px 里整段消失（用户报的「右侧边框与上方衔接有问题」）。
+    expect(body).toContain('border-right: 1px solid var(--cn-border)')
+    // 与上边界同档同色，不引入第三档线色（H25）
+    expect(body).toContain('border-top: 1px solid var(--cn-border)')
+    expect(body).not.toContain('--cn-border-control')
+  })
+
+  it('拖拽把手的 1px 线与侧栏右边框同列，不右移一格形成双线', () => {
+    const body = ruleBody('.cn-sider-resizer::after')
+    // 把手 left = 侧栏宽度 + translateX(-50%)：50% 处是边框外侧那一像素，
+    // 画在那里就比 .cn-app-sider 的 border-right 右移 1px，折叠条上方双线、下方单线。
+    expect(body).toContain('left: calc(50% - 1px)')
+    expect(body).not.toContain('left: 50%')
+  })
 })

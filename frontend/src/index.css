@@ -6567,7 +6567,10 @@ body.theme-dark [style*="color:'#94a3b8'"] {
   content: '';
   position: absolute;
   inset-block: 0;
-  left: 50%;
+  /* 把手居中在侧栏右缘（left = 侧栏宽度 + translateX(-50%)），所以 50% 处是**边框外侧**
+   * 那一像素，画在那里会比 `.cn-app-sider` 的 border-right 右移 1px：折叠条上方是
+   * 「边框 + 把手线」双线、下方只剩边框，收口处错开一格。往回让 1px 与边框同列。 */
+  left: calc(50% - 1px);
   width: 1px;
   /* 需求 0190 C9：常态可见 1px 中性线（原先透明，只有 hover 才现形，
    * 用户不知道这里可拖）；hover / focus 转品牌色。 */
@@ -6602,6 +6605,10 @@ body.theme-dark [style*="color:'#94a3b8'"] {
   height: var(--cn-control-trigger);
   line-height: var(--cn-control-trigger);
   border-top: 1px solid var(--cn-border);
+  /* 折叠条是 `position: fixed` 且宽度 = 侧栏宽度，横向盖住侧栏内容区 + 右侧那条 1px 线；
+   * 自身不画右边框时，侧栏的 border-right 在这 32px 里整段消失，收口处出现断口。
+   * 补同档同色一条，box-sizing: border-box 下总宽不变，与上下两段严格同列。 */
+  border-right: 1px solid var(--cn-border);
   background: var(--cn-sider-bg, var(--cn-surface-sider, var(--cn-bg-subtle)));
   color: var(--cn-text-secondary);
   transition: background-color 0.18s ease, color 0.18s ease;
