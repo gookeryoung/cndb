@@ -464,15 +464,18 @@ def update_workspace(
     ):
         raise_permission_denied(db, ws, current_user, requirement="仅所有者可变更工作区所属团队")
     if "team_id" in update_data:
-        target_team_id = update_data["team_id"]
-        if target_team_id is not None:
-            target_team = _require_team_for_workspace(
-                db, target_team_id, current_user, requirement="仅目标团队成员可把工作区迁入该团队"
-            )
-            policy = team_policy_for(target_team)
-            if policy.get("allowed_modules") is not None:
-                ensure_modules_allowed(policy, update_data.get("modules") or list(ws.modules or []))
-        # 解绑（target=None）不需额外团队校验：管理面已在上面通过（工作区所有者 / 团队管理员）
+        # ADR 0239 D3：归属校验序列抽成单一实现（迁入端点与本 PATCH 共用），
+        # 目标团队存在（404）→ 调用者是目标团队成员（403）→ 策略允许模块（400）。
+        # 解绑（target=None）不需额外团队校验：管理面已在上面通过（工作区所有者 / 团队管理员）。
+        from cndb.plugins.workspaces.services.team_import import attach_workspace_to_team
+
+        attach_workspace_to_team(
+            db,
+            ws,
+            update_data["team_id"],
+            current_user,
+            modules=update_data.get("modules") or list(ws.modules or []),
+        )
     for key, value in update_data.items():
         setattr(ws, key, value)
     db.commit()

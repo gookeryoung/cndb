@@ -66,3 +66,42 @@ export interface TeamWorkspace {
   is_member?: boolean
   updated_at: string
 }
+
+// ── 迁入工作区（ADR 0239） ──────────────────────────
+
+/** 迁入候选：本人为 owner 且不属于目标团队的工作区（C3） */
+export interface TeamImportCandidate {
+  id: ID
+  name: string
+  visibility: WorkspaceVisibility
+  modules: WorkspaceModule[]
+  member_count: number
+  /** 迁入前的所属团队；null = 个人工作区 */
+  team: TeamBrief | null
+  updated_at: string
+}
+
+/** 迁入后「团队成员（非工作区成员）」的数据面（只由可见性 + 策略推导，I2） */
+export interface TeamImportEffectiveRead {
+  role: 'viewer' | 'editor' | null
+  source: string | null
+}
+
+/** 迁入预检（只读）；`modules_blocked` 非空 = 执行时会 400（I4） */
+export interface TeamImportPreview {
+  workspace: TeamImportCandidate
+  source_team: TeamBrief | null
+  target_team: TeamBrief
+  modules_blocked: WorkspaceModule[]
+  effective_read: TeamImportEffectiveRead
+  warnings: string[]
+}
+
+/** 迁入结果 */
+export interface TeamImportResult {
+  workspace: TeamImportCandidate
+  source_team: TeamBrief | null
+  target_team: TeamBrief
+  effective_read: TeamImportEffectiveRead
+  warnings: string[]
+}

@@ -30,6 +30,10 @@ from cndb.plugins.workspaces.models import (
 )
 from cndb.plugins.workspaces.schemas import (
     TeamCreate,
+    TeamImportCandidate,
+    TeamImportPreviewResponse,
+    TeamImportRequest,
+    TeamImportResponse,
     TeamMemberAddRequest,
     TeamMemberResponse,
     TeamMemberUpdateRequest,
@@ -425,6 +429,126 @@ def list_team_workspaces(
         )
         for ws in rows
     ]
+
+
+# ── 迁入工作区（ADR 0239 P0） ─────────────────────
+#
+# 「迁入」= 把既有工作区的 ``team_id`` 改为目标团队，只改一列（I1）。判定与落库
+# 全部在 ``services/team_import.py``：入口可以多处，实现只能一份。
+# 路由层只做三件事：解析团队（非成员 404）、调服务、失效缓存。
+
+
+def _team_import_candidate_payload(ws: Workspace, db: Session, member_count: int = 0) -> dict[str, Any]:
+    """迁入候选 / 迁入结果的统一载荷（预检、候选、执行三处共用字段口径）."""
+    source_team = db.get(Team, ws.team_id) if ws.team_id else None
+    return {
+        "id": ws.id,
+        "name": ws.name,
+        "visibility": ws.visibility,
+        "modules": list(ws.modules or []),
+        "member_count": member_count,
+        "team": ({"id": source_team.id, "name": source_team.name, "slug": source_team.slug} if source_team else None),
+        "updated_at": ws.updated_at,
+    }
+
+
+@router.get("/{team_id}/imports/candidates", response_model=list[TeamImportCandidate])
+def list_team_import_candidates(
+    team_id: int,
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+    q: str = Query(default="", max_length=100, description="按名称搜索"),
+) -> list[TeamImportCandidate]:
+    """迁入候选：本人为 owner 且不属于本团队的工作区（ADR 0239 C3 / D2）.
+
+    只回「本人有权处置的工作区」：不枚举无权工作区，也不返回无权但存在的占位
+    （与 ADR 0153 I6 口径一致）。
+    """
+    from cndb.plugins.workspaces.services.team_import import list_import_candidates
+
+    team = _get_team_or_404(team_id, db)
+    require_team_member(db, team, current_user)
+    return [TeamImportCandidate.model_validate(row) for row in list_import_candidates(db, team, current_user, q=q)]
+
+
+@router.get("/{team_id}/imports/preview", response_model=TeamImportPreviewResponse)
+def preview_team_workspace_import(
+    team_id: int,
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+    workspace_id: int = Query(description="待迁入的工作区 id"),
+) -> TeamImportPreviewResponse:
+    """迁入预检（只读）：权限、模块拦截、迁入后团队成员可见范围（ADR 0239 C7 / D6）.
+
+    不写库、不写缓存、不写事件 —— 用户取消时不得留下任何痕迹。
+    """
+    from cndb.plugins.workspaces.services.team_import import preview_import
+
+    team = _get_team_or_404(team_id, db)
+    ws = db.get(Workspace, workspace_id)
+    if ws is None:
+        raise HTTPException(status_code=404, detail="工作区不存在")
+    preview = preview_import(db, team, ws, current_user)
+    member_count = db.query(func.count(WorkspaceMember.id)).filter(WorkspaceMember.workspace_id == ws.id).scalar() or 0
+    return TeamImportPreviewResponse(
+        workspace=TeamImportCandidate.model_validate(_team_import_candidate_payload(ws, db, int(member_count))),
+        source_team=(
+            {"id": preview.source_team.id, "name": preview.source_team.name, "slug": preview.source_team.slug}
+            if preview.source_team is not None
+            else None
+        ),
+        target_team={"id": team.id, "name": team.name, "slug": team.slug},
+        modules_blocked=preview.modules_blocked,
+        effective_read=preview.effective_read.to_payload(),
+        warnings=preview.warnings,
+    )
+
+
+@router.post("/{team_id}/imports/workspaces", response_model=TeamImportResponse, status_code=status.HTTP_201_CREATED)
+def import_team_workspace(
+    team_id: int,
+    payload: TeamImportRequest,
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+) -> TeamImportResponse:
+    """把既有工作区迁入本团队（ADR 0239 P0；I3 双条件：目标团队 admin+ 且源工作区 owner）."""
+    from cndb.plugins.workspaces.services.team_import import import_workspace_into_team
+
+    team = _get_team_or_404(team_id, db)
+    ws = db.get(Workspace, payload.workspace_id)
+    if ws is None:
+        raise HTTPException(status_code=404, detail="工作区不存在")
+    result = import_workspace_into_team(db, team, ws, current_user)
+    # 四件套失效：工作区列表 / 工作区统计（_invalidate_team_caches 内）+ 检索 + 主页摘要
+    _invalidate_team_caches([ws.id])
+    _invalidate_workspace_search_and_home()
+    member_count = db.query(func.count(WorkspaceMember.id)).filter(WorkspaceMember.workspace_id == ws.id).scalar() or 0
+    return TeamImportResponse(
+        workspace=TeamImportCandidate.model_validate(_team_import_candidate_payload(ws, db, int(member_count))),
+        source_team=(
+            {"id": result.source_team.id, "name": result.source_team.name, "slug": result.source_team.slug}
+            if result.source_team is not None
+            else None
+        ),
+        target_team={"id": team.id, "name": team.name, "slug": team.slug},
+        effective_read=result.effective_read.to_payload(),
+        warnings=result.warnings,
+    )
+
+
+def _invalidate_workspace_search_and_home() -> int:
+    """迁入会改变「能搜到哪些工作区」与主页待办口径（ADR 0153 P2 / 0160 I4）.
+
+    与 ``routers/workspaces.invalidate_workspace_list_cache`` 同源，此处直接清缓存，
+    避免 teams → workspaces 的循环导入。
+    """
+    from cndb.core.cache import cache_key, search_cache
+    from cndb.plugins.workspaces.services.home_summary import invalidate_home_summary
+
+    cleared = search_cache.clear(cache_key("global-search"))
+    cleared += search_cache.clear(cache_key("team-search"))
+    cleared += invalidate_home_summary()
+    return cleared
 
 
 @router.get("/{team_id}/search")

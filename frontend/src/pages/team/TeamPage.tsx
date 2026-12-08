@@ -21,6 +21,7 @@ import { ApartmentOutlined, DownOutlined, PlusOutlined } from '@ant-design/icons
 import { teamApi, workspaceApi } from '@/api'
 import type { Team, TeamMember, TeamPolicy, TeamWorkspace } from '@/api'
 import CreateTeamModal, { type CreateTeamValues } from '@/components/CreateTeamModal'
+import ImportWorkspaceToTeamModal from '@/components/ImportWorkspaceToTeamModal'
 import { useTeamCreate } from '@/hooks/useTeamCreate'
 import { useCreateParam } from '@/hooks/useCreateParam'
 import { useResponsive } from '@/hooks/useResponsive'
@@ -44,6 +45,8 @@ export default function TeamPage() {
   const section = normalizeTeamSection(searchParams.get('section'))
 
   const [createOpen, setCreateOpen] = useState(false)
+  // 需求 0239 C2：迁入工作区（团队侧把既有工作区收进本团队）；实现只有一份弹窗
+  const [importOpen, setImportOpen] = useState(false)
   const [createForm] = Form.useForm<CreateTeamValues>()
   // 需求 0204 C3：`/teams?create=1` 直接打开新建弹窗（主页 rail / 命令面板的入口都指向它），
   // 让「新建团队」在无团队时也有一条与页内按钮等价的可达路径
@@ -155,6 +158,17 @@ export default function TeamPage() {
     navigate(`/w?create=1&team=${active.id}`)
   }
 
+  const importWorkspaceToTeam = () => {
+    if (!active) return
+    setImportOpen(true)
+  }
+
+  const onWorkspaceImported = (name: string) => {
+    setImportOpen(false)
+    message.success(`已把工作区「${name}」迁入本团队`)
+    invalidateTeam()
+  }
+
   // ── 加载 / 空态 / 非法团队 ──
   if (isLoading) {
     return <div className="cn-state" data-testid="team-page-loading">加载中…</div>
@@ -209,6 +223,7 @@ export default function TeamPage() {
         workspaces={workspaces}
         workspacesLoading={workspacesLoading}
         onCreateWorkspace={createWorkspaceInTeam}
+        onImportWorkspace={importWorkspaceToTeam}
       />
     ),
     workspaces: (
@@ -222,6 +237,7 @@ export default function TeamPage() {
         onJoin={wid => joinWorkspace.mutate(wid)}
         joining={joinWorkspace.isPending}
         onCreateWorkspace={createWorkspaceInTeam}
+        onImportWorkspace={importWorkspaceToTeam}
       />
     ),
     members: (
@@ -283,6 +299,7 @@ export default function TeamPage() {
         )}
         isOwner={isOwner}
         onCreateWorkspace={createWorkspaceInTeam}
+        onImportWorkspace={importWorkspaceToTeam}
         onCreateTeam={() => setCreateOpen(true)}
         onManagePolicy={() => goSection('policy')}
       />
@@ -306,6 +323,17 @@ export default function TeamPage() {
       <div className="cn-team-section-body" data-testid={`team-section-${section}`}>
         {sectionContent[section]}
       </div>
+
+      {importOpen && (
+        <ImportWorkspaceToTeamModal
+          open={importOpen}
+          teamId={active.id}
+          teamName={active.name}
+          onCancel={() => setImportOpen(false)}
+          onImported={onWorkspaceImported}
+          onError={(err) => message.error(err instanceof Error ? err.message : '迁入工作区失败')}
+        />
+      )}
 
       <CreateTeamModal
         open={createOpen}

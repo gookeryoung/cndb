@@ -12,7 +12,7 @@ import {
 } from 'antd'
 import {
   ArrowRightOutlined, DeleteOutlined, FileSearchOutlined, FileTextOutlined, PlusOutlined,
-  TableOutlined, UserAddOutlined,
+  SwapOutlined, TableOutlined, UserAddOutlined,
 } from '@ant-design/icons'
 
 import { teamApi } from '@/api'
@@ -38,13 +38,15 @@ export interface TeamPageSectionProps {
 
 export function TeamOverviewSection({
   team, isOwner, canManageMembers, onNavigateSection, members, membersLoading,
-  workspaces, workspacesLoading, onCreateWorkspace,
+  workspaces, workspacesLoading, onCreateWorkspace, onImportWorkspace,
 }: TeamPageSectionProps & {
   members: TeamMember[]
   membersLoading: boolean
   workspaces: TeamWorkspace[]
   workspacesLoading: boolean
   onCreateWorkspace: () => void
+  /** 需求 0239 C2：迁入既有工作区（与「新建工作区」并列的一级动作） */
+  onImportWorkspace: () => void
 }) {
   const recent = [...workspaces]
     .sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at))
@@ -94,9 +96,15 @@ export function TeamOverviewSection({
       >
         {workspaces.length === 0 ? (
           <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="该团队还没有工作区">
-            <Button type="primary" icon={<PlusOutlined />} onClick={onCreateWorkspace} data-testid="team-overview-create-workspace">
-              新建工作区
-            </Button>
+            <Space>
+              <Button type="primary" icon={<PlusOutlined />} onClick={onCreateWorkspace} data-testid="team-overview-create-workspace">
+                新建工作区
+              </Button>
+              {/* 需求 0239 C2：空态同样要有「迁入」——从零建 与 把已有的收进来 是两条并列路径 */}
+              <Button icon={<SwapOutlined />} onClick={onImportWorkspace} data-testid="team-overview-import-workspace">
+                迁入工作区
+              </Button>
+            </Space>
           </Empty>
         ) : (
           <Space direction="vertical" size={4} style={{ width: '100%' }}>
@@ -150,26 +158,43 @@ export function TeamOverviewSection({
 // ─────────────── 工作区 ───────────────
 
 export function TeamWorkspacesSection({
-  team, workspaces, loading, onJoin, joining, onCreateWorkspace,
+  team, workspaces, loading, onJoin, joining, onCreateWorkspace, onImportWorkspace,
 }: TeamPageSectionProps & {
   workspaces: TeamWorkspace[]
   loading: boolean
   onJoin: (wid: number | string) => void
   joining: boolean
   onCreateWorkspace: () => void
+  /** 需求 0239 C2：迁入既有工作区 */
+  onImportWorkspace: () => void
 }) {
   return (
     <Card
       size="small"
       title="工作区（平铺列表）"
       extra={(
-        <Button type="primary" icon={<PlusOutlined />} onClick={onCreateWorkspace} data-testid="team-create-workspace">
-          新建工作区
-        </Button>
+        <Space>
+          {/* 需求 0239 C2：「迁入」与「新建」并列同级，不是藏在设置页里的次要动作 */}
+          <Button icon={<SwapOutlined />} onClick={onImportWorkspace} data-testid="team-import-workspace">
+            迁入工作区
+          </Button>
+          <Button type="primary" icon={<PlusOutlined />} onClick={onCreateWorkspace} data-testid="team-create-workspace">
+            新建工作区
+          </Button>
+        </Space>
       )}
     >
       {workspaces.length === 0 ? (
-        <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="该团队还没有工作区" />
+        <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="该团队还没有工作区">
+          <Space>
+            <Button type="primary" icon={<PlusOutlined />} onClick={onCreateWorkspace} data-testid="team-empty-create-workspace">
+              新建工作区
+            </Button>
+            <Button icon={<SwapOutlined />} onClick={onImportWorkspace} data-testid="team-empty-import-workspace">
+              迁入工作区
+            </Button>
+          </Space>
+        </Empty>
       ) : (
         <Table
           size="small"
@@ -491,13 +516,15 @@ export function TeamSearchSection({ team }: TeamPageSectionProps) {
 
 /** 团队页头部（标题 + 角色 + 指标 + 主操作）—— 由 TeamPage 组合，导出便于单测 */
 export function TeamHeader({
-  team, switcher, isOwner, onCreateWorkspace, onCreateTeam, onManagePolicy,
+  team, switcher, isOwner, onCreateWorkspace, onImportWorkspace, onCreateTeam, onManagePolicy,
 }: {
   team: Team
   /** 团队切换器（紧凑形态）——贴在团队名右侧（需求 0214 C1） */
   switcher?: ReactNode
   isOwner: boolean
   onCreateWorkspace: () => void
+  /** 需求 0239 C2：团队页头部常驻「迁入工作区」（与「新建工作区」并列） */
+  onImportWorkspace: () => void
   /** 需求 0204 C5：团队页头部常驻「新建团队」（后端口径：任意登录用户可建团队） */
   onCreateTeam: () => void
   onManagePolicy: () => void
@@ -520,6 +547,9 @@ export function TeamHeader({
       <Space wrap>
         <Button type="primary" icon={<PlusOutlined />} onClick={onCreateWorkspace} data-testid="team-header-create-workspace">
           新建工作区
+        </Button>
+        <Button icon={<SwapOutlined />} onClick={onImportWorkspace} data-testid="team-header-import-workspace">
+          迁入工作区
         </Button>
         <Button icon={<PlusOutlined />} onClick={onCreateTeam} data-testid="team-header-create-team">
           新建团队

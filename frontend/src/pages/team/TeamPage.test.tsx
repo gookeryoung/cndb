@@ -210,6 +210,43 @@ describe('TeamPage 团队内检索与自助加入（ADR 0153 P2）', () => {
   })
 })
 
+describe('TeamPage 迁入工作区（需求 0239 / ADR 0239 C2）', () => {
+  it('三处入口都能打开同一个迁入弹窗', async () => {
+    const user = userEvent.setup()
+
+    // 1) 团队页头部
+    const first = renderPage(`/teams/${mockTeam.id}`)
+    await user.click(await screen.findByTestId('team-header-import-workspace'))
+    expect(await screen.findByTestId('team-import-workspace-modal')).toBeInTheDocument()
+    first.unmount()
+
+    // 2) 「工作区」分区页头
+    const second = renderPage(`/teams/${mockTeam.id}?section=workspaces`)
+    await user.click(await screen.findByTestId('team-import-workspace'))
+    expect(await screen.findByTestId('team-import-workspace-modal')).toBeInTheDocument()
+    second.unmount()
+
+    // 3) 「工作区」分区空态
+    server.use(http.get('/api/v1/teams/:tid/workspaces', () => HttpResponse.json([])))
+    renderPage(`/teams/${mockTeam.id}?section=workspaces`)
+    await user.click(await screen.findByTestId('team-empty-import-workspace'))
+    expect(await screen.findByTestId('team-import-workspace-modal')).toBeInTheDocument()
+  })
+
+  it('迁入成功后提示并回落到关闭态', async () => {
+    const user = userEvent.setup()
+    renderPage(`/teams/${mockTeam.id}?section=workspaces`)
+
+    await user.click(await screen.findByTestId('team-import-workspace'))
+    await user.click(await screen.findByTestId('team-import-candidate-999'))
+    await screen.findByTestId('team-import-preview')
+    // 弹窗内的「迁入」确认按钮（页面上还有同名的「迁入工作区」入口按钮）
+    await user.click(screen.getByTestId('team-import-submit'))
+
+    await waitFor(() => expect(screen.queryByTestId('team-import-workspace-modal')).toBeNull())
+  })
+})
+
 describe('TeamPage 团队切换器', () => {
   it('切换器贴在团队名右侧（紧凑图标），不再独立成行并带科普句', async () => {
     renderPage(`/teams/${mockTeam.id}`)

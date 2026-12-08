@@ -202,6 +202,7 @@
 | 编号 | 标题 | Status | 落地阶段 | 代码 | 测试 | CHANGELOG |
 |---|---|---|---|---|---|---|
 | [0027](0027-tech-system-tree.md) | 科研项目管理新增技术体系表与「技术脉络」树形视图 | Implemented | P0-P1 已落地；零迁移 / 零接口 / 零前端改动 | `examples/datasets/工作区-科研项目管理/技术体系.csv`、`examples/datasets/工作区-科研项目管理/views.json`、`src/cndb/cli/seed/views.py` | `tests/test_seed_tech_system.py` | [未发布](../../CHANGELOG.md) |
+| [0239](0239-team-workspace-import.md) | 团队「迁入工作区」（既有工作区改归属，不复制数据；双条件授权：目标团队 admin+ 且源工作区 owner） | Implemented | P0-P2 全期落地 | `src/cndb/plugins/workspaces/services/team_import.py`（新）、`src/cndb/plugins/workspaces/routers/teams.py`、`frontend/src/components/ImportWorkspaceToTeamModal.tsx`（新） | `tests/test_team_workspace_import.py` | [未发布](../../CHANGELOG.md) |
 
 承接关系：本域只约束 `examples/datasets/` 与帮助示例内容，不影响平台契约。
 

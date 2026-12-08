@@ -3,6 +3,9 @@
 遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
 ## [未发布]
+### 新功能
+- **【团队/工作区】团队「迁入工作区」全期落地（需求 0239 / ADR 0239）：既有工作区只改 `team_id` 收进团队，不复制数据、不动成员与可见性**：团队页头部 / 「工作区」分区页头 / 分区空态三处「迁入工作区」与「新建工作区」并列（共用一份弹窗）。后端新增 `GET /teams/{tid}/imports/candidates`（只列本人为 owner 且不属本团队的工作区）、`…/imports/preview`（只读预检：模块拦截 + 迁入后团队成员可见范围）、`POST …/imports/workspaces`（执行）；判定与落库收敛到 `services/team_import.py`，`PATCH /workspaces/{wid}` 的归属校验抽为同一函数共用。授权双条件：目标团队 `owner`/`admin` **且** 源工作区 owner（`DELETE_WORKSPACE`），跨主体给 403 并写明「由所有者自行迁入或先转让所有权」。`allowed_modules` 越界 400 且不静默裁剪；配额默认值不作用于迁入；迁入不新增成员、不改 `visibility`，但预检必须展示团队成员可见范围。事件 `team.workspace_import` 只落定位信息。含后端 26 例、前端 8 例、e2e 1 例与帮助教程一节。(ADR 0239 P0-P2)
+
 ### 文档
 - **【文档】PPTX 预览 / 放映的 PDF 缓存命中快路径立项（需求卡片 0240 + ADR Proposed，S2）**：实测 PDF 衍生件（ADR 0129）早已落在 `CACHE_DIR/document-pdf/`（不计配额、不进备份），但读取路径完全没用上它——阅读器并行取原件与 PDF 且**无条件先渲染客户端逐页预览**（`DocumentAssetView.tsx:406-426`），放映固定把原件 blob 交给 pptx-preview 全量解析（`:536-544`，Visio 反而已走 PDF），且 `200` 每次都 `pypdf` 解析整份 PDF 只为取页数（`documents.py:1320-1330`）。方案：把衍生件提升为**首选渲染源**——新增轻量 `GET /asset/pdf/status`（不返字节）让前端在拉原件前决策、旁车 `meta.json` 缓存页数、新增 `PdfSlideshow` 让 PPTX 放映走 PDF（`Slideshow` 既有插槽，ADR 0238 D4）、补扫覆盖 VSDX；缓存位置与配额口径零变更（需求方确认「整体统筹、不拆第二个缓存根」），桌面端不新增能力。**仅出卡与 ADR，未开工**。(ADR 0240)
 - **【首页/收件箱】ADR 0237 全期落地，Status 转 `Implemented`**：P0（`pending` 补 `doc_review_due` + `total` 派生）、P1（徽标 tooltip 四桶 / 摘要块深链 / 收件箱筛选态入 URL）、P2（e2e 闭环）同轮完成，回填 sha `8c1948a2`；`make adr-check` 0 error 0 warning。(ADR 0237)

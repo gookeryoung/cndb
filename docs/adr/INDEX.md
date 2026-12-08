@@ -116,3 +116,4 @@
 | [0236](0236-ui-visual-baseline.md) | 界面视觉基线 v2（两级描边 + 主色可达性 + 表面层次） | Implemented | 0236-ui-visual-baseline.md | frontend/src/theme/theme.ts, frontend/src/theme/presets/light.ts |
 | [0237](0237-pending-count-parity.md) | 待办计数的单一口径与收件箱深层链接 | Implemented | 0237-pending-count-parity.md | src/cndb/plugins/workspaces/services/home_summary.py, src/cndb/plugins/workspaces/services/inbox.py |
 | [0238](0238-visio-document-viewer.md) | Visio 图文档（VSDX）查看与多页放映 | Implemented | 0238-visio-document-viewer.md | src/cndb/plugins/documents/models.py, src/cndb/plugins/documents/kinds.py |
+| [0239](0239-team-workspace-import.md) | 团队「迁入工作区」（既有工作区改归属，不复制数据） | Implemented | 0239-team-workspace-import.md | src/cndb/plugins/workspaces/routers/workspaces.py, src/cndb/plugins/workspaces/routers/teams.py |

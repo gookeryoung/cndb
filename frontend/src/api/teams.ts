@@ -2,7 +2,7 @@
 
 import api from './client'
 import type {
-  Team, TeamCreate, TeamMember, TeamUpdate, TeamWorkspace,
+  Team, TeamCreate, TeamImportCandidate, TeamImportPreview, TeamImportResult, TeamMember, TeamUpdate, TeamWorkspace,
 } from './types'
 
 export const teamApi = {
@@ -31,6 +31,17 @@ export const teamApi = {
   /** 团队下的工作区平铺列表（无树：C1） */
   workspaces: (tid: number | string) =>
     api.get<TeamWorkspace[]>(`/v1/teams/${tid}/workspaces`).then(r => r.data),
+  /** 迁入候选：本人为 owner 且不属于该团队的工作区（ADR 0239 C3） */
+  importCandidates: (tid: number | string, q = '') =>
+    api.get<TeamImportCandidate[]>(`/v1/teams/${tid}/imports/candidates`, { params: q ? { q } : undefined })
+      .then(r => r.data),
+  /** 迁入预检（只读）：权限 / 模块拦截 / 迁入后团队成员可见范围（C7） */
+  importPreview: (tid: number | string, wid: number | string) =>
+    api.get<TeamImportPreview>(`/v1/teams/${tid}/imports/preview`, { params: { workspace_id: wid } })
+      .then(r => r.data),
+  /** 把既有工作区迁入本团队（ADR 0239 P0；双条件授权 I3） */
+  importWorkspace: (tid: number | string, wid: number | string) =>
+    api.post<TeamImportResult>(`/v1/teams/${tid}/imports/workspaces`, { workspace_id: wid }).then(r => r.data),
 }
 
 export default teamApi

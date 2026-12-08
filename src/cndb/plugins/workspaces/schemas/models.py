@@ -311,6 +311,57 @@ class TeamWorkspaceItem(BaseModel):
     updated_at: datetime
 
 
+# ── 团队迁入工作区 schemas（ADR 0239 P0） ───────────
+
+
+class TeamImportCandidate(BaseModel):
+    """迁入候选：本人为 owner 且不属于目标团队的工作区（ADR 0239 C3）."""
+
+    id: int
+    name: str
+    visibility: WorkspaceVisibility
+    modules: list[str] = DEFAULT_WORKSPACE_MODULES
+    member_count: int = 0
+    #: 迁入前的所属团队（None = 个人工作区）
+    team: dict[str, Any] | None = None
+    updated_at: datetime
+
+
+class TeamImportEffectiveRead(BaseModel):
+    """迁入后「团队成员（非工作区成员）」的数据面（只由可见性 + 策略推导，I2）."""
+
+    role: str | None = None
+    source: str | None = None
+
+
+class TeamImportPreviewResponse(BaseModel):
+    """迁入预检（只读，不写库 / 不写缓存 / 不写事件）."""
+
+    workspace: TeamImportCandidate
+    source_team: dict[str, Any] | None = None
+    target_team: dict[str, Any]
+    #: 目标团队策略不允许但工作区已启用的模块（非空 = 执行时 400，不静默裁剪）
+    modules_blocked: list[str] = []
+    effective_read: TeamImportEffectiveRead
+    warnings: list[str] = []
+
+
+class TeamImportRequest(BaseModel):
+    """执行迁入：只带工作区 id（归属变更不携带其它字段，I1）."""
+
+    workspace_id: int
+
+
+class TeamImportResponse(BaseModel):
+    """迁入结果：迁入后的工作区 + 源 / 目标团队 + 可见范围摘要."""
+
+    workspace: TeamImportCandidate
+    source_team: dict[str, Any] | None = None
+    target_team: dict[str, Any]
+    effective_read: TeamImportEffectiveRead
+    warnings: list[str] = []
+
+
 # ── 工作区链接 schemas（ADR 0154 P0） ───────────────
 
 
