@@ -18,7 +18,7 @@
 |---|---|---|---|---|
 | C1 | 「不应隐藏」 | 非相关节点 opacity 由 **0.12 → 0.35**；非邻接边由 **0.06 → 0.18**。0.12 时品牌色节点相对白底仅 **1.18:1**、深底 1.11:1，低于可辨阈值（≈1.3:1），等于事实性隐藏 | `TableLinkGraphPage.tsx`、`DocumentGraphPage.tsx` | 单测断言新常量；新增「非相关节点相对画布底对比度 ≥1.35:1」守卫用例 |
 | C2 | 「透明度有差异」 | 建立**三层视觉权重**而非两态：L1 选中（1.0 + 主色描边 2px）、L2 直接邻居（节点 **0.85**、边 **0.55** 且 width 1.6）、L3 非相关（节点 **0.35**、边 **0.18**）。三层之间必须可区分 | 同上 | 单测遍历三层断言 opacity 严格递减 |
-| C3 | （弱化方式） | 非相关节点的弱化走**去饱和 + 降不透明**双通道：`color-mix(in srgb, <节点色> 40%, var(--cn-bg-canvas))`，而不是只降 alpha（只降 alpha 会让颜色随主题底漂移，深色主题上品牌蓝变灰蓝） | 同上 | 单测断言非相关节点的 `itemStyle.color` 以 `color-mix(` 开头且含 `40%` |
+| C3 | （弱化方式） | 非相关节点的弱化走**去饱和 + 降不透明**双通道：把节点色按 40% 向画布底色 `--cn-bg-canvas` 混合，而不是只降 alpha（只降 alpha 会让颜色随主题底漂移，深色主题上品牌蓝变灰蓝）。混合**必须走 `mixColor()` 兼容层**，不得在 `.tsx` 里直写 `color-mix()`：Chrome 81 没有该函数，直写会让整条 `itemStyle.color` 失效、节点退回满色（等于没淡化），且被 `check-browser-compat --strict` 判为 error（H30 / ADR 0117） | 同上 | 单测断言非相关节点的 `itemStyle.color` 既不是原色、也不是裸十六进制，而是混合结果（现代内核 `color-mix(...)` 或旧内核等价字面量） |
 | C4 | （重复压制） | 移除 `blur` 与手写 opacity 的**重复**压制：`blur.itemStyle.opacity` / `blur.label.opacity` 由 **0.15 → 0.35**（与 L3 对齐）。禁止出现「手写 0.35 + blur 0.15」两套阈值并存 | 同上 | 单测断言 `blur.itemStyle.opacity === L3 节点 opacity` |
 | C5 | （标签） | 非相关节点标签 opacity 独立一档 **0.45**（文字承载信息，不必与图形同档）；L2 邻居标签 1.0 | 同上 | 单测断言 L3 label opacity 为 0.45 |
 | C6 | （消除特例） | 删除 `TableLinkGraphPage` 的 `suppressDim` 参数与连线态特例：L3=0.35 已足够可辨，连线态候选目标沿用同一套曲线。少一条分支、少一条回归用例的维护成本 | `TableLinkGraphPage.tsx` | 单测断言 `buildOption` 签名不再有 `suppressDim`；连线态与常态的 L3 值相同 |

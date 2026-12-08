@@ -284,6 +284,8 @@ interface ThemeColors {
   border: string
   /** 画布容器底色：标签底衬与节点分隔环都读它，让节点/标签从交叉边里「浮」出来（C4 / C7） */
   container: string
+  /** 画布底色：L3 去饱和的混合基准（需求 0248 C3），与 `--cn-bg-canvas` 同源 */
+  canvas: string
   text: string
   error: string
   warning: string
@@ -299,6 +301,7 @@ function readThemeColors(): ThemeColors {
   return {
     border: read('--cn-border', '#e5e7eb'),
     container: read('--cn-bg-container', '#ffffff'),
+    canvas: read('--cn-bg-canvas', '#f5f7fa'),
     text: read('--cn-text-primary', '#1f2937'),
     error: read('--cn-error', '#cf1322'),
     warning: read('--cn-warning', '#faad14'),
@@ -572,9 +575,13 @@ function buildOption(
     hasSelection && edge.source !== selectedId && edge.target !== selectedId
   const adjacentEdge = (edge: DisplayEdge) =>
     hasSelection && (edge.source === selectedId || edge.target === selectedId)
-  /** L3 节点色去饱和（需求 0248 C3）：交给 color-mix 算，与主题变量同源 */
+  /** L3 节点色去饱和（需求 0248 C3）：向画布底色混合。
+   *
+   * 走 `mixColor` 兼容层而不是直接写 `color-mix()`：Chrome 81 没有该函数，直写会让
+   * `itemStyle.color` 整条失效、L3 节点退回满色（等于没淡化）。现代内核仍拿到原生
+   * color-mix，旧内核拿到等价字面量（ADR 0117 / H30）。 */
   const desaturate = (color: string) =>
-    `color-mix(in srgb, ${color} ${DIM_DESATURATE_KEEP_PCT}%, var(--cn-bg-canvas))`
+    mixColor(color, DIM_DESATURATE_KEEP_PCT, colors.canvas)
 
   return {
     animationDuration: 300,

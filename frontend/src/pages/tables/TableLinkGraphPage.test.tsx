@@ -690,9 +690,13 @@ describe('关联图编辑（需求 0187 P1 / ADR 0187 E1–E4）', () => {
     // 需求 0248 C1：0.12 → 0.35（0.12 时品牌色节点相对白底仅 1.18:1，等于隐藏）
     const l3 = dimmedByDefault.find(n => n.value === 3)
     expect(l3?.itemStyle.opacity).toBe(0.35)
-    // C3：L3 节点色走去饱和混合，不再只靠 alpha（否则深色主题上会被混成灰蓝）
-    // 具体色值随分组走，这里只断言「形状」：去饱和混合 + 保留 40%
-    expect(l3?.itemStyle.color).toMatch(/^color-mix\(in srgb, (#[0-9a-f]{6}) 40%, var\(--cn-bg-canvas\)\)$/)
+    // C3：L3 节点色走去饱和混合，不再只靠 alpha（否则深色主题上会被混成灰蓝）。
+    // 具体色值随分组走，这里只断言「形状」：必须是混合结果（modern color-mix 或旧内核
+    // 的字面量），而不是原样透出的十六进制色。
+    expect(l3?.itemStyle.color).not.toMatch(/^#[0-9a-f]{6}$/)
+    expect(l3?.itemStyle.color).toMatch(
+      /^(color-mix\(in srgb, #[0-9a-f]{6} 40%, (#[0-9a-f]{6}|var\(--cn-bg-canvas\))\)|rgba?\(\s*\d+,\s*\d+,\s*\d+)/,
+    )
 
     // 进入连线态：候选目标沿用同一套曲线，不再靠 suppressDim 特例恢复可见
     fireEvent.click(await screen.findByTestId('table-graph-inspector-connect'))
