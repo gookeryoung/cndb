@@ -26,6 +26,7 @@ ALLOWED: dict[str, str] = {
     # 原件预览：按具体文件格式（xlsx / word）选预览器，不涉及体裁演进
     "plugins/documents/services/preview/office.py": "原件预览按具体格式选渲染器",
     "plugins/documents/services/preview/pptx_pdf.py": "PPTX/PDF 预览与转换互斥判定",
+    "plugins/documents/services/preview/docx_pdf.py": "原件预览按具体格式选渲染器（word 的 PDF 判定入口）",
     # 导入器：PPTX 需要转换后补跑 slides，属于具体格式的后续动作
     "plugins/documents/services/importers/importer.py": "PPTX 导入后的 slides 补跑",
     "plugins/documents/services/importers/reader.py": "图片内联只针对 IMAGE 格式",

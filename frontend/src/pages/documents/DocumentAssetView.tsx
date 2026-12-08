@@ -98,8 +98,12 @@ export default function DocumentAssetView({
   // Visio（ADR 0238 D3）：不做前端渲染，统一走服务端转 PDF —— 与 PPTX 共用状态机，
   // 但 .vsd / .vsdx 都支持（LibreOffice 两种都能读，D7 已标注旧格式保真度风险）。
   const isVisio = doc.content_type === 'vsdx'
-  // 走服务端 PDF 链路的总开关：PPTX 与 Visio 共用一套读取 / 轮询 / 降级
-  const usesDerivedPdf = isPptx || isVisio
+  // Word 原件（ADR 0249）：PDF 由后端进程内 reportlab 生成，**不经过 pdf-worker**，
+  // 因此未部署 worker 的环境同样能拿到保真预览（H111 / I5）。
+  const isWord = doc.content_type === 'word'
+  // 走 PDF 衍生链路的总开关：PPTX / Visio 走 worker，Word 走本地生成，
+  // 对前端而言读取 / 轮询 / 降级三件事完全一样，所以共用一个开关。
+  const usesDerivedPdf = isPptx || isVisio || isWord
   // Excel / Word 预览走后端 HTML：仅标准 .xlsx 与 archive 存档的 .docx；
   // 旧版二进制 .xls / .doc 保持下载卡（后端也会 400）
   const isOfficePreview = (doc.content_type === 'xlsx' && suffix === 'xlsx') || doc.content_type === 'word'
@@ -175,6 +179,18 @@ export default function DocumentAssetView({
     setPdfLiveState(undefined)
   }, [workspaceId, doc.id])
 
+  // PDF 就绪判定：`officePreviewQuery.enabled` 与渲染分派都要读它，因此必须早于
+  // 两个 useQuery 定义（否则会命中 TDZ）。
+  //
+  // 是否取简化 HTML 只看**状态端点**（ADR 0240 D5 的轻量状态），不看字节是否已到：
+  // 用字节判断会让首帧先发一次 HTML 请求、命中后作废，等于白拉一次。
+  const pdfState = pdfLiveState ?? pdfQuery.data?.state
+  const pdfStatusReady = pdfState === 'ready'
+  // 状态链路何时给出结论：任一查询已结束即可判定「要不要走兜底」。
+  // 未结束时先不发 HTML 请求 —— 否则命中 PDF 的常见路径会白拉一份被立刻丢弃的 HTML。
+  const pdfStatusSettled =
+    pdfStatusQuery.isFetched || pdfQuery.isFetched || pdfStatusQuery.isError || pdfQuery.isError
+
   // MHTML 预览取 blob（沙箱 iframe）；Office 预览取文本（Shadow DOM 内联）
   const previewQuery = useQuery({
     queryKey: ['documents', workspaceId, doc.id, 'asset-preview'],
@@ -186,7 +202,8 @@ export default function DocumentAssetView({
     queryKey: ['documents', workspaceId, doc.id, 'asset-preview-text'],
     queryFn: () => documentsApi.assetPreviewText(workspaceId, doc.id),
     retry: false,
-    enabled: isOfficePreview,
+    // Word 的 HTML 只是兜底（ADR 0249 D2）：PDF 已就绪时不必再取
+    enabled: isOfficePreview && (!isWord || (pdfStatusSettled && !pdfStatusReady)),
   })
 
   const blob = assetQuery.data
@@ -306,7 +323,6 @@ export default function DocumentAssetView({
     return () => URL.revokeObjectURL(url)
   }, [pdfBlob])
 
-  const pdfState = pdfLiveState ?? pdfQuery.data?.state
   const pdfReady = pdfState === 'ready' && Boolean(pdfUrl)
   // 页数优先用状态端点（命中时后端直接给旁车里的值），退回字节响应的头
   // （ADR 0240 D4 / D5）。0 时 Slideshow 已能处理成「正在准备放映…」。
@@ -512,10 +528,46 @@ export default function DocumentAssetView({
         />
       )
     }
+    if (isWord && pdfReady) {
+      // Word 保真预览（ADR 0249 C5）：后端用 reportlab 出整份 PDF，前端只渲染字节。
+      // 分页 / 页眉页脚 / 对齐缩进 / 表格合并这些「与 Word 差异最显眼」的部分
+      // 只有排版引擎能表达，简化 HTML 做不到。
+      return (
+        <iframe
+          title={doc.title}
+          src={pdfUrl ?? undefined}
+          data-testid="doc-asset-word-pdf"
+          style={{ flex: 1, minHeight: 0, width: '100%', border: 'none' }}
+        />
+      )
+    }
     if (isOfficePreview && !officePreviewFailed && officeHtml) {
-      // Excel / Word 预览（0087 C1/C3）：后端自包含 HTML 内联到 Shadow DOM，
-      // 正文区只保留一条滚动条（与 PPTX 一致）；失败时落到下面的下载卡
-      return <OfficeHtmlPreview html={officeHtml} />
+      // Excel / Word 简化预览（0087 C1/C3 + ADR 0249 D2 兜底）：后端自包含 HTML
+      // 内联到 Shadow DOM，正文区只保留一条滚动条；Word 在 PDF 未就绪 / 失败、
+      // 未启用转换、原件超限时都走这里，不阻断阅读。
+      return (
+        <>
+          <OfficeHtmlPreview html={officeHtml} />
+          {isWord && pdfState === 'pending' && (
+            <div
+              data-testid="doc-word-pdf-pending"
+              style={{
+                position: 'absolute',
+                right: 24,
+                bottom: 20,
+                padding: '4px 10px',
+                borderRadius: 12,
+                background: 'rgba(0, 0, 0, 0.6)',
+                color: '#fff',
+                fontSize: 12,
+                pointerEvents: 'none',
+              }}
+            >
+              正在生成高清预览…
+            </div>
+          )}
+        </>
+      )
     }
     return (
       <Empty

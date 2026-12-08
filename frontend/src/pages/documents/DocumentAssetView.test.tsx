@@ -151,6 +151,73 @@ describe('DocumentAssetView 原件阅读器', () => {
     expect(documentsApi.assetPreviewText).toHaveBeenCalledWith(7, 31)
   })
 
+  it('Word PDF 就绪时渲染 PDF iframe（ADR 0249 C1）', async () => {
+    vi.spyOn(documentsApi, 'assetPdfStatus').mockResolvedValue({
+      state: 'ready',
+      cache: 'hit',
+      page_count: 2,
+    })
+    vi.spyOn(documentsApi, 'assetPdf').mockResolvedValue({
+      status: 200,
+      data: new Blob(['%PDF-1.4'], { type: 'application/pdf' }),
+      pageCount: 2,
+    })
+    renderProviders(
+      <DocumentAssetView
+        workspaceId={7}
+        doc={docOf({
+          content_type: 'word',
+          asset_mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+          title: '说明书',
+        })}
+      />,
+    )
+
+    const frame = await screen.findByTestId('doc-asset-word-pdf')
+    expect(frame.tagName).toBe('IFRAME')
+    // PDF 就绪后不再白拉一份没人看的简化 HTML
+    expect(documentsApi.assetPreviewText).not.toHaveBeenCalled()
+    expect(screen.queryByTestId('doc-asset-office')).not.toBeInTheDocument()
+  })
+
+  it('Word 转换失败时静默回落简化 HTML，不弹错误也不出下载卡（I1 降级）', async () => {
+    vi.spyOn(documentsApi, 'assetPdfStatus').mockResolvedValue({ state: 'failed', cache: 'miss' })
+    vi.spyOn(documentsApi, 'assetPdf').mockResolvedValue({ status: 422, data: null })
+    renderProviders(
+      <DocumentAssetView
+        workspaceId={7}
+        doc={docOf({
+          content_type: 'word',
+          asset_mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+          title: '说明书',
+        })}
+      />,
+    )
+
+    expect((await screen.findByTestId('doc-asset-office')).tagName).toBe('DIV')
+    expect(screen.queryByTestId('doc-asset-word-pdf')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('doc-asset-download-card')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('doc-asset-error')).not.toBeInTheDocument()
+  })
+
+  it('Word 转换中显示简化 HTML + 「正在生成高清预览」角标', async () => {
+    vi.spyOn(documentsApi, 'assetPdfStatus').mockResolvedValue({ state: 'pending', cache: 'miss' })
+    vi.spyOn(documentsApi, 'assetPdf').mockResolvedValue({ status: 202, data: null })
+    renderProviders(
+      <DocumentAssetView
+        workspaceId={7}
+        doc={docOf({
+          content_type: 'word',
+          asset_mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+          title: '说明书',
+        })}
+      />,
+    )
+
+    await screen.findByTestId('doc-asset-office')
+    expect(await screen.findByTestId('doc-word-pdf-pending')).toBeInTheDocument()
+  })
+
   it('archive 存档的 Word 文档同样走预览 iframe', async () => {
     renderProviders(
       <DocumentAssetView

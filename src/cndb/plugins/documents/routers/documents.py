@@ -51,7 +51,7 @@ from cndb.core.events import record_event
 from cndb.core.textdiff import unified_diff
 from cndb.plugins.accounts.models import User
 from cndb.plugins.documents import services
-from cndb.plugins.documents.models import Document, DocumentVersion, Tag
+from cndb.plugins.documents.models import CONTENT_TYPE_WORD, Document, DocumentVersion, Tag
 from cndb.plugins.documents.schemas import (
     ContentUpdate,
     DocumentAiActionRequest,
@@ -1362,6 +1362,51 @@ def _pdf_preview_file(
     return FileResponse(path, media_type="application/pdf", headers=headers)
 
 
+def _docx_pdf_response(request: Request, doc: Document, state: Any) -> Response:
+    """Word 的 PDF 预览响应（ADR 0249 P1）：就绪返字节，其余按统一错误口径."""
+    if state.status == "ready" and state.pdf_path is not None:
+        path = state.pdf_path
+        etag = f'"docxpdf-{doc.asset_file_key}-{int(path.stat().st_mtime)}"'
+        headers = {
+            "Content-Disposition": 'inline; filename="preview.pdf"',
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "private, max-age=3600",
+            "ETag": etag,
+            "X-Pdf-Cache": "hit",
+        }
+        if (request.headers.get("if-none-match") or "").strip() == etag:
+            return Response(status_code=304, headers=headers)
+        return FileResponse(path, media_type="application/pdf", headers=headers)
+    _docx_pdf_state_error(state)
+    raise AssertionError("unreachable")  # pragma: no cover - 判定穷尽
+
+
+def _docx_pdf_state_error(state: Any) -> None:
+    """Word 的 PDF 判定结果 → 业务异常（与 PPTX 同一码表，便于前端复用降级分支）."""
+    if state.status == "unsupported":
+        raise ConflictError("该文档类型不支持服务端 PDF 预览", code="pdf_preview_unsupported")
+    if state.status == "too_large":
+        raise CndbError(
+            "Word 原件超出预览上限，请下载查看",
+            code="pdf_preview_too_large",
+            status_code=413,
+        )
+    raise CndbError("PDF 预览生成失败，请下载查看", code="pdf_conversion_failed", status_code=422)
+
+
+def _drop_docx_pdf_cache(doc: Document) -> None:
+    """删掉 Word 的衍生 PDF（重试入口用）：让下一次判定重新生成."""
+    from contextlib import suppress
+
+    from cndb.plugins.documents.services.preview import docx_pdf
+
+    with suppress(Exception):
+        key = doc.asset_file_key or ""
+        hit = docx_pdf.cached_docx_pdf(doc.workspace_id, key)
+        if hit is not None:
+            hit.unlink(missing_ok=True)
+
+
 @router.get("/{doc_id}/asset/pdf/status")
 def get_document_asset_pdf_status(
     workspace_id: int,
@@ -1378,12 +1423,28 @@ def get_document_asset_pdf_status(
     唯一区别是 200 / 202 / 错误码不在这里抛，而是包成 JSON 的 ``state`` 字段，
     让前端一次拿到「现在该怎么渲染」。
     """
-    from cndb.plugins.documents.services.preview import pptx_pdf
+    from cndb.plugins.documents.services.preview import docx_pdf, pptx_pdf
 
     _require_member(db, workspace_id, current_user)
     doc = services.visibility.get_visible_document_or_404(db, workspace_id, doc_id, current_user)
     if not doc.asset_file_key:
         raise NotFoundError("该文档没有原件")
+
+    # Word 走本地 reportlab 生成（ADR 0249 / H111）：不查 worker 配置，
+    # 因此未部署 worker 的环境里 word 也能是 ready。
+    if doc.content_type == CONTENT_TYPE_WORD:
+        docx_state = docx_pdf.ensure_docx_pdf(workspace_id, doc_id, db=db)
+        payload: dict[str, Any] = {"state": docx_state.status}
+        if docx_state.status == docx_pdf.STATUS_READY and docx_state.pdf_path is not None:
+            payload.update(
+                cache="hit",
+                page_count=docx_pdf.pdf_page_count(docx_state.pdf_path),
+                bytes=docx_state.pdf_path.stat().st_size,
+            )
+        elif docx_state.error_code:
+            payload["error_code"] = docx_state.error_code
+        return JSONResponse(content=payload, headers={"Cache-Control": "no-store"})
+
     if doc.content_type not in pptx_pdf.PDF_CONVERTIBLE_CONTENT_TYPES:
         # 体裁不支持不进判定链（否则 409 与「已命中」两种含义会混在一个 JSON 里）
         raise ConflictError("该文档类型不支持服务端 PDF 预览", code="pdf_preview_unsupported")
@@ -1419,14 +1480,18 @@ def get_document_asset_pdf(
     权限与 ``/asset`` 同源；转换默认关闭（未配置 pdf-worker 时 409），
     就绪返回 200 + PDF，排队 / 进行中返回 202，失败返回 422 并保留客户端降级。
     """
-    from cndb.plugins.documents.services.preview import pptx_pdf
+    from cndb.plugins.documents.services.preview import docx_pdf, pptx_pdf
 
     _require_member(db, workspace_id, current_user)
     doc = services.visibility.get_visible_document_or_404(db, workspace_id, doc_id, current_user)
-    if doc.content_type not in pptx_pdf.PDF_CONVERTIBLE_CONTENT_TYPES:
-        raise ConflictError("该文档类型不支持服务端 PDF 预览", code="pdf_preview_unsupported")
     if not doc.asset_file_key:
         raise NotFoundError("该文档没有原件")
+
+    if doc.content_type == CONTENT_TYPE_WORD:
+        return _docx_pdf_response(request, doc, docx_pdf.ensure_docx_pdf(workspace_id, doc_id, db=db))
+
+    if doc.content_type not in pptx_pdf.PDF_CONVERTIBLE_CONTENT_TYPES:
+        raise ConflictError("该文档类型不支持服务端 PDF 预览", code="pdf_preview_unsupported")
 
     state = pptx_pdf.ensure_pptx_pdf(workspace_id, doc_id, db=db)
     if state.status == pptx_pdf.STATUS_READY:
@@ -1449,14 +1514,24 @@ def retry_document_asset_pdf(
 
     已就绪返回 200 JSON；排队 / 进行中 202；其余错误口径与 GET 一致。
     """
-    from cndb.plugins.documents.services.preview import pptx_pdf
+    from cndb.plugins.documents.services.preview import docx_pdf, pptx_pdf
 
     _require_member(db, workspace_id, current_user)
     doc = services.visibility.get_visible_document_or_404(db, workspace_id, doc_id, current_user)
-    if doc.content_type not in pptx_pdf.PDF_CONVERTIBLE_CONTENT_TYPES:
-        raise ConflictError("该文档类型不支持服务端 PDF 预览", code="pdf_preview_unsupported")
     if not doc.asset_file_key:
         raise NotFoundError("该文档没有原件")
+
+    if doc.content_type == CONTENT_TYPE_WORD:
+        # 重试语义：清掉可能损坏的衍生件后重新生成（本地生成无队列，直接同步跑完）
+        _drop_docx_pdf_cache(doc)
+        state_docx = docx_pdf.ensure_docx_pdf(workspace_id, doc_id, db=db)
+        if state_docx.status == docx_pdf.STATUS_READY:
+            return JSONResponse(content={"status": state_docx.status}, headers={"Cache-Control": "no-store"})
+        _docx_pdf_state_error(state_docx)
+        raise AssertionError("unreachable")  # pragma: no cover - 判定穷尽
+
+    if doc.content_type not in pptx_pdf.PDF_CONVERTIBLE_CONTENT_TYPES:
+        raise ConflictError("该文档类型不支持服务端 PDF 预览", code="pdf_preview_unsupported")
 
     state = pptx_pdf.ensure_pptx_pdf(workspace_id, doc_id, retry=True, db=db)
     if state.status == pptx_pdf.STATUS_READY:

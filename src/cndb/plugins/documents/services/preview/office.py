@@ -22,7 +22,7 @@ import re
 from typing import Any
 
 from cndb.plugins.documents.models import CONTENT_TYPE_WORD, CONTENT_TYPE_XLSX
-from cndb.plugins.documents.services.importers.docx import _iter_blocks, _iter_run_images
+from cndb.plugins.documents.services.importers.docx import _iter_run_images
 from cndb.plugins.documents.services.importers.mhtml import _sniff_image_mime
 
 
@@ -406,77 +406,24 @@ def _table_html(table: Any) -> str:
 
 
 def build_document_html(data: bytes) -> str:
-    """docx 原件 → HTML（标题 / 段落 / 列表 / 表格 / 内嵌图片，ADR 0087 C2）."""
-    from docx import Document as DocxDocument
-    from docx.table import Table
-    from docx.text.paragraph import Paragraph
+    """docx 原件 → 简化预览 HTML（ADR 0249 P2：解析归 ``docx_model``、渲染归 ``docx_html``）.
 
-    try:
-        document = DocxDocument(io.BytesIO(data))
-    except Exception as exc:
-        raise UnsupportedPreview(f"Word 原件无法解析：{exc}") from exc
+    这里只做三件事：套页面骨架、把页眉页脚放进页面、对超长输出做截断提示。
+    任何解析与排版逻辑都不在本函数（H108 / I2）；内容完整性由模型层保证（H109）。
+    """
+    from .docx_html import render_body
+    from .docx_model import parse_docx
 
-    images = _image_budget()
-    parts: list[str] = []
-    size = 0
-    list_open: str | None = None
-
-    def close_list() -> None:
-        nonlocal list_open
-        if list_open is not None:
-            parts.append(f"</{list_open}>")
-            list_open = None
-
-    try:
-        for block in _iter_blocks(document):
-            if size > MAX_HTML_CHARS:
-                break
-            if isinstance(block, Table):
-                close_list()
-                markup = _table_html(block)
-                if markup:
-                    parts.append(markup)
-                    size += len(markup)
-                continue
-            if not isinstance(block, Paragraph):
-                continue
-            style_name = ""
-            try:
-                style = block.style
-                style_name = (style.name if style is not None else "") or ""
-            except Exception:
-                style_name = ""
-            inner = "".join(_runs_html(run, block.part, images) for run in block.runs)
-            if not inner.strip():
-                close_list()
-                continue
-            level = _heading_level(style_name)
-            kind = _list_kind(style_name)
-            if level is not None:
-                close_list()
-                markup = f"<h{level}>{inner}</h{level}>"
-            elif kind is not None:
-                if list_open != kind:
-                    close_list()
-                    parts.append(f"<{kind}>")
-                    list_open = kind
-                markup = f"<li>{inner}</li>"
-            else:
-                close_list()
-                markup = f"<p>{inner}</p>"
-            parts.append(markup)
-            size += len(markup)
-    except UnsupportedPreview:
-        raise
-    except Exception as exc:
-        raise UnsupportedPreview(f"Word 原件无法解析：{exc}") from exc
-    close_list()
-
-    body = "".join(parts)
+    model = parse_docx(data)
+    body = render_body(model)
+    if model.header:
+        body = f'<header class="cn-docx-header">{html.escape(model.header)}</header>' + body
+    if model.footer:
+        body = body + f'<footer class="cn-docx-footer">{html.escape(model.footer)}</footer>'
     if not body:
         body = '<p class="cn-preview-empty">（文档没有可见正文）</p>'
-    if size > MAX_HTML_CHARS:
-        body += _truncated_note()
+    elif len(body) > MAX_HTML_CHARS:
+        body = body[:MAX_HTML_CHARS] + _truncated_note()
     return _page(body, kind="Word")
 
 

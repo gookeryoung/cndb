@@ -1,6 +1,6 @@
 # ADR 0249: DOCX 原件预览保真度（本地报告级 PDF + 分层解析，零镜像增量）
 
-Status: Proposed（待评审）
+Status: Accepted（2026-12-10 人工评审通过，按 P0 → P1 → P2 实施）
 Date: 2026-12-10
 Related: `src/cndb/plugins/documents/services/preview/office.py`、`src/cndb/plugins/documents/services/preview/pptx_pdf.py`、`src/cndb/plugins/documents/services/export/pdf_fonts.py`、`src/cndb/plugins/documents/routers/documents.py`、`frontend/src/pages/documents/DocumentAssetView.tsx`
 新增（本期拟创建）：`src/cndb/plugins/documents/services/preview/docx_model.py`、`src/cndb/plugins/documents/services/preview/docx_pdf.py`、`src/cndb/plugins/documents/services/preview/docx_html.py`
@@ -227,16 +227,22 @@ def ensure_docx_pdf(workspace_id: int, doc_id: int, *, retry: bool = False, db=N
 
 | 期 | 状态 | 代码落点 | 测试 | 提交 |
 |---|---|---|---|---|
-| P0 | 未开始 | `src/cndb/plugins/documents/services/preview/docx_model.py`（新） | `tests/test_documents_docx_preview_model.py`（新） | — |
-| P1 | 未开始 | `src/cndb/plugins/documents/services/preview/docx_pdf.py`（新）、`.../routers/documents.py`、`frontend/src/pages/documents/DocumentAssetView.tsx` | `tests/test_documents_docx_pdf_preview.py`（新）、`frontend/src/pages/documents/DocumentAssetView.test.tsx` | — |
-| P2 | 未开始 | `src/cndb/plugins/documents/services/preview/docx_html.py`（新）、`.../office.py` | `tests/test_documents_asset_import.py` | — |
+| P0 | 已落地 | `src/cndb/plugins/documents/services/preview/docx_model.py` | `tests/test_documents_docx_preview_model.py` | 未发布 |
+| P1 | 已落地 | `src/cndb/plugins/documents/services/preview/docx_pdf.py`、`src/cndb/plugins/documents/routers/documents.py`、`frontend/src/pages/documents/DocumentAssetView.tsx` | `tests/test_documents_docx_pdf_preview_api.py`、`frontend/src/pages/documents/DocumentAssetView.test.tsx` | 未发布 |
+| P2 | 已落地 | `src/cndb/plugins/documents/services/preview/docx_html.py`、`src/cndb/plugins/documents/services/preview/office.py` | `tests/test_documents_docx_preview_model.py`、`tests/test_documents_asset_import.py` | 未发布 |
 
 > 状态只取「未开始 / 进行中 / 已落地」。标「已落地」的期必须有代码落点与测试文件；全期落地后由人确认 `Status` 是否改 `Accepted` / `Implemented`。`make adr-check` 会校验本表与代码、测试、CHANGELOG 的对应关系。
 
 ## 交接（会话结束更新）
 
-- 当前阶段：Proposed，等待人工评审（方案已按「不接受镜像体积增大」重做）。
-- 已完成：需求卡片 0249（C1–C10，未决问题清零）；现状实测（HTML 链 5 类内容丢失 + 1 类重复的实证）；reportlab 能力本机实测（分页以外的全部排版原语均可用）。
-- 下一步：评审通过 → `Status: Accepted` → 登记 I1–I5 到 `docs/CONSTRAINTS.md` → 按 P0 → P1 → P2 实施。
-- 已知坑：`python-docx` 的 `row.cells` 对合并格重复返回同一 `tc`（必须走 `_tr.tc_lst`）；`paragraph.runs` 不含 `w:hyperlink` 内的 run（用 `iter_inner_content()`）；`ensure_pptx_pdf` 被 `is_configured()` 门控，docx 不能复用。
-- 最近一次全绿：`make check-fast` @ `67a73c40`（2026-12-10）。
+- 当前阶段：P0–P2 全部落地，待人工确认是否转 `Implemented`。
+- 已完成：P0 解析层（`docx_model`，超链接 / 文本框 / 内容控件 / 修订 / 公式 / 脚注 / 嵌套表格 / 合并格 span / 排版字段 / `numPr` 列表 / 列表层级 / 空段落 / `wp:extent` 图片尺寸）；P1 `docx_pdf`（reportlab 保真 PDF + `ensure_docx_pdf` 独立判定 + 路由三处分流 + 前端「PDF 优先 / HTML 兜底」）；P2 `docx_html`（吃模型、样式白名单）+ `DOCX_FONT_ALIASES`。
+- 下一步：无（三期落地）。若要继续提升保真度，下一层是浮动定位 / 多栏 / SmartArt，属另一件事。
+- 已知坑（都是实测踩出来的，别重犯）：
+  1. `paragraph.runs` 不含 `w:hyperlink` 内的 run —— 必须自己遍历 `w:p` 子元素并处理 `w:hyperlink` / `w:ins` / `w:del` / `w:sdt` / `w:fldSimple`；
+  2. `row.cells` 对合并格会**重复返回同一 `tc`** —— 必须走 `_tr.tc_lst` + `gridSpan` / `vMerge`；
+  3. `qn("mc:...")` 在部分文档会 `KeyError` —— 用在 `w:r` 的子元素判定里会直接让整份解析失败；
+  4. reportlab 的 `ParagraphStyle.alignment` **必须是 `TA_*` 整数**：传字符串会让 `drawPara` 的等值分支全不命中，抛 `UnboundLocalError: dpl`；
+  5. 只注册 TTF 字体不登记 `registerFontFamily` 时，`<b>` / `<i>` 会抛 `Can't map determine family/bold/italic`；
+  6. `ensure_pptx_pdf` 被 `is_configured()` 门控，docx **不能**复用它（否则未部署 worker 的环境会被误判 `disabled`）。
+- 最近一次全绿：`make check-fast` + `uv run pytest tests/` 9051 passed / 18 skipped（2026-12-10）。

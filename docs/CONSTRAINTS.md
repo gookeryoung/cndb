@@ -66,6 +66,11 @@
 | H104 | 表面分层下限：常驻外壳（侧栏 / 顶栏）相对 `--cn-bg-page` 的 WCAG 对比度 ≥1.06:1，静态分区底（`--cn-bg-subtle` 作底）相对 `--cn-bg-container` ≥1.03:1；禁止两套主题出现 1.00:1 的「表面融合」（侧栏与页面同色，边界只能靠一根 1px 线独扛）；新增主题自动纳入单测 | `make frontend-coverage` | ADR 0246 I1 |
 | H105 | 交互填充下限：按击 / 悬停填充（`--cn-fill-hover`）相对 `--cn-bg-container` ≥1.08:1；导航激活填充（`--cn-fill-active`）相对 `--cn-bg-container` ≥1.35:1（与 H24 普通选中同门槛）；禁止用 `--cn-bg-subtle` 当 hover / 激活填充，禁止未定义变量靠硬编码 fallback 蒙过 | `make frontend-coverage` | ADR 0246 I2 |
 | H106 | 主题派生色单源且必须存在：品牌色 / 表面色 / 填充色一律由 `theme.ts::themeCssVars()` 派生下发，`index.css` 主题块不得再手写派生色；样式表与行内 style 里的 `var(--cn-*)` 必须有定义处（**带回落值也不豁免**），回落到硬编码色等同隐藏第二种口径 | `make frontend-coverage` | ADR 0246 I4 / I5 |
+| H107 | 文档原件预览零镜像增量：新增预览能力不得新增运行依赖、不得新增容器、不得在应用或 pdf-worker 镜像里新装系统包（含 LibreOffice 与字体包）；够用的能力必须取自既有依赖（`python-docx` / `reportlab` / `Pillow`）。docx 的保真渲染由进程内 reportlab 完成，不并入 pdf-worker | `make test` + 提交 diff 审查 | ADR 0249 I1 |
+| H108 | 原件预览分层单一解析：OOXML 只在 `preview/docx_model.py` 解析一次；`docx_html` / `docx_pdf` 是纯渲染后端，不得自行解析 XML、不得导入 `docx` 库；新增块类型只改模型层 | `make test` | ADR 0249 I2 |
+| H109 | 原件预览不静默丢内容：模型对任何含文本的 OOXML 元素必须产出可见文本或结构化占位；「原件 `w:t` 文本量 ≤ 模型文本量」是硬指标，不得以「简化预览」为由丢内容 | `make test` | ADR 0249 I3 |
+| H110 | 预览内联样式值白名单：注入 HTML 的样式值只能是枚举（对齐 / 编号格式）或「数值 + 固定单位」，不得把 OOXML 原始字符串拼进样式属性（`html.escape` 不转义 `;` / `:`） | `make test` | ADR 0249 I4 |
+| H111 | docx 预览不依赖转换容器：`PPTX_PDF_CONVERTER_URL` 为空时 docx 的 PDF 预览仍必须可用，不得复用被 `is_configured()` 门控的 PPTX 判定入口；未部署 worker 的环境能力不得低于升级前 | `make test` | ADR 0249 I5 |
 | H30 | 页面根容器用 `.cn-page`、空态 / 加载态用 `.cn-state`；断点只允许 `767.98px` / `575.98px`；不新增 `[style*="..."]` 兜底；代码高亮颜色只走 `--cn-code-*`，新增语言只加词法配置 | `make frontend-coverage` | 全局 |
 | H31 | 首屏 / 受控 chunk 禁止静态引入重型依赖（echarts / jspdf / html2canvas-pro 等）与按需弹层（Dialog / Modal / Drawer / Manager / Editor），必须 lazy 到按需 chunk | `make frontend-static` | 全局 |
 | H32 | `bundle-budget` 基线 / 上限只能经脚本调整：必须带 `--reason`，`--set-budget` 必须 `--only`，禁止手改 JSON；单次基线上调 >10% 须在 PR 说明 | `frontend/scripts/bundle-budget.mjs` | 全局 |
