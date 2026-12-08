@@ -1,0 +1,101 @@
+{
+  "_comment": "思维导图布局输入树（ADR 0256 I4 对拍输入）。TS 与 Python 两侧读同一份；期望坐标见 expected.json，由 `mindmapLayout.fixtures.test.ts` 逐节点比对（容差 0）。增删用例必须在同一提交里改两侧实现与 expected.json。",
+  "cases": [
+    {
+      "id": "orgchart-basic",
+      "kind": "orgchart",
+      "dir": null,
+      "root": {
+        "text": "季度目标",
+        "children": [
+          { "text": "客户", "children": [{ "text": "新签", "children": [] }, { "text": "续费", "children": [] }] },
+          { "text": "收入", "children": [] }
+        ]
+      }
+    },
+    {
+      "id": "logic-lr",
+      "kind": "logic",
+      "dir": "lr",
+      "root": {
+        "text": "问题",
+        "children": [
+          { "text": "原因 A", "children": [{ "text": "细项 A1", "children": [] }] },
+          { "text": "原因 B", "children": [] }
+        ]
+      }
+    },
+    {
+      "id": "logic-td",
+      "kind": "logic",
+      "dir": "td",
+      "root": {
+        "text": "流程",
+        "children": [
+          { "text": "步骤一", "children": [] },
+          { "text": "步骤二", "children": [] },
+          { "text": "步骤三", "children": [] }
+        ]
+      }
+    },
+    {
+      "id": "tree-basic",
+      "kind": "tree",
+      "dir": null,
+      "root": {
+        "text": "根",
+        "children": [
+          { "text": "A", "children": [{ "text": "A1", "children": [] }] },
+          { "text": "B", "children": [] }
+        ]
+      }
+    },
+    {
+      "id": "brace-basic",
+      "kind": "brace",
+      "dir": null,
+      "root": {
+        "text": "整机",
+        "children": [
+          { "text": "硬件", "children": [{ "text": "主板", "children": [] }] },
+          { "text": "软件", "children": [] }
+        ]
+      }
+    },
+    {
+      "id": "balanced-basic",
+      "kind": "balanced",
+      "dir": null,
+      "root": {
+        "text": "中心",
+        "children": [
+          { "text": "右一", "children": [{ "text": "右一子", "children": [] }] },
+          { "text": "左一", "children": [] },
+          { "text": "右二", "children": [] }
+        ]
+      }
+    },
+    {
+      "id": "fishbone-basic",
+      "kind": "fishbone",
+      "dir": null,
+      "root": {
+        "text": "缺陷",
+        "children": [
+          { "text": "人", "children": [{ "text": "培训不足", "children": [] }] },
+          { "text": "机", "children": [{ "text": "环境差异", "children": [] }] },
+          { "text": "料", "children": [] }
+        ]
+      }
+    },
+    {
+      "id": "cjk-wide",
+      "kind": "orgchart",
+      "dir": null,
+      "root": {
+        "text": "一个非常非常长的中文根节点标题用来验证换行与截断口径",
+        "children": [{ "text": "子节点", "children": [] }]
+      }
+    }
+  ]
+}

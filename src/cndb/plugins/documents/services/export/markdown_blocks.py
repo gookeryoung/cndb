@@ -16,6 +16,7 @@ import re
 from dataclasses import dataclass
 
 from cndb.plugins.documents.services.export.images import IMAGE_LINE_RE
+from cndb.plugins.documents.services.mindmap.spec import resolve_mindmap_style
 
 #: 行内片段类型
 INLINE_TEXT = "text"
@@ -76,6 +77,19 @@ class CodeBlock:
 
 
 @dataclass(frozen=True)
+class MindmapBlock:
+    """思维导图围栏：按类别渲染为位图（ADR 0256 C5 / D6）.
+
+    ``kind`` / ``dir`` 由 ``services.mindmap.spec.resolve_mindmap_style`` 解析；
+    ``code`` 保留围栏原文，降级时原样回退为代码块（I6：不静默丢内容）。
+    """
+
+    kind: str
+    dir: str | None
+    code: str
+
+
+@dataclass(frozen=True)
 class QuoteBlock:
     lines: tuple[tuple[InlineSpan, ...], ...]
 
@@ -109,6 +123,7 @@ Block = (
     | ListBlock
     | TableBlock
     | CodeBlock
+    | MindmapBlock
     | QuoteBlock
     | RuleBlock
     | PageBreakBlock
@@ -439,6 +454,24 @@ def _table_starts_at(lines: list[str], index: int) -> bool:
     return len(_split_table_cells(line)) == len(_split_table_cells(separator))
 
 
+_MINDMAP_HEAD_RE = re.compile(r"^\s*mindmap\s*$", re.IGNORECASE)
+
+
+def mindmap_style(code: str):
+    """围栏正文是否是思维导图；是则返回画法，否则 ``None``（纯判定，不做布局）.
+
+    只认「首个非空行恰为 ``mindmap``」的围栏（与前端 ``locateMindmapFence`` 同口径），
+    因此普通 ``mermaid`` 流程图仍落代码块，行为零变化（ADR 0256 §5 无迁移）。
+    """
+    for line in code.split("\n"):
+        if not line.strip():
+            continue
+        if not _MINDMAP_HEAD_RE.match(line):
+            return None
+        return resolve_mindmap_style(code)
+    return None
+
+
 def _starts_block(lines: list[str], index: int) -> bool:
     """``index`` 行是否开启一个独立块（用于段落 / 列表续行的边界判定）."""
     line = lines[index]
@@ -483,7 +516,14 @@ def parse_blocks(markdown_text: str) -> list[Block]:
                     break
                 body.append(candidate)
                 index += 1
-            blocks.append(CodeBlock(fence.group("info"), "\n".join(body)))
+            info = fence.group("info")
+            code = "\n".join(body)
+            style = mindmap_style(code) if info.lower() in ("mermaid", "mmd") else None
+            if style is not None:
+                # 思维导图：导出出图（ADR 0256 C5）；解析器只判定，不动正文
+                blocks.append(MindmapBlock(kind=style.kind, dir=style.dir, code=code))
+            else:
+                blocks.append(CodeBlock(info, code))
             continue
 
         heading = _HEADING_RE.match(line)
@@ -548,6 +588,7 @@ __all__ = [
     "InlineSpan",
     "ListBlock",
     "ListItemBlock",
+    "MindmapBlock",
     "PageBreakBlock",
     "ParagraphBlock",
     "QuoteBlock",
@@ -556,6 +597,7 @@ __all__ = [
     "TableRefBlock",
     "display_width",
     "fit_column_widths",
+    "mindmap_style",
     "parse_blocks",
     "parse_inline",
     "plain_text",

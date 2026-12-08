@@ -11,7 +11,7 @@
  */
 
 import { useCallback, useMemo, useState } from 'react'
-import { App as AntApp, Button, Empty, Input, Space, Tooltip, Typography } from 'antd'
+import { App as AntApp, Button, Empty, Input, Select, Space, Tooltip, Typography } from 'antd'
 import {
   CloseOutlined,
   DragOutlined,
@@ -21,7 +21,8 @@ import {
   PlusSquareOutlined,
 } from '@ant-design/icons'
 
-import { applyMindmapEdit, locateMindmapFence, parseMindmapTree } from './mindmapTree'
+import { applyMindmapEdit, applyMindmapKindContent, locateMindmapFence, parseMindmapTree } from './mindmapTree'
+import { MINDMAP_KIND_LABELS, resolveMindmapKind, type MindmapDir, type MindmapKind } from './mindmapLayout'
 import './MindmapPanel.css'
 import type { MindNode, MindmapEdit } from './mindmapTree'
 
@@ -61,6 +62,19 @@ export default function MindmapPanel({ content, onChange, readOnly, width, class
       onChange(result.value)
     },
     [content, onChange, message],
+  )
+
+  /** 当前画法（指令行解析，I2 唯一入口） */
+  const style = useMemo(() => resolveMindmapKind(fence?.code ?? ''), [fence])
+
+  /** 切类别（D7）：独立入口，不走 `MindmapEdit`（那不是节点操作） */
+  const changeKind = useCallback(
+    (next: MindmapKind, dir: MindmapDir | null = null) => {
+      const result = applyMindmapKindContent(content, next, dir)
+      if (!result.changed) return
+      onChange(result.value)
+    },
+    [content, onChange],
   )
 
   const startEdit = (node: MindNode) => {
@@ -224,6 +238,36 @@ export default function MindmapPanel({ content, onChange, readOnly, width, class
     >
       <div className="cn-mindmap-head">
         <Text strong>思维导图</Text>
+        <Space size={4} wrap>
+          <Select<MindmapKind>
+            size="small"
+            value={style.kind}
+            disabled={readOnly}
+            data-testid="mindmap-kind-select"
+            style={{ width: 128 }}
+            onChange={value => changeKind(value, value === 'logic' ? 'lr' : null)}
+            options={(Object.keys(MINDMAP_KIND_LABELS) as MindmapKind[]).map(kind => ({
+              value: kind,
+              label: MINDMAP_KIND_LABELS[kind],
+            }))}
+          />
+          {style.kind === 'logic' && (
+            <Select<MindmapDir>
+              size="small"
+              value={style.dir ?? 'lr'}
+              disabled={readOnly}
+              data-testid="mindmap-dir-select"
+              style={{ width: 88 }}
+              onChange={dir => changeKind('logic', dir)}
+              options={[
+                { value: 'lr', label: '从左到右' },
+                { value: 'td', label: '从上到下' },
+                { value: 'rl', label: '从右到左' },
+                { value: 'bu', label: '从下到上' },
+              ]}
+            />
+          )}
+        </Space>
         <Text type="secondary" className="cn-mindmap-hint">
           双击改名 · 拖拽改父级 · Tab 调层级
         </Text>

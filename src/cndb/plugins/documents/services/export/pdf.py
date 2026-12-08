@@ -34,6 +34,7 @@ from cndb.plugins.documents.services.export.markdown_blocks import (
     ImageBlock,
     InlineSpan,
     ListBlock,
+    MindmapBlock,
     PageBreakBlock,
     ParagraphBlock,
     QuoteBlock,
@@ -627,6 +628,18 @@ def _render_pdf(
         )
         story.append(Spacer(1, 6))
 
+    def _add_mindmap(block: MindmapBlock) -> None:
+        """渲染思维导图围栏：出图内嵌（ADR 0256 C5）；任何失败回落代码块（I6）."""
+        from cndb.plugins.documents.services.mindmap.export import render_mindmap_block
+
+        png = render_mindmap_block(block.kind, block.dir, block.code)
+        figure = _make_pdf_image((png, "image/png"), max_width=usable_width) if png else None
+        if figure is None:
+            _add_code(CodeBlock("mermaid", block.code))
+            return
+        story.append(figure)
+        story.append(Spacer(1, 6))
+
     def _add_quote(block: QuoteBlock) -> None:
         lines = [_pdf_spans_rml(line, base_font) for line in block.lines]
         story.append(
@@ -697,6 +710,8 @@ def _render_pdf(
                 story.append(Spacer(1, 6))
             elif isinstance(block, TableRefBlock):
                 _add_table_ref(block)
+            elif isinstance(block, MindmapBlock):
+                _add_mindmap(block)
             elif isinstance(block, CodeBlock):
                 _add_code(block)
             elif isinstance(block, QuoteBlock):

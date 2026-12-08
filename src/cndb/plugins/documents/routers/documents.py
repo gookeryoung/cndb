@@ -972,6 +972,8 @@ def export_document(
             )
         except ValueError as exc:
             raise BadRequestError(str(exc)) from exc
+    # ADR 0256 I6：思维导图出图的降级原因经 ContextVar 累积，导出后写进响应头
+    services.mindmap_export.begin_export()
     chart_assets: dict[str, bytes] = {}
     if normalized == services.export.FORMAT_MARKDOWN:
         # 归档改写顺序固定：图表块追加静态 SVG → 表格改写 → render_markdown_archive
@@ -1002,14 +1004,15 @@ def export_document(
 
     filename = _export_filename(doc.title, extension)
     quoted = quote(filename)
-    return StreamingResponse(
-        io.BytesIO(file_bytes),
-        media_type=media_type,
-        headers={
-            # ASCII fallback + RFC 5987 filename*（标题含中文时保证文件名正确）
-            "Content-Disposition": f"attachment; filename=\"document.{normalized}\"; filename*=UTF-8''{quoted}"
-        },
-    )
+    headers = {
+        # ASCII fallback + RFC 5987 filename*（标题含中文时保证文件名正确）
+        "Content-Disposition": f"attachment; filename=\"document.{normalized}\"; filename*=UTF-8''{quoted}"
+    }
+    # ADR 0256 I6：降级必报（位图回落代码块时仍返回 200，原因走响应头）
+    degraded = services.mindmap_export.collect_degraded()
+    if degraded:
+        headers["X-Export-Degraded"] = ";".join(degraded)
+    return StreamingResponse(io.BytesIO(file_bytes), media_type=media_type, headers=headers)
 
 
 def _export_filename(title: str, ext: str) -> str:

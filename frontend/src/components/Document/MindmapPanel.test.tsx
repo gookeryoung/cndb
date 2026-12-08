@@ -152,4 +152,46 @@ describe('MindmapPanel', () => {
     renderProviders(<MindmapPanel content={broken} onChange={onChange} />)
     expect(onChange).not.toHaveBeenCalled()
   })
+
+  // ── 类别选择器（ADR 0256 C8 / D7） ──────────────────
+  it('下拉列出 7 类画法，默认「思维导图」', () => {
+    renderPanel()
+    const select = screen.getByTestId('mindmap-kind-select')
+    expect(select).toBeInTheDocument()
+    expect(screen.getByTestId('mindmap-panel')).toHaveTextContent('思维导图')
+  })
+
+  it('切类别只多一行指令行，正文其余逐字节不变', () => {
+    const { onChange } = renderPanel()
+    const select = screen.getByTestId('mindmap-kind-select')
+    fireEvent.mouseDown(select)
+    const option = screen.getByTitle('组织结构图')
+    fireEvent.click(option)
+
+    expect(onChange).toHaveBeenCalledTimes(1)
+    const next = onChange.mock.calls[0][0] as string
+    // 正文之外逐字节不变（I2）
+    expect(next.startsWith('# 规划\n\n```mermaid\nmindmap\n%% cndb:type=orgchart\n')).toBe(true)
+    expect(next.endsWith('```\n\n正文结束。\n')).toBe(true)
+    // 节点树完全相等（I1：类别只改画法）
+    expect(treeOf(next)).toEqual(treeOf(DOC))
+  })
+
+  it('逻辑图额外给出方向选择器，切方向只改指令行', () => {
+    const logicDoc = DOC.replace('mindmap', 'mindmap\n%% cndb:type=logic dir=lr')
+    const onChange = vi.fn()
+    renderProviders(<MindmapPanel content={logicDoc} onChange={onChange} />)
+    expect(screen.getByTestId('mindmap-dir-select')).toBeInTheDocument()
+
+    fireEvent.mouseDown(screen.getByTestId('mindmap-dir-select'))
+    fireEvent.click(screen.getByTitle('从上到下'))
+    const next = onChange.mock.calls[0][0] as string
+    expect(next).toContain('%% cndb:type=logic dir=td')
+    expect(treeOf(next)).toEqual(treeOf(logicDoc))
+  })
+
+  it('只读态禁用类别选择器（antd 的 disabled 类，不是原生属性）', () => {
+    renderPanel({ readOnly: true })
+    expect(screen.getByTestId('mindmap-kind-select').className).toContain('ant-select-disabled')
+  })
 })

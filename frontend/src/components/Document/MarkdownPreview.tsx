@@ -10,6 +10,8 @@ import { memo, useEffect, useMemo, useRef } from 'react'
 import ReactMarkdown, { defaultUrlTransform } from 'react-markdown'
 import CodeBlock from './CodeBlock'
 import MermaidBlock from './MermaidBlock'
+import MindmapSprite from './MindmapSprite'
+import { resolveMindmapKind } from './mindmapLayout'
 import { isMermaidLanguage } from './mermaidFence'
 import DocumentImage from './DocumentImage'
 import { FILE_REF_PREFIX } from './imageRef'
@@ -82,8 +84,12 @@ const mdComponents = {
     if (isBlock) {
       const language = /language-([\w+#.-]+)/.exec(className ?? '')?.[1] ?? null
       // Mermaid 围栏换成图（ADR 0212 P3）：与 CodeBlock 同级替换，非 mermaid 语言不受影响
-      if (isMermaidLanguage(language))
+      if (isMermaidLanguage(language)) {
+        // 思维导图分流（ADR 0256 C1 / D8）：`mindmap` 类别仍走 Mermaid，
+        // 其余 6 类走自研 SVG——**不加载 Mermaid**（更省），分享页同一管线
+        if (resolveMindmapKind(raw).kind !== 'mindmap') return <MindmapSprite code={raw} />
         return <MermaidBlock code={raw} language={language} />
+      }
       // 其余围栏代码块交给 CodeBlock：语言标签 + 复制按钮 + 词法高亮
       return <CodeBlock code={raw} language={language} />
     }

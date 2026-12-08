@@ -33,6 +33,7 @@ from cndb.plugins.documents.services.export.markdown_blocks import (
     ImageBlock,
     InlineSpan,
     ListBlock,
+    MindmapBlock,
     PageBreakBlock,
     ParagraphBlock,
     QuoteBlock,
@@ -693,6 +694,26 @@ def _render_docx(
             run = paragraph.add_run(line or (" " if not block.code else ""))
             _apply_run_font(run, code_cfg.latin_font, code_cfg.size, east_asia=code_cfg.east_asia_font)
 
+    def _add_mindmap(block: MindmapBlock) -> None:
+        """渲染思维导图围栏：出图内嵌（ADR 0256 C5）；任何失败回落代码块（I6）."""
+        from cndb.plugins.documents.services.mindmap.export import render_mindmap_block
+
+        png = render_mindmap_block(block.kind, block.dir, block.code, title=doc.core_properties.title or "")
+        if png is None:
+            _add_code(CodeBlock("mermaid", block.code))
+            return
+        paragraph = doc.add_paragraph()
+        paragraph.paragraph_format.space_before = Pt(4)
+        paragraph.paragraph_format.space_after = Pt(8)
+        natural = _docx_natural_width(png)
+        width = _docx_usable_width(doc)
+        if natural is not None:
+            width = min(width, natural)
+        try:
+            paragraph.add_run().add_picture(io.BytesIO(png), width=Emu(int(width)))
+        except Exception:  # pragma: no cover - 嵌入失败兜底
+            _add_code(CodeBlock("mermaid", block.code))
+
     def _add_quote(block: QuoteBlock) -> None:
         for spans in block.lines:
             paragraph = doc.add_paragraph()
@@ -928,6 +949,8 @@ def _render_docx(
                 _write_markdown_table(block)
             elif isinstance(block, TableRefBlock):
                 _add_table_ref(block)
+            elif isinstance(block, MindmapBlock):
+                _add_mindmap(block)
             elif isinstance(block, CodeBlock):
                 _add_code(block)
             elif isinstance(block, QuoteBlock):

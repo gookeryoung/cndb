@@ -380,4 +380,19 @@ describe('MarkdownPreview 高亮标记', () => {
     )
     expect(container.querySelectorAll('.doc-md-preview mark.cn-md-mark').length).toBe(3)
   })
+
+  // ── 思维导图分派（ADR 0256 C1 / D8） ──────────────────
+  it('非 mindmap 类别走自研 SVG，不加载 Mermaid', () => {
+    const content = '```mermaid\nmindmap\n%% cndb:type=orgchart\n  root((中心))\n    分支\n```\n'
+    const { container } = renderProviders(<MarkdownPreview content={content} />)
+    expect(container.querySelector('[data-testid="cn-mindmap-block"]')).not.toBeNull()
+    expect(container.querySelector('[data-testid="cn-mermaid-block"]')).toBeNull()
+  })
+
+  it('mindmap 类别仍走 MermaidBlock（D8：不回归既有视觉）', () => {
+    const content = '```mermaid\nmindmap\n  root((中心))\n    分支\n```\n'
+    const { container } = renderProviders(<MarkdownPreview content={content} />)
+    expect(container.querySelector('[data-testid="cn-mermaid-block"]')).not.toBeNull()
+    expect(container.querySelector('[data-testid="cn-mindmap-block"]')).toBeNull()
+  })
 })

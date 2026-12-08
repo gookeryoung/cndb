@@ -577,6 +577,63 @@ body {
   height: auto;
 }
 
+/* 思维导图多类别渲染（ADR 0256 C1）：配色只走 --cn-* 变量（H25 / H29 / H30），
+   组件里只出类名。`mindmap` 类别仍由 Mermaid 渲染，这里只覆盖另外 6 类。 */
+.cn-mindmap-block {
+  margin: var(--cn-space-lg) 0;
+  border: 1px solid var(--cn-border);
+  border-radius: var(--cn-radius-lg);
+  background: var(--cn-bg-container);
+  overflow: hidden;
+}
+
+.cn-mindmap-body {
+  padding: var(--cn-space-lg);
+  overflow-x: auto;
+  text-align: center;
+}
+
+.cn-mindmap-body svg {
+  max-width: 100%;
+  height: auto;
+}
+
+/* 连线：次要文字色，比节点描边淡一档，避免抢节点的视觉权重 */
+.cn-mindmap-edges path {
+  stroke: var(--cn-text-muted);
+}
+
+.cn-mindmap-node-box {
+  fill: var(--cn-bg-container);
+  stroke: var(--cn-border);
+}
+
+.cn-mindmap-node-root {
+  fill: var(--cn-bg-subtle);
+  stroke: var(--cn-brand-color);
+}
+
+.cn-mindmap-brace {
+  stroke: var(--cn-border);
+}
+
+.cn-mindmap-text {
+  fill: var(--cn-text-secondary);
+  font-family: var(--cn-font-sans);
+}
+
+.cn-mindmap-text-root {
+  fill: var(--cn-text-primary);
+  font-family: var(--cn-font-sans);
+  font-weight: var(--cn-weight-semibold);
+}
+
+.cn-mindmap-failed-reason {
+  margin-bottom: var(--cn-space-xs);
+  color: var(--cn-text-secondary);
+  font-size: var(--cn-text-sm);
+}
+
 .cn-mermaid-source {
   margin: var(--cn-space-sm) 0 0;
   padding: var(--cn-space-sm) var(--cn-space-md);

@@ -12,6 +12,9 @@ import { describe, expect, it } from 'vitest'
 import {
   MINDMAP_INDENT_UNIT,
   applyMindmapEdit,
+  applyMindmapKind,
+  applyMindmapKindContent,
+  readMindmapDirective,
   canEditMindmap,
   findNode,
   findParent,
@@ -346,5 +349,85 @@ describe('空节点占位', () => {
     }
     const code = serializeMindmapTree(tree)
     expect(parseMindmapTree(code)!.children).toHaveLength(1)
+  })
+})
+
+// ── 类别指令行（ADR 0256 D2 / I3 / C8） ──────────────────
+
+const WITH_KIND = `# 结构
+
+\`\`\`mermaid
+mindmap
+%% cndb:type=orgchart
+  root((中心))
+    分支
+\`\`\`
+
+尾注。
+`
+
+describe('类别指令行（I3：面板写路径不得丢指令行）', () => {
+  it('读出第一条合法指令行', () => {
+    expect(readMindmapDirective('mindmap\n%% cndb:type=orgchart\n  root')).toBe(
+      '%% cndb:type=orgchart',
+    )
+    expect(readMindmapDirective('mindmap\n%% cndb:type=logic dir=td\n  root')).toBe(
+      '%% cndb:type=logic dir=td',
+    )
+    // 无指令行 / 普通注释行都不算
+    expect(readMindmapDirective('mindmap\n%% 只是注释\n  root')).toBeNull()
+    expect(readMindmapDirective(null)).toBeNull()
+  })
+
+  it('改节点文本后指令行逐字节保留（现状 #4 的唯一数据丢失风险）', () => {
+    const result = applyMindmapEdit(WITH_KIND, { kind: 'set-text', id: '0.0', text: '新分支' })
+    expect(result.changed).toBe(true)
+    expect(result.value).toContain('%% cndb:type=orgchart')
+    expect(result.value).toContain('新分支')
+    // 围栏外逐字节不变（I2）
+    expect(result.value.startsWith('# 结构\n\n```mermaid\nmindmap\n%% cndb:type=orgchart\n')).toBe(true)
+    expect(result.value.endsWith('\n```\n\n尾注。\n')).toBe(true)
+  })
+
+  it('增删节点同样保留指令行', () => {
+    const added = applyMindmapEdit(WITH_KIND, { kind: 'add-child', id: '0' })
+    expect(added.value).toContain('%% cndb:type=orgchart')
+    const removed = applyMindmapEdit(WITH_KIND, { kind: 'remove', id: '0.0' })
+    expect(removed.value).toContain('%% cndb:type=orgchart')
+  })
+
+  it('切类别：插入 / 替换 / 删除指令行', () => {
+    // 无指令行 → 插入
+    const inserted = applyMindmapKindContent(DOC, 'orgchart')
+    expect(inserted.changed).toBe(true)
+    expect(inserted.value).toContain('mindmap\n%% cndb:type=orgchart\n')
+    // 已有 → 替换
+    const replaced = applyMindmapKindContent(WITH_KIND, 'logic', 'td')
+    expect(replaced.value).toContain('%% cndb:type=logic dir=td')
+    expect(replaced.value).not.toContain('orgchart')
+    // 切回默认 → 删除（不留空壳）
+    const cleared = applyMindmapKindContent(WITH_KIND, 'mindmap')
+    expect(cleared.value).not.toContain('%% cndb:type=')
+    // 围栏外一致
+    expect(cleared.value.startsWith('# 结构')).toBe(true)
+    expect(cleared.value.endsWith('尾注。\n')).toBe(true)
+  })
+
+  it('切到同一类别是无操作（不产生空版本）', () => {
+    expect(applyMindmapKindContent(WITH_KIND, 'orgchart').changed).toBe(false)
+    expect(applyMindmapKindContent(DOC, 'mindmap').changed).toBe(false)
+  })
+
+  it('无围栏时原样返回', () => {
+    expect(applyMindmapKindContent('# 纯文本', 'tree')).toEqual({
+      value: '# 纯文本',
+      changed: false,
+    })
+  })
+
+  it('applyMindmapKind 只动指令行，注释与节点逐字节不变', () => {
+    const code = 'mindmap\n%% 备注\n  root\n    分支'
+    const next = applyMindmapKind(code, '%% cndb:type=tree')
+    expect(next).toBe('mindmap\n%% cndb:type=tree\n%% 备注\n  root\n    分支')
   })
 })

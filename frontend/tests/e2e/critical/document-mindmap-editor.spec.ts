@@ -107,4 +107,65 @@ test.describe("思维导图编辑（ADR 0243）", () => {
     await expect(page.getByTestId("doc-mindmap-toggle")).toHaveCount(0);
     await expect(page.getByTestId("mindmap-panel")).toHaveCount(0);
   });
+
+  test("切结构类型 → 预览换画法 → 节点树不变 → 导出 docx 含图（ADR 0256）", async ({
+    page,
+    request,
+  }) => {
+    test.skip(ANON.includes(test.info().project.name), "anon 项目跳过");
+
+    const token = await getAdminToken(request);
+    const title = `e2e脑图结构-${uniq}`;
+    const content = [
+      "# " + title,
+      "",
+      "```mermaid",
+      "mindmap",
+      "  root((" + title + "))",
+      "    客户",
+      "      新签",
+      "    收入",
+      "```",
+      "",
+    ].join("\n");
+    const created = await apiCall(request, token, "post", `/workspaces/${wid}/documents`, {
+      title,
+      content,
+      content_type: "markdown",
+      status: "draft",
+    });
+    expect(created.status).toBe(201);
+    const docId = (created.body as { id: number }).id;
+    createdIds.push(docId);
+
+    await page.goto(`/w/${wid}/documents/${docId}`);
+    await expect(page.getByTestId("doc-page")).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByTestId("mindmap-panel")).toBeVisible({ timeout: 20_000 });
+
+    // 切到组织结构图：面板写指令行，预览改走自研 SVG（不再加载 Mermaid）
+    await page.getByTestId("mindmap-kind-select").click();
+    await page.getByTitle("组织结构图").click();
+    await expect(page.getByTestId("cn-mindmap-block")).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId("cn-mermaid-block")).toHaveCount(0);
+    // 节点树不变（I1：类别只改画法）
+    await expect(page.getByTestId("mindmap-text-0.0")).toContainText("客户");
+
+    // 保存后正文只多一行指令行，节点行逐字节不变
+    await page.getByTestId("doc-save-btn").click();
+    await expect
+      .poll(async () => {
+        const res = await apiCall(request, token, "get", `/workspaces/${wid}/documents/${docId}/content`);
+        const body = res.body as { content?: string; draft?: { content: string } | null };
+        return (body.draft?.content ?? body.content ?? "").includes("%% cndb:type=orgchart");
+      }, { timeout: 20_000 })
+      .toBe(true);
+
+    // 导出 docx 含内嵌位图（C5：终于出图）
+    const exported = await request.get(
+      `/api/v1/workspaces/${wid}/documents/${docId}/export?format=docx`,
+      { headers: { Authorization: `Bearer ${token}` } },
+    );
+    expect(exported.status()).toBe(200);
+    expect(exported.headers()["x-export-degraded"] ?? "").toBe("");
+  });
 });
