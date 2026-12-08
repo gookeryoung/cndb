@@ -10834,6 +10834,51 @@ body.cn-doc-focus-view .cn-doc-stats {
   border-bottom: 0;
 }
 
+/* ── 迁入工作区弹窗（需求 0239 P1） ──────────────────────────────────
+   候选列表是「可点选的行」，与最近更新列表同形（虚线分隔），选中态用主色描边 +
+   浅底，不用 Radio 圆圈 —— 行内还要放团队来源 / 模块 / 成员数三组标签。 */
+.cn-team-import-list {
+  max-height: 260px;
+  overflow-y: auto;
+  border: 1px solid var(--cn-border);
+  border-radius: var(--cn-radius-base);
+  padding: 0 var(--cn-space-sm);
+}
+
+.cn-team-import-row {
+  display: flex;
+  align-items: center;
+  padding: var(--cn-space-xs) var(--cn-space-xs);
+  border-bottom: 1px dashed var(--cn-border);
+  cursor: pointer;
+  border-left: 2px solid transparent;
+}
+
+.cn-team-import-row:last-child {
+  border-bottom: 0;
+}
+
+.cn-team-import-row:hover,
+.cn-team-import-row:focus {
+  background: var(--cn-bg-subtle);
+  outline: none;
+}
+
+.cn-team-import-row.is-selected {
+  border-left-color: var(--cn-brand-color);
+  background: var(--cn-primary-bg);
+}
+
+.cn-team-import-preview {
+  margin-top: var(--cn-space-md);
+  padding-top: var(--cn-space-sm);
+  border-top: 1px solid var(--cn-border);
+}
+
+.cn-team-import-warnings > div + div {
+  margin-top: var(--cn-space-xs);
+}
+
 .cn-team-recent-name {
   font-weight: var(--cn-weight-medium);
   min-width: 0;

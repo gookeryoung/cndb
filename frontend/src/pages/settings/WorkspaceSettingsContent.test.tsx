@@ -254,6 +254,39 @@ describe('WorkspaceSettingsContent 常规设置与保存', () => {
     expect((screen.getByLabelText('工作区名称') as HTMLInputElement).value).toBe('尚未保存的名称')
   })
 
+  it('选择「所属团队」后保存会把 team_id 写进 PATCH（回归：字段必须真的进入表单值）', async () => {
+    // 回归：team_id 的 Form.Item 里除了 Select 还并列了「新建团队」按钮与空态提示，
+    // 带 name 的 Form.Item 要求单一子元素，多子元素时 antd 不注入 value/onChange ——
+    // 结果选择值不进入表单，PATCH 永远发 team_id: null，界面却提示「设置已保存」。
+    let patched: Record<string, unknown> | undefined
+    server.use(
+      http.get('/api/v1/teams', () => HttpResponse.json([
+        {
+          id: 7, name: '研发部', slug: 'rd', description: '', policy: {},
+          created_at: '', updated_at: '', current_user_role: 'owner',
+          workspace_count: 0, member_count: 1,
+        },
+      ])),
+      http.patch('/api/v1/workspaces/10', async ({ request }) => {
+        patched = (await request.json()) as Record<string, unknown>
+        return HttpResponse.json({ id: 10 })
+      }),
+    )
+    renderContent('owner', { team_id: null })
+    await waitDetailLoaded()
+
+    const select = await screen.findByTestId('ws-settings-team-select')
+    await waitFor(() => expect(select.className).not.toContain('ant-select-disabled'))
+    fireEvent.mouseDown(within(select).getByRole('combobox'))
+    fireEvent.click(await screen.findByTitle('研发部'))
+    await waitFor(() => expect(select.textContent).toContain('研发部'))
+
+    await userEvent.setup().click(screen.getByRole('button', { name: '保存设置' }))
+
+    expect(await screen.findByText('设置已保存')).toBeInTheDocument()
+    expect(patched).toMatchObject({ team_id: 7 })
+  })
+
   it('保存失败时提示后端错误信息', async () => {
     server.use(
       http.patch('/api/v1/workspaces/10', () =>

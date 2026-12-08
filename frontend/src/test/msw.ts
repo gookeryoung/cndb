@@ -685,6 +685,53 @@ export const handlers = [
     },
   ])),
 
+  // 迁入工作区（ADR 0239）：默认一个个人工作区候选；单用例 server.use 覆盖
+  http.get('/api/v1/teams/:tid/imports/candidates', () => HttpResponse.json([
+    {
+      id: 999,
+      name: '个人工作区',
+      visibility: 'member',
+      modules: ['tables', 'documents'],
+      member_count: 2,
+      team: null,
+      updated_at: '2026-01-03T00:00:00Z',
+    },
+  ])),
+  http.get('/api/v1/teams/:tid/imports/preview', () => HttpResponse.json({
+    workspace: {
+      id: 999,
+      name: '个人工作区',
+      visibility: 'member',
+      modules: ['tables', 'documents'],
+      member_count: 2,
+      team: null,
+      updated_at: '2026-01-03T00:00:00Z',
+    },
+    source_team: null,
+    target_team: { id: mockTeam.id, name: mockTeam.name, slug: mockTeam.slug },
+    modules_blocked: [],
+    effective_read: { role: null, source: null },
+    warnings: ['迁入后团队成员（非工作区成员）不会获得数据访问权限'],
+  })),
+  http.post('/api/v1/teams/:tid/imports/workspaces', async ({ request }) => {
+    const body = await request.json() as { workspace_id?: number }
+    return HttpResponse.json({
+      workspace: {
+        id: body.workspace_id ?? 999,
+        name: '个人工作区',
+        visibility: 'member',
+        modules: ['tables', 'documents'],
+        member_count: 2,
+        team: { id: mockTeam.id, name: mockTeam.name, slug: mockTeam.slug },
+        updated_at: '2026-01-03T00:00:00Z',
+      },
+      source_team: null,
+      target_team: { id: mockTeam.id, name: mockTeam.name, slug: mockTeam.slug },
+      effective_read: { role: null, source: null },
+      warnings: [],
+    }, { status: 201 })
+  }),
+
   // 工作区
   http.get('/api/v1/workspaces', () => HttpResponse.json([mockWorkspace])),
   // 自助加入团队工作区（ADR 0153 P2）：默认成功

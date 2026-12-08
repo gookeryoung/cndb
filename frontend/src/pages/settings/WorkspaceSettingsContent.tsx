@@ -437,16 +437,20 @@ export default function WorkspaceSettingsContent({
                     <Input.TextArea rows={2} placeholder="简单介绍一下这个工作区" />
                   </Form.Item>
                   <Form.Item
-                    name="team_id"
                     label={<>所属团队<HelpTip title="挂到团队后，团队所有者/管理员可以管理本工作区的设置与成员；数据权限仍由工作区成员角色决定，团队管理员默认看不到数据" /></>}
                   >
-                    <Select
-                      allowClear
-                      placeholder="个人工作区（不归属团队）"
-                      data-testid="ws-settings-team-select"
-                      options={teams.map(t => ({ value: t.id, label: t.name }))}
-                      disabled={!canEditBasic || !canChangeTeam}
-                    />
+                    {/* name 必须挂在**只包住 Select** 的 Form.Item 上：带 name 的 Form.Item
+                        要求单一子元素，否则 antd 不注入 value/onChange，选择值不会进入表单
+                        （表现为「保存成功但 team_id 仍是 null」）。次级入口放在它外面。 */}
+                    <Form.Item name="team_id" noStyle>
+                      <Select
+                        allowClear
+                        placeholder="个人工作区（不归属团队）"
+                        data-testid="ws-settings-team-select"
+                        options={teams.map(t => ({ value: t.id, label: t.name }))}
+                        disabled={!canEditBasic || !canChangeTeam}
+                      />
+                    </Form.Item>
                     {/* 需求 0204 C6：下拉只列「我已在的团队」，未加入团队时这里无处可去 ——
                         补一个与下拉并列的次级入口。用整页导航（`/teams?create=1`）而不是
                         再挂一个弹窗，避免设置页自己维护第二份创建表单（C4 一份实现）。 */}
