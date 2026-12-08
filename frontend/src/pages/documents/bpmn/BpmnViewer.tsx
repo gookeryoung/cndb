@@ -30,6 +30,8 @@ import {
 
 import { classifyBpmnFailure, ensureBpmnDiagram, type BpmnFailure } from './bpmnDocument'
 import CanvasControls from './CanvasControls'
+import { applyDocumentFontSize } from './bpmnLabelFont'
+import { bpmnLabelFontModule } from './bpmnLabelRenderer'
 import {
   fitViewport, safeStepZoom, safeZoom, watchViewport,
   type EngineCanvas, type EngineZoomScroll,
@@ -116,7 +118,11 @@ export default function BpmnViewer({
         await import('./bpmnPolyfills')
         const { default: NavigatedViewer } = await import('bpmn-js/lib/NavigatedViewer')
         if (disposed) return
-        const viewer = new NavigatedViewer({ container }) as unknown as BpmnViewerInstance
+        const viewer = new NavigatedViewer({
+          container,
+          // 只装**渲染**模块：只读态不装字号命令与 UI（ADR 0251 C9 / D8）
+          additionalModules: [bpmnLabelFontModule],
+        }) as unknown as BpmnViewerInstance
         instanceRef.current = viewer
         // 缩放读数随引擎变化（滚轮 / 按钮 / 适应画布都会发这个事件）
         viewer.on('canvas.viewbox.changed', () => {
@@ -131,6 +137,8 @@ export default function BpmnViewer({
         // 历史文档（早期空白模板）没有 BPMNDiagram：补空画布后再交给引擎
         await viewer.importXML(ensureBpmnDiagram(content))
         if (disposed) return
+        // 文档级字号推给渲染器（ADR 0251 D4 / C9）：只读态同样按文档值渲染，不缺省 12
+        applyDocumentFontSize(viewer as never)
         // 只置 ready，适配交给下面「ready 之后」的 effect：画布 ready 前带 `hidden`，
         // 此刻容器 0×0，引擎算出的倍率是 0 / NaN，图形只能停在左上角。
         setState('ready')

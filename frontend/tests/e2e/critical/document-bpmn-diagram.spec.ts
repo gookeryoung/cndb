@@ -676,3 +676,77 @@ test("画布适配后图形居中，不贴在左上角（编辑态）", async ({
   await expect.poll(async () => (await offset()).x, { timeout: 15_000 }).toBeLessThan(12);
   expect((await offset()).y).toBeLessThan(12);
 });
+
+/**
+ * ADR 0251：标签字号（文档级 + 元素级）必须真的改变画布 `<text>` 的 font-size，
+ * 并且换行随之重算——这是 jsdom 验不了的部分（无 `measureText` / `getBBox`）。
+ */
+test("标签字号：文档级可调、元素级可覆盖、撤销可回退、保存后重开保留", async ({
+  page,
+  request,
+}) => {
+  test.skip(test.info().project.name === "chromium-anon", "anon 项目跳过");
+
+  const docId = await createDiagram(request, `字号 ${stamp}`);
+  await openDoc(page, docId);
+  await expect(page.getByTestId("bpmn-edit-canvas").locator("svg").first()).toBeVisible({
+    timeout: 30_000,
+  });
+
+  /** 读某个元素标签的字号（引擎写成呈现属性，导出同源） */
+  const labelFontSize = async (elementId: string) => {
+    const node = page
+      .getByTestId("bpmn-edit-canvas")
+      .locator(`[data-element-id="${elementId}"] text, [data-element-id="${elementId}"] tspan`)
+      .first();
+    return node.evaluate(el => {
+      const attr = el.getAttribute("font-size")
+      if (attr) return Number.parseFloat(attr)
+      return Number.parseFloat(getComputedStyle(el as Element).fontSize)
+    })
+  }
+
+  // ① 文档级：默认 14 → 调到 18，画布上的标签跟着变
+  await page.getByTestId("bpmn-edit-font-size").click()
+  const docSize = page.getByTestId("bpmn-font-doc-size")
+  await expect(docSize).toHaveValue("14")
+  await docSize.fill("18")
+  await docSize.press("Enter")
+  await page.keyboard.press("Escape")
+  await expect.poll(() => labelFontSize("Activity_1"), { timeout: 15_000 }).toBe(18)
+
+  // ② 元素级：把「当前文档字号」应用到选中，只它变（ADR 0251 C10：不给逐元素 stepper）
+  await page.getByTestId("bpmn-edit-canvas").locator('[data-element-id="Activity_1"]').first().click()
+  await docSize.fill("22")
+  await docSize.press("Enter")
+  // 面板回显来自命令执行后的引擎读数（I1）：值没变说明命令没生效，先暴露出来
+  await expect(docSize).toHaveValue("22")
+  await page.getByTestId("bpmn-font-apply-selection").click()
+  // 文档级再降回 18：选中元素因为已有元素级字号不受影响
+  await docSize.fill("18")
+  await docSize.press("Enter")
+  await page.keyboard.press("Escape")
+  await expect.poll(() => labelFontSize("Activity_1"), { timeout: 15_000 }).toBe(22)
+  await expect.poll(() => labelFontSize("StartEvent_1"), { timeout: 15_000 }).toBe(18)
+
+  // ③ 撤销一次：文档级回到 22（字号走命令栈，ADR 0251 I2），元素级仍是 22
+  await page.getByTestId("bpmn-edit-undo").click()
+  await expect.poll(() => labelFontSize("StartEvent_1"), { timeout: 15_000 }).toBe(22)
+  await page.getByTestId("bpmn-edit-redo").click()
+  await expect.poll(() => labelFontSize("StartEvent_1"), { timeout: 15_000 }).toBe(18)
+
+  // ④ 保存后重开：字号是文档数据，不是渲染偏好
+  const saveBtn = page.getByTestId("doc-save-btn")
+  await expect(saveBtn).toBeEnabled({ timeout: 20_000 })
+  await saveBtn.click()
+  await expect(page.getByText(/草稿已保存|内容与当前版本一致/)).toBeVisible({ timeout: 20_000 })
+
+  const saved = await apiCall(request, token, "get", `/workspaces/${wid}/documents/${docId}/content`)
+  const body = saved.body as { draft?: { content: string } | null; content: string }
+  const stored = body.draft?.content ?? body.content
+  // 写入必带命名空间声明，否则 moddle 会静默丢属性（ADR 0251 现状 #9 / I3）
+  expect(stored).toContain('xmlns:cn="https://cndb.example/bpmn"')
+  expect(stored).toContain('cn:labelFontSize="18"')
+  // 元素级字号只写在被选中的那个元素上
+  expect(stored).toMatch(/cn:fontSize="22"/)
+});

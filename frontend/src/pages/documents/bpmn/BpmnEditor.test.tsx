@@ -60,6 +60,16 @@ const engine = vi.hoisted(() => ({
   fitThrows: false,
   /** 构造 Modeler 时收到的 options（断言中文词表真的挂上了） */
   options: null as null | { additionalModules?: unknown[] },
+  /** 文档级字号载体（`getDefinitions()` 的返回值，ADR 0251 I1 的唯一数据源） */
+  definitions: { $attrs: {} as Record<string, unknown> },
+  /** 注册过的字号命令（`commandStack.registerHandler`） */
+  commands: {} as Record<string, unknown>,
+  /** 执行过的命令（断言字号变更真的走命令栈，ADR 0251 I2） */
+  executed: [] as Array<{ command: string; context: Record<string, unknown> }>,
+  /** 渲染器收到的文档级字号（导出 `applyDocumentFontSize` 是否真的推给渲染器） */
+  rendererFontSizes: [] as number[],
+  /** 引擎发出的 `element.changed` 次数（字号变更后必须触发重渲染） */
+  elementChanged: 0,
 }))
 
 vi.mock('./bpmnPolyfills', () => {
@@ -99,6 +109,11 @@ vi.mock('bpmn-js/lib/Modeler', () => ({
       this.handlers.set(name, handler)
     }
 
+    /** 文档级字号载体（`bpmnLabelFont.readDocumentFontSizeFromEngine` 的唯一入口） */
+    getDefinitions() {
+      return engine.definitions
+    }
+
     get(name: string) {
       if (name === 'palette') return { _container: paletteRef }
       if (name === 'canvas') {
@@ -124,7 +139,39 @@ vi.mock('bpmn-js/lib/Modeler', () => ({
         return {
           canUndo: () => engine.canUndo,
           canRedo: () => engine.canRedo,
+          registerHandler: (command: string, handler: unknown) => {
+            engine.commands[command] = handler
+          },
+          execute: (command: string, context: Record<string, unknown>) => {
+            const Handler = engine.commands[command] as
+              | (new (
+                  eventBus: { fire: (n: string, e: unknown) => void },
+                  registry: { getAll: () => unknown[] },
+                ) => {
+                  preExecute?: (c: unknown) => void
+                  execute?: (c: unknown) => void
+                })
+              | undefined
+            if (!Handler) return
+            const instance = new Handler(
+              { fire: (n: string) => { if (n === 'element.changed') engine.elementChanged += 1 } },
+              { getAll: () => [] },
+            )
+            instance.preExecute?.(context)
+            instance.execute?.(context)
+            engine.executed.push({ command, context })
+            this.handlers.get('commandStack.changed')?.()
+          },
         }
+      }
+      if (name === 'textRenderer') {
+        return {
+          setDocumentFontSize: (size: number) => engine.rendererFontSizes.push(size),
+          getDocumentFontSize: () => engine.definitions.$attrs['cn:labelFontSize'] ?? 14,
+        }
+      }
+      if (name === 'elementRegistry') {
+        return { getAll: () => [] }
       }
       if (name === 'selection') {
         return { get: () => engine.selected.map(id => ({ id })) }
@@ -226,6 +273,11 @@ function reset() {
   engine.aligned = []
   engine.distributed = []
   engine.fitThrows = false
+  engine.definitions = { $attrs: {} }
+  engine.commands = {}
+  engine.executed = []
+  engine.rendererFontSizes = []
+  engine.elementChanged = 0
   paletteRef.style.display = ''
 }
 
@@ -257,7 +309,8 @@ describe('流程图编辑器：引擎加载', () => {
     await waitFor(() => expect(engine.options).not.toBeNull())
 
     const modules = engine.options?.additionalModules ?? []
-    expect(modules).toHaveLength(1)
+    // 词表 + 字号渲染模块（ADR 0251 C5：三端共用同一份渲染模块）
+    expect(modules).toHaveLength(2)
     const translate = (modules[0] as { translate: [string, (s: string) => string] }).translate
     expect(translate[0]).toBe('value')
     // 引擎调 translate(title) 取按钮提示：这里验证它确实换成中文
@@ -672,6 +725,67 @@ describe('流程图编辑器：画布控制簇（ADR 0230 P0）', () => {
     renderProviders(<BpmnEditor content={DIAGRAM} />)
     expect(await screen.findByTestId('bpmn-edit-failed')).toBeInTheDocument()
     expect(screen.queryByTestId('bpmn-edit-controls')).not.toBeInTheDocument()
+  })
+})
+
+describe('流程图编辑器：标签字号（ADR 0251 P2）', () => {
+  it('导入后把文档级字号推给渲染器（D4：不重建引擎）', async () => {
+    reset()
+    engine.definitions = { $attrs: { 'cn:labelFontSize': '18' } }
+    renderProviders(<BpmnEditor content={DIAGRAM} />)
+    await waitFor(() => expect(engine.imported).toHaveLength(1))
+    await waitFor(() => expect(engine.rendererFontSizes).toContain(18))
+  })
+
+  it('字号入口并入视图行，不新开行（D17 / D9）', async () => {
+    reset()
+    renderProviders(<BpmnEditor content={DIAGRAM} />)
+    await waitFor(() => expect(engine.imported).toHaveLength(1))
+    const button = await screen.findByTestId('bpmn-edit-font-size')
+    // 与「适应画布」同组（同一行）——新开一行会冲破 3 行预算
+    const row = button.closest('.cn-canvas-controls-group')
+    expect(row).not.toBeNull()
+    expect(within(row as HTMLElement).getByTestId('bpmn-edit-zoom-fit')).toBeInTheDocument()
+  })
+
+  it('改文档级字号走 cn.setLabelFontSize 命令（I2：可撤销）', async () => {
+    reset()
+    renderProviders(<BpmnEditor content={DIAGRAM} />)
+    await waitFor(() => expect(engine.imported).toHaveLength(1))
+
+    // 挂载时命令已注册（早于任何 importXML）
+    expect(Object.keys(engine.commands)).toContain('cn.setLabelFontSize')
+
+    fireEvent.click(await screen.findByTestId('bpmn-edit-font-size'))
+    const input = await screen.findByTestId('bpmn-font-doc-size')
+    fireEvent.change(input, { target: { value: '20' } })
+
+    // 只验「经命令栈执行」：属性真实写入由命令层单测（bpmnLabelFont.test.ts）覆盖
+    await waitFor(() => expect(engine.executed.length).toBeGreaterThan(0))
+    expect(engine.executed[engine.executed.length - 1].command).toBe('cn.setLabelFontSize')
+    expect(engine.executed[engine.executed.length - 1].context).toMatchObject({
+      scope: 'document',
+      size: 20,
+    })
+  })
+
+  it('未选中时面板的两条批量动作禁用并说明原因（I4）', async () => {
+    reset()
+    renderProviders(<BpmnEditor content={DIAGRAM} />)
+    await waitFor(() => expect(engine.imported).toHaveLength(1))
+    fireEvent.click(await screen.findByTestId('bpmn-edit-font-size'))
+
+    expect(await screen.findByTestId('bpmn-font-apply-selection')).toBeDisabled()
+    expect(screen.getByTestId('bpmn-font-clear-selection')).toBeDisabled()
+  })
+
+  it('只读态不渲染字号控件，也不注册命令（C9 / D8）', async () => {
+    reset()
+    renderProviders(<BpmnEditor content={DIAGRAM} readOnly />)
+    await waitFor(() => expect(engine.imported).toHaveLength(1))
+    expect(screen.queryByTestId('bpmn-edit-font-size')).not.toBeInTheDocument()
+    // 只读态整份控件只有「视图」一行
+    expect(screen.queryByTestId('bpmn-edit-undo')).not.toBeInTheDocument()
   })
 })
 

@@ -197,16 +197,16 @@ export function resolveLabelFontSize(
 
 | 期 | 状态 | 代码落点 | 测试 | 提交 |
 |---|---|---|---|---|
-| P0 | 进行中 | `frontend/src/pages/documents/bpmn/bpmnLabelFont.ts`（新）、`bpmn/bpmnDocument.ts` | `frontend/src/pages/documents/bpmn/bpmnLabelFont.test.ts` | — |
-| P1 | 进行中 | `bpmn/bpmnLabelRenderer.ts`（新）、`bpmn/BpmnEditor.tsx`、`bpmn/BpmnViewer.tsx` | `BpmnEditor.test.tsx`、`BpmnViewer.test.tsx`、`frontend/tests/e2e/critical/document-bpmn-diagram.spec.ts` | — |
-| P2 | 进行中 | `bpmn/BpmnFontSizePopover.tsx`（新）、`bpmn/CanvasControls.tsx`、`pages/help/content/tutorials/documents.tsx` | `BpmnFontSizePopover.test.tsx`、`BpmnEditor.test.tsx` | — |
+| P0 | 已落地 | `frontend/src/pages/documents/bpmn/bpmnLabelFont.ts`、`frontend/src/pages/documents/bpmn/bpmnDocument.ts` | `frontend/src/pages/documents/bpmn/bpmnLabelFont.test.ts`、`frontend/src/pages/documents/bpmn/bpmnDocument.test.ts` | 未发布 |
+| P1 | 已落地 | `frontend/src/pages/documents/bpmn/bpmnLabelRenderer.ts`、`frontend/src/pages/documents/bpmn/BpmnEditor.tsx`、`frontend/src/pages/documents/bpmn/BpmnViewer.tsx` | `frontend/src/pages/documents/bpmn/bpmnLabelRenderer.test.ts`、`frontend/src/pages/documents/bpmn/BpmnEditor.test.tsx`、`frontend/src/pages/documents/bpmn/BpmnViewer.test.tsx`、`frontend/tests/e2e/critical/document-bpmn-diagram.spec.ts` | 未发布 |
+| P2 | 已落地 | `frontend/src/pages/documents/bpmn/BpmnFontSizePopover.tsx`、`frontend/src/pages/documents/bpmn/CanvasControls.tsx`、`frontend/src/pages/help/content/tutorials/documents.tsx` | `frontend/src/pages/documents/bpmn/BpmnFontSizePopover.test.tsx`、`frontend/src/pages/documents/bpmn/BpmnEditor.test.tsx` | 未发布 |
 
 > 状态只取「未开始 / 进行中 / 已落地」。标「已落地」的期必须有代码落点与测试文件；全期落地后由人确认 `Status` 是否改 `Accepted` / `Implemented`。`make adr-check` 会校验本表与代码、测试、CHANGELOG 的对应关系。
 
 ## 交接（会话结束更新）
 
-- 当前阶段：Accepted（2026-12-08 人工评审通过）；P0–P2 实施中，**被并行会话的 `watchViewport` 改动挡住接线**（`BpmnEditor.tsx` / `BpmnViewer.tsx` 同一工作区未提交改动）
-- 已完成：现状核实（现状 #1–#12）、载体 spike（`$attrs` 往返 + `xmlns:cn` 缺失会静默丢属性）、H112 / H113 登记、P0 纯函数层（`bpmnLabelFont.ts`）、P1 渲染层（`bpmnLabelRenderer.ts`）、P2 面板（`BpmnFontSizePopover.tsx`）、`CanvasControls` 浮层控件插槽
-- 下一步：等并行会话提交后接 `BpmnEditor` / `BpmnViewer`（装 `bpmnLabelFontModule`、导入后 `applyDocumentFontSize`、`registerLabelFontCommand`、视图行挂 `Aa`），再补单测 / e2e
-- 已知坑：① `renderLabel` 不可覆写（现状 #12）；② `xmlns:cn` 忘声明 = 静默丢数据（现状 #9）；③ 换行只能 e2e 验（现状 #11）；④ 两宿主同一份模块，别各写一份解析
-- 最近一次全绿：无（尚未进入验收）
+- 当前阶段：P0–P2 全部落地，待人工确认是否转 `Implemented`
+- 已完成：P0 纯函数层（`bpmnLabelFont.ts` 解析 / 载波 / 命名空间守卫 / 命令）+ 空白模板自带 `xmlns:cn` 与默认 14；P1 渲染层（`bpmnLabelRenderer.ts`：`textRenderer` 包装 + `bpmnRenderer` 子类）与两宿主接线（编辑态注册命令、只读态只装渲染模块）；P2 `Aa` 浮层面板 + `CanvasControls` 浮层插槽 + 帮助文案
+- 下一步：无（三期落地）。后续若做字体族 / 粗体，复用同一条 `cn:*` 通道与 `ensureCnNamespace()`
+- 已知坑：① `renderLabel` 不可覆写（现状 #12）；② `xmlns:cn` 忘声明 = 静默丢数据（现状 #9）；③ 换行只能 e2e 验（现状 #11）；④ 两宿主同一份模块，别各写一份解析；⑤ `bpmnRenderer` 工厂的 `$inject` 必须继承引擎实现（`args[5]` 才是 `textRenderer`）
+- 最近一次全绿：`make check-fast` + `make go`（定向 555 passed；e2e 交 CI）@ 2026-12-11

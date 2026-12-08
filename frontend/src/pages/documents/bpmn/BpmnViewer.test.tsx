@@ -34,6 +34,12 @@ const engine = vi.hoisted(() => ({
   handlers: {} as Record<string, (() => void)[]>,
   /** 让下一次 `canvas.zoom('fit-viewport')` 抛 SVGMatrix 非有限值错误（空画布实测现象） */
   fitThrows: false,
+  /** 构造引擎时收到的 options（ADR 0251 C9：只读态也要装字号渲染模块） */
+  options: null as null | { additionalModules?: unknown[] },
+  /** 文档级字号载体（`getDefinitions()`） */
+  definitions: { $attrs: {} as Record<string, unknown> },
+  /** 渲染器收到的文档级字号（`textRenderer.setDocumentFontSize`） */
+  rendererFontSizes: [] as number[],
 }))
 
 // 垫片是副作用模块：mock 掉它只是为了让「是否先加载」可观测，真实内容由
@@ -45,13 +51,18 @@ vi.mock('./bpmnPolyfills', () => {
 
 vi.mock('bpmn-js/lib/NavigatedViewer', () => ({
   default: class StubViewer {
-    constructor() {
+    constructor(options?: { additionalModules?: unknown[] }) {
       engine.loadOrder.push('engine')
+      engine.options = options ?? null
     }
     async importXML(xml: string) {
       engine.imported.push(xml)
       if (engine.fail) throw new Error(engine.failWith || 'unparsable content <')
       return { warnings: [] }
+    }
+    /** 文档级字号载体：真实引擎由 `moddle` 的 `definitions` 提供 */
+    getDefinitions() {
+      return engine.definitions
     }
     async saveSVG() {
       return { svg: '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"></svg>' }
@@ -60,6 +71,12 @@ vi.mock('bpmn-js/lib/NavigatedViewer', () => ({
       ;(engine.handlers[event] ??= []).push(handler)
     }
     get(name: string) {
+      if (name === 'textRenderer') {
+        return {
+          setDocumentFontSize: (size: number) => engine.rendererFontSizes.push(size),
+          getDocumentFontSize: () => 14,
+        }
+      }
       if (name === 'zoomScroll') {
         // 放大 / 缩小是相对步进：只有 stepZoom 才是「在当前倍率上前进一档」
         return {
@@ -133,6 +150,9 @@ function reset() {
   engine.failWith = ''
   engine.destroyed = 0
   engine.loadOrder = []
+  engine.options = null
+  engine.definitions = { $attrs: {} }
+  engine.rendererFontSizes = []
 }
 
 /**

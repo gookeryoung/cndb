@@ -23,6 +23,7 @@ import {
   CompressOutlined,
   DownloadOutlined,
   DragOutlined,
+  FontSizeOutlined,
   FunctionOutlined,
   NodeIndexOutlined,
   RedoOutlined,
@@ -37,6 +38,17 @@ import { classifyBpmnFailure, ensureBpmnDiagram, type BpmnFailure } from './bpmn
 import { bpmnTranslateModule } from './bpmnI18n'
 import { fitViewport, watchViewport, type EngineCanvas } from './bpmnCanvas'
 import CanvasControls from './CanvasControls'
+import BpmnFontSizePanel from './BpmnFontSizePopover'
+import {
+  applyDocumentFontSize,
+  executeSetLabelFontSize,
+  readDocumentFontSizeFromEngine,
+  readSelectionFontSize,
+  registerLabelFontCommand,
+  DEFAULT_LABEL_FONT_SIZE as DEFAULT_LABEL_FONT_SIZE_FALLBACK,
+  type LabelFontElement,
+} from './bpmnLabelFont'
+import { bpmnLabelFontModule } from './bpmnLabelRenderer'
 import { autoLayoutBlock, layoutBpmn } from './bpmnAutoLayout'
 import 'bpmn-js/dist/assets/diagram-js.css'
 import 'bpmn-js/dist/assets/bpmn-js.css'
@@ -177,6 +189,14 @@ const BpmnEditor = forwardRef<BpmnEditorHandle, BpmnEditorProps>(function BpmnEd
   /** 选中元素数：对齐需 ≥2、分布需 ≥3（引擎内部行为，按钮层必须先判，D4 / 边界 7） */
   const [selectionCount, setSelectionCount] = useState(0)
   /**
+   * 字号面板读数（ADR 0251 C10）：文档值 / 选中集值（`null` 都跟随文档、`'mixed'` 不一致）。
+   * 只存**读数**，真值始终从引擎与 `$attrs` 重新解析（I1）。
+   */
+  const [labelFontDocumentSize, setLabelFontDocumentSize] = useState(DEFAULT_LABEL_FONT_SIZE_FALLBACK)
+  const [labelFontSelectionSize, setLabelFontSelectionSize] = useState<number | 'mixed' | null>(null)
+  /** 字号变更失败时的可见提示（I4：不静默失败） */
+  const [labelFontNotice, setLabelFontNotice] = useState<string | null>(null)
+  /**
    * 排布前的 XML 快照。`importXML` 会清空命令栈，`undo()` 回不到排布前（D3），
    * 所以「撤销排布」是「拿快照再导入一次」，且只保留一级（再排一次覆盖快照）。
    */
@@ -202,8 +222,8 @@ const BpmnEditor = forwardRef<BpmnEditorHandle, BpmnEditorProps>(function BpmnEd
   })
 
   /**
-   * 从引擎刷新「可用态」三件套：撤销 / 重做 / 选中数 / 吸附态。
-   * 所有值都读引擎服务（I2 / I1），宿主只做展示。
+   * 从引擎刷新「可用态」四件套：撤销 / 重做 / 选中数 / 吸附态，并顺带刷新字号读数
+   * （ADR 0251 C10）。所有值都读引擎服务（I2 / I1），宿主只做展示。
    */
   const syncEngineState = useCallback(() => {
     const modeler = instanceRef.current
@@ -214,8 +234,12 @@ const BpmnEditor = forwardRef<BpmnEditorHandle, BpmnEditorProps>(function BpmnEd
     try {
       setCanUndo(stack?.canUndo() ?? false)
       setCanRedo(stack?.canRedo() ?? false)
-      setSelectionCount(selection?.get()?.length ?? 0)
+      const selected = (selection?.get() ?? []) as LabelFontElement[]
+      setSelectionCount(selected.length)
       setGridSnap(snapping?.isActive() ?? true)
+      // 字号读数：文档级经 `getDefinitions()` 解析（不自己读 XML），元素级经同一入口
+      setLabelFontDocumentSize(readDocumentFontSizeFromEngine(modeler as never))
+      setLabelFontSelectionSize(readSelectionFontSize(selected))
     } catch {
       // 引擎销毁中的事件：保留上一次可用态
     }
@@ -271,9 +295,12 @@ const BpmnEditor = forwardRef<BpmnEditorHandle, BpmnEditorProps>(function BpmnEd
       // 渲染出来就是中文说明 tooltip，未命中的条目回退英文。
       const modeler = new Modeler({
         container,
-        additionalModules: [bpmnTranslateModule],
+        // 字号渲染模块与中文词表一同注入：三端（编辑 / 只读 / 分享）共用同一份模块（C5）
+        additionalModules: [bpmnTranslateModule, bpmnLabelFontModule],
       }) as unknown as BpmnModelerInstance
       instanceRef.current = modeler
+      // 命令注册必须早于首次 importXML：导入后用户可能立刻按 Ctrl+Z
+      registerLabelFontCommand(modeler as never)
 
       modeler.on('commandStack.changed', () => {
         if (seq !== mountSeqRef.current) return
@@ -305,6 +332,8 @@ const BpmnEditor = forwardRef<BpmnEditorHandle, BpmnEditorProps>(function BpmnEd
       await modeler.importXML(ensureBpmnDiagram(content))
       if (seq !== mountSeqRef.current) return
       latestXmlRef.current = content
+      // 正文里的文档级字号推给渲染器（ADR 0251 D4：不重建引擎，改同一份 style 对象）
+      applyDocumentFontSize(modeler as never)
       // 导入过程本身会触发一次 commandStack.changed（初始命令），落库基线要在此之后复位
       reportDirty(false)
       syncEngineState()
@@ -458,6 +487,34 @@ const BpmnEditor = forwardRef<BpmnEditorHandle, BpmnEditorProps>(function BpmnEd
     snapping?.toggleActive()
     setGridSnap(snapping?.isActive() ?? true)
   }, [])
+
+  /**
+   * 一次字号变更（ADR 0251 D5）：**只能**经 `cn.setLabelFontSize` 命令（I2）。
+   *
+   * 三种入口共用它（文档级 / 应用到选中 / 清除选中差异只在参数），否则又会出多份写入口。
+   * 失败返回 false，由 UI 报错，不假装成功（I4）。
+   */
+  const applyLabelFontSize = useCallback(
+    (options: { scope: 'document' | 'elements'; size: number | null }) => {
+      const modeler = instanceRef.current
+      if (!modeler) return false
+      const elements =
+        options.scope === 'elements'
+          ? ((modeler.get('selection') as EngineSelection | undefined)?.get() ?? []) as LabelFontElement[]
+          : undefined
+      const ok = executeSetLabelFontSize(modeler as never, { ...options, elements })
+      if (!ok) {
+        setLabelFontNotice('字号没有生效：编辑器未就绪或未选中元素，请重新载入后重试')
+        return false
+      }
+      setLabelFontNotice(null)
+      // 命令栈会发 `commandStack.changed`，读数在 `syncEngineState` 里刷新；
+      // 但「应用文档字号到选中」会改选中集读数而不改文档值，这里补一次刷新。
+      syncEngineState()
+      return true
+    },
+    [syncEngineState],
+  )
 
   /** 定位到选中：无选中时按钮已置灰，这里只做一次保护 */
   const handleLocateSelection = useCallback(() => {
@@ -632,6 +689,17 @@ const BpmnEditor = forwardRef<BpmnEditorHandle, BpmnEditorProps>(function BpmnEd
               title={layoutNotice}
             />
           )}
+          {labelFontNotice && (
+            <Alert
+              className="cn-bpmn-edit-layout-notice"
+              type="warning"
+              showIcon
+              closable
+              onClose={() => setLabelFontNotice(null)}
+              data-testid="bpmn-edit-font-notice"
+              title={labelFontNotice}
+            />
+          )}
         {engineReady && !engineFailed && (
           <CanvasControls
             testId="bpmn-edit-controls"
@@ -741,7 +809,7 @@ const BpmnEditor = forwardRef<BpmnEditorHandle, BpmnEditorProps>(function BpmnEd
                         onClick: () => void handleUndoLayout(),
                       },
                     ],
-                    // 行 3 · 视图：缩小 / 读数 / 放大 / 适应画布
+                    // 行 3 · 视图：缩小 / 读数 / 放大 / 适应画布 / 字号
                     [
                       {
                         key: 'zoom-out',
@@ -770,6 +838,29 @@ const BpmnEditor = forwardRef<BpmnEditorHandle, BpmnEditorProps>(function BpmnEd
                         icon: <CompressOutlined />,
                         testIdPrefix: 'bpmn-edit-',
                         onClick: () => handleZoom('fit-viewport'),
+                      },
+                      {
+                        // 字号入口并入「视图」行，不新开第 4 行（ADR 0230 D17 / 0251 D9）
+                        key: 'font-size',
+                        label: '标签字号（文档级 / 选中元素）',
+                        icon: <FontSizeOutlined />,
+                        testIdPrefix: 'bpmn-edit-',
+                        onClick: () => {},
+                        popover: {
+                          title: '标签字号',
+                          content: (
+                            <BpmnFontSizePanel
+                              documentSize={labelFontDocumentSize}
+                              onDocumentSizeChange={size => applyLabelFontSize({ scope: 'document', size })}
+                              selectionCount={selectionCount}
+                              selectionSize={labelFontSelectionSize}
+                              onApplyToSelection={() =>
+                                applyLabelFontSize({ scope: 'elements', size: labelFontDocumentSize })
+                              }
+                              onClearSelection={() => applyLabelFontSize({ scope: 'elements', size: null })}
+                            />
+                          ),
+                        },
                       },
                     ],
                   ]

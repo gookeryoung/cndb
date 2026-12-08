@@ -11,6 +11,18 @@
  */
 export const BPMN_MODEL_NS = 'http://www.omg.org/spec/BPMN/20100524/MODEL'
 export const BPMN_DI_NS = 'http://www.omg.org/spec/BPMN/20100524/DI'
+/**
+ * 私有扩展命名空间（ADR 0251 D2）：字号等文档级属性挂在 `cn:*` 上。
+ *
+ * **必须在这里重复声明一次**（不能只靠 `bpmnLabelFont.CN_BPMN_NS` 在运行时补）：
+ * 新建的空白流程图一出生就该带着 `xmlns:cn`，否则用户第一次改字号要等一次保存往返，
+ * 期间任何「先写属性、后补声明」的路径都可能让属性被 moddle 静默丢弃（现状 #9）。
+ * 两处常量同值，由 `bpmnDocument.test.ts` 断言一致。
+ */
+export const CN_BPMN_NS = 'https://cndb.example/bpmn'
+
+/** 新建文档的默认标签字号（ADR 0251 D6：单一常量 14，与 `bpmnLabelFont` 同值） */
+export const DEFAULT_LABEL_FONT_SIZE = 14
 
 /** 新建流程图时的初始正文：一个空流程 + 空画布平面，过得了服务端校验，也进得去引擎 */
 export function createEmptyBpmn(title = '流程'): string {
@@ -20,6 +32,8 @@ export function createEmptyBpmn(title = '流程'): string {
 <bpmn:definitions
   xmlns:bpmn="${BPMN_MODEL_NS}"
   xmlns:bpmndi="${BPMN_DI_NS}"
+  xmlns:cn="${CN_BPMN_NS}"
+  cn:labelFontSize="${DEFAULT_LABEL_FONT_SIZE}"
   id="Definitions_1"
   targetNamespace="http://cndb.example/bpmn">
   <bpmn:process id="Process_1" name="${safe}" isExecutable="false" />

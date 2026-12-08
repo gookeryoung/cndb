@@ -12,12 +12,18 @@ import { describe, expect, it } from 'vitest'
 
 import {
   BPMN_DI_NS,
+  CN_BPMN_NS,
+  DEFAULT_LABEL_FONT_SIZE,
   classifyBpmnFailure,
   createEmptyBpmn,
   ensureBpmnDiagram,
   hasBpmnDiagram,
   hasFlowElements,
 } from './bpmnDocument'
+import {
+  CN_BPMN_NS as LABEL_FONT_CN_NS,
+  DEFAULT_LABEL_FONT_SIZE as LABEL_FONT_DEFAULT,
+} from './bpmnLabelFont'
 
 const NO_DI = `<?xml version="1.0" encoding="UTF-8"?>
 <bpmn:definitions
@@ -52,6 +58,18 @@ describe('createEmptyBpmn', () => {
   it('标题里的 XML 保留字符被转义，不会拼坏属性', () => {
     const xml = createEmptyBpmn('A & B <C> "D"')
     expect(xml).toContain('name="A &#38; B &#60;C&#62; &#34;D&#34;"')
+  })
+
+  it('自带 cn 命名空间与默认字号 14（ADR 0251 C8 / D6）', () => {
+    const xml = createEmptyBpmn('我的流程')
+    // 缺 `xmlns:cn` 时 moddle 导出会静默丢弃 `cn:*`（ADR 0251 现状 #9），模板必须自带声明
+    expect(xml).toContain(`xmlns:cn="${CN_BPMN_NS}"`)
+    expect(xml).toContain(`cn:labelFontSize="${DEFAULT_LABEL_FONT_SIZE}"`)
+  })
+
+  it('两个模块的命名空间与默认字号常量一致（两处声明不得漂移）', () => {
+    expect(CN_BPMN_NS).toBe(LABEL_FONT_CN_NS)
+    expect(DEFAULT_LABEL_FONT_SIZE).toBe(LABEL_FONT_DEFAULT)
   })
 })
 
