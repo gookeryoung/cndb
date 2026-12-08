@@ -18,7 +18,8 @@
 # GITHUB_ACTIONS=true 时自动 global；失败后用官方源整体重试一次。
 #
 # 前置产物：dist/cndb-<version>-*.whl 与 dist/requirements.lock.txt
-#   （缺 wheel 时先执行 `make build`；缺锁定清单时脚本会尝试用 uv 生成）
+#   （缺 wheel 时先执行 `make build`；锁定清单每次由脚本按 uv.lock 重新导出，
+#    不要手工保留上一版的残留文件）
 # ═══════════════════════════════════════════════════════════════════
 set -Eeuo pipefail
 
@@ -53,11 +54,21 @@ else
 fi
 
 # ── 前置产物 ───────────────────────────────────────────────────
-if [[ ! -f dist/requirements.lock.txt ]]; then
-  command -v uv >/dev/null 2>&1 \
-    || die "缺少 dist/requirements.lock.txt 且未找到 uv；请先执行 uv export 或 make build"
-  log "生成 dist/requirements.lock.txt ..."
-  uv export --frozen --no-hashes --no-dev --no-emit-project -o dist/requirements.lock.txt
+# 锁定清单必须与本次 wheel 同源。dist/ 是 gitignored 的跨版本沿用目录，
+# 「缺了才生成」会让上一版残留的 requirements.lock.txt 继续生效：基础镜像按
+# 旧依赖构建（依赖指纹也一样算在旧清单上，缓存命中），而新 wheel 已经抬高下限，
+# 于是 Dockerfile.prod 的 `pip install --no-index` 直接
+#   Could not find a version that satisfies the requirement bcrypt<6.0.0,>=5.1.0
+# 因此这里每次都从 uv.lock 重新导出（--frozen：lock 与 pyproject 不一致时失败）。
+if command -v uv >/dev/null 2>&1; then
+  log "按 uv.lock 重新导出 dist/requirements.lock.txt ..."
+  uv export --frozen --no-hashes --no-dev --no-emit-project -o dist/requirements.lock.txt \
+    || die "uv export 失败：请先执行 uv lock，让 uv.lock 与 pyproject.toml 一致"
+elif [[ -f dist/requirements.lock.txt ]]; then
+  warn "未找到 uv，沿用已有 dist/requirements.lock.txt（无法校验是否与 uv.lock 同步）"
+  warn "  依赖发生变更时请先 make build，或手动 uv export 后再构建镜像"
+else
+  die "缺少 dist/requirements.lock.txt 且未找到 uv；请先执行 uv export 或 make build"
 fi
 [[ -f deploy/Dockerfile.base && -f deploy/Dockerfile.prod ]] \
   || die "缺少 deploy/Dockerfile.base / deploy/Dockerfile.prod"

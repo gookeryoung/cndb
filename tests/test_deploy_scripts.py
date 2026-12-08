@@ -211,6 +211,41 @@ class TestBuildImage:
         assert "--build-arg APT_MIRROR_HOST=mirrors.cloud.tencent.com" in calls
         assert "--build-arg PIP_INDEX_URL=https://mirrors.cloud.tencent.com/pypi/simple" in calls
 
+    def test_stale_lock_is_regenerated_even_when_present(self, tmp_path: Path) -> None:
+        """dist/ 是跨版本沿用目录：残留的旧锁定清单必须被 uv.lock 重新导出的结果覆盖.
+
+        旧行为（缺了才生成）会让基础镜像停在上一版依赖上：wheel 已要求
+        bcrypt>=5.1.0，镜像里还是旧版本，Dockerfile.prod 的 --no-index 安装失败。
+        """
+        repo = _repo_copy(tmp_path)
+        lock = repo / "dist" / "requirements.lock.txt"
+        lock.write_text("bcrypt==4.1.3\n", encoding="utf-8")
+        (repo / "dist" / "cndb-0.3.0-py3-none-any.whl").write_bytes(b"whl")
+        bin_dir, _ = _fake_docker(tmp_path)
+        # 假 uv：只实现 `uv export ... -o <path>`，写出「新」锁定清单
+        uv = bin_dir / "uv"
+        uv.write_text(
+            "#!/usr/bin/env bash\n"
+            'out=""\n'
+            'while [ $# -gt 0 ]; do case "$1" in -o) out="$2"; shift 2 ;; *) shift ;; esac; done\n'
+            'if [ -n "$out" ]; then printf "bcrypt==5.1.0\\n" > "$out"; fi\n'
+            "exit 0\n",
+            encoding="utf-8",
+        )
+        uv.chmod(uv.stat().st_mode | stat.S_IEXEC)
+
+        result = subprocess.run(
+            [BASH, "deploy/build-image.sh", "0.3.0"],
+            cwd=repo,
+            env=_env(tmp_path, bin_dir),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+        assert result.returncode == 0, result.stderr
+        assert lock.read_text(encoding="utf-8") == "bcrypt==5.1.0\n"
+
     def test_global_profile_uses_official_sources(self, tmp_path: Path) -> None:
         calls = self._build(tmp_path, {"CNDB_SOURCES": "global"})
         assert "--build-arg BASE_IMAGE=python:3.12-slim" in calls
