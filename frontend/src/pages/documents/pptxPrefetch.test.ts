@@ -24,6 +24,7 @@ function makeClient() {
 
 beforeEach(() => {
   vi.spyOn(documentsApi, 'assetBlob').mockResolvedValue(new Blob(['PK']))
+  vi.spyOn(documentsApi, 'assetPdfStatus').mockResolvedValue({ state: 'ready', cache: 'hit', page_count: 3 })
 })
 
 afterEach(() => {
@@ -80,5 +81,27 @@ describe('createPptxPrefetcher', () => {
     scheduler.cancel()
     vi.advanceTimersByTime(500)
     expect(prefetch).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('prefetchPptxPreview 的缓存状态预取（ADR 0240 P2）', () => {
+  it('同时预取轻量状态，点开即可判定命中', async () => {
+    const statusSpy = vi.mocked(documentsApi.assetPdfStatus)
+    const qc = makeClient()
+
+    prefetchPptxPreview(qc, 10, PPTX_DOC)
+
+    await waitFor(() => expect(statusSpy).toHaveBeenCalledWith(10, 9, expect.anything()))
+    await waitFor(() => expect(qc.getQueryData(['documents', 10, 9, 'asset-pdf-status'])).toEqual({
+      state: 'ready',
+      cache: 'hit',
+      page_count: 3,
+    }))
+  })
+
+  it('状态预取失败不抛错（悬停只加速）', async () => {
+    vi.mocked(documentsApi.assetPdfStatus).mockRejectedValue(new Error('500'))
+
+    expect(() => prefetchPptxPreview(makeClient(), 10, PPTX_DOC)).not.toThrow()
   })
 })

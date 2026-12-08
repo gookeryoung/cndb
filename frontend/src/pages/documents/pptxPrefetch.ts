@@ -8,6 +8,7 @@ import { documentsApi, type DocumentItem } from '@/api/documents'
 import {
   isPreviewablePptx, loadPptxModule, PPTX_ASSET_GC_MS, PPTX_ASSET_STALE_MS,
 } from './pptxLoader'
+import { fetchPptxPdfStatus } from './pptxPdf'
 
 export const PPTX_PREFETCH_DELAY_MS = 220
 
@@ -31,6 +32,14 @@ export function prefetchPptxPreview(
   doc: DocumentItem,
 ) {
   if (!isPreviewablePptx(doc) || shouldSkipPrefetch()) return
+  // ADR 0240 P2：先预取「缓存是否命中」这个轻量状态 —— 点开时命中即直用 PDF，
+  // 未命中才需要客户端渲染库；两者并行预取，命中时这份模块加载反而是白花。
+  void queryClient.prefetchQuery({
+    queryKey: ['documents', workspaceId, doc.id, 'asset-pdf-status'],
+    queryFn: ({ signal }) => fetchPptxPdfStatus(workspaceId, doc.id, { signal }),
+    staleTime: PPTX_ASSET_STALE_MS,
+    gcTime: PPTX_ASSET_GC_MS,
+  }).catch(() => undefined)
   void loadPptxModule().catch(() => undefined)
   void queryClient.prefetchQuery({
     queryKey: ['documents', workspaceId, doc.id, 'asset'],

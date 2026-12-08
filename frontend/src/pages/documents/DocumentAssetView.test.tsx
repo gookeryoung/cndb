@@ -73,6 +73,7 @@ beforeEach(() => {
   )
   // 默认「服务端 PDF 未启用」：除新增 PDF 用例外，PPTX 用例保持 0128 客户端预览行为
   vi.spyOn(documentsApi, 'assetPdf').mockResolvedValue({ status: 409, data: null })
+  vi.spyOn(documentsApi, 'assetPdfStatus').mockResolvedValue({ state: 'disabled', cache: 'miss' })
   vi.spyOn(documentsApi, 'requestAssetPdf').mockResolvedValue({ status: 409 })
   // ADR 0164：PDF 方向信息与派生副本（默认竖置、无声明旋转）
   vi.spyOn(documentsApi, 'assetOrientation').mockResolvedValue({
@@ -330,6 +331,83 @@ describe('DocumentAssetView 原件阅读器', () => {
     unmount()
 
     expect(revokeSpy).toHaveBeenCalledWith(expect.stringContaining('blob:'))
+  })
+
+  it('缓存命中：直接渲染 PDF，不拉原件、不挂载客户端预览（ADR 0240 I1）', async () => {
+    const assetSpy = vi.spyOn(documentsApi, 'assetBlob')
+    vi.spyOn(documentsApi, 'assetPdfStatus').mockResolvedValue({
+      state: 'ready',
+      cache: 'hit',
+      page_count: 12,
+      bytes: 4096,
+      generated_at: 1_700_000_000,
+    })
+    vi.spyOn(documentsApi, 'assetPdf').mockResolvedValue({
+      status: 200,
+      data: new Blob(['%PDF-1.7'], { type: 'application/pdf' }),
+      pageCount: 12,
+    })
+
+    renderProviders(<DocumentAssetView workspaceId={7} doc={pptxDoc()} />)
+
+    const frame = await screen.findByTestId('doc-asset-pptx-pdf')
+    expect(frame.tagName).toBe('IFRAME')
+    expect(screen.queryByTestId('pptx-preview-stub')).not.toBeInTheDocument()
+    expect(assetSpy).not.toHaveBeenCalled()
+  })
+
+  it('缓存未命中：仍然先出客户端预览（ADR 0129 D10 的既有路径不变）', async () => {
+    vi.spyOn(documentsApi, 'assetBlob').mockResolvedValue(new Blob(['PK'], { type: PPTX_MIME }))
+    vi.spyOn(documentsApi, 'assetPdfStatus').mockResolvedValue({ state: 'pending', cache: 'miss' })
+
+    renderProviders(<DocumentAssetView workspaceId={7} doc={pptxDoc()} />)
+
+    expect(await screen.findByTestId('pptx-preview-stub')).toHaveTextContent('胶片')
+    expect(screen.queryByTestId('doc-asset-pptx-pdf')).not.toBeInTheDocument()
+  })
+
+  it('状态端点失败按未命中降级，不出现错误页', async () => {
+    vi.spyOn(documentsApi, 'assetBlob').mockResolvedValue(new Blob(['PK'], { type: PPTX_MIME }))
+    vi.spyOn(documentsApi, 'assetPdfStatus').mockRejectedValue(new Error('500'))
+
+    renderProviders(<DocumentAssetView workspaceId={7} doc={pptxDoc()} />)
+
+    expect(await screen.findByTestId('pptx-preview-stub')).toHaveTextContent('胶片')
+    expect(screen.queryByTestId('doc-asset-error')).not.toBeInTheDocument()
+  })
+
+  it('放映优先走衍生 PDF（ADR 0240 D2）：不再挂载客户端放映器', async () => {
+    const assetSpy = vi.spyOn(documentsApi, 'assetBlob')
+    vi.spyOn(documentsApi, 'assetPdfStatus').mockResolvedValue({
+      state: 'ready',
+      cache: 'hit',
+      page_count: 5,
+      bytes: 2048,
+      generated_at: 1_700_000_000,
+    })
+    vi.spyOn(documentsApi, 'assetPdf').mockResolvedValue({
+      status: 200,
+      data: new Blob(['%PDF-1.7'], { type: 'application/pdf' }),
+      pageCount: 5,
+    })
+
+    renderProviders(<DocumentAssetView workspaceId={7} doc={pptxDoc()} presenting />)
+
+    // 放映层是 PDF 适配层（doc-pptx-pdf 前缀），客户端放映器不出现
+    expect(await screen.findByTestId('doc-pptx-pdf-slideshow')).toBeInTheDocument()
+    expect(screen.queryByTestId('pptx-slideshow-stub')).not.toBeInTheDocument()
+    expect(screen.getByTestId('doc-pptx-pdf-slide-index')).toHaveTextContent('1 / 5')
+    expect(assetSpy).not.toHaveBeenCalled()
+  })
+
+  it('PDF 未就绪时放映回退到客户端渲染器（H45 降级口径不变）', async () => {
+    vi.spyOn(documentsApi, 'assetBlob').mockResolvedValue(new Blob(['PK'], { type: PPTX_MIME }))
+    vi.spyOn(documentsApi, 'assetPdfStatus').mockResolvedValue({ state: 'pending', cache: 'miss' })
+
+    renderProviders(<DocumentAssetView workspaceId={7} doc={pptxDoc()} presenting />)
+
+    expect(await screen.findByTestId('pptx-slideshow-stub')).toHaveTextContent('胶片')
+    expect(screen.queryByTestId('doc-pptx-pdf-slideshow')).not.toBeInTheDocument()
   })
 
   it('旧版二进制 PPT 仍回落下载卡（纯前端渲染只支持 .pptx）', async () => {

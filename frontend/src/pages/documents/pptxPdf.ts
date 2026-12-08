@@ -22,6 +22,20 @@ export interface PptxPdfResult {
   pageCount?: number
 }
 
+/** 服务端 PDF 衍生件的轻量状态（ADR 0240 D5）：不含字节，只回答「现在该怎么渲染」 */
+export interface PptxPdfStatusResponse {
+  /** 与 ``GET /asset/pdf`` 的状态语义一致（disabled / unsupported / too_large / failed / busy 亦在内） */
+  state: PptxPdfState
+  /** ready 时恒为 hit；其余为 miss */
+  cache: 'hit' | 'miss' | 'stale'
+  /** ready 时的总页数；解析失败为 null（放映层退化为单页） */
+  page_count?: number | null
+  /** ready 时的 PDF 字节数 */
+  bytes?: number
+  /** ready 时的生成时间（epoch 秒） */
+  generated_at?: number
+}
+
 /** 轮询退避（毫秒）：2s → 3s → 5s 后固定 5s（ADR 0129 §6） */
 export const PPTX_PDF_RETRY_DELAYS_MS = [2000, 3000, 5000] as const
 /** 单次打开最多等待 PDF 的时长；超过后保留客户端预览，不报错 */
@@ -145,6 +159,25 @@ export async function fetchPptxPdf(
     // 超过预算：保持 pending（客户端预览仍可用），不再继续请求
     if (waited > maxWaitMs) return { state: 'pending' }
     await sleep(delay, signal)
+  }
+}
+
+/**
+ * 读取衍生 PDF 的轻量状态（ADR 0240 D5）.
+ *
+ * 失败（网络 / 权限）一律归一为 ``failed`` —— 与 ``fetchPptxPdf`` 同口径：
+ * 这条链路只是增强，任何异常都不能阻断预览。唯一例外是组件卸载导致的 AbortError。
+ */
+export async function fetchPptxPdfStatus(
+  workspaceId: number,
+  docId: number,
+  { signal }: { signal?: AbortSignal } = {},
+): Promise<PptxPdfStatusResponse> {
+  try {
+    return await documentsApi.assetPdfStatus(workspaceId, docId, signal)
+  } catch (error) {
+    if (signal?.aborted) throw error
+    return { state: 'failed', cache: 'miss' }
   }
 }
 

@@ -4,7 +4,8 @@
  * 覆盖阅读器的两条降级口径 + 一次成功切换：
  * 1) 转换器未配置（真实后端 409）：客户端预览容器保留，不出现「原件缺失」错误页；
  * 2) 路由拦截 202 → 200：先出现「正在生成高清预览」，就绪后原位替换为 PDF iframe；
- * 3) 路由拦截 422：保留客户端预览，出现「重试高清预览」，点击后 POST 重试并重新 GET。
+ * 3) 路由拦截 422：保留客户端预览，出现「重试高清预览」，点击后 POST 重试并重新 GET；
+ * 4) 路由拦截 status=ready（ADR 0240 P1 / P2）：打开即 PDF、放映走 PDF，不拉原件。
  *
  * 为什么必须 E2E：渐进式替换依赖真实网络时序（202 轮询 → 200 原子替换）与
  * objectURL + iframe 挂载，jsdom 单测只能断言 mock 调用，覆盖不到真实渲染分支。
@@ -103,6 +104,20 @@ async function mockPdfRoute(
   return { gets, posts };
 }
 
+/** 拦截轻量状态端点（ADR 0240 D5）：命中时前端直接上 PDF，不再拉原件 */
+async function mockPdfStatusRoute(page: Page, docId: number, payload: Record<string, unknown>) {
+  await page.route(
+    `**/api/v1/workspaces/${wid}/documents/${docId}/asset/pdf/status`,
+    async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(payload),
+      });
+    },
+  );
+}
+
 test.describe("PPTX 服务端 PDF 预览", () => {
   test("转换器未配置：保留客户端预览，不出现原件错误页", async ({ page }) => {
     test.skip(ANON.includes(test.info().project.name), "anon 跳过");
@@ -139,6 +154,47 @@ test.describe("PPTX 服务端 PDF 预览", () => {
       await expect(page.getByTestId("doc-pptx-pdf-pending")).toHaveCount(0);
       await expect(page.getByTestId("doc-asset-error")).toHaveCount(0);
       expect(mock.gets.length).toBeGreaterThanOrEqual(2);
+    } finally {
+      await apiCall(page.request, token, "delete", `/workspaces/${wid}/documents/${docId}`).catch(
+        () => undefined,
+      );
+    }
+  });
+
+  test("缓存命中：打开即 PDF，不出现客户端预览容器（ADR 0240 I1）", async ({ page }) => {
+    test.skip(ANON.includes(test.info().project.name), "anon 跳过");
+    const docId = await importPptx(page, `pdf 命中 ${stamp}`);
+    await mockPdfStatusRoute(page, docId, { state: "ready", cache: "hit", page_count: 3, bytes: 512 });
+    await mockPdfRoute(page, docId, { gets: [200] });
+    try {
+      await page.goto(`/w/${wid}/documents/${docId}`);
+
+      await expect(page.getByTestId("doc-asset-pptx-pdf")).toBeVisible({ timeout: 30_000 });
+      // 命中路径不挂客户端逐页预览 —— 这正是「每次打开都要等」的根因
+      await expect(page.getByTestId("doc-asset-pptx")).toHaveCount(0);
+      await expect(page.getByTestId("doc-asset-error")).toHaveCount(0);
+    } finally {
+      await apiCall(page.request, token, "delete", `/workspaces/${wid}/documents/${docId}`).catch(
+        () => undefined,
+      );
+    }
+  });
+
+  test("缓存命中时放映走 PDF 页（ADR 0240 D2）", async ({ page }) => {
+    test.skip(ANON.includes(test.info().project.name), "anon 跳过");
+    const docId = await importPptx(page, `pdf 放映 ${stamp}`);
+    await mockPdfStatusRoute(page, docId, { state: "ready", cache: "hit", page_count: 3, bytes: 512 });
+    await mockPdfRoute(page, docId, { gets: [200] });
+    try {
+      await page.goto(`/w/${wid}/documents/${docId}`);
+      await expect(page.getByTestId("doc-asset-pptx-pdf")).toBeVisible({ timeout: 30_000 });
+
+      await page.getByTestId("doc-pptx-present").first().click();
+
+      // PDF 放映层：页码「1 / 3」来自旁车元数据，且不是客户端渲染器
+      await expect(page.getByTestId("doc-pptx-pdf-slideshow")).toBeVisible({ timeout: 30_000 });
+      await expect(page.getByTestId("doc-pptx-pdf-slide-index")).toHaveText("1 / 3");
+      await expect(page.getByTestId("doc-asset-pptx")).toHaveCount(0);
     } finally {
       await apiCall(page.request, token, "delete", `/workspaces/${wid}/documents/${docId}`).catch(
         () => undefined,

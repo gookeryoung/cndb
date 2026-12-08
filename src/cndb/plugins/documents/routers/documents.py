@@ -1317,27 +1317,32 @@ def _pdf_preview_pending(state: Any) -> JSONResponse:
     )
 
 
-def _page_count_header(path: Path) -> dict[str, str]:
-    """衍生 PDF 的总页数（放映层用，ADR 0238 C6）.
+def _page_count_header(path: Path, *, page_count: int | None = None) -> dict[str, str]:
+    """衍生 PDF 的总页数（放映层用，ADR 0238 C6 + ADR 0240 D4）.
 
+    页数优先取旁车缓存（转换时已解析过）；旁车缺失 / 未提供时现场解析一次。
     解析失败返回空 dict —— 页数只是放映体验的增强，缺了它不该让预览 500。
     """
-    try:
-        from pypdf import PdfReader
+    if page_count is None:
+        from cndb.plugins.documents.services.preview import pdf_cache_meta
 
-        return {"X-Page-Count": str(len(PdfReader(str(path)).pages))}
-    except Exception:  # pragma: no cover - 损坏 PDF 属极端情况，降级即可
-        return {}
+        page_count = pdf_cache_meta.count_pdf_pages(path)
+    return {} if page_count is None else {"X-Page-Count": str(page_count)}
 
 
 def _pdf_preview_file(
     request: Request,
     doc: Document,
+    info: Any = None,
 ) -> Response:
-    """就绪：返回衍生 PDF（支持 ETag / 304，不参与原件权限之外的任何旁路）."""
+    """就绪：返回衍生 PDF（支持 ETag / 304，不参与原件权限之外的任何旁路）.
+
+    ``info``（``pptx_pdf.PdfCacheInfo``）来自命中判定，页数直接用它，不再解析整份 PDF
+    （ADR 0240 D4）；缺省时回退到路径 + 现场解析。
+    """
     from cndb.plugins.documents.services.preview import pptx_pdf
 
-    path = pptx_pdf.derived_pdf_path(doc.workspace_id, doc.asset_file_key or "")
+    path = info.path if info is not None else pptx_pdf.derived_pdf_path(doc.workspace_id, doc.asset_file_key or "")
     if not path.is_file():
         raise CndbError("PDF 预览已失效，请重试", code="pdf_conversion_failed", status_code=422)
     etag = f'"pptxpdf-{doc.asset_file_key}-{pptx_pdf.CONVERTER_CACHE_VERSION}"'
@@ -1346,13 +1351,59 @@ def _pdf_preview_file(
         "X-Content-Type-Options": "nosniff",
         "Cache-Control": "private, max-age=3600",
         "ETag": etag,
-        # ADR 0238 C6 / D4：放映层需要总页数才能渲染「3 / 7」与置灰翻页按钮。
-        # 读失败不阻断预览 —— 缺这个头时前端退化为「单页放映」，不报错。
-        **_page_count_header(path),
+        # ADR 0240 D11：命中的来源可观测，前端与 e2e 都能据此断言
+        "X-Pdf-Cache": "hit",
+        # ADR 0238 C6 / D4 + ADR 0240 D4：页数取旁车，不再每次 pypdf 全量解析。
+        # 读不到不阻断预览 —— 缺这个头时前端退化为「单页放映」，不报错。
+        **_page_count_header(path, page_count=getattr(info, "page_count", None)),
     }
     if (request.headers.get("if-none-match") or "").strip() == etag:
         return Response(status_code=304, headers=headers)
     return FileResponse(path, media_type="application/pdf", headers=headers)
+
+
+@router.get("/{doc_id}/asset/pdf/status")
+def get_document_asset_pdf_status(
+    workspace_id: int,
+    doc_id: int,
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+) -> JSONResponse:
+    """衍生 PDF 的**轻量状态**（ADR 0240 D5）：只回 JSON，不返字节.
+
+    前端要在拉原件之前决定「直接用 PDF」还是「先客户端预览、后台转换」，把
+    「是否命中」塞进字节端点等于逼前端先下整份 PDF。
+
+    状态语义与 ``GET /asset/pdf`` 完全一致（共用 ``ensure_pptx_pdf`` 判定）；
+    唯一区别是 200 / 202 / 错误码不在这里抛，而是包成 JSON 的 ``state`` 字段，
+    让前端一次拿到「现在该怎么渲染」。
+    """
+    from cndb.plugins.documents.services.preview import pptx_pdf
+
+    _require_member(db, workspace_id, current_user)
+    doc = services.visibility.get_visible_document_or_404(db, workspace_id, doc_id, current_user)
+    if not doc.asset_file_key:
+        raise NotFoundError("该文档没有原件")
+    if doc.content_type not in pptx_pdf.PDF_CONVERTIBLE_CONTENT_TYPES:
+        # 体裁不支持不进判定链（否则 409 与「已命中」两种含义会混在一个 JSON 里）
+        raise ConflictError("该文档类型不支持服务端 PDF 预览", code="pdf_preview_unsupported")
+
+    state = pptx_pdf.ensure_pptx_pdf(workspace_id, doc_id, db=db)
+    payload: dict[str, Any] = {"state": state.status}
+    if state.status == pptx_pdf.STATUS_READY:
+        info = pptx_pdf.cached_pdf_info(workspace_id, doc.asset_file_key)
+        if info is not None:
+            payload.update(
+                cache="hit",
+                page_count=info.page_count,
+                bytes=info.bytes,
+                generated_at=info.generated_at,
+            )
+        else:  # pragma: no cover - 判定刚说 ready，文件却被并发清掉
+            payload["cache"] = "stale"
+    else:
+        payload["cache"] = "miss"
+    return JSONResponse(content=payload, headers={"Cache-Control": "no-store"})
 
 
 @router.get("/{doc_id}/asset/pdf")
@@ -1379,7 +1430,8 @@ def get_document_asset_pdf(
 
     state = pptx_pdf.ensure_pptx_pdf(workspace_id, doc_id, db=db)
     if state.status == pptx_pdf.STATUS_READY:
-        return _pdf_preview_file(request, doc)
+        info = pptx_pdf.cached_pdf_info(workspace_id, doc.asset_file_key)
+        return _pdf_preview_file(request, doc, info)
     if state.status in (pptx_pdf.STATUS_QUEUED, pptx_pdf.STATUS_RUNNING):
         return _pdf_preview_pending(state)
     _pdf_preview_state_error(state)

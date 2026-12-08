@@ -15,6 +15,6 @@
 | documents | 32 | [documents.md](documents.md) |
 | documents-charts | 5 | [documents-charts.md](documents-charts.md) |
 | tables-data | 16 | [tables-data.md](tables-data.md) |
-| workspace-team | 16 | [workspace-team.md](workspace-team.md) |
+| workspace-team | 17 | [workspace-team.md](workspace-team.md) |
 | platform | 15 | [platform.md](platform.md) |
-| **合计** | **118** | [../../CONTEXT.md](../../CONTEXT.md) |
+| **合计** | **119** | [../../CONTEXT.md](../../CONTEXT.md) |

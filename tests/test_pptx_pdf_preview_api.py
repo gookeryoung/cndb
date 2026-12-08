@@ -263,3 +263,98 @@ def test_page_count_header_present_on_valid_pdf(client, db, workspace, auth_head
 
     assert response.status_code == 200
     assert response.headers.get("x-page-count") == "3"
+
+
+# ── ADR 0240 P0：轻量状态端点 + 命中来源可观测 ──────────────────────────────
+
+
+def _status_url(ws_id: int, doc_id: int) -> str:
+    return f"{_url(ws_id, doc_id)}/status"
+
+
+def test_status_ready_carries_page_count_and_cache_hit(client, db, workspace, auth_headers, monkeypatch):
+    """命中时状态端点直接给页数 / 字节，前端不需要先拉整份 PDF。"""
+    import io
+
+    from pypdf import PdfWriter
+
+    writer = PdfWriter()
+    for _ in range(2):
+        writer.add_blank_page(width=200, height=200)
+    buf = io.BytesIO()
+    writer.write(buf)
+    doc_id = _ready_doc(client, db, workspace, auth_headers, monkeypatch, buf.getvalue())
+
+    r = client.get(_status_url(workspace.id, doc_id), headers=auth_headers)
+
+    assert r.status_code == 200
+    body = r.json()
+    assert body["state"] == "ready"
+    assert body["cache"] == "hit"
+    assert body["page_count"] == 2
+    assert body["bytes"] == len(buf.getvalue())
+    assert body["generated_at"] > 0
+
+
+def test_status_queued_is_not_an_error(client, workspace, auth_headers, monkeypatch):
+    monkeypatch.setattr(settings, "PPTX_PDF_CONVERTER_URL", "http://pdf-worker:8100")
+    _record_dispatch(monkeypatch)
+    result = _import(client, workspace.id, auth_headers, "deck.pptx", PPTX_BYTES, PPTX_MIME)
+
+    r = client.get(_status_url(workspace.id, result["documents"][0]["id"]), headers=auth_headers)
+
+    assert r.status_code == 200
+    assert r.json()["state"] == "queued"
+    assert r.json()["cache"] == "miss"
+
+
+def test_status_disabled_reports_state_instead_of_409(client, workspace, auth_headers):
+    result = _import(client, workspace.id, auth_headers, "deck.pptx", PPTX_BYTES, PPTX_MIME)
+
+    r = client.get(_status_url(workspace.id, result["documents"][0]["id"]), headers=auth_headers)
+
+    assert r.status_code == 200
+    assert r.json()["state"] == "disabled"
+    assert r.json()["cache"] == "miss"
+
+
+def test_status_unsupported_type_is_409(client, workspace, auth_headers):
+    result = _import(client, workspace.id, auth_headers, "a.pdf", PDF_BYTES, PDF_MIME)
+
+    r = client.get(_status_url(workspace.id, result["documents"][0]["id"]), headers=auth_headers)
+
+    assert r.status_code == 409
+    assert r.json()["code"] == "pdf_preview_unsupported"
+
+
+def test_status_requires_visibility(client, db, workspace, auth_headers, monkeypatch):
+    r = client.get(_status_url(workspace.id, 999999), headers=auth_headers)
+
+    assert r.status_code == 404
+
+
+def test_ready_response_marks_cache_hit_without_parsing(client, db, workspace, auth_headers, monkeypatch):
+    """ADR 0240 D4 / D11：页数取旁车，且响应头标明命中来源。"""
+    import io
+
+    from pypdf import PdfWriter
+
+    from cndb.plugins.documents.services.preview import pdf_cache_meta
+
+    writer = PdfWriter()
+    for _ in range(4):
+        writer.add_blank_page(width=200, height=200)
+    buf = io.BytesIO()
+    writer.write(buf)
+    doc_id = _ready_doc(client, db, workspace, auth_headers, monkeypatch, buf.getvalue())
+
+    def _boom(path):
+        raise AssertionError("命中路径不得再解析 PDF")
+
+    monkeypatch.setattr(pdf_cache_meta, "count_pdf_pages", _boom)
+
+    response = client.get(_url(workspace.id, doc_id), headers=auth_headers)
+
+    assert response.status_code == 200
+    assert response.headers["x-pdf-cache"] == "hit"
+    assert response.headers["x-page-count"] == "4"

@@ -20,7 +20,7 @@ from cndb.plugins.documents.models import (
     CONTENT_TYPE_VSDX,
     Document,
 )
-from cndb.plugins.documents.services.preview import pdf_converter, pptx_pdf
+from cndb.plugins.documents.services.preview import pdf_cache_meta, pdf_converter, pptx_pdf
 from cndb.plugins.workspaces.models import Workspace, WorkspaceMember, WorkspaceRole
 
 PPTX_MIME = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
@@ -272,6 +272,138 @@ class TestExecuteJob:
         assert not path.exists()
 
 
+class TestCachedPdfInfo:
+    """ADR 0240 P0：命中判定 + 旁车元数据（页数不再每次全量解析）."""
+
+    def _seed_cache(self, workspace_id: int, key: str, data: bytes = PDF_BYTES) -> Path:
+        path = pptx_pdf.derived_pdf_path(workspace_id, key)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+        return path
+
+    def test_miss_when_pdf_absent(self):
+        assert pptx_pdf.cached_pdf_info(3, "deck.pptx") is None
+
+    def test_miss_when_pdf_empty(self):
+        path = self._seed_cache(3, "empty.pptx", b"")
+        assert not path.exists() or pptx_pdf.cached_pdf_info(3, "empty.pptx") is None
+
+    def test_hit_builds_sidecar_lazily(self):
+        path = self._seed_cache(3, "deck.pptx")
+        assert not pdf_cache_meta.meta_path(path).exists()
+
+        info = pptx_pdf.cached_pdf_info(3, "deck.pptx")
+
+        assert info is not None
+        assert info.path == path
+        assert info.bytes == len(PDF_BYTES)
+        # 首读自愈：旁车被写出来，之后的读不再解析
+        assert pdf_cache_meta.meta_path(path).exists()
+
+    def test_sidecar_reused_without_parsing(self, monkeypatch):
+        self._seed_cache(3, "deck.pptx")
+        pptx_pdf.cached_pdf_info(3, "deck.pptx")  # 生成旁车
+
+        def _boom(path):
+            raise AssertionError("命中路径不得再解析 PDF")
+
+        monkeypatch.setattr(pdf_cache_meta, "count_pdf_pages", _boom)
+
+        info = pptx_pdf.cached_pdf_info(3, "deck.pptx")
+
+        assert info is not None
+
+    def test_sidecar_key_mismatch_is_ignored(self):
+        path = self._seed_cache(3, "deck.pptx")
+        # 旁车属于另一份原件：原件被覆盖导入换了 key 后不得复用
+        pdf_cache_meta.build_meta(
+            path,
+            workspace_id=3,
+            asset_file_key="other.pptx",
+            cache_version=pptx_pdf.CONVERTER_CACHE_VERSION,
+        )
+
+        info = pptx_pdf.cached_pdf_info(3, "deck.pptx")
+
+        assert info is not None
+        fresh = pdf_cache_meta.load_meta(
+            path,
+            workspace_id=3,
+            asset_file_key="deck.pptx",
+            cache_version=pptx_pdf.CONVERTER_CACHE_VERSION,
+        )
+        assert fresh is not None  # 被惰性重建成了正确的那份
+
+    def test_sidecar_cache_version_mismatch_rebuilds(self):
+        path = self._seed_cache(3, "deck.pptx")
+        pdf_cache_meta.build_meta(
+            path,
+            workspace_id=3,
+            asset_file_key="deck.pptx",
+            cache_version="lo-old",
+        )
+
+        pptx_pdf.cached_pdf_info(3, "deck.pptx")
+
+        meta = pdf_cache_meta.load_meta(
+            path,
+            workspace_id=3,
+            asset_file_key="deck.pptx",
+            cache_version=pptx_pdf.CONVERTER_CACHE_VERSION,
+        )
+        assert meta is not None
+
+    def test_corrupt_sidecar_rebuilds(self):
+        path = self._seed_cache(3, "deck.pptx")
+        pdf_cache_meta.meta_path(path).write_text("{not json", encoding="utf-8")
+
+        info = pptx_pdf.cached_pdf_info(3, "deck.pptx")
+
+        assert info is not None
+        assert pdf_cache_meta.meta_path(path).read_text(encoding="utf-8").startswith("{")
+
+    def test_page_count_none_when_unparseable(self):
+        self._seed_cache(3, "broken.pptx")
+
+        info = pptx_pdf.cached_pdf_info(3, "broken.pptx")
+
+        # 页数解析失败仍算命中（文件可用），只是没有页数
+        assert info is not None
+        assert info.page_count is None
+
+    def test_invalidate_removes_sidecar(self):
+        path = self._seed_cache(3, "deck.pptx")
+        pptx_pdf.cached_pdf_info(3, "deck.pptx")
+
+        pptx_pdf.invalidate_pptx_pdf(3, "deck.pptx")
+
+        assert not path.exists()
+        assert not pdf_cache_meta.meta_path(path).exists()
+
+    def test_cleanup_removes_sidecar_with_pdf(self, db):
+        workspace, user = _workspace(db)
+        _doc(db, workspace, user, key="ttl.pptx")
+        path = self._seed_cache(workspace.id, "ttl.pptx")
+        pptx_pdf.cached_pdf_info(workspace.id, "ttl.pptx")
+        old = time.time() - 31 * 86400
+        os.utime(path, (old, old))
+
+        pptx_pdf.cleanup_cache(db=db)
+
+        assert not path.exists()
+        assert not pdf_cache_meta.meta_path(path).exists()
+
+    def test_conversion_writes_sidecar(self, db, monkeypatch):
+        workspace, user = _workspace(db)
+        doc = _doc(db, workspace, user)
+        monkeypatch.setattr(pdf_converter, "convert_pptx_to_pdf", lambda data, suffix=".pptx": PDF_BYTES)
+
+        pptx_pdf.execute_job(db, workspace.id, doc.id, doc.asset_file_key or "")
+
+        path = pptx_pdf.derived_pdf_path(workspace.id, doc.asset_file_key or "")
+        assert pdf_cache_meta.meta_path(path).exists()
+
+
 class TestConverterClient:
     def test_disabled_raises(self, monkeypatch):
         monkeypatch.setattr(settings, "PPTX_PDF_CONVERTER_URL", "")
@@ -515,6 +647,24 @@ class TestVisioConversion:
         pptx_pdf.execute_job(db, workspace.id, doc.id, doc.asset_file_key or "")
 
         assert seen == [".vsd"]
+
+    def test_sweep_covers_vsdx(self, db, monkeypatch):
+        """ADR 0240 D9：补扫覆盖全部可转体裁，VSDX 不再只能靠首次打开."""
+        calls = _record_dispatch(monkeypatch)
+        workspace, user = _workspace(db)
+        doc = _doc(
+            db,
+            workspace,
+            user,
+            key="drawing.vsdx",
+            content_type=CONTENT_TYPE_VSDX,
+            mime="application/vnd.ms-visio.drawing",
+        )
+
+        stats = pptx_pdf.run_sweep(db=db)
+
+        assert stats["queued"] == 1
+        assert calls == [(workspace.id, doc.id, "drawing.vsdx")]
 
     def test_source_suffix_for_helper(self):
         # 体裁默认值兜底；真实后缀优先

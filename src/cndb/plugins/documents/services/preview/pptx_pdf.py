@@ -31,7 +31,7 @@ from cndb.core.errors import BadRequestError
 from cndb.plugins.documents.models import CONTENT_TYPE_PPTX, CONTENT_TYPE_VSDX, Document
 from cndb.plugins.files.services import resolve_workspace_file
 
-from . import pdf_converter
+from . import pdf_cache_meta, pdf_converter
 
 logger = logging.getLogger(__name__)
 
@@ -139,11 +139,61 @@ def derived_pdf_path(workspace_id: int, asset_file_key: str) -> Path:
     )
 
 
+@dataclass(frozen=True)
+class PdfCacheInfo:
+    """一份已命中缓存的衍生 PDF（ADR 0240 P0）.
+
+    ``page_count`` 为 ``None`` 表示解析失败 —— 页数只服务放映层的「3 / 7」，
+    缺了它不影响预览（ADR 0238 C6）。
+    """
+
+    path: Path
+    page_count: int | None
+    bytes: int
+    generated_at: float
+
+
 def _cache_ready(path: Path) -> bool:
     try:
         return path.is_file() and path.stat().st_size > 0
     except OSError:  # pragma: no cover - 权限 / 竞态删除
         return False
+
+
+def cached_pdf_info(workspace_id: int, asset_file_key: str) -> PdfCacheInfo | None:
+    """缓存命中判定 + 元数据的唯一入口（ADR 0240 P0 / D4）.
+
+    返回 ``None`` 表示未命中；命中时保证路径对应的 PDF 存在且非空。旁车缺失 /
+    损坏 / 版本不符时**惰性重建一次**并回写 —— 旧缓存（只有 PDF）因此无需迁移。
+
+    判定只读磁盘，可跨进程；不触达队列、不改文档（ADR 0240 I1 / D10）。
+    """
+    try:
+        path = derived_pdf_path(workspace_id, asset_file_key)
+    except ValueError:
+        return None
+    if not _cache_ready(path):
+        return None
+
+    meta = pdf_cache_meta.load_meta(
+        path,
+        workspace_id=workspace_id,
+        asset_file_key=asset_file_key,
+        cache_version=CONVERTER_CACHE_VERSION,
+    )
+    if meta is None:
+        meta = pdf_cache_meta.build_meta(
+            path,
+            workspace_id=workspace_id,
+            asset_file_key=asset_file_key,
+            cache_version=CONVERTER_CACHE_VERSION,
+        )
+    return PdfCacheInfo(
+        path=path,
+        page_count=meta.page_count,
+        bytes=meta.bytes,
+        generated_at=meta.generated_at,
+    )
 
 
 def _set_state(doc_id: int, state: PdfJobState) -> PdfJobState:
@@ -323,7 +373,16 @@ def execute_job(db: Session, workspace_id: int, doc_id: int, asset_file_key: str
             pdf_bytes = pdf_converter.convert_pptx_to_pdf(
                 data, source_suffix_for(doc.content_type, Path(asset_file_key).suffix.lower())
             )
-            _atomic_write(derived_pdf_path(workspace_id, asset_file_key), pdf_bytes)
+            target = derived_pdf_path(workspace_id, asset_file_key)
+            _atomic_write(target, pdf_bytes)
+            # 旁车随 PDF 落盘（ADR 0240 D4）：读路径不再每次 pypdf 解析整份文档。
+            # 写失败不影响命中 —— 读路径会惰性重建（I2）。
+            pdf_cache_meta.build_meta(
+                target,
+                workspace_id=workspace_id,
+                asset_file_key=asset_file_key,
+                cache_version=CONVERTER_CACHE_VERSION,
+            )
         except (pdf_converter.PdfConversionError, pdf_converter.PdfConverterDisabledError) as exc:
             retryable = getattr(exc, "retryable", False)
             if retryable and attempt < settings.PPTX_PDF_RETRY:
@@ -380,7 +439,11 @@ def _atomic_write(path: Path, data: bytes) -> None:
 def invalidate_pptx_pdf(workspace_id: int, asset_file_key: str) -> None:
     """失效某个原件的衍生缓存（覆盖导入 / 彻底删除时同步调用）."""
     try:
-        derived_pdf_path(workspace_id, asset_file_key).unlink(missing_ok=True)
+        path = derived_pdf_path(workspace_id, asset_file_key)
+        path.unlink(missing_ok=True)
+        # 旁车必须同步删除（ADR 0240 D4）：留下孤立旁车不会导致误用（key 交叉校验），
+        # 但会让缓存目录里多出永不清理的垃圾。
+        pdf_cache_meta.delete_meta(path)
     except (OSError, ValueError):
         return
 
@@ -401,6 +464,13 @@ def _remove_quietly(path: Path) -> bool:
     except OSError:
         return False
     return True
+
+
+def _remove_pdf_with_meta(path: Path) -> bool:
+    """删衍生 PDF 时连旁车一起删（ADR 0240 D4）：两侧都不能留下孤立文件."""
+    removed = _remove_quietly(path)
+    pdf_cache_meta.delete_meta(path)
+    return removed
 
 
 def _split_cache_path(root: Path, path: Path) -> tuple[str | None, int | None, str]:
@@ -461,12 +531,12 @@ def cleanup_cache(*, now: float | None = None, db: Session | None = None) -> dic
             continue
         stats["scanned"] += 1
         if ttl_seconds and current - meta.st_mtime > ttl_seconds:
-            if _remove_quietly(path):
+            if _remove_pdf_with_meta(path):
                 stats["removed_ttl"] += 1
             continue
         version, workspace_id, key = _split_cache_path(root, path)
         if version == CONVERTER_CACHE_VERSION and workspace_id is not None and (workspace_id, key) not in accepted:
-            if _remove_quietly(path):
+            if _remove_pdf_with_meta(path):
                 stats["removed_orphan"] += 1
             continue
         kept.append((meta.st_mtime, meta.st_size, path))
@@ -477,7 +547,7 @@ def cleanup_cache(*, now: float | None = None, db: Session | None = None) -> dic
         for _, size, path in sorted(kept, key=lambda item: item[0]):
             if total <= limit:
                 break
-            if _remove_quietly(path):
+            if _remove_pdf_with_meta(path):
                 total -= size
                 stats["removed_capacity"] += 1
     return stats
@@ -507,7 +577,9 @@ def run_sweep(db: Session | None = None, *, now: float | None = None) -> dict[st
                     Document.asset_mime,
                 )
                 .where(
-                    Document.content_type == CONTENT_TYPE_PPTX,
+                    # ADR 0240 D9：补扫覆盖全部可转体裁（PPTX + VSDX）。写死 PPTX 会让
+                    # ADR 0238 引入的 VSDX 永远只能靠首次打开触发转换。
+                    Document.content_type.in_(PDF_CONVERTIBLE_CONTENT_TYPES),
                     Document.is_folder.is_(False),
                     Document.deleted_at.is_(None),
                     Document.asset_file_key.is_not(None),
@@ -612,7 +684,9 @@ __all__ = [
     "STATUS_TOO_LARGE",
     "STATUS_UNSUPPORTED",
     "SWEEP_BATCH_LIMIT",
+    "PdfCacheInfo",
     "PdfJobState",
+    "cached_pdf_info",
     "cleanup_cache",
     "derived_pdf_path",
     "enqueue_pptx_pdf",

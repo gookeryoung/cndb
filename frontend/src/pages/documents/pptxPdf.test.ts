@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { documentsApi } from '@/api/documents'
 import {
   fetchPptxPdf,
+  fetchPptxPdfStatus,
   PPTX_PDF_MAX_WAIT_MS,
   PPTX_PDF_RETRY_DELAYS_MS,
   requestPptxPdf,
@@ -107,5 +108,29 @@ describe('轮询参数', () => {
   it('退避与预算符合 ADR 0129 §6', () => {
     expect(PPTX_PDF_RETRY_DELAYS_MS).toEqual([2000, 3000, 5000])
     expect(PPTX_PDF_MAX_WAIT_MS).toBe(60_000)
+  })
+})
+
+describe('fetchPptxPdfStatus（ADR 0240 D5）', () => {
+  it('命中时原样返回页数 / 字节 / 来源', async () => {
+    const payload = { state: 'ready' as const, cache: 'hit' as const, page_count: 7, bytes: 1024, generated_at: 1 }
+    const spy = vi.spyOn(documentsApi, 'assetPdfStatus').mockResolvedValue(payload)
+
+    await expect(fetchPptxPdfStatus(7, 31)).resolves.toEqual(payload)
+    expect(spy).toHaveBeenCalledWith(7, 31, undefined)
+  })
+
+  it('请求失败归一为 failed / miss（不阻断预览）', async () => {
+    vi.spyOn(documentsApi, 'assetPdfStatus').mockRejectedValue(new Error('500'))
+
+    await expect(fetchPptxPdfStatus(7, 31)).resolves.toEqual({ state: 'failed', cache: 'miss' })
+  })
+
+  it('卸载中止照常抛出，交给 react-query 忽略', async () => {
+    const controller = new AbortController()
+    controller.abort()
+    vi.spyOn(documentsApi, 'assetPdfStatus').mockRejectedValue(new DOMException('aborted', 'AbortError'))
+
+    await expect(fetchPptxPdfStatus(7, 31, { signal: controller.signal })).rejects.toThrow()
   })
 })

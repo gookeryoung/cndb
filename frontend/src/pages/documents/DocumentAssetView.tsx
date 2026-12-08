@@ -29,13 +29,21 @@ import {
 import {
   isPreviewablePptx, PPTX_ASSET_GC_MS, PPTX_ASSET_STALE_MS,
 } from './pptxLoader'
-import { fetchPptxPdf, requestPptxPdf, type PptxPdfState } from './pptxPdf'
+import {
+  fetchPptxPdf,
+  fetchPptxPdfStatus,
+  requestPptxPdf,
+  type PptxPdfState,
+  type PptxPdfStatusResponse,
+} from './pptxPdf'
 
 // PPTX 渲染库体积较大（jszip / echarts），只在打开 .pptx 时按需加载
 const PptxPreview = lazy(() => import('./PptxPreview'))
 const PptxSlideshow = lazy(() => import('./PptxSlideshow'))
 // Visio 放映适配层（ADR 0238 D4）：内部用通用 Slideshow
 const VisioSlideshow = lazy(() => import('./VisioSlideshow'))
+// PPTX 的 PDF 放映适配层（ADR 0240 D2）：命中衍生 PDF 时放映不再解析原件
+const PdfSlideshow = lazy(() => import('./PdfSlideshow'))
 
 interface Props {
   workspaceId: number
@@ -127,6 +135,18 @@ export default function DocumentAssetView({
     return () => observer.disconnect()
   }, [])
 
+  // 衍生 PDF 的轻量状态（ADR 0240 D5 / I1）：先问「缓存是否命中」，再决定渲染路径。
+  // 命中时**不拉原件、不挂载客户端预览** —— 这正是「每次打开都要等很久」的根因。
+  const pdfStatusQuery = useQuery<PptxPdfStatusResponse>({
+    queryKey: ['documents', workspaceId, doc.id, 'asset-pdf-status'],
+    queryFn: ({ signal }) => fetchPptxPdfStatus(workspaceId, doc.id, { signal }),
+    retry: false,
+    enabled: usesDerivedPdf,
+    staleTime: PPTX_ASSET_STALE_MS,
+    gcTime: PPTX_ASSET_GC_MS,
+  })
+  const pdfCacheHit = pdfStatusQuery.data?.state === 'ready'
+
   const assetQuery = useQuery({
     queryKey: ['documents', workspaceId, doc.id, 'asset'],
     queryFn: () => documentsApi.assetBlob(workspaceId, doc.id),
@@ -134,6 +154,9 @@ export default function DocumentAssetView({
     // 大原件在文档页卸载 / 重挂载时优先命中内存缓存（需求 0128 C4）
     staleTime: PPTX_ASSET_STALE_MS,
     gcTime: PPTX_ASSET_GC_MS,
+    // ADR 0240 I1：缓存命中时原件根本不需要（预览与放映都走 PDF）。
+    // 仅当状态查询已给出结果且未命中时才拉原件，避免白下载整份 PPTX。
+    enabled: usesDerivedPdf ? pdfStatusQuery.isFetched && !pdfCacheHit : true,
   })
 
   // 服务端 PDF 衍生预览（ADR 0129）：与原件并行请求；未就绪不阻塞客户端预览。
@@ -285,6 +308,9 @@ export default function DocumentAssetView({
 
   const pdfState = pdfLiveState ?? pdfQuery.data?.state
   const pdfReady = pdfState === 'ready' && Boolean(pdfUrl)
+  // 页数优先用状态端点（命中时后端直接给旁车里的值），退回字节响应的头
+  // （ADR 0240 D4 / D5）。0 时 Slideshow 已能处理成「正在准备放映…」。
+  const pdfPageCount = pdfStatusQuery.data?.page_count ?? pdfQuery.data?.pageCount ?? 0
 
   /** 手动重试一次转换：POST 只触发，随后重新读取最新状态 */
   const retryPdf = async () => {
@@ -300,18 +326,24 @@ export default function DocumentAssetView({
   }
 
   const officeHtml = officePreviewQuery.data
+  // ADR 0240 P1：缓存命中路径的加载/失败判定只看 PDF 链路，原件根本不参与。
+  const derivedPdfLoading = usesDerivedPdf && pdfStatusQuery.isLoading
   const loading = isMhtml
     ? previewQuery.isLoading
     : isOfficePreview
       ? officePreviewQuery.isLoading
-      : assetQuery.isLoading
+      : usesDerivedPdf
+        ? derivedPdfLoading || assetQuery.isLoading
+        : assetQuery.isLoading
   // Office 预览失败（损坏 / 加密）不吞成「原件缺失」：退化为下载卡，原件仍可取
   const officePreviewFailed = isOfficePreview && (officePreviewQuery.isError || !officeHtml)
   const failed = isMhtml
     ? previewQuery.isError || !previewUrl
     : officePreviewFailed
       ? false
-      : assetQuery.isError || !objectUrl
+      : usesDerivedPdf && pdfCacheHit
+        ? false
+        : assetQuery.isError || !objectUrl
 
   const downloadName = useMemo(() => `${doc.title || 'download'}${suffix ? `.${suffix}` : ''}`, [doc.title, suffix])
 
@@ -403,8 +435,9 @@ export default function DocumentAssetView({
         </>
       )
     }
-    if (isPptx && blob) {
-      // 服务端 PDF 就绪后原位替换；否则始终保留 0128 客户端逐页预览（ADR 0129 D10）
+    if (isPptx && (blob || pdfCacheHit)) {
+      // 服务端 PDF 就绪后原位替换；否则始终保留 0128 客户端逐页预览（ADR 0129 D10）。
+      // ADR 0240 P1：命中时没有原件也直接渲染 PDF（命中路径不拉原件）。
       if (pdfReady) {
         return (
           <iframe
@@ -413,6 +446,14 @@ export default function DocumentAssetView({
             data-testid="doc-asset-pptx-pdf"
             style={{ flex: 1, minHeight: 0, width: '100%', border: 'none' }}
           />
+        )
+      }
+      if (!blob) {
+        // 缓存命中但字节未到（或取字节失败）：不挂载客户端预览（没有原件可用）。
+        return (
+          <div style={{ flex: 1, minHeight: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <Spin />
+          </div>
         )
       }
       return (
@@ -533,7 +574,23 @@ export default function DocumentAssetView({
           />
         </Suspense>
       )}
-      {presenting && isPptx && blob && (
+      {presenting && isPptx && pdfReady && pdfUrl && (
+        // ADR 0240 D2 / I1：衍生 PDF 就绪时放映直接用 PDF 页，不再重新解析整份 PPTX。
+        // 页码键与客户端放映共用，切换渲染源不丢「上次放映到第几页」。
+        <Suspense fallback={null}>
+          <PdfSlideshow
+            pdfUrl={pdfUrl}
+            count={pdfPageCount}
+            title={doc.title}
+            storageKey={`pptx-present-page:${workspaceId}:${doc.id}`}
+            onClose={() => onPresentingChange?.(false)}
+            testIdPrefix="doc-pptx-pdf"
+            pageTestId="doc-pptx-pdf-slide-page"
+          />
+        </Suspense>
+      )}
+      {presenting && isPptx && !(pdfReady && pdfUrl) && blob && (
+        // 回退：PDF 不可用 / 未就绪时保持 0128 的客户端放映（H45 降级口径不变）
         <Suspense fallback={null}>
           <PptxSlideshow
             blob={blob}

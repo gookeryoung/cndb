@@ -3,6 +3,7 @@
 import api from './client'
 import { parseContentDispositionFilename } from '@/utils/disposition'
 import type { PdfOrientationInfo } from '@/pages/documents/assetOrientation'
+import type { PptxPdfStatusResponse } from '@/pages/documents/pptxPdf'
 
 // ── 类型 ──
 
@@ -1132,6 +1133,20 @@ export const documentsApi = {
       .then(r => r.data),
 
   // ── PPTX 服务端 PDF 衍生预览（ADR 0129）──
+
+  /**
+   * 衍生 PDF 的轻量状态（ADR 0240 D5）：只回 JSON，不返字节。
+   *
+   * 前端拿它在**拉原件之前**决定渲染路径 —— 命中就直接上 PDF，未命中才走
+   * 「客户端预览 + 后台转换」，这是 ADR 0240 I1「命中即直用」的入口。
+   */
+  assetPdfStatus: (wid: number | string, docId: number, signal?: AbortSignal): Promise<PptxPdfStatusResponse> =>
+    api
+      .get<PptxPdfStatusResponse>(`${base(wid)}/${docId}/asset/pdf/status`, {
+        signal,
+        validateStatus: status => status === 200,
+      })
+      .then(r => r.data),
 
   /**
    * 读取服务端生成的 PDF 预览（PPTX 专用）。

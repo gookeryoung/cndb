@@ -117,3 +117,4 @@
 | [0237](0237-pending-count-parity.md) | 待办计数的单一口径与收件箱深层链接 | Implemented | 0237-pending-count-parity.md | src/cndb/plugins/workspaces/services/home_summary.py, src/cndb/plugins/workspaces/services/inbox.py |
 | [0238](0238-visio-document-viewer.md) | Visio 图文档（VSDX）查看与多页放映 | Implemented | 0238-visio-document-viewer.md | src/cndb/plugins/documents/models.py, src/cndb/plugins/documents/kinds.py |
 | [0239](0239-team-workspace-import.md) | 团队「迁入工作区」（既有工作区改归属，不复制数据） | Implemented | 0239-team-workspace-import.md | src/cndb/plugins/workspaces/routers/workspaces.py, src/cndb/plugins/workspaces/routers/teams.py |
+| [0240](0240-pptx-pdf-cache-hit-fast-path.md) | PPTX 预览 / 放映的 PDF 缓存命中快路径 | Implemented | 0240-pptx-pdf-cache-hit-fast-path.md | src/cndb/plugins/documents/services/preview/pptx_pdf.py, src/cndb/plugins/documents/routers/documents.py |
