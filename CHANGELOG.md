@@ -3,6 +3,9 @@
 遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
 ## [未发布]
+### 新功能
+- **【文档】新建文档在弹窗内选体裁（需求 0241）：Markdown 默认 / 白板 / 流程图，菜单从 6 项收敛为 1 个建文档动作**：此前体裁由「点哪个菜单项」决定（顶层并列「新建文档 / 新建白板 / 新建流程图」），弹窗里看不到也没法改。现在弹窗内用三张卡片选体裁（`DocCreateTypePicker`，与工作区模块勾选同范式，含「能 / 不能做什么」说明），每次打开复位为 Markdown；选白板 / 流程图时隐藏「初始 Markdown 内容」框、改显示体裁说明。文档树（左栏右键 / 工具栏）的新建弹窗同步支持，文件夹入口保持独立不显示选择器。后端零改动（`content_type` 白名单仍是 markdown / scene / bpmn，ADR 0203 I2）。测试：新增 `DocCreateTypePicker.test.tsx` 10 例（默认值 / 键盘 / 三种体裁载荷 / 切换后正文框显隐 / 取消复位 / 菜单收敛）、`DocumentTree.test.tsx` +2 例、新 e2e `document-create-type.spec.ts` 2 例；帮助教程「白板」一节文案跟随。(需求 0241)
+
 
 ## 历史版本
 

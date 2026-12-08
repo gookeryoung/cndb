@@ -314,6 +314,43 @@ describe('DocumentTree 组件', () => {
         })
     })
 
+    it('新建弹窗可选体裁：选白板后提交 content_type=scene（需求 0241 C4）', async () => {
+        const posted: Array<Record<string, unknown>> = []
+        server.use(
+            http.post('/api/v1/workspaces/:wid/documents', async ({ request }) => {
+                const body = await request.json() as Record<string, unknown>
+                posted.push(body)
+                return HttpResponse.json(
+                    { id: 99, title: body.title, content_type: body.content_type, is_folder: false },
+                    { status: 201 },
+                )
+            }),
+        )
+        renderTree()
+        await screen.findByTestId('doc-tree-folder-1')
+
+        fireEvent.click(screen.getByTestId('doc-tree-new-doc'))
+        // 默认 Markdown（C2）
+        expect(await screen.findByTestId('doc-create-type-markdown')).toHaveAttribute('aria-checked', 'true')
+
+        fireEvent.click(screen.getByTestId('doc-create-type-scene'))
+        fireEvent.change(screen.getByTestId('doc-tree-dialog-input'), { target: { value: '白板一号' } })
+        fireEvent.click(screen.getByRole('button', { name: /创\s*建/ }))
+
+        await waitFor(() => expect(posted.length).toBe(1))
+        expect(posted[0].content_type).toBe('scene')
+        expect(String(posted[0].content)).toContain('excalidraw')
+    })
+
+    it('新建文件夹不显示体裁选择器（C4 边界）', async () => {
+        renderTree()
+        await screen.findByTestId('doc-tree-folder-1')
+
+        fireEvent.click(screen.getByTestId('doc-tree-new-folder'))
+        await screen.findByTestId('doc-tree-dialog-input')
+        expect(screen.queryByTestId('doc-create-type')).toBeNull()
+    })
+
     it('右键文档节点：重命名就地编辑，回车提交 PATCH title（需求 0197）', async () => {
         const bodies: unknown[] = []
         server.use(

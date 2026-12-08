@@ -10879,6 +10879,41 @@ body.cn-doc-focus-view .cn-doc-stats {
   margin-top: var(--cn-space-xs);
 }
 
+/* ── 新建文档的体裁选择器（需求 0241） ──────────────────────────
+ * 三张卡片竖排：每张都有「能 / 不能做什么」的说明，下拉一收起就看不见，
+ * 所以用卡片而不是 Select。选中态靠左侧色条 + 浅底，与迁入弹窗的候选行同款。
+ */
+.cn-doc-create-types {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cn-space-xs);
+}
+
+.cn-doc-create-type-card {
+  cursor: pointer;
+  border-left: 2px solid transparent;
+}
+
+.cn-doc-create-type-card.is-active {
+  border-left-color: var(--cn-brand-color);
+  background: var(--cn-primary-bg);
+}
+
+.cn-doc-create-type-card.is-disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.cn-doc-create-type-card:focus {
+  outline: none;
+  border-color: var(--cn-brand-color);
+}
+
+.cn-doc-create-type-icon {
+  color: var(--cn-brand-color);
+  line-height: 1.6;
+}
+
 .cn-team-recent-name {
   font-weight: var(--cn-weight-medium);
   min-width: 0;

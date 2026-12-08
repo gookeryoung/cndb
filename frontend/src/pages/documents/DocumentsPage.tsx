@@ -37,6 +37,8 @@ import MoveDocumentModal, { moveSummary } from './MoveDocumentModal'
 // 白板（场景）新建时的空白正文（ADR 0203 C2）
 import { createEmptyScene } from './scene/sceneValidate'
 import { createEmptyBpmn } from './bpmn/bpmnDocument'
+import DocCreateTypePicker from './DocCreateTypePicker'
+import { DEFAULT_DOC_CREATE_TYPE, hasMarkdownBody, type DocCreateType } from './docCreateTypes'
 import {
   ApartmentOutlined,
   AppstoreOutlined,
@@ -49,7 +51,6 @@ import {
   EditOutlined,
   ExportOutlined,
   FileAddOutlined,
-  HighlightOutlined,
   FilterOutlined,
   FolderAddOutlined,
   FolderOutlined,
@@ -57,7 +58,6 @@ import {
   InfoCircleOutlined,
   LockOutlined,
   MoreOutlined,
-  PartitionOutlined,
   PushpinOutlined,
   SearchOutlined,
   SnippetsOutlined,
@@ -218,9 +218,10 @@ export default function DocumentsPage() {
   // 标题过滤关键词：与侧栏「过滤标题」联动（共享同一关键词，一套 UI 两处生效）
   const [titleKeyword] = useDocTitleFilter()
   const [createOpen, setCreateOpen] = useState(false)
-  // 'scene' = 白板（ADR 0203 C2）：创建时 content_type=scene，正文为空白场景 JSON；
-  // 'bpmn' = 正式流程图（ADR 0212 P1）：content_type=bpmn，正文为过一个空流程的 BPMN XML
-  const [createType, setCreateType] = useState<'doc' | 'folder' | 'scene' | 'bpmn'>('doc')
+  // 需求 0241 C3：新建文档的体裁**在弹窗里选**（默认 Markdown），不再由菜单项决定。
+  // createIsFolder 仍由入口决定（文件夹不是体裁，走独立按钮，C4 边界）。
+  const [createIsFolder, setCreateIsFolder] = useState(false)
+  const [createType, setCreateType] = useState<DocCreateType>(DEFAULT_DOC_CREATE_TYPE)
   const [newTitle, setNewTitle] = useState('')
   const [newContent, setNewContent] = useState('')
   // 从内容模板新建（需求 0169 C4）：模板选择弹层
@@ -336,46 +337,42 @@ export default function DocumentsPage() {
     mutationFn: (override?: { title: string; content: string; export_template_ref?: string | null }) =>
       documentsApi.create(workspaceId, {
         title: override?.title ?? newTitle.trim(),
+        // 需求 0241：体裁来自弹窗内的选择（默认 Markdown）。白板 / 流程图用各自的空白正文
+        // 工厂（ADR 0203 C2 / ADR 0212 P1），Markdown 用输入框里的初始正文。
         content: override
           ? override.content
-          : createType === 'scene'
-            ? createEmptyScene()
-            : createType === 'bpmn'
-              ? createEmptyBpmn(newTitle.trim())
-              : createType === 'doc'
-                ? newContent
-                : '',
-        // 从模板新建一定是文档：createType 可能残留上一次「新建文件夹」（弹窗取消不复位）
-        is_folder: override ? false : createType === 'folder',
+          : createIsFolder
+            ? ''
+            : createType === 'scene'
+              ? createEmptyScene()
+              : createType === 'bpmn'
+                ? createEmptyBpmn(newTitle.trim())
+                : newContent,
+        // 从模板新建一定是文档（模板不给文件夹用）
+        is_folder: override ? false : createIsFolder,
         parent_id: parentId,
         // 内容模板的排版模板绑定随「从模板新建」写入文档（ADR 0177 C6）
         export_template_ref: override?.export_template_ref ?? null,
-        // 白板走 scene 体裁（ADR 0203 C2）、流程图走 bpmn 体裁（ADR 0212 P1）；
-        // 文件夹与普通文档保持 markdown 缺省
-        content_type: override
-          ? 'markdown'
-          : createType === 'scene'
-            ? 'scene'
-            : createType === 'bpmn'
-              ? 'bpmn'
-              : 'markdown',
+        // 体裁白名单与后端 kinds.WRITABLE_CONTENT_TYPES 对齐（ADR 0203 I2）
+        content_type: override ? 'markdown' : createIsFolder ? 'markdown' : createType,
       }),
     onSuccess: (doc, override) => {
       message.success(
-        override || createType === 'doc'
-          ? '文档已创建'
-          : createType === 'scene'
-            ? '白板已创建'
-            : createType === 'bpmn'
-              ? '流程图已创建'
-              : '文件夹已创建',
+        override || !createIsFolder
+          ? createType === 'markdown'
+            ? '文档已创建'
+            : createType === 'scene'
+              ? '白板已创建'
+              : '流程图已创建'
+          : '文件夹已创建',
       )
       setCreateOpen(false)
       setTemplatePickerOpen(false)
       setNewTitle('')
       setNewContent('')
       invalidate()
-      if (createType === 'doc' || createType === 'scene' || createType === 'bpmn' || override) {
+      // 文件夹停在列表；三种体裁都直接进编辑器
+      if (override || !createIsFolder) {
         navigate(`/w/${workspaceId}/documents/${doc.id}`)
       }
     },
@@ -703,8 +700,15 @@ export default function DocumentsPage() {
   const selectableIds = visibleOrder
   const allSelected = selectableIds.length > 0 && selectedIds.length === selectableIds.length
 
-  const openCreate = (type: 'doc' | 'folder' | 'scene' | 'bpmn') => {
-    setCreateType(type)
+  /** 打开新建弹窗（需求 0241）.
+   *
+   * 入口只决定「文件夹 vs 文档」；文档的具体体裁在弹窗里选，且每次打开都复位为
+   * Markdown（C2：不复用上一次的选择，避免「上次选了白板，这次想建普通文档」踩坑）。
+   */
+  const openCreate = (kind: 'doc' | 'folder' = 'doc') => {
+    setCreateIsFolder(kind === 'folder')
+    setCreateType(DEFAULT_DOC_CREATE_TYPE)
+    setNewContent('')
     setCreateOpen(true)
   }
 
@@ -1031,8 +1035,8 @@ export default function DocumentsPage() {
       onClick: () => setDocView(docView === 'list' ? 'grid' : 'list'),
     },
     { type: 'divider' },
-    { key: 'scene', icon: <HighlightOutlined />, label: '新建白板', onClick: () => openCreate('scene') },
-    { key: 'bpmn', icon: <PartitionOutlined />, label: '新建流程图（BPMN）', onClick: () => openCreate('bpmn') },
+    // 需求 0241 C3：白板 / 流程图的「新建」入口收进弹窗的类别选择，顶层只留一个建文档动作
+    { key: 'doc', icon: <FileAddOutlined />, label: '新建', onClick: () => openCreate('doc') },
     { key: 'folder', icon: <FolderAddOutlined />, label: '新建文件夹', onClick: () => openCreate('folder') },
     { key: 'import', icon: <ImportOutlined />, label: '导入', onClick: () => setFileImportOpen(true) },
     { key: 'export', icon: <ExportOutlined />, label: '导出', onClick: () => setExportOpen(true) },
@@ -1523,18 +1527,13 @@ export default function DocumentsPage() {
                 // 顺序还是「文档 / 从模板 / 白板 / 从模板流程图 / 从模板白板 / 流程图」无规律，
                 // 主列表被动作变体稀释（飞书文档 / Notion 都是这个结构）。
                 items: [
-                  { key: 'doc', icon: <FileAddOutlined />, label: '新建文档', onClick: () => openCreate('doc') },
+                  // 需求 0241 C3：体裁在弹窗里选（默认 Markdown），顶层不再并列三个「新建 X」
                   {
-                    key: 'scene',
-                    icon: <HighlightOutlined />,
-                    label: '新建白板',
-                    onClick: () => openCreate('scene'),
-                  },
-                  {
-                    key: 'bpmn',
-                    icon: <PartitionOutlined />,
-                    label: '新建流程图（BPMN）',
-                    onClick: () => openCreate('bpmn'),
+                    key: 'doc',
+                    icon: <FileAddOutlined />,
+                    label: '新建',
+                    'data-testid': 'doc-create-menu-doc',
+                    onClick: () => openCreate('doc'),
                   },
                   { type: 'divider' },
                   {
@@ -2187,10 +2186,10 @@ export default function DocumentsPage() {
         )}
       </Modal>
 
-      {/* 新建弹窗 */}
+      {/* 新建弹窗（需求 0241 C1）：文档体裁在这里选，默认 Markdown（C2） */}
       <Modal
         title={
-          createType === 'folder'
+          createIsFolder
             ? '新建文件夹'
             : createType === 'scene'
               ? '新建白板'
@@ -2202,11 +2201,15 @@ export default function DocumentsPage() {
         onCancel={() => setCreateOpen(false)}
         onOk={() => createMut.mutate()}
         okButtonProps={{ disabled: !newTitle.trim(), loading: createMut.isPending }}
+        data-testid="doc-create-modal"
       >
         <Space orientation="vertical" style={{ width: '100%' }} size={12}>
+          {!createIsFolder && (
+            <DocCreateTypePicker value={createType} onChange={setCreateType} disabled={createMut.isPending} />
+          )}
           <Input
             placeholder={
-              createType === 'folder'
+              createIsFolder
                 ? '文件夹名称'
                 : createType === 'scene'
                   ? '白板名称'
@@ -2217,8 +2220,10 @@ export default function DocumentsPage() {
             value={newTitle}
             onChange={e => setNewTitle(e.target.value)}
             autoFocus
+            data-testid="doc-create-title"
           />
-          {createType === 'doc' && (
+          {/* C5：只有 Markdown 有「初始正文」；其它体裁正文由空白工厂生成 */}
+          {!createIsFolder && hasMarkdownBody(createType) && (
             <Input.TextArea
               placeholder="初始 Markdown 内容（可选）"
               rows={6}
@@ -2226,7 +2231,7 @@ export default function DocumentsPage() {
               onChange={e => setNewContent(e.target.value)}
             />
           )}
-          {createType === 'scene' && (
+          {!createIsFolder && createType === 'scene' && (
             <Alert
               type="info"
               showIcon
@@ -2234,7 +2239,7 @@ export default function DocumentsPage() {
               description="白板正文是场景 JSON，不进双链与知识图谱，也不导出为 Markdown / Word / PDF。创建后显示为只读预览（编辑能力在后续版本提供）。"
             />
           )}
-          {createType === 'bpmn' && (
+          {!createIsFolder && createType === 'bpmn' && (
             <Alert
               type="info"
               showIcon

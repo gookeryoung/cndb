@@ -34,6 +34,8 @@ import TooltipDropdown from '@/components/TooltipDropdown'
 import ContextMenuAnchor from '@/components/ContextMenuAnchor'
 import SearchInput from '@/components/SearchInput'
 import { formatMeta } from '@/components/Document/docFormat'
+import { createEmptyScene } from './scene/sceneValidate'
+import { createEmptyBpmn } from './bpmn/bpmnDocument'
 import {
   DOC_SORT_OPTIONS,
   describeSort,
@@ -45,6 +47,8 @@ import {
 } from './docTreeSort'
 import type { DocSort } from './docTreeSort'
 import { DOC_STATUS_META as STATUS_META } from './documentDisplay'
+import DocCreateTypePicker from './DocCreateTypePicker'
+import { DEFAULT_DOC_CREATE_TYPE, type DocCreateType } from './docCreateTypes'
 
 /** 树节点：文档/文件夹 + 子节点 */
 export interface DocTreeNode extends DocumentItem {
@@ -196,7 +200,7 @@ interface MenuState {
 
 /** 就地操作弹窗状态 */
 type DialogState =
-  | { kind: 'create'; type: 'doc' | 'folder'; parent: DocTreeNode | null }
+  | { kind: 'create'; type: 'doc' | 'folder'; parent: DocTreeNode | null; contentType: DocCreateType }
   | { kind: 'move'; node: DocTreeNode }
   | null
 
@@ -264,15 +268,31 @@ export default function DocumentTree({ onNavigate }: { onNavigate?: () => void }
   }, [selectedId, items.length, treeQuery.dataUpdatedAt])
 
   const createMut = useMutation({
-    mutationFn: (vars: { title: string; isFolder: boolean; parentId: number | null }) =>
+    // 需求 0241 C4：树里也能建白板 / 流程图，体裁来自弹窗内的选择（默认 Markdown）
+    mutationFn: (vars: {
+      title: string
+      isFolder: boolean
+      parentId: number | null
+      contentType: DocCreateType
+    }) =>
       documentsApi.create(workspaceId, {
         title: vars.title,
-        content: vars.isFolder ? '' : '',
+        content: vars.isFolder
+          ? ''
+          : vars.contentType === 'scene'
+            ? createEmptyScene()
+            : vars.contentType === 'bpmn'
+              ? createEmptyBpmn(vars.title)
+              : '',
         is_folder: vars.isFolder,
+        // 体裁白名单与后端 kinds.WRITABLE_CONTENT_TYPES 对齐（ADR 0203 I2）
+        content_type: vars.isFolder ? 'markdown' : vars.contentType,
         parent_id: vars.parentId,
       }),
     onSuccess: doc => {
-      message.success(doc.is_folder ? '文件夹已创建' : '文档已创建')
+      message.success(
+        doc.is_folder ? '文件夹已创建' : doc.content_type === 'scene' ? '白板已创建' : doc.content_type === 'bpmn' ? '流程图已创建' : '文档已创建',
+      )
       setDialog(null)
       setInputValue('')
       invalidate()
@@ -580,7 +600,7 @@ export default function DocumentTree({ onNavigate }: { onNavigate?: () => void }
       label: '新建子文档',
       icon: <FileAddOutlined />,
       onClick: () => {
-        setDialog({ kind: 'create', type: 'doc', parent: menu.node })
+        setDialog({ kind: 'create', type: 'doc', parent: menu.node, contentType: DEFAULT_DOC_CREATE_TYPE })
         setInputValue('')
         setMenu({ open: false, x: 0, y: 0, node: null })
       },
@@ -590,7 +610,7 @@ export default function DocumentTree({ onNavigate }: { onNavigate?: () => void }
       label: '新建子文件夹',
       icon: <FolderAddOutlined />,
       onClick: () => {
-        setDialog({ kind: 'create', type: 'folder', parent: menu.node })
+        setDialog({ kind: 'create', type: 'folder', parent: menu.node, contentType: DEFAULT_DOC_CREATE_TYPE })
         setInputValue('')
         setMenu({ open: false, x: 0, y: 0, node: null })
       },
@@ -668,7 +688,7 @@ export default function DocumentTree({ onNavigate }: { onNavigate?: () => void }
           icon={<FileAddOutlined />}
           data-testid="doc-tree-new-doc"
           onClick={() => {
-            setDialog({ kind: 'create', type: 'doc', parent: null })
+            setDialog({ kind: 'create', type: 'doc', parent: null, contentType: DEFAULT_DOC_CREATE_TYPE })
             setInputValue('')
           }}
         >
@@ -679,7 +699,7 @@ export default function DocumentTree({ onNavigate }: { onNavigate?: () => void }
           icon={<FolderAddOutlined />}
           data-testid="doc-tree-new-folder"
           onClick={() => {
-            setDialog({ kind: 'create', type: 'folder', parent: null })
+            setDialog({ kind: 'create', type: 'folder', parent: null, contentType: DEFAULT_DOC_CREATE_TYPE })
             setInputValue('')
           }}
         >
@@ -878,7 +898,13 @@ export default function DocumentTree({ onNavigate }: { onNavigate?: () => void }
         title={
           dialog?.kind === 'create' && dialog.type === 'folder'
             ? `在「${dialog.parent?.title ?? '根目录'}」下新建文件夹`
-            : `在「${dialog?.kind === 'create' ? dialog.parent?.title ?? '根目录' : '根目录'}」下新建文档`
+            : `在「${dialog?.kind === 'create' ? dialog.parent?.title ?? '根目录' : '根目录'}」下新建${
+              dialog?.kind === 'create' && dialog.contentType === 'scene'
+                ? '白板'
+                : dialog?.kind === 'create' && dialog.contentType === 'bpmn'
+                  ? '流程图'
+                  : '文档'
+            }`
         }
         open={dialog?.kind === 'create'}
         onCancel={() => {
@@ -888,21 +914,44 @@ export default function DocumentTree({ onNavigate }: { onNavigate?: () => void }
         onOk={() => {
           const title = inputValue.trim()
           if (!title || dialog?.kind !== 'create') return
-          createMut.mutate({ title, isFolder: dialog.type === 'folder', parentId: dialog.parent?.id ?? null })
+          createMut.mutate({
+            title,
+            isFolder: dialog.type === 'folder',
+            parentId: dialog.parent?.id ?? null,
+            contentType: dialog.contentType,
+          })
         }}
         okButtonProps={{ disabled: !inputValue.trim(), loading: createMut.isPending }}
         okText="创建"
         cancelText="取消"
         destroyOnHidden
       >
+        {dialog?.kind === 'create' && dialog.type !== 'folder' && (
+          <div style={{ marginBottom: 12 }}>
+            <DocCreateTypePicker
+              value={dialog.contentType}
+              onChange={next => setDialog({ ...dialog, contentType: next })}
+              disabled={createMut.isPending}
+            />
+          </div>
+        )}
         <Input
-          placeholder="标题"
+          placeholder={dialog?.kind === 'create' && dialog.contentType === 'scene'
+            ? '白板名称'
+            : dialog?.kind === 'create' && dialog.contentType === 'bpmn'
+              ? '流程图名称'
+              : '标题'}
           value={inputValue}
           onChange={e => setInputValue(e.target.value)}
           onPressEnter={() => {
             const title = inputValue.trim()
             if (!title || dialog?.kind !== 'create') return
-            createMut.mutate({ title, isFolder: dialog.type === 'folder', parentId: dialog.parent?.id ?? null })
+            createMut.mutate({
+              title,
+              isFolder: dialog.type === 'folder',
+              parentId: dialog.parent?.id ?? null,
+              contentType: dialog.contentType,
+            })
           }}
           autoFocus
           data-testid="doc-tree-dialog-input"
