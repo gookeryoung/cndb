@@ -148,9 +148,9 @@ def import_workspace_into_team(db, team, workspace, user) -> ImportResult:
 
 | 期 | 状态 | 代码落点 | 测试 | 提交 |
 |---|---|---|---|---|
-| P0 | 已落地 | `src/cndb/plugins/workspaces/services/team_import.py`、`src/cndb/plugins/workspaces/routers/teams.py`、`src/cndb/plugins/workspaces/routers/workspaces.py`、`src/cndb/plugins/workspaces/schemas/models.py` | `tests/test_team_workspace_import.py` | `pending` |
-| P1 | 已落地 | `frontend/src/components/ImportWorkspaceToTeamModal.tsx`、`frontend/src/pages/team/TeamPage.tsx`、`frontend/src/pages/team/TeamSections.tsx`、`frontend/src/api/teams.ts` | `frontend/src/components/ImportWorkspaceToTeamModal.test.tsx`、`frontend/src/pages/team/TeamPage.test.tsx` | `pending` |
-| P2 | 已落地 | `frontend/tests/e2e/critical/team-import-workspace.spec.ts`、`frontend/src/pages/help/content/tutorials/teams-and-access.tsx` | `frontend/tests/e2e/critical/team-import-workspace.spec.ts` | `pending` |
+| P0 | 已落地 | `src/cndb/plugins/workspaces/services/team_import.py`、`src/cndb/plugins/workspaces/routers/teams.py`、`src/cndb/plugins/workspaces/routers/workspaces.py`、`src/cndb/plugins/workspaces/schemas/models.py` | `tests/test_team_workspace_import.py` | `57b312f2` |
+| P1 | 已落地 | `frontend/src/components/ImportWorkspaceToTeamModal.tsx`、`frontend/src/pages/team/TeamPage.tsx`、`frontend/src/pages/team/TeamSections.tsx`、`frontend/src/api/teams.ts` | `frontend/src/components/ImportWorkspaceToTeamModal.test.tsx`、`frontend/src/pages/team/TeamPage.test.tsx` | `57b312f2` |
+| P2 | 已落地 | `frontend/tests/e2e/critical/team-import-workspace.spec.ts`、`frontend/src/pages/help/content/tutorials/teams-and-access.tsx` | `frontend/tests/e2e/critical/team-import-workspace.spec.ts` | `57b312f2` |
 
 ## 决策记录（唯一决策台账）
 
