@@ -1317,6 +1317,19 @@ def _pdf_preview_pending(state: Any) -> JSONResponse:
     )
 
 
+def _page_count_header(path: Path) -> dict[str, str]:
+    """衍生 PDF 的总页数（放映层用，ADR 0238 C6）.
+
+    解析失败返回空 dict —— 页数只是放映体验的增强，缺了它不该让预览 500。
+    """
+    try:
+        from pypdf import PdfReader
+
+        return {"X-Page-Count": str(len(PdfReader(str(path)).pages))}
+    except Exception:  # pragma: no cover - 损坏 PDF 属极端情况，降级即可
+        return {}
+
+
 def _pdf_preview_file(
     request: Request,
     doc: Document,
@@ -1333,6 +1346,9 @@ def _pdf_preview_file(
         "X-Content-Type-Options": "nosniff",
         "Cache-Control": "private, max-age=3600",
         "ETag": etag,
+        # ADR 0238 C6 / D4：放映层需要总页数才能渲染「3 / 7」与置灰翻页按钮。
+        # 读失败不阻断预览 —— 缺这个头时前端退化为「单页放映」，不报错。
+        **_page_count_header(path),
     }
     if (request.headers.get("if-none-match") or "").strip() == etag:
         return Response(status_code=304, headers=headers)

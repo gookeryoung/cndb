@@ -1452,6 +1452,10 @@ export default function DocumentEditorPage() {
   // 原件族的格式 / 只读标识只在顶栏出现一次（预览区不再重复渲染「XX 原件预览（只读）」）
   const assetFmt = isAssetDoc ? formatMeta(doc.content_type) : null
   const isPptxAsset = isAssetDoc && doc.content_type === 'pptx' && assetSuffix(doc) === 'pptx'
+  /** 可放映的原件族（ADR 0238 D4）：PPTX 与 Visio 都走 PDF 链路，放映能力一致。
+   *  Visio 没有前端渲染，放映同样基于转出的 PDF —— 所以这里与 isPptxAsset 同口径，
+   *  但不要求 `assetSuffix === 'pptx'`（.vsd / .vsdx 都要）。 */
+  const isPresentableAsset = isPptxAsset || (isAssetDoc && doc.content_type === 'vsdx')
 
   /** 原件族：格式 / 只读徽标 + 信息气泡（大小 / MIME / 只读口径） */
   const assetFmtTag = assetFmt ? (
@@ -1814,7 +1818,7 @@ export default function DocumentEditorPage() {
               大纲{outline.length > 0 ? ` (${outline.length})` : ''}
             </Button>
             )}
-            {isPptxAsset && (
+            {isPresentableAsset && (
               <Button
                 type="primary"
                 icon={<PlayCircleOutlined />}
@@ -1937,7 +1941,7 @@ export default function DocumentEditorPage() {
           />
           <Divider vertical style={{ margin: '0 2px' }} />
           {/* 组 3：协作（放映 / 下载 / 修改申请 / 分享）；原件族文档在分享左侧提供下载原件图标按钮 */}
-          {isPptxAsset && (
+          {isPresentableAsset && (
             <Button
               type="primary"
               icon={<PlayCircleOutlined />}

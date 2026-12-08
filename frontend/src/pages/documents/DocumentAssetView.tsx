@@ -34,6 +34,8 @@ import { fetchPptxPdf, requestPptxPdf, type PptxPdfState } from './pptxPdf'
 // PPTX 渲染库体积较大（jszip / echarts），只在打开 .pptx 时按需加载
 const PptxPreview = lazy(() => import('./PptxPreview'))
 const PptxSlideshow = lazy(() => import('./PptxSlideshow'))
+// Visio 放映适配层（ADR 0238 D4）：内部用通用 Slideshow
+const VisioSlideshow = lazy(() => import('./VisioSlideshow'))
 
 interface Props {
   workspaceId: number
@@ -520,7 +522,18 @@ export default function DocumentAssetView({
           {rotateNotice}
         </div>
       )}
-      {presenting && blob && (
+      {presenting && isVisio && pdfUrl && (
+        <Suspense fallback={null}>
+          <VisioSlideshow
+            pdfUrl={pdfUrl}
+            count={pdfQuery.data?.pageCount ?? 0}
+            title={doc.title}
+            storageKey={`visio-present-page:${workspaceId}:${doc.id}`}
+            onClose={() => onPresentingChange?.(false)}
+          />
+        </Suspense>
+      )}
+      {presenting && isPptx && blob && (
         <Suspense fallback={null}>
           <PptxSlideshow
             blob={blob}

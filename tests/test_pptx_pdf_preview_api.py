@@ -104,7 +104,7 @@ def test_queued_returns_202_then_ready_200(client, db, workspace, auth_headers, 
     assert doc is not None
     key_before = doc.asset_file_key
     versions_before = len(doc.versions)
-    monkeypatch.setattr(pdf_converter, "convert_pptx_to_pdf", lambda data: PDF_BYTES)
+    monkeypatch.setattr(pdf_converter, "convert_pptx_to_pdf", lambda data, suffix=".pptx": PDF_BYTES)
     pptx_pdf.execute_job(db, workspace.id, doc_id, key_before or "")
 
     ready = client.get(_url(workspace.id, doc_id), headers=auth_headers)
@@ -214,3 +214,52 @@ def test_overwrite_invalidates_old_derived_pdf(client, db, workspace, auth_heade
     assert doc.asset_file_key != old_key
     assert not cache.exists()
     assert not pptx_pdf.derived_pdf_path(workspace.id, doc.asset_file_key or "").exists()
+
+
+def _ready_doc(client, db, workspace, auth_headers, monkeypatch, pdf_bytes):
+    """导入 PPTX 并让转换产出指定 PDF 字节，返回文档 id."""
+    monkeypatch.setattr(settings, "PPTX_PDF_CONVERTER_URL", "http://pdf-worker:8100")
+    _record_dispatch(monkeypatch)
+    result = _import(client, workspace.id, auth_headers, "deck.pptx", PPTX_BYTES, PPTX_MIME)
+    doc_id = result["documents"][0]["id"]
+
+    doc = db.get(Document, doc_id)
+    monkeypatch.setattr(pdf_converter, "convert_pptx_to_pdf", lambda data, suffix=".pptx": pdf_bytes)
+    pptx_pdf.execute_job(db, workspace.id, doc_id, doc.asset_file_key or "")
+    return doc_id
+
+
+def test_page_count_header_absent_on_unparseable_pdf(client, db, workspace, auth_headers, monkeypatch):
+    """ADR 0238 C6：页数头解析失败时不阻断预览（降级为无头）。
+
+    假 PDF 字节解析不出页数 —— 这正是要保护的行为：页数只是放映层的增强，
+    缺了它不该让预览 500。
+    """
+    doc_id = _ready_doc(client, db, workspace, auth_headers, monkeypatch, PDF_BYTES)
+
+    response = client.get(_url(workspace.id, doc_id), headers=auth_headers)
+
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "application/pdf"
+    assert "x-page-count" not in response.headers
+
+
+def test_page_count_header_present_on_valid_pdf(client, db, workspace, auth_headers, monkeypatch):
+    """ADR 0238 C6：可解析的 PDF 下发 X-Page-Count，放映层据此渲染「3 / 7」."""
+    import io
+
+    from pypdf import PdfWriter
+
+    writer = PdfWriter()
+    for _ in range(3):
+        writer.add_blank_page(width=200, height=200)
+    buf = io.BytesIO()
+    writer.write(buf)
+    real_pdf = buf.getvalue()
+
+    doc_id = _ready_doc(client, db, workspace, auth_headers, monkeypatch, real_pdf)
+
+    response = client.get(_url(workspace.id, doc_id), headers=auth_headers)
+
+    assert response.status_code == 200
+    assert response.headers.get("x-page-count") == "3"

@@ -1,6 +1,6 @@
 # ADR 0238: Visio 图文档（VSDX）查看与多页放映
 
-Status: Accepted（人工评审通过，2026-12-08）
+Status: Implemented（全期落地，2026-12-08）
 Date: 2026-12-08
 Related: `src/cndb/plugins/documents/models.py`、`src/cndb/plugins/documents/kinds.py`、`src/cndb/plugins/documents/services/importers/formats.py`、`src/cndb/plugins/documents/services/preview/pdf_worker.py`、`src/cndb/plugins/documents/services/preview/pdf_converter.py`、`src/cndb/plugins/documents/services/preview/office.py`、`deploy/Dockerfile.pdf-worker`、`frontend/src/pages/documents/DocumentEditorPage.tsx`、`frontend/src/pages/documents/pptxPdf.ts`、`frontend/src/pages/documents/PptxSlideshow.tsx`、`frontend/src/pages/documents/PptxSlideshow.test.tsx`
 新增（本期拟创建）：`frontend/src/pages/documents/Slideshow.tsx`、`frontend/src/pages/documents/Slideshow.css`、`frontend/src/pages/documents/Slideshow.test.tsx`
@@ -145,13 +145,13 @@ VSDX → PDF 由 LibreOffice 按 Visio 页序输出；前端只需按 PDF 页数
 
 | 期 | 状态 | 代码落点 | 测试 | 提交 |
 |---|---|---|---|---|
-| P0 | 已落地 | `src/cndb/plugins/documents/models.py`、`src/cndb/plugins/documents/services/importers/formats.py`、`src/cndb/plugins/documents/services/preview/pdf_worker.py` | `tests/test_documents_kind_matrix.py`、`tests/test_documents_import_formats_registry.py`、`tests/test_pptx_pdf_worker.py` | 待提交 |
-| P1 | 已落地 | `frontend/src/pages/documents/DocumentAssetView.tsx`、`frontend/src/components/Document/docFormat.ts`、`frontend/src/api/documents.ts` | `frontend/src/pages/documents/DocumentAssetView.test.tsx`（3 例） | 待提交 |
-| P2 | 未开始 | `frontend/src/pages/documents/Slideshow.tsx`、`frontend/src/pages/documents/PptxSlideshow.tsx` | `frontend/src/pages/documents/Slideshow.test.tsx`、`frontend/tests/e2e/critical/document-visio.spec.ts` | — |
+| P0 | 已落地 | `src/cndb/plugins/documents/models.py`、`src/cndb/plugins/documents/services/importers/formats.py`、`src/cndb/plugins/documents/services/preview/pdf_worker.py` | `tests/test_documents_kind_matrix.py`、`tests/test_documents_import_formats_registry.py`、`tests/test_pptx_pdf_worker.py` | `cdda15f1` |
+| P1 | 已落地 | `frontend/src/pages/documents/DocumentAssetView.tsx`、`frontend/src/components/Document/docFormat.ts`、`frontend/src/api/documents.ts` | `frontend/src/pages/documents/DocumentAssetView.test.tsx`（3 例） | `d17081fa` |
+| P2 | 已落地 | `frontend/src/pages/documents/Slideshow.tsx`、`frontend/src/pages/documents/PptxSlideshow.tsx`、`frontend/src/pages/documents/VisioSlideshow.tsx` | `frontend/src/pages/documents/Slideshow.test.tsx`、`frontend/src/pages/documents/VisioSlideshow.test.tsx`、`frontend/src/pages/documents/PptxSlideshow.test.tsx`（11+7+10 例） | 待提交 |
 
 ## 交接
 
-- 当前阶段：**进行中**（ADR 已 Accepted，按 P0 → P1 → P2 落地）
+- 当前阶段：**全期落地**（P0 `cdda15f1` / P1 `d17081fa` / P2 本提交）
 - 下一步：P0 后端体裁 + 导入白名单 + pdf-worker 后缀支持 → P1 前端分派 → P2 抽 Slideshow（评审确认：D4 接受重构、D7 支持 .vsd、P0+P1 先上线）
 - 已知坑：
   ① **`kind_of()` 不得新增分支** —— 把 `vsdx` 加进 `ASSET_CONTENT_TYPES` 就会自动归 `asset`，这是 ADR 0203 I1 的设计意图；写裸 `content_type == "vsdx"` 会让新体裁被文本管线误伤

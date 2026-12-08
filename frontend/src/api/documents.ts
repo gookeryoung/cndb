@@ -1139,14 +1139,23 @@ export const documentsApi = {
    * 200 返回 PDF blob；202 = 转换中；409 / 413 / 422 / 503 是「PDF 不可用」的
    * 业务状态，由调用方降级到客户端预览，因此统一接受而不抛错。
    */
-  assetPdf: (wid: number | string, docId: number, signal?: AbortSignal) =>
+  assetPdf: (
+    wid: number | string,
+    docId: number,
+    signal?: AbortSignal,
+  ): Promise<{ status: number; data: Blob | null; pageCount?: number }> =>
     api
       .get<Blob>(`${base(wid)}/${docId}/asset/pdf`, {
         responseType: 'blob',
         signal,
         validateStatus: status => [200, 202, 409, 413, 422, 503].includes(status),
       })
-      .then(r => ({ status: r.status, data: r.status === 200 ? r.data : null })),
+      .then(r => ({
+        status: r.status,
+        data: r.status === 200 ? r.data : null,
+        // ADR 0238 C6：放映层需要总页数；缺头时 undefined，调用方退化为单页放映
+        pageCount: Number(r.headers?.['x-page-count']) || undefined,
+      })),
 
   /** 手动请求 / 重试一次 PDF 转换（POST 不返回文件字节，只返回状态码） */
   requestAssetPdf: (wid: number | string, docId: number) =>

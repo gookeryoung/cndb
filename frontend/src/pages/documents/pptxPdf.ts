@@ -17,6 +17,9 @@ export interface PptxPdfResult {
   state: PptxPdfState
   /** 仅 ready 时存在 */
   blob?: Blob
+  /** 转出 PDF 的总页数（ADR 0238 C6）：放映层用它渲染「3 / 7」；
+   *  后端未下发 `X-Page-Count` 时为 undefined，放映退化为单页。 */
+  pageCount?: number
 }
 
 /** 轮询退避（毫秒）：2s → 3s → 5s 后固定 5s（ADR 0129 §6） */
@@ -132,7 +135,7 @@ export async function fetchPptxPdf(
         onState?.('failed')
         return { state: 'failed' }
       }
-      return { state, blob: response.data }
+      return { state, blob: response.data, pageCount: response.pageCount }
     }
     if (state !== 'pending') return { state }
 
