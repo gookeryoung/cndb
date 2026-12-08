@@ -2223,9 +2223,13 @@ export default function DocumentsPage() {
         onCancel={() => setCreateOpen(false)}
         onOk={() => createMut.mutate()}
         okButtonProps={{ disabled: !newTitle.trim(), loading: createMut.isPending }}
-        data-testid="doc-create-modal"
       >
-        <Space orientation="vertical" style={{ width: '100%' }} size={12}>
+        {/* 测试锚点必须挂在**内容**上，不能写在上面的 <Modal> 上：antd 会把 data-testid
+            透传到 `.ant-modal-root` 包装层，该层是 height: 0 的定位壳，Playwright 的
+            toBeVisible 需要非空包围盒 —— 挂在外层必然报 hidden（需求 0241 e2e 长期失败
+            的真因）。挂在这里还有一个好处：关闭时内容随弹窗卸载，`toHaveCount(0)` 断言
+            自然成立。 */}
+        <Space orientation="vertical" style={{ width: '100%' }} size={12} data-testid="doc-create-modal">
           {!createIsFolder && (
             <DocCreateTypePicker value={createType} onChange={changeCreateType} disabled={createMut.isPending} />
           )}
