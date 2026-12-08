@@ -92,6 +92,9 @@ const FORMAT_LABEL: Record<string, string> = {
   '.xls': 'Excel',
   '.pptx': 'PPT',
   '.ppt': 'PPT',
+  // Visio 图文档（ADR 0238 D1）：.vsd 旧二进制与 .vsdx OOXML 同归 vsdx 体裁
+  '.vsdx': 'Visio',
+  '.vsd': 'Visio',
   '.png': '图片',
   '.jpg': '图片',
   '.jpeg': '图片',

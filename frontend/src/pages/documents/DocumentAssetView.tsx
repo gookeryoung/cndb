@@ -62,6 +62,9 @@ export function assetSuffix(doc: DocumentItem): string {
   if (byMime[mime]) return byMime[mime]
   if (doc.content_type === 'xlsx') return 'xlsx'
   if (doc.content_type === 'pptx') return 'pptx'
+  // Visio（ADR 0238 D1）：.vsd / .vsdx 同归 vsdx 体裁，靠 asset_mime 之外的
+  // 文件名后缀区分；此处只给体裁判定的默认值，真实后缀见 byMime 上方的 key 推导。
+  if (doc.content_type === 'vsdx') return 'vsdx'
   if (doc.content_type === 'word') return 'docx'
   return ''
 }
@@ -82,6 +85,11 @@ export default function DocumentAssetView({
   const isMhtml = doc.content_type === 'mhtml'
   // 仅标准 OOXML .pptx 可纯前端渲染；旧版二进制 .ppt 没有 zip 结构，仍下载查看
   const isPptx = isPreviewablePptx(doc)
+  // Visio（ADR 0238 D3）：不做前端渲染，统一走服务端转 PDF —— 与 PPTX 共用状态机，
+  // 但 .vsd / .vsdx 都支持（LibreOffice 两种都能读，D7 已标注旧格式保真度风险）。
+  const isVisio = doc.content_type === 'vsdx'
+  // 走服务端 PDF 链路的总开关：PPTX 与 Visio 共用一套读取 / 轮询 / 降级
+  const usesDerivedPdf = isPptx || isVisio
   // Excel / Word 预览走后端 HTML：仅标准 .xlsx 与 archive 存档的 .docx；
   // 旧版二进制 .xls / .doc 保持下载卡（后端也会 400）
   const isOfficePreview = (doc.content_type === 'xlsx' && suffix === 'xlsx') || doc.content_type === 'word'
@@ -133,7 +141,7 @@ export default function DocumentAssetView({
     queryKey: ['documents', workspaceId, doc.id, 'asset-pdf'],
     queryFn: ({ signal }) => fetchPptxPdf(workspaceId, doc.id, { signal, onState: setPdfLiveState }),
     retry: false,
-    enabled: isPptx,
+    enabled: usesDerivedPdf,
     staleTime: PPTX_ASSET_STALE_MS,
     gcTime: PPTX_ASSET_GC_MS,
   })
@@ -346,6 +354,51 @@ export default function DocumentAssetView({
           orientation={orientation}
           onNaturalSize={setImageNaturalSize}
         />
+      )
+    }
+    if (isVisio) {
+      // Visio（ADR 0238 D3 / D4）：不做前端渲染，PDF 就绪即看；
+      // 未就绪时按七态给与 PPTX 一致的降级（绝不出现空白页）。
+      if (pdfReady) {
+        return (
+          <iframe
+            title={doc.title}
+            src={pdfUrl ?? undefined}
+            data-testid="doc-asset-visio-pdf"
+            style={{ flex: 1, minHeight: 0, width: '100%', border: 'none' }}
+          />
+        )
+      }
+      return (
+        <>
+          <div
+            style={{ flex: 1, minHeight: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+            data-testid="doc-asset-visio-placeholder"
+          >
+            <Empty
+              image={Empty.PRESENTED_IMAGE_SIMPLE}
+              description={
+                pdfState === 'pending'
+                  ? '正在生成预览…'
+                  : pdfState === 'too_large'
+                    ? '文件过大，无法在线预览，请下载后查看'
+                    : pdfState === 'failed' || pdfState === 'busy'
+                      ? '预览生成失败，可重试或下载原件'
+                      : '当前环境不支持在线预览，请下载原件查看'
+              }
+            >
+              {pdfState === 'failed' || pdfState === 'busy' ? (
+                <Button type="primary" loading={retryingPdf} onClick={() => void retryPdf()} data-testid="doc-visio-pdf-retry">
+                  重试
+                </Button>
+              ) : (
+                <Button icon={<DownloadOutlined />} href={objectUrl ?? undefined} download={downloadName}>
+                  下载原件
+                </Button>
+              )}
+            </Empty>
+          </div>
+        </>
       )
     }
     if (isPptx && blob) {

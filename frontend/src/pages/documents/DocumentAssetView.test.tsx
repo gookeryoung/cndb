@@ -54,6 +54,16 @@ function pptxDoc(): DocumentItem {
   return docOf({ content_type: 'pptx', asset_mime: PPTX_MIME, title: '胶片' })
 }
 
+const VISIO_MIME = 'application/vnd.ms-visio.drawing'
+
+function visioDoc(): DocumentItem {
+  return docOf({
+    content_type: 'vsdx',
+    asset_mime: VISIO_MIME,
+    title: '网络拓扑图',
+  })
+}
+
 beforeEach(() => {
   vi.restoreAllMocks()
   vi.spyOn(documentsApi, 'assetBlob').mockResolvedValue(new Blob(['%PDF-1.4'], { type: 'application/pdf' }))
@@ -507,5 +517,44 @@ describe('DocumentAssetView 方向控件（ADR 0164）', () => {
       expect(screen.getByTestId('doc-asset-image').style.transform).toContain('scaleX(-1)'),
     )
     expect(documentsApi.assetRotated).not.toHaveBeenCalled()
+  })
+})
+
+describe('DocumentAssetView Visio（ADR 0238 P1）', () => {
+  it('PDF 就绪后渲染 iframe，不做前端渲染', async () => {
+    vi.spyOn(documentsApi, 'assetBlob').mockResolvedValue(new Blob(['PK'], { type: VISIO_MIME }))
+    vi.spyOn(documentsApi, 'assetPdf').mockResolvedValue({
+      status: 200,
+      data: new Blob(['%PDF-1.7'], { type: 'application/pdf' }),
+    })
+
+    renderProviders(<DocumentAssetView workspaceId={7} doc={visioDoc()} />)
+
+    const frame = await screen.findByTestId('doc-asset-visio-pdf')
+    expect(frame.tagName).toBe('IFRAME')
+    // 不出现 PPTX 的客户端预览 / PDF iframe（两套 testid 互斥）
+    expect(screen.queryByTestId('pptx-preview-stub')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('doc-asset-pptx-pdf')).not.toBeInTheDocument()
+  })
+
+  it('转换中就绪前给降级提示，不出现空白页', async () => {
+    vi.spyOn(documentsApi, 'assetBlob').mockResolvedValue(new Blob(['PK'], { type: VISIO_MIME }))
+    vi.spyOn(documentsApi, 'assetPdf').mockResolvedValue({ status: 202, data: null })
+
+    renderProviders(<DocumentAssetView workspaceId={7} doc={visioDoc()} />)
+
+    expect(await screen.findByTestId('doc-asset-visio-placeholder')).toBeInTheDocument()
+    expect(screen.queryByTestId('doc-asset-visio-pdf')).not.toBeInTheDocument()
+    // 降级态必须给下载出口，不能只留一句提示
+    expect(screen.getByRole('link', { name: /下载原件/ })).toBeInTheDocument()
+  })
+
+  it('转换失败时给重试按钮', async () => {
+    vi.spyOn(documentsApi, 'assetBlob').mockResolvedValue(new Blob(['PK'], { type: VISIO_MIME }))
+    vi.spyOn(documentsApi, 'assetPdf').mockResolvedValue({ status: 422, data: null })
+
+    renderProviders(<DocumentAssetView workspaceId={7} doc={visioDoc()} />)
+
+    expect(await screen.findByTestId('doc-visio-pdf-retry')).toBeInTheDocument()
   })
 })

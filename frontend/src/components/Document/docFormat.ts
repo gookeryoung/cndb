@@ -43,7 +43,8 @@ export interface DocFormatMeta {
 }
 
 /** 原件族 content_type：后端 models.ASSET_CONTENT_TYPES 的同口径副本 */
-export const DOC_ASSET_CONTENT_TYPES = ['pdf', 'image', 'xlsx', 'pptx', 'mhtml', 'word'] as const
+// Visio（ADR 0238 D1）：vsdx 与后端 ASSET_CONTENT_TYPES 同口径
+export const DOC_ASSET_CONTENT_TYPES = ['pdf', 'image', 'xlsx', 'pptx', 'mhtml', 'word', 'vsdx'] as const
 
 /** 场景（白板）content_type：后端 models.CONTENT_TYPE_SCENE 的同口径副本 */
 export const DOC_SCENE_CONTENT_TYPE = 'scene'
@@ -84,6 +85,8 @@ export const DOC_FORMAT_META: Record<string, DocFormatMeta> = {
   mhtml: { label: 'MHTML', Icon: GlobalOutlined, color: '#08979c', asset: true, kind: 'asset' },
   // word：archive 模式导入的 .docx 原件（ADR 0087）；默认 convert 导入仍是 markdown
   word: { label: 'Word', Icon: FileWordOutlined, color: '#2f54eb', asset: true, kind: 'asset' },
+  // Visio 图文档（ADR 0238）：.vsd / .vsdx 原样存档，查看走服务端转 PDF
+  vsdx: { label: 'Visio', Icon: FilePptOutlined, color: '#3955a3', asset: true, kind: 'asset' },
 }
 
 /** 未知体裁：只读提示，**不可**当 Markdown 打开（ADR 0203 I2） */

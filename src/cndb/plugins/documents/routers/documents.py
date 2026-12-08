@@ -1347,7 +1347,7 @@ def get_document_asset_pdf(
     current_user: Annotated[User, Depends(get_current_user)],
     db: Annotated[Session, Depends(get_db)],
 ) -> Response:
-    """PPTX 服务端 PDF 预览（ADR 0129）.
+    """PPTX / Visio 服务端 PDF 预览（ADR 0129 / ADR 0238 D3）.
 
     权限与 ``/asset`` 同源；转换默认关闭（未配置 pdf-worker 时 409），
     就绪返回 200 + PDF，排队 / 进行中返回 202，失败返回 422 并保留客户端降级。
@@ -1356,7 +1356,7 @@ def get_document_asset_pdf(
 
     _require_member(db, workspace_id, current_user)
     doc = services.visibility.get_visible_document_or_404(db, workspace_id, doc_id, current_user)
-    if doc.content_type != "pptx":
+    if doc.content_type not in pptx_pdf.PDF_CONVERTIBLE_CONTENT_TYPES:
         raise ConflictError("该文档类型不支持服务端 PDF 预览", code="pdf_preview_unsupported")
     if not doc.asset_file_key:
         raise NotFoundError("该文档没有原件")
@@ -1377,7 +1377,7 @@ def retry_document_asset_pdf(
     current_user: Annotated[User, Depends(get_current_user)],
     db: Annotated[Session, Depends(get_db)],
 ) -> Response:
-    """手动重试一次 PPTX PDF 转换（幂等）.
+    """手动重试一次原件 PDF 转换（幂等；PPTX / Visio）.
 
     已就绪返回 200 JSON；排队 / 进行中 202；其余错误口径与 GET 一致。
     """
@@ -1385,7 +1385,7 @@ def retry_document_asset_pdf(
 
     _require_member(db, workspace_id, current_user)
     doc = services.visibility.get_visible_document_or_404(db, workspace_id, doc_id, current_user)
-    if doc.content_type != "pptx":
+    if doc.content_type not in pptx_pdf.PDF_CONVERTIBLE_CONTENT_TYPES:
         raise ConflictError("该文档类型不支持服务端 PDF 预览", code="pdf_preview_unsupported")
     if not doc.asset_file_key:
         raise NotFoundError("该文档没有原件")

@@ -146,7 +146,7 @@ VSDX → PDF 由 LibreOffice 按 Visio 页序输出；前端只需按 PDF 页数
 | 期 | 状态 | 代码落点 | 测试 | 提交 |
 |---|---|---|---|---|
 | P0 | 已落地 | `src/cndb/plugins/documents/models.py`、`src/cndb/plugins/documents/services/importers/formats.py`、`src/cndb/plugins/documents/services/preview/pdf_worker.py` | `tests/test_documents_kind_matrix.py`、`tests/test_documents_import_formats_registry.py`、`tests/test_pptx_pdf_worker.py` | 待提交 |
-| P1 | 未开始 | `frontend/src/pages/documents/DocumentEditorPage.tsx`、`frontend/src/pages/documents/pptxPdf.ts` | VSDX 七态渲染单测 | — |
+| P1 | 已落地 | `frontend/src/pages/documents/DocumentAssetView.tsx`、`frontend/src/components/Document/docFormat.ts`、`frontend/src/api/documents.ts` | `frontend/src/pages/documents/DocumentAssetView.test.tsx`（3 例） | 待提交 |
 | P2 | 未开始 | `frontend/src/pages/documents/Slideshow.tsx`、`frontend/src/pages/documents/PptxSlideshow.tsx` | `frontend/src/pages/documents/Slideshow.test.tsx`、`frontend/tests/e2e/critical/document-visio.spec.ts` | — |
 
 ## 交接
