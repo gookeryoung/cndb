@@ -149,7 +149,14 @@ Related: `src/cndb/plugins/tables/services/core/link_graph.py`、`src/cndb/plugi
   5. **空白画布无提示（H30）**：补加载 / 空 / 筛选无匹配三态与出口；页根加 `cn-tgraph-page`、画布 `height:100%`（对齐 0189 C7）；图例从左上移到左下。
   6. **切页签回来图变空**：只监听 `window.resize` 漏掉容器尺寸变化；补 `ResizeObserver`，并对 0×0 容器给兜底尺寸（否则 zrender 抛 `Cannot read properties of null`，整页白屏）。
   7. **分组写路径缓存漏失效**：`groups.py` 建组 / 重排未调 `_invalidate_graph`（C6 口径）。
-- **连线压暗缺陷轮（2026-12-02，S0）**：用户报「点『从此表连线』后只看得到已连线的相关表，看不到其他表」。根因是连线态与概览图的**常驻邻接聚焦**冲突：`startConnect` 会 `setSelectedId(源表)`，于是 `buildOption` 把非邻接节点压到 `DIMMED_NODE_OPACITY = 0.12`、非邻接边压到 `DIMMED_EDGE_OPACITY = 0.06`；而连线第二步（E4）的候选目标正是**还没连过**的表 —— 压暗等于把可选范围从视野里抹掉。修法：`buildOption` 增加 `suppressDim = false` 参数，压暗判据由 `hasSelection` 改为 `dimOthers = hasSelection && !suppressDim`（节点 `isDimmed` 与边 `dimmed` 两处同步），页面在 `connectFrom != null` 时传 `true`；`connectFrom` 的 `useState` 同时上移到 option `useMemo` 之前（原先声明在其后，取不到值）。普通选中聚焦（需求 0184 C2 口径）不受影响，退出连线态压暗自动恢复。回归用例：`TableLinkGraphPage.test.tsx` 的 `E4′`（选中态断言 `0.12`，连线态断言不再是 `0.12`；去掉修复即失败）。
+- **E4′ 三层视觉权重（2026-12-08，需求 0248 修订本节原「连线压暗缺陷轮」口径）**：压暗值原为节点 0.12 / 边 0.06，实测品牌色节点相对白底仅 **1.18:1**、深底 1.11:1，低于人眼可辨阈值（≈1.3:1）—— 观感是「其余非相关的被隐藏」，这正是用户报的问题；2026-12-02 那轮加的 `suppressDim = false` 参数只是**在连线态绕过**它（候选目标不压暗），没有修曲线本身。现在改为三层权重，数值由对比度门槛反推：
+  | 层 | 语义 | 节点 opacity | 边 opacity |
+  |---|---|---|---|
+  | L1 | 选中 | 1.0（主色描边 2px + 投影 + 1.15 倍） | — |
+  | L2 | 直接邻居 | `DIM_NODE_NEIGHBOR = 0.85` | `DIM_EDGE_NEIGHBOR = 0.55`（width 1.6） |
+  | L3 | 其余 | `DIM_NODE_OTHER = 0.35`（白底 1.70:1 / 深底 1.45:1） | `DIM_EDGE_OTHER = 0.18` |
+
+  L3 节点同时**去饱和**（`color-mix(in srgb, <节点色> 40%, var(--cn-bg-canvas))`）：只降 alpha 会让颜色随主题底漂移，深色主题上品牌蓝被混成灰蓝；L3 标签单独一档 `DIM_LABEL_OTHER = 0.45`（文字承载信息，不与图形同档）。`blur.itemStyle.opacity` 对齐到 L3（原 0.15），不再出现「手写 0.35 + blur 0.15」两套阈值。**`suppressDim` 参数与连线态特例一并删除**：L3 = 0.35 后候选目标本身可辨，特例失去存在理由。回归用例：`TableLinkGraphPage.test.tsx` 的 `E4′`（常态与连线态的 L3 值必须相同 = 0.35 / 0.18）、`graphDimHierarchy.test.ts`（三层严格递减 + L3 对比度 ≥1.35:1 + 两页数值一致 + 旧常量与特例已删）。
 - 已完成：P0（后端聚合接口 + 缓存失效点 + 前端页面 + 页签入口 + 单测）；P1（`can_edit` 判定位、两步点击连线建边、Inspector 改 / 删边、改目标表的失效预检 + `force` 清理）；缺陷修复轮（含新增 e2e）。
 - P2 收口记录（2026-12-03，后端 `f9996dc5` + 前端 `c73b7437`）：新增 `tables_graphnode`（工作区 + 表唯一，D9）与一条迁移；`services/core/graph_annotation.py` 负责读写与校验（备注 500 字上限、坐标 `math.isfinite` + 绝对上限 1e6、写权限取该表 `EDIT_SCHEMA`），写路径末尾调 `invalidate_link_graph_cache`；`link_graph.py` 的节点载荷补 `x` / `y` / `note` 三个键；备份侧新增 `table_graph_nodes` 段（不升版本号，旧包缺该键按空导入）、v8 出口剔除该段、恢复侧按 `table_id_map` 重映射，`workspace_restore.py` 把 `GraphNode` 并入随表清理的模型元组。前端：节点 data 带 `x` / `y` / `fixed`，有坐标时不再下发 `initLayout: 'circular'`（否则力导向会重排、坐标白存）；拖拽落点靠 `mousedown` / `mouseup` 配对 + 位移阈值判定，坐标从 echarts 运行时的 `getItemLayout` 读回（option 不会回写）；Inspector 增加备注区（保存 / 清除），坐标与备注分两次提交，拖拽不会顺手清掉备注。
 - 下一步：无（三期全部落地）。P1 不新增写路径（D6）；后续若要「拖拽连线」需先推翻 D5 并说明移动端方案；备注若要支持富文本 / 附件，需另立需求并复用文档侧的能力。

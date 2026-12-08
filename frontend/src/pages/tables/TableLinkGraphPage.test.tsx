@@ -678,18 +678,23 @@ describe('关联图编辑（需求 0187 P1 / ADR 0187 E1–E4）', () => {
     })
   })
 
-  it('E4′：连线中不压暗非邻接节点——候选目标必须仍然可见', async () => {
+  it('E4′：非邻接节点与边按 L3 档淡化——连线态不再需要特例（需求 0248 C1 / C6）', async () => {
     renderPage()
-    // 选中 2（只与 1 相连）：常态下 3 与虚拟节点应被压暗
+    // 选中 2（只与 1 相连）：常态下 3 与虚拟节点属于 L3
     await selectNode(2)
     await waitFor(() => expect(lastGraphOption()).toBeDefined())
     const dimmedByDefault = lastGraphOption()!.data as Array<{
       value: number
-      itemStyle: { opacity: number }
+      itemStyle: { opacity: number; color: string }
     }>
-    expect(dimmedByDefault.find(n => n.value === 3)?.itemStyle.opacity).toBe(0.12)
+    // 需求 0248 C1：0.12 → 0.35（0.12 时品牌色节点相对白底仅 1.18:1，等于隐藏）
+    const l3 = dimmedByDefault.find(n => n.value === 3)
+    expect(l3?.itemStyle.opacity).toBe(0.35)
+    // C3：L3 节点色走去饱和混合，不再只靠 alpha（否则深色主题上会被混成灰蓝）
+    // 具体色值随分组走，这里只断言「形状」：去饱和混合 + 保留 40%
+    expect(l3?.itemStyle.color).toMatch(/^color-mix\(in srgb, (#[0-9a-f]{6}) 40%, var\(--cn-bg-canvas\)\)$/)
 
-    // 进入连线态后，非邻接节点必须恢复可见（否则用户看不到可选目标）
+    // 进入连线态：候选目标沿用同一套曲线，不再靠 suppressDim 特例恢复可见
     fireEvent.click(await screen.findByTestId('table-graph-inspector-connect'))
     expect(await screen.findByTestId('table-graph-connect-hint')).toBeInTheDocument()
     await waitFor(() => {
@@ -697,10 +702,10 @@ describe('关联图编辑（需求 0187 P1 / ADR 0187 E1–E4）', () => {
         data: Array<{ value: number; itemStyle: { opacity: number } }>
         links: Array<{ lineStyle: { opacity: number } }>
       }
-      // 节点 3 是孤立表：压暗态 0.12，连线态回到孤立表自己的 0.35
-      expect(series.data.find(n => n.value === 3)?.itemStyle.opacity).not.toBe(0.12)
-      // 边 1→已删（虚拟）与选中点 2 无关：压暗态 0.06，连线态回到虚线边自己的 0.6
-      expect(series.links[1]?.lineStyle.opacity).not.toBe(0.06)
+      // C6：连线态与常态的 L3 值相同（特例已删除）
+      expect(series.data.find(n => n.value === 3)?.itemStyle.opacity).toBe(0.35)
+      // 非邻接边同理：L3 边 0.18
+      expect(series.links[1]?.lineStyle.opacity).toBe(0.18)
     })
   })
 

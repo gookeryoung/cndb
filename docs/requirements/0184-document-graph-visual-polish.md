@@ -36,7 +36,7 @@
 | # | 需求句（原文片段） | 可实施约束 | 涉及模块 | 验收方式 |
 |---|---|---|---|---|
 | C1 | 「不够美观」（根因 1） | `buildOption` 增 `selectedId` 参数，选中节点：`borderColor` 走 `--cn-primary`（H24 选中语义）、`borderWidth: 2`、`shadowBlur: 10` + 同色 `shadowColor`、`symbolSize × 1.15`（仍受 40 上限约束）；同期 graph 开 `focusNodeAdjacency` 作邻接高亮 | `DocumentGraphPage.tsx` | 前端单测：`series.data[选中].itemStyle.borderColor` 与未选中不同，`symbolSize` 增大且 `<= 40`；e2e：单击后该节点 SVG 属性变化 |
-| C2 | 「不够美观」（根因 1） | 常驻邻接聚焦：有 `selectedId` 时非邻接节点 `opacity: 0.12`、非邻接边 `opacity: 0.06`；点画布空白处取消选中（`chart.on('click')` 的 `dataType !== 'node'` 分支） | `DocumentGraphPage.tsx` | 前端单测：选中后非邻接 `itemStyle.opacity < 0.2` |
+| C2 | 「不够美观」（根因 1） | 常驻邻接聚焦：有 `selectedId` 时三层权重 —— L2 邻居 `0.85`、L3 其余 `0.35`（**需求 0248 修订**：原为 `0.12`，实测相对白底仅 1.18:1，等于隐藏）；非邻接边 `0.18`（原 `0.06`）；点画布空白处取消选中（`chart.on('click')` 的 `dataType !== 'node'` 分支） | `DocumentGraphPage.tsx` | 前端单测：L3 节点 `opacity === 0.35` 且相对画布底 ≥1.35:1（`graphDimHierarchy.test.ts`） |
 | C3 | 「不够美观」（根因 2） | 孤立点（`findIsolated`，非断链且度 0）画布默认淡化：`opacity: 0.35`、`symbolSize: 10`、不显示标签；侧栏「孤岛」清单保留（0182 C8 不变） | `DocumentGraphPage.tsx` | 前端单测：孤立点 `symbolSize === 10` 且 `label.show === false` |
 | C4 | 「不够美观」（根因 3） | 节点描边改 `--cn-bg-container` 2px 作「分隔环」（在彩色节点与彩色边之间留白），不再用 `--cn-border`；`--cn-border` 仍用于画布外框等 UI 边界（H25 不变） | `DocumentGraphPage.tsx`、`readThemeColors` | 前端单测：节点 `itemStyle.borderColor` 取到的是 container 色 |
 | C5 | 「不够美观」（根因 4） | 边按**源节点**格式色着色，但不直接用饱和色：以 `themeMix` 兼容层把格式色与 `--cn-border` 混合（新增注册项），得到低饱和「线色」；断链保持 `--cn-error` 虚线（形状 + 颜色双通道，不与灰线争权重） | `DocumentGraphPage.tsx`、`themeMix.ts` | 前端单测：正常边 `lineStyle.color` 不含 `var(`，断链边仍为 error 色 + `dashed` |

@@ -98,12 +98,30 @@ const EDGE_WIDTH = 1
 const EDGE_OPACITY = 0.32
 /** 断链线：形状（虚线）与颜色（error）已足够区分，只把透明度提回一点保证可读 */
 const BROKEN_EDGE_OPACITY = 0.6
-/** 选中节点的邻接边：加粗加亮，其余边退到几乎看不见（C2 / C6） */
+/** 选中节点的邻接边：加粗加亮，其余边退到背景（需求 0248） */
 const EDGE_EMPHASIS_WIDTH = 1.6
-const EDGE_EMPHASIS_OPACITY = 0.9
-/** 选中后非邻接元素的压暗程度（C2） */
-const DIMMED_NODE_OPACITY = 0.12
-const DIMMED_EDGE_OPACITY = 0.06
+/**
+ * 三层视觉权重（需求 0248 / ADR 0184 C2 修订）：数字由对比度门槛反推，不是手感。
+ *
+ * 旧口径（节点 0.12 / 边 0.06）下，品牌色节点
+ * 对白底仅 1.18:1、深底 1.11:1，低于可辨阈值（≈1.3:1）—— 用户看到的是「其余的被隐藏」，
+ * 而需求要的是「仍然看得见，只是退后」。
+ *
+ * | 层 | 语义 | 节点 | 边 |
+ * |---|---|---|---|
+ * | L1 | 选中 | 1.0（+主色描边 / 投影） | — |
+ * | L2 | 直接邻居 | 0.85 | 0.55（width 1.6） |
+ * | L3 | 其余 | 0.35（≥1.35:1） | 0.18 |
+ */
+const DIM_NODE_NEIGHBOR = 0.85
+const DIM_NODE_OTHER = 0.35
+const DIM_EDGE_NEIGHBOR = 0.55
+const DIM_EDGE_OTHER = 0.18
+/** 非相关节点的标签：文字承载信息，不与图形同档 */
+const DIM_LABEL_OTHER = 0.45
+/** 非相关节点色的去饱和比例：保留 40% 本色 + 60% 中性灰。
+ *  只降 alpha 会让颜色随主题底漂移（深色主题上格式色被混成灰褐）。 */
+const DIM_DESATURATE_KEEP_PCT = 40
 /** 孤立点透明度（C3） */
 const ISOLATED_NODE_OPACITY = 0.35
 
@@ -548,10 +566,15 @@ function buildOption(
     }
   }
   const isDimmed = (id: number) => hasSelection && !adjacent.has(id)
+  /** L2：邻接但非选中本身（需求 0248） */
+  const isNeighbor = (id: number) => hasSelection && adjacent.has(id) && id !== selectedId
   const dimmedEdge = (edge: DisplayEdge) =>
     hasSelection && edge.source !== selectedId && edge.target !== selectedId
   const adjacentEdge = (edge: DisplayEdge) =>
     hasSelection && (edge.source === selectedId || edge.target === selectedId)
+  /** L3 节点色去饱和（需求 0248 C3）：交给 color-mix 算，与主题变量同源 */
+  const desaturate = (color: string) =>
+    `color-mix(in srgb, ${color} ${DIM_DESATURATE_KEEP_PCT}%, var(--cn-bg-canvas))`
 
   return {
     animationDuration: 300,
@@ -633,11 +656,14 @@ function buildOption(
             : isSelected
               ? Math.min(MAX_NODE_SIZE, Math.round(nodeSize(node, sizingDegree) * SELECTED_NODE_SCALE))
               : nodeSize(node, sizingDegree)
-          const opacity = isDimmed(node.id)
-            ? DIMMED_NODE_OPACITY
-            : isIsolated && !onlyIsolated
-              ? ISOLATED_NODE_OPACITY
-              : 0.95
+          const other = isDimmed(node.id)
+          const opacity = other
+            ? DIM_NODE_OTHER
+            : isNeighbor(node.id)
+              ? DIM_NODE_NEIGHBOR
+              : isIsolated && !onlyIsolated
+                ? ISOLATED_NODE_OPACITY
+                : 0.95
           // 需求 0191 C4：节点色跟著着色维度走；0191 C5：断链虚拟节点用虚线边框 + 淡色
           const groupColor = colorGroupMeta(colorGroupKey(node, colorBy), colorBy, colors).color
           return {
@@ -647,7 +673,8 @@ function buildOption(
             value: node.id,
             is_folder: node.is_folder,
             itemStyle: {
-              color: groupColor,
+              // L3 同时去饱和（需求 0248 C3）：只降 alpha 会让格式色在深色主题上漂移
+              color: other ? desaturate(groupColor) : groupColor,
               // 选中靠描边与投影表达（H24 选中语义），不用换填充色，维度色仍是主信息
               borderColor: isSelected ? colors.primary : colors.container,
               // 分隔环（C4）：容器底色 2px，节点与交叉边之间留一圈留白；选中换成主色
@@ -674,7 +701,13 @@ function buildOption(
             // 「只看孤立点」时没有连通节点可参照，改为完全不透明 + 正常尺寸。
             // 不写 show：显隐仍由「标签 / 缩放」那次独立 setOption 统管。
             label: {
-              ...(isIsolated ? { opacity: onlyIsolated ? 1 : ISOLATED_NODE_OPACITY } : {}),
+              // 需求 0248 C5：非相关节点标签单独一档；L3 优先于孤立点档，
+              // 否则孤立点在选中态会拿到 0.35 而其他非相关节点是 0.45，同一层内两套值
+              ...(other
+                ? { opacity: DIM_LABEL_OTHER }
+                : isIsolated
+                  ? { opacity: onlyIsolated ? 1 : ISOLATED_NODE_OPACITY }
+                  : {}),
               backgroundColor:
                 nodeDegree >= LABEL_BACKPLATE_MIN_DEGREE ? colors.container : 'transparent',
               padding: [2, 4],
@@ -683,7 +716,7 @@ function buildOption(
           }
         }),
         links: edges.map(edge => {
-          // 有选中时：邻接边加粗加亮，其余压到几乎看不见（C2 / C6）
+          // 有选中时：邻接边加粗加亮，其余退到背景（需求 0248 的三层权里 L3）
           const emphasized = adjacentEdge(edge)
           const dimmed = dimmedEdge(edge)
           return {
@@ -697,9 +730,9 @@ function buildOption(
               type: edge.broken ? 'dashed' : 'solid',
               width: emphasized ? EDGE_EMPHASIS_WIDTH : EDGE_WIDTH,
               opacity: dimmed
-                ? DIMMED_EDGE_OPACITY
+                ? DIM_EDGE_OTHER
                 : emphasized
-                  ? EDGE_EMPHASIS_OPACITY
+                  ? DIM_EDGE_NEIGHBOR
                   : edge.broken
                     ? BROKEN_EDGE_OPACITY
                     : EDGE_OPACITY,
@@ -719,7 +752,12 @@ function buildOption(
           label: { show: true, fontWeight: 'bold' },
           lineStyle: { width: 2, opacity: 0.95 },
         },
-        blur: { itemStyle: { opacity: 0.15 }, label: { opacity: 0.15 } },
+        /* hover 高亮由 emphasis.focus 提供，blur 只负责「其余项退后」。
+         * 数值必须与手写的 L3 同档（需求 0248 C4），否则选中态与悬停态两套视觉。 */
+        blur: {
+          itemStyle: { opacity: DIM_NODE_OTHER },
+          label: { opacity: DIM_LABEL_OTHER },
+        },
       },
     ],
   } as EChartsCoreOption

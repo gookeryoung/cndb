@@ -836,8 +836,13 @@ describe('图谱视觉打磨（需求 0184 P0）', () => {
     expect(after.data[0].symbolSize).toBeGreaterThan(idleSize)
     expect(after.data[0].symbolSize).toBeLessThanOrEqual(40)
 
-    // 非邻接节点压暗，但仍在画布上（保留位置线索）
-    expect(after.data[2].itemStyle.opacity).toBeLessThan(0.2)
+    // 需求 0248 C1：非邻接节点按 L3 档淡化 —— 0.12 时相对白底仅 1.18:1（等于隐藏），
+    // 现在 0.35（≥1.35:1）仍在画布上、只是退后
+    expect(after.data[2].itemStyle.opacity).toBe(0.35)
+    // C3：L3 节点色同时去饱和，而不是只降 alpha
+    expect(after.data[2].itemStyle.color).toMatch(/^color-mix\(in srgb, #[0-9a-f]{6} 40%, var\(--cn-bg-canvas\)\)$/)
+    // C5：L3 标签单独一档
+    expect(after.data[2].label?.opacity).toBe(0.45)
     // 邻接边加粗加亮，非邻接边几乎看不见
     expect(after.links[0].lineStyle.width).toBeGreaterThan(before.links[0].lineStyle.width)
     expect(after.links[0].lineStyle.opacity).toBeGreaterThan(before.links[0].lineStyle.opacity)

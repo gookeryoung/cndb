@@ -98,11 +98,32 @@ const EDGE_WIDTH = 1
 const EDGE_OPACITY = 0.32
 /** 虚线边（指向虚拟节点）：形状已足够区分，透明度提回一点保证可读 */
 const VIRTUAL_EDGE_OPACITY = 0.6
-/** 选中节点的邻接边加粗加亮，其余边退到几乎看不见 */
+/** 选中节点的邻接边加粗加亮，其余边退到背景 */
 const EDGE_EMPHASIS_WIDTH = 1.6
-const EDGE_EMPHASIS_OPACITY = 0.9
-const DIMMED_NODE_OPACITY = 0.12
-const DIMMED_EDGE_OPACITY = 0.06
+/**
+ * 三层视觉权重（需求 0248 / ADR 0187 E4′）：数字由对比度门槛反推，不是手感。
+ *
+ * 旧口径是两态（选中 / 压暗），压暗值 node 0.12 + edge 0.06 —— 品牌色节点在白底
+ * 只有 1.18:1、深底 1.11:1，低于可辨阈值（≈1.3:1），代价是「其余非相关的被隐藏」，
+ * 而用户要的是「仍然看得见，只是退后」。改成三层之后：
+ *
+ * | 层 | 语义 | 节点 | 边 |
+ * |---|---|---|---|
+ * | L1 | 选中 | 1.0（+主色描边 / 投影 / 1.15 倍） | — |
+ * | L2 | 直接邻居 | 0.85 | 0.55（width 1.6） |
+ * | L3 | 其余 | 0.35（≥1.35:1） | 0.18 |
+ *
+ * 0.35 实测：白底 1.70:1、深底 1.45:1，两层都过门槛且仍能读出「那里还有东西」。
+ */
+const DIM_NODE_NEIGHBOR = 0.85
+const DIM_NODE_OTHER = 0.35
+const DIM_EDGE_NEIGHBOR = 0.55
+const DIM_EDGE_OTHER = 0.18
+/** 非相关节点的标签：文字承载信息，不与图形同档 */
+const DIM_LABEL_OTHER = 0.45
+/** 非相关节点色的去饱和比例：保留 40% 本色 + 60% 中性灰。
+ *  只降 alpha 会让颜色随主题底漂移（深色主题上品牌蓝被混成灰蓝）。 */
+const DIM_DESATURATE_KEEP_PCT = 40
 const ISOLATED_NODE_OPACITY = 0.35
 /** 边染色的分组色权重：剩下的交给 --cn-border，压掉饱和色 */
 const EDGE_COLOR_GROUP_PCT = 45
@@ -358,14 +379,6 @@ function buildOption(
   colors: ThemeColors,
   metrics: ThemeMetrics,
   selectedId: number | null = null,
-  /** 连线中态（ADR 0187 E4）：不做邻接压暗。
-   *
-   * 压暗把非邻接节点降到 0.12 透明度——正常选中时这是「聚焦这个节点」的表达，
-   * 但连线态的下一步是「点另一个表作为目标」，而目标恰恰是非邻接的那些表。
-   * 压暗等于把候选目标从视野里抹掉，只剩「已经连过的那几张」可见，
-   * 用户会以为图上没有别的表可选。
-   */
-  suppressDim = false,
 ): EChartsCoreOption {
   const degree = buildDegrees(nodes, edges)
   // 颜色缓存在 colorized 上：节点与边的取色必须走同一份，否则边读不到缓存
@@ -378,10 +391,12 @@ function buildOption(
     node => !node.virtual && typeof node.x === 'number' && typeof node.y === 'number',
   )
 
-  /** 选中态常驻邻接聚焦：单击后整张图只留「这个节点 + 它的直接邻居」，其余压暗 */
+  /** 选中态三层权重（需求 0248）：选中 / 直接邻居 / 其余。
+   *
+   * 旧实现有一个「连线态一刀切不压暗」的参数 —— 因为旧 L3 的 0.12
+   * 等于看不见，而连线第二步的候选目标恰好就是非邻接表。现在 L3 提到 0.35
+   * （≥1.35:1，仍然看得见），特例失去存在理由，参数一并删除。 */
   const hasSelection = selectedId != null && nodes.some(node => node.id === selectedId)
-  /** 连线中态不压暗：候选目标是「还没连过的表」，压暗它们等于删掉可选范围 */
-  const dimOthers = hasSelection && !suppressDim
   const adjacent = new Set<number>()
   if (hasSelection) {
     adjacent.add(selectedId as number)
@@ -390,9 +405,16 @@ function buildOption(
       if (edge.target === selectedId) adjacent.add(edge.source)
     }
   }
-  const isDimmed = (id: number) => dimOthers && !adjacent.has(id)
+  /** L3：既非选中也不在邻接集里 */
+  const isOther = (id: number) => hasSelection && !adjacent.has(id)
+  /** L2：邻接但非选中本身 */
+  const isNeighbor = (id: number) => hasSelection && adjacent.has(id) && id !== selectedId
   const adjacentEdge = (edge: LinkGraphEdge) =>
     hasSelection && (edge.source === selectedId || edge.target === selectedId)
+  /** 非相关节点色的去饱和混合（C3）：去饱和靠 color-mix 交给浏览器算，
+   *  与主题变量同源，深色主题下不会把品牌色混成灰蓝。 */
+  const desaturate = (color: string) =>
+    `color-mix(in srgb, ${color} ${DIM_DESATURATE_KEEP_PCT}%, var(--cn-bg-canvas))`
 
   return {
     animationDuration: 300,
@@ -456,11 +478,15 @@ function buildOption(
             : isSelected && !node.virtual
               ? Math.min(MAX_NODE_SIZE, Math.round(nodeSize(node, nodeDegree) * SELECTED_NODE_SCALE))
               : nodeSize(node, nodeDegree)
-          const opacity = isDimmed(node.id)
-            ? DIMMED_NODE_OPACITY
-            : isIsolated
-              ? ISOLATED_NODE_OPACITY
-              : 0.95
+          const other = isOther(node.id)
+          const opacity = other
+            ? DIM_NODE_OTHER
+            : isNeighbor(node.id)
+              ? DIM_NODE_NEIGHBOR
+              : isIsolated
+                ? ISOLATED_NODE_OPACITY
+                : 0.95
+          const baseColor = node.groupColorCache ?? colors.primary
           return {
             id: String(node.id),
             name: node.name,
@@ -471,7 +497,8 @@ function buildOption(
             // 钉住的节点在力导向里不再移动，否则下一帧就被弹簧力推走
             fixed: node.x != null && node.y != null,
             itemStyle: {
-              color: node.groupColorCache ?? colors.primary,
+              // L3 同时去饱和（需求 0248 C3）：只降 alpha 会让颜色随主题底漂移
+              color: other ? desaturate(baseColor) : baseColor,
               borderColor: isSelected ? colors.primary : colors.container,
               borderWidth: 2,
               shadowBlur: isSelected ? 10 : 0,
@@ -486,13 +513,17 @@ function buildOption(
             selected: isSelected,
             label: {
               ...(isIsolated ? { show: false } : {}),
+              // 标签单独一档（需求 0248 C5）：文字承载信息，不与图形同档
+              ...(other ? { opacity: DIM_LABEL_OTHER } : {}),
             },
           }
         }),
         links: edges.map(edge => {
           const emphasized = adjacentEdge(edge)
-          const dimmed = dimOthers && !emphasized
           const virtualTarget = edge.target < 0
+          /** L3 边：两端都不涉及选中节点。
+           * 注意与 emphasized 互补：有选中时边只有「邻接」与「其余」两类 */
+          const otherEdge = hasSelection && !emphasized
           return {
             source: String(edge.source),
             target: String(edge.target),
@@ -500,10 +531,10 @@ function buildOption(
               color: edgeColor(nodeById.get(edge.source), colors),
               type: virtualTarget ? 'dashed' : 'solid',
               width: emphasized ? EDGE_EMPHASIS_WIDTH : EDGE_WIDTH,
-              opacity: dimmed
-                ? DIMMED_EDGE_OPACITY
+              opacity: otherEdge
+                ? DIM_EDGE_OTHER
                 : emphasized
-                  ? EDGE_EMPHASIS_OPACITY
+                  ? DIM_EDGE_NEIGHBOR
                   : virtualTarget
                     ? VIRTUAL_EDGE_OPACITY
                     : EDGE_OPACITY,
@@ -519,7 +550,13 @@ function buildOption(
           label: { show: true, fontWeight: 'bold' },
           lineStyle: { width: 2, opacity: 0.95 },
         },
-        blur: { itemStyle: { opacity: 0.15 }, label: { opacity: 0.15 } },
+        /* hover 高亮由 emphasis.focus 提供，blur 只负责「其余项退后」。
+         * 数值必须与手写的 L3 同档（需求 0248 C4）：两套阈值并存时，
+         * 选中态（手写 0.35）与悬停态（blur 0.15）会出现两套视觉。 */
+        blur: {
+          itemStyle: { opacity: DIM_NODE_OTHER },
+          label: { opacity: DIM_LABEL_OTHER },
+        },
       },
     ],
   } as EChartsCoreOption
@@ -585,7 +622,8 @@ export default function TableLinkGraphPage() {
   const [showLabels, setShowLabels] = useState(true)
   /** 连线中态：E4 两步点击（点源表 → 点目标表），不做拖拽连线（D5）。
    *
-   * 声明在 option 之前：option 要据此决定是否压暗非邻接节点（见 buildOption 的 suppressDim）。
+   * 不再影响压暗（需求 0248 C6）：L3 提到 0.35 后候选目标本身就可辨，
+   * 原先靠 `suppressDim` 一刀切绕过的理由已不成立。
    */
   const [connectFrom, setConnectFrom] = useState<LinkGraphNode | null>(null)
   /** Inspector 里的备注草稿：与节点上已保存的备注分开，保存后才写回（ADR 0187 P2） */
@@ -683,9 +721,8 @@ export default function TableLinkGraphPage() {
     [themeMode],
   )
   const option = useMemo(
-    // 连线中态传 suppressDim：否则刚点完「从此表连线」，图就只剩已连过的表可见
-    () => buildOption(visible.nodes, visible.edges, colors, metrics, selectedId, connectFrom != null),
-    [visible.nodes, visible.edges, colors, metrics, selectedId, connectFrom],
+    () => buildOption(visible.nodes, visible.edges, colors, metrics, selectedId),
+    [visible.nodes, visible.edges, colors, metrics, selectedId],
   )
 
   /** 图例按「当前图里出现的分组」生成（虚拟节点各自成组，见 `groupKey`） */
