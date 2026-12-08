@@ -59,6 +59,15 @@ class TestDocumentHelpers:
         entries = _iter_document_entries(tmp_path)
         assert [p.name for p in entries] == ["01-文档.md", "02-文件夹", "03-说明.markdown"]
 
+    def test_iter_document_entries_includes_visio(self, tmp_path: Path):
+        """ADR 0238：`.vsdx` / `.vsd` 属原件族种子，必须被扫描到（否则 seed 静默漏注入）."""
+        (tmp_path / "01-文档.md").write_text("# a", encoding="utf-8")
+        (tmp_path / "网络拓扑图.vsdx").write_bytes(b"PK\x03\x04")
+        (tmp_path / "旧版部署图.vsd").write_bytes(b"PK\x03\x04")
+
+        entries = _iter_document_entries(tmp_path)
+        assert [p.name for p in entries] == ["01-文档.md", "旧版部署图.vsd", "网络拓扑图.vsdx"]
+
     def test_parse_front_matter_bracket_and_bare_tags(self):
         meta, body = _parse_document_front_matter(
             "---\nstatus: draft\ntags: [数据说明, 字段字典]\nauthor: 数据组\nsummary: 摘要\n---\n# 标题\n正文\n"
@@ -347,6 +356,18 @@ def _flatten_documents(docs_root: Path) -> list[dict[str, Any]]:
                     }
                 )
                 continue
+            # 原件族（ADR 0238）：二进制种子没有元数据头与 Markdown 正文
+            if entry.suffix.lower() in (".vsdx", ".vsd"):
+                nodes.append(
+                    {
+                        "title": _document_title_from_name(entry.stem),
+                        "is_folder": False,
+                        "meta": {},
+                        "body": "",
+                        "asset": True,
+                    }
+                )
+                continue
             meta, body = _parse_document_front_matter(entry.read_text(encoding="utf-8"))
             nodes.append(
                 {
@@ -450,6 +471,10 @@ class TestRealDatasetDocuments:
                 assert node["title"].strip(), f"{ws_name} 存在空标题"
                 if node["is_folder"]:
                     assert node["children"], f"{ws_name}/{node['title']} 文件夹为空"
+                    continue
+                # 原件族（ADR 0238）：二进制种子没有 summary / author / Markdown 正文，
+                # 元数据头约定对它不适用
+                if node.get("asset"):
                     continue
                 meta = node["meta"]
                 assert meta.get("status", "published") in ("draft", "published", "archived")

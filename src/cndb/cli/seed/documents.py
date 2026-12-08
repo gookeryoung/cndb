@@ -52,12 +52,20 @@ def _document_entry_sort_key(path: Path) -> tuple[Any, ...]:
     return tuple((0, int(part)) if part.isdigit() else (1, part) for part in parts)
 
 
+#: 走 Markdown 写路径的种子扩展名
+_MARKDOWN_SUFFIXES = (".md", ".markdown")
+#: 原件族种子扩展名（ADR 0238）：原样落盘、正文只读。
+#: 目前只放 vsdx —— PDF / 图片 / Office 的种子体积远大于文本，不入库；
+#: 需要时按同一机制加扩展名即可（落库分支已通用）。
+_ASSET_SUFFIXES = (".vsdx", ".vsd")
+
+
 def _iter_document_entries(dir_path: Path) -> list[Path]:
     """按名称自然排序返回文档种子目录下的子目录与 Markdown 文件（隐藏项跳过）."""
     entries = [
         p
         for p in dir_path.iterdir()
-        if not p.name.startswith(".") and (p.is_dir() or p.suffix.lower() in (".md", ".markdown"))
+        if not p.name.startswith(".") and (p.is_dir() or p.suffix.lower() in (*_MARKDOWN_SUFFIXES, *_ASSET_SUFFIXES))
     ]
     return sorted(entries, key=_document_entry_sort_key)
 
@@ -241,6 +249,65 @@ def _document_find_existing(db: Any, workspace_id: int, parent_id: int | None, t
     return query.first()
 
 
+def _document_seed_asset(
+    db: Any,
+    user: Any,
+    workspace_id: int,
+    ws_name: str,
+    parent_id: int | None,
+    sort_order: int,
+    entry: Path,
+) -> tuple[int, int]:
+    """注入一份原件族种子（ADR 0238）：落盘 + 只读文档节点，返回 (文档数, 文件夹数).
+
+    与导入器同一条落库路径（``create_document`` + ``asset_file_key``），但**不**触发
+    PDF 转换钩子 —— seed 是离线准备数据，转换由用户首次打开时按需触发（ADR 0129）。
+
+    幂等：同名同父节点已存在则跳过。
+    """
+    from cndb.plugins.documents.models import CHANGE_TYPE_IMPORT
+    from cndb.plugins.documents.services import content as doc_content
+    from cndb.plugins.documents.services.importers.formats import ASSET_FORMATS
+    from cndb.plugins.files.services import write_workspace_file
+
+    suffix = entry.suffix.lower()
+    fmt = ASSET_FORMATS.get(suffix)
+    if fmt is None:  # 理论上不可达：调用方已按 _ASSET_SUFFIXES 过滤
+        print(f"[seed-文档] 未注册的原件扩展名 {suffix}，跳过: {entry.name}")
+        return 0, 0
+
+    title = _document_title_from_name(entry.stem)
+    if _document_find_existing(db, workspace_id, parent_id, title) is not None:
+        print(f"[seed-文档] 跳过已存在文档: {ws_name}/{title}")
+        return 0, 0
+
+    data = entry.read_bytes()
+    try:
+        key, _content_hash = write_workspace_file(workspace_id, data, suffix)
+        doc_content.create_document(
+            db,
+            workspace_id,
+            user,
+            title=title,
+            content="",
+            parent_id=parent_id,
+            status="published",
+            sort_order=sort_order,
+            change_type=CHANGE_TYPE_IMPORT,
+            content_type=fmt.content_type,
+            asset_file_key=key,
+            asset_mime=fmt.mime,
+            content_size=len(data),
+        )
+    except Exception as exc:  # 单文档失败不阻断其它
+        db.rollback()
+        print(f"[seed-文档] 原件创建失败: {ws_name}/{title}: {exc}")
+        return 0, 0
+
+    print(f"[seed-文档] 原件: {ws_name}/{title}（{fmt.label}，{len(data)} 字节）")
+    return 1, 0
+
+
 def _document_create_nodes(
     db: Any,
     user: Any,
@@ -300,6 +367,15 @@ def _document_create_nodes(
             )
             doc_count += sub_docs
             folder_count += sub_folders
+            continue
+
+        # 原件族（ADR 0238）：原样落盘 + 建只读文档节点，不走 Markdown 写路径。
+        if entry.suffix.lower() in _ASSET_SUFFIXES:
+            asset_docs, asset_folders = _document_seed_asset(
+                db, user, workspace_id, ws_name, parent_id, sort_order, entry
+            )
+            doc_count += asset_docs
+            folder_count += asset_folders
             continue
 
         meta, body = _parse_document_front_matter(entry.read_text(encoding="utf-8"))
