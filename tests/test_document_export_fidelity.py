@@ -51,6 +51,24 @@ class TestInlineParsing:
         spans = mb.parse_inline("[[页面标题]] ![示意图](file:abc.png)")
         assert mb.plain_text(spans) == "页面标题 示意图"
 
+    def test_inline_mark_highlight(self) -> None:
+        """`==x==` 高亮（需求 0247 C4）：解析出 mark 片段，纯文本里不带定界符."""
+        spans = mb.parse_inline("前 ==重点== 后")
+        assert [span.kind for span in spans] == [mb.INLINE_TEXT, mb.INLINE_MARK, mb.INLINE_TEXT]
+        mark = next(span for span in spans if span.kind == mb.INLINE_MARK)
+        assert mark.text == "重点"
+        assert mb.plain_text(spans) == "前 重点 后"
+
+    def test_inline_mark_boundaries(self) -> None:
+        """边界口径与前端 markSyntax 一致：`===` / 空白内容 / 未闭合 / 行内代码都不算高亮."""
+        assert mb.INLINE_MARK not in [s.kind for s in mb.parse_inline("a===b")]
+        assert mb.INLINE_MARK not in [s.kind for s in mb.parse_inline("== 空格 ==")]
+        assert mb.INLINE_MARK not in [s.kind for s in mb.parse_inline("==== ")]
+        assert mb.INLINE_MARK not in [s.kind for s in mb.parse_inline("==未闭合")]
+        assert mb.INLINE_MARK not in [s.kind for s in mb.parse_inline("`==码==`")]
+        # 紧跟正文时定界符成立（中文里最常见的写法）
+        assert mb.INLINE_MARK in [s.kind for s in mb.parse_inline("正文==重点==续写")]
+
     def test_plain_text_counts_break_as_space(self) -> None:
         spans = mb.parse_inline("前<br>后")
         assert mb.plain_text(spans) == "前 后"
@@ -368,6 +386,31 @@ class TestPdfFidelity:
         assert "<strike>删</strike>" in rml
         assert "<br/>" in rml
         assert "https://e.com/?a=1&amp;b=2" in rml
+
+    def test_pdf_span_highlight_uses_backcolor(self) -> None:
+        """高亮走 RML backColor（需求 0247 D5）."""
+        spans = mb.parse_inline("前 ==重点== 后")
+        rml = pdf_export._pdf_spans_rml(spans, "Helvetica")
+        assert f'<span backColor="{pdf_export._MARK_BG}">重点</span>' in rml
+
+    def test_docx_run_highlight(self) -> None:
+        """高亮走 Word 原生高亮而非底纹（需求 0247 D5）：灰度打印仍可区分."""
+        import io as _io
+
+        from docx import Document
+        from docx.enum.text import WD_COLOR_INDEX
+
+        out = docx_export._render_docx("前 ==重点== 后", title="t")
+        doc = Document(_io.BytesIO(out))
+        highlighted = [
+            run.text
+            for para in doc.paragraphs
+            for run in para.runs
+            if run.font.highlight_color == WD_COLOR_INDEX.YELLOW
+        ]
+        assert "重点" in highlighted
+        # 定界符不能出现在导出文字里
+        assert all("==" not in text for text in highlighted)
 
     def test_pdf_broken_chart_block_degrades_to_text(self) -> None:
         out = pdf_export._render_pdf("```chart\n{not json}\n```", title="坏图")

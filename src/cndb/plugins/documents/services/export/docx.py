@@ -25,6 +25,7 @@ from cndb.plugins.documents.services.export.markdown_blocks import (
     INLINE_CODE,
     INLINE_ITALIC,
     INLINE_LINK,
+    INLINE_MARK,
     INLINE_STRIKE,
     Block,
     CodeBlock,
@@ -216,6 +217,11 @@ def _add_inline_runs(
             run.italic = True
         if span.kind == INLINE_STRIKE:
             run.font.strike = True
+        if span.kind == INLINE_MARK:
+            # 高亮（需求 0247）：用 Word 原生高亮而非底纹 —— 主题切换 / 灰度打印都会保留
+            from docx.enum.text import WD_COLOR_INDEX
+
+            run.font.highlight_color = WD_COLOR_INDEX.YELLOW
         if span.kind == INLINE_LINK:
             run.underline = True
             if color is None:

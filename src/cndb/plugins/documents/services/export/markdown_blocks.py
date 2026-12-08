@@ -23,6 +23,7 @@ INLINE_BOLD = "bold"
 INLINE_ITALIC = "italic"
 INLINE_CODE = "code"
 INLINE_STRIKE = "strike"
+INLINE_MARK = "mark"
 INLINE_LINK = "link"
 INLINE_BREAK = "break"
 
@@ -128,6 +129,7 @@ _INLINE_RE = re.compile(
     r"|(?P<image>!\[(?P<image_alt>[^\]]*)\]\((?P<image_src>[^)\s]+)\))"
     r"|(?P<link>\[(?P<link_text>[^\]]+)\]\((?P<link_href>[^)\s]+)\))"
     r"|(?P<wikilink>\[\[(?P<wiki_text>[^\]]+)\]\])"
+    r"|(?P<mark>(?<!=)==(?=\S)(?P<mark_text>.+?)(?<=\S)==(?!=))"
     r"|(?P<bold>\*\*(?P<bold_text>.+?)\*\*)"
     r"|(?P<strike>~~(?P<strike_text>.+?)~~)"
     r"|(?P<italic>(?<!\*)\*(?!\*)(?P<star_text>[^*\n]+)\*(?!\*)|(?<!_)_(?!_)(?P<underscore_text>[^_\n]+)_(?!_))"
@@ -152,6 +154,8 @@ def _plain_inline(text: str) -> str:
             out.append(_plain_inline(match.group("link_text")))
         elif match.group("wikilink"):
             out.append(match.group("wiki_text"))
+        elif match.group("mark"):
+            out.append(_plain_inline(match.group("mark_text")))
         elif match.group("bold"):
             out.append(_plain_inline(match.group("bold_text")))
         elif match.group("strike"):
@@ -185,6 +189,9 @@ def parse_inline(text: str) -> tuple[InlineSpan, ...]:
             spans.append(InlineSpan(INLINE_LINK, label, match.group("link_href")))
         elif match.group("wikilink"):
             spans.append(InlineSpan(INLINE_TEXT, match.group("wiki_text")))
+        elif match.group("mark"):
+            # 高亮：`==x==`（需求 0247）；与前端 markSyntax.parseMarks 同口径
+            spans.append(InlineSpan(INLINE_MARK, _plain_inline(match.group("mark_text"))))
         elif match.group("bold"):
             spans.append(InlineSpan(INLINE_BOLD, _plain_inline(match.group("bold_text"))))
         elif match.group("strike"):

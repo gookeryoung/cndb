@@ -26,6 +26,7 @@ from cndb.plugins.documents.services.export.markdown_blocks import (
     INLINE_CODE,
     INLINE_ITALIC,
     INLINE_LINK,
+    INLINE_MARK,
     INLINE_STRIKE,
     Block,
     CodeBlock,
@@ -100,6 +101,10 @@ def _make_pdf_image(resolved: tuple[bytes, str] | None, max_width: float = _PDF_
         return None
 
 
+#: 高亮底色（与前端 `--cn-md-mark-bg` 浅色口径一致，需求 0247 D3/D5）
+_MARK_BG = "#FFF3B8"
+
+
 def _pdf_escape(text: str) -> str:
     """转义 reportlab RML 特殊字符."""
     return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
@@ -118,6 +123,9 @@ def _pdf_spans_rml(spans: tuple[InlineSpan, ...] | list[InlineSpan], cjk_font: s
             parts.append(f"<font name='{cjk_font}'><i>{text}</i></font>")
         elif span.kind == INLINE_STRIKE:
             parts.append(f"<strike>{text}</strike>")
+        elif span.kind == INLINE_MARK:
+            # 高亮（需求 0247）：backColor 与预览的浅色 `--cn-md-mark-bg` 对齐
+            parts.append(f'<span backColor="{_MARK_BG}">{text}</span>')
         elif span.kind == INLINE_LINK:
             href = _pdf_escape(span.href).replace('"', "&quot;")
             parts.append(f'<link href="{href}" color="#1a6fb5">{text}</link>')
