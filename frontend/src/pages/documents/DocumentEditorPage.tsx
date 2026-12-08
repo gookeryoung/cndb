@@ -155,7 +155,7 @@ import InsertTableModal from './InsertTableModal'
 import LinksDrawer from './LinksDrawer'
 import OutlineDrawer from './OutlineDrawer'
 import MindmapPanel from '@/components/Document/MindmapPanel'
-import { canEditMindmap } from '@/components/Document/mindmapTree'
+import { docPanelsFor } from './docPanels'
 import OutlinePanel from './OutlinePanel'
 import {
   clampOutlineWidth,
@@ -1406,8 +1406,26 @@ export default function DocumentEditorPage() {
     return () => window.removeEventListener('keydown', handler)
   }, [handleSave])
 
-  // 大纲：从当前内容实时解析（不依赖保存后的 toc_json），点击定位预览区锚点
-  const outline = useMemo(() => parseOutline(content), [content])
+  /**
+   * 右侧面板可用性**单一入口**（需求 0255 C5）：三个入口 + 两个面板统一读它，
+   * 页面里不再散写 `!isAssetDoc && !isSceneDoc && !isBpmnDoc`。
+   * 判定只经 `docKindOf`（C1），体裁判定不在页面里重写。
+   */
+  const panels = useMemo(
+    () =>
+      docPanelsFor(docQuery.data?.content_type, content, {
+        isDesktop,
+        isFolder: docQuery.data?.is_folder,
+      }),
+    [docQuery.data?.content_type, docQuery.data?.is_folder, content, isDesktop],
+  )
+
+  // 大纲：从当前内容实时解析（不依赖保存后的 toc_json），点击定位预览区锚点。
+  // 需求 0255 C5：非 text 体裁不解析（省掉对整份 XML / JSON 的无效扫行），判定经 docPanels
+  const outline = useMemo(
+    () => (panels.outline ? parseOutline(content) : []),
+    [content, panels.outline],
+  )
 
   /**
    * 思维导图面板门控（ADR 0243 C1 / C8）。
@@ -1415,7 +1433,7 @@ export default function DocumentEditorPage() {
    * 只认「能解析」的 mindmap 围栏 —— 结构非法时不提供编辑入口（面板里也没有可操作项），
    * 与解析侧 I3「失败不回写」是同一条口径的两个面。
    */
-  const mindmapEditable = useMemo(() => canEditMindmap(content), [content])
+  const mindmapEditable = panels.mindmap
 
   const scrollToAnchor = useCallback((anchor: string) => {
     // 锚点位于预览区：先切到查看模式，等渲染后再滚动定位
@@ -1496,8 +1514,8 @@ export default function DocumentEditorPage() {
   })
   // 并排查看只在桌面编辑态生效：窄屏沿用「编辑 / 预览」页签，查看态仍是纯预览
   // 场景（白板）无 Markdown 编辑态，因此不提供并排查看（ADR 0203 P2a）
-  const splitActive =
-    splitOpen && viewMode === 'edit' && !isAssetDoc && !isSceneDoc && !isBpmnDoc && isDesktop
+  // 需求 0255 C5：并排查看可用性读同一门控结果（不再散写 !isAssetDoc && !isSceneDoc && !isBpmnDoc）
+  const splitActive = splitOpen && viewMode === 'edit' && panels.split
   // 两栏作为一组同步滚动（挂在条件渲染之前，避免 hooks 顺序随视图模式变化）
   useSplitScrollSync(splitLeftRef, splitRightRef, splitActive && splitSyncOpen)
 
@@ -1886,7 +1904,7 @@ export default function DocumentEditorPage() {
         {isMobile ? (
           <Space size={8}>
             {assetFmtTag}
-            {!isAssetDoc && (
+            {panels.outline && (
             <Button icon={<MenuOutlined />} data-testid="doc-outline-toggle" onClick={() => setOutlineDrawerOpen(true)}>
               大纲{outline.length > 0 ? ` (${outline.length})` : ''}
             </Button>
@@ -2174,7 +2192,7 @@ export default function DocumentEditorPage() {
             onClick={enterFocusMode}
           />
           {/* 组 1 收尾：大纲视图开关，展开 / 收起用不同图标，不做高亮以与普通入口保持一致 */}
-          {!isAssetDoc && (
+          {panels.outline && (
             <IconBtn
               icon={outlinePrefs.open ? <MenuFoldOutlined /> : <MenuUnfoldOutlined />}
               label={`大纲${outline.length > 0 ? ` (${outline.length})` : ''}`}
@@ -2185,7 +2203,7 @@ export default function DocumentEditorPage() {
           )}
           {/* 思维导图面板开关（ADR 0243 C8）：只在正文含可解析 mindmap 围栏时出现，
               与大纲并列，避免给无关文档加上无用按钮 */}
-          {!isAssetDoc && mindmapEditable && (
+          {panels.mindmap && (
             <IconBtn
               icon={<ApartmentOutlined />}
               label="思维导图"
@@ -2444,7 +2462,7 @@ export default function DocumentEditorPage() {
           </>
         )}
         </div>
-        {!isAssetDoc && !focusMode && isDesktop && outlinePrefs.open && (
+        {panels.outline && !focusMode && isDesktop && outlinePrefs.open && (
           <OutlinePanel
             width={outlinePrefs.width}
             outline={outline}
@@ -2454,7 +2472,7 @@ export default function DocumentEditorPage() {
         )}
         {/* 思维导图结构化编辑（ADR 0243）：仅「正文含可解析 mindmap 围栏」时出现，
             与大纲并列各占一栏；面板改的是正文文本（正文仍是唯一真相） */}
-        {!isAssetDoc && !focusMode && isDesktop && mindmapEditable && mindmapOpen && (
+        {panels.mindmap && !focusMode && isDesktop && mindmapOpen && (
           <MindmapPanel
             content={content}
             onChange={setContent}
