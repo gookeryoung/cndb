@@ -244,6 +244,15 @@ export default function DocumentEditorPage() {
   const outlinePrefsRef = useRef(outlinePrefs)
   /** 顶层查看/编辑模式：已发布文档默认查看；有个人草稿或未发布文档默认编辑 */
   const [viewMode, setViewMode] = useState<'view' | 'edit'>('view')
+  /**
+   * `handleModeChange` 的 ref 转发（需求 0244）。
+   *
+   * 发布成功后要切到查看模式，而「切走即存草稿」的既有逻辑全在 `handleModeChange` 里
+   * （含白板 / 流程图先向引擎取正文、保存失败留在编辑态）。`publishMut` 声明在它之前，
+   * 直接引用会撞 TDZ 并把 publishMut 拖进 handleModeChange 的依赖链；
+   * 用 ref 在渲染期回填，调用时永远是最新实现。
+   */
+  const handleModeChangeRef = useRef<(next: 'view' | 'edit') => Promise<void>>(async () => {})
   /** 专注模式：隐藏应用外壳 / 文档操作栏，可进入浏览器全屏；查看态用于演讲 */
   const [focusMode, setFocusMode] = useState(false)
   const pageRef = useRef<HTMLDivElement | null>(null)
@@ -562,6 +571,10 @@ export default function DocumentEditorPage() {
       message.success('已发布：工作区成员现在可以看到这份文档')
       void qc.invalidateQueries({ queryKey: ['documents', workspaceId, id] })
       void qc.invalidateQueries({ queryKey: ['documents', workspaceId] })
+      // 需求 0244：发布后自动回到查看模式。
+      // 走 handleModeChange 而不是直接 setViewMode('view')——它已包含「切走即存草稿」：
+      // 编辑中的未保存改动会先落成个人草稿，保存失败则留在编辑态，语义与手动点「查看」一致。
+      void handleModeChangeRef.current('view')
     },
     onError: (err: unknown) => {
       message.error(err instanceof Error ? err.message : '状态更新失败')
@@ -967,6 +980,9 @@ export default function DocumentEditorPage() {
     },
     [viewMode, hasChanges, hasUnsaved, draftMut, content, engineHasEdits, engineContentForSave],
   )
+
+  // 渲染期回填（不是 effect）：publishMut 的回调可能在首次 effect 之前就触发
+  handleModeChangeRef.current = handleModeChange
 
   useEffect(() => {
     saveSplitOpen(splitOpen)

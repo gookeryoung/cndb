@@ -62,6 +62,30 @@ describe('草稿发布控件', () => {
     )
   })
 
+  it('发布成功后自动切回查看模式（需求 0244）', async () => {
+    server.use(
+      http.patch('/api/v1/workspaces/:wid/documents/:docId', async () =>
+        HttpResponse.json({ ...mockDocuments[0], status: 'published' })),
+    )
+    vi.spyOn(message, 'success').mockImplementation((() => {}) as never)
+
+    renderEditor()
+    // 先进入编辑态（标题栏出现「编辑」高亮）
+    const modeSwitch = await screen.findByTestId('doc-mode-switch')
+    fireEvent.click(within(modeSwitch).getByRole('button', { name: /编\s*辑/ }))
+    await waitFor(() =>
+      expect(within(modeSwitch).getByRole('button', { name: /编\s*辑/ })).toHaveClass('ant-btn-primary'),
+    )
+
+    fireEvent.click(screen.getByTestId('doc-publish-toggle'))
+
+    // 发布成功 → 自动回到查看：查看按钮高亮、编辑按钮不再高亮
+    await waitFor(() =>
+      expect(within(modeSwitch).getByRole('button', { name: /查\s*看/ })).toHaveClass('ant-btn-primary'),
+    )
+    expect(within(modeSwitch).getByRole('button', { name: /编\s*辑/ })).not.toHaveClass('ant-btn-primary')
+  })
+
   it('有已保存未提交的草稿时禁止直接发布', async () => {
     server.use(
       http.get('/api/v1/workspaces/:wid/documents/:docId/content', () =>
