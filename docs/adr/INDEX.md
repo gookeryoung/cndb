@@ -122,3 +122,4 @@
 | [0246](0246-theme-surface-layering.md) | 主题表面分层与控件边界可见性（表面 / 交互 / 激活三级量化） | Implemented | 0246-theme-surface-layering.md | frontend/src/index.css, frontend/src/theme/theme.ts |
 | [0247](0247-mark-highlight-syntax.md) | Markdown 高亮标记（`==高亮==`）三端一致 | Implemented | 0247-mark-highlight-syntax.md | frontend/src/components/Document/MarkdownPreview.tsx, frontend/src/components/Document/MarkdownLiveEditor.tsx |
 | [0249](0249-docx-pdf-preview-fidelity.md) | DOCX 原件预览保真度（本地报告级 PDF + 分层解析，零镜像增量） | Accepted | 0249-docx-preview-fidelity.md | src/cndb/plugins/documents/services/preview/office.py, src/cndb/plugins/documents/services/preview/pptx_pdf.py |
+| [0251](0251-bpmn-label-font-size.md) | 流程图（BPMN）标签字号可调（文档级 + 元素级，`cn:` 扩展属性承载） | Proposed | 0251-bpmn-label-font-size.md | frontend/src/pages/documents/bpmn/BpmnEditor.tsx, frontend/src/pages/documents/bpmn/BpmnViewer.tsx |
