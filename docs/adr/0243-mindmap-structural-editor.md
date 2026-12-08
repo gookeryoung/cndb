@@ -151,9 +151,9 @@ export type MindmapEdit =
 
 | 期 | 状态 | 代码落点 | 测试 | 提交 |
 |---|---|---|---|---|
-| P0 | 已落地 | `frontend/src/components/Document/mindmapTree.ts` | `frontend/src/components/Document/mindmapTree.test.ts` | `pending` |
-| P1 | 已落地 | `frontend/src/components/Document/MindmapPanel.tsx`、`frontend/src/components/Document/MindmapPanel.css`、`frontend/src/pages/documents/DocumentEditorPage.tsx` | `frontend/src/components/Document/MindmapPanel.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.mindmap.test.tsx` | `pending` |
-| P2 | 已落地 | `frontend/src/pages/documents/DocumentEditorPage.tsx`、`frontend/src/pages/help/content/tutorials/documents.tsx` | `frontend/tests/e2e/critical/document-mindmap-editor.spec.ts` | `pending` |
+| P0 | 已落地 | `frontend/src/components/Document/mindmapTree.ts` | `frontend/src/components/Document/mindmapTree.test.ts` | `5b97c9c5` |
+| P1 | 已落地 | `frontend/src/components/Document/MindmapPanel.tsx`、`frontend/src/components/Document/MindmapPanel.css`、`frontend/src/pages/documents/DocumentEditorPage.tsx` | `frontend/src/components/Document/MindmapPanel.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.mindmap.test.tsx` | `5b97c9c5` |
+| P2 | 已落地 | `frontend/src/pages/documents/DocumentEditorPage.tsx`、`frontend/src/pages/help/content/tutorials/documents.tsx` | `frontend/tests/e2e/critical/document-mindmap-editor.spec.ts` | `5b97c9c5` |
 
 ## 决策记录（唯一决策台账）
 

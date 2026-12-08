@@ -1,6 +1,6 @@
 # ADR 0246: 主题表面分层与控件边界可见性（表面 / 交互 / 激活三级量化）
 
-Status: Accepted（2026-12-08 人工确认；P0–P3 已落地）
+Status: Implemented（2026-12-08 人工确认；P0–P3 已于 `237af538` 落地）
 Date: 2026-12-08
 Related: `frontend/src/index.css`、`frontend/src/theme/theme.ts`、`frontend/src/theme/tokens.ts`、`frontend/src/theme/presets/light.ts`、`frontend/src/theme/presets/dark.ts`、`frontend/src/theme/theme.test.ts`、`frontend/src/theme/tokens.test.ts`、`frontend/src/theme/themeMix.ts`、`frontend/src/layouts/MainLayout.tsx`、`docs/DESIGN_SYSTEM.md`、`docs/CONSTRAINTS.md`
 需求卡片: `docs/requirements/0246-theme-surface-layering.md`（需求原文与约束编号的唯一副本）
@@ -217,10 +217,10 @@ export function themeCssVars(mode: ThemeMode): Record<string, string> {
 
 | 期 | 状态 | 代码落点 | 测试 | 提交 |
 |---|---|---|---|---|
-| P0 | 已落地 | `frontend/src/index.css`、`frontend/src/theme/tokens.ts` | `frontend/src/layouts/siderTriggerBoundary.test.ts`、`frontend/src/theme/tokens.test.ts` | 待提交 |
-| P1 | 已落地 | `frontend/src/theme/theme.ts` | `frontend/src/theme/theme.test.ts` | 待提交 |
-| P2 | 已落地 | `frontend/src/index.css`、`frontend/src/components/Document/MindmapPanel.css`、`frontend/src/pages/documents/scene/SceneEditorView.css`、`frontend/src/pages/tables/TableLinkGraphPage.css`、`frontend/src/theme/tokens.test.ts` | `frontend/src/theme/theme.test.ts`、`frontend/src/theme/tokens.test.ts` | 待提交 |
-| P3 | 已落地 | `docs/CONSTRAINTS.md`、`docs/DESIGN_SYSTEM.md` | `frontend/src/theme/theme.test.ts` | 待提交 |
+| P0 | 已落地 | `frontend/src/index.css`、`frontend/src/theme/tokens.ts` | `frontend/src/layouts/siderTriggerBoundary.test.ts`、`frontend/src/theme/tokens.test.ts` | `237af538` |
+| P1 | 已落地 | `frontend/src/theme/theme.ts` | `frontend/src/theme/theme.test.ts` | `237af538` |
+| P2 | 已落地 | `frontend/src/index.css`、`frontend/src/components/Document/MindmapPanel.css`、`frontend/src/pages/documents/scene/SceneEditorView.css`、`frontend/src/pages/tables/TableLinkGraphPage.css`、`frontend/src/theme/tokens.test.ts` | `frontend/src/theme/theme.test.ts`、`frontend/src/theme/tokens.test.ts` | `237af538` |
+| P3 | 已落地 | `docs/CONSTRAINTS.md`、`docs/DESIGN_SYSTEM.md` | `frontend/src/theme/theme.test.ts` | `237af538` |
 
 > 状态只取「未开始 / 进行中 / 已落地」。标「已落地」的期必须有代码落点与测试文件；全期落地后由人确认 `Status` 是否改 `Accepted` / `Implemented`。`make adr-check` 会校验本表与代码、测试、CHANGELOG 的对应关系。
 
