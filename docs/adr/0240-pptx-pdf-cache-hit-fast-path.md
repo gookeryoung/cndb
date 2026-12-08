@@ -209,17 +209,17 @@ def cached_pdf_info(workspace_id: int, asset_file_key: str, *, db: Session | Non
 
 | 期 | 状态 | 代码落点 | 测试 | 提交 |
 |---|---|---|---|---|
-| P0 | 已落地 | `src/cndb/plugins/documents/services/preview/pdf_cache_meta.py`、`src/cndb/plugins/documents/services/preview/pptx_pdf.py`、`src/cndb/plugins/documents/routers/documents.py` | `tests/test_pptx_pdf_preview.py`、`tests/test_pptx_pdf_preview_api.py` | 未提交 |
-| P1 | 已落地 | `frontend/src/pages/documents/pptxPdf.ts`、`frontend/src/api/documents.ts`、`frontend/src/pages/documents/DocumentAssetView.tsx` | `frontend/src/pages/documents/DocumentAssetView.test.tsx`、`frontend/src/pages/documents/pptxPdf.test.ts` | 未提交 |
-| P2 | 已落地 | `frontend/src/pages/documents/PdfSlideshow.tsx`、`frontend/src/pages/documents/VisioSlideshow.tsx`、`frontend/src/pages/documents/DocumentAssetView.tsx`、`frontend/src/pages/documents/pptxPrefetch.ts` | `frontend/src/pages/documents/PdfSlideshow.test.tsx`、`frontend/src/pages/documents/PptxSlideshow.test.tsx`、`frontend/tests/e2e/critical/pptx-async-pdf.spec.ts` | 未提交 |
+| P0 | 已落地 | `src/cndb/plugins/documents/services/preview/pdf_cache_meta.py`、`src/cndb/plugins/documents/services/preview/pptx_pdf.py`、`src/cndb/plugins/documents/routers/documents.py` | `tests/test_pptx_pdf_preview.py`、`tests/test_pptx_pdf_preview_api.py` | 3fb4b54a |
+| P1 | 已落地 | `frontend/src/pages/documents/pptxPdf.ts`、`frontend/src/api/documents.ts`、`frontend/src/pages/documents/DocumentAssetView.tsx` | `frontend/src/pages/documents/DocumentAssetView.test.tsx`、`frontend/src/pages/documents/pptxPdf.test.ts` | 3fb4b54a |
+| P2 | 已落地 | `frontend/src/pages/documents/PdfSlideshow.tsx`、`frontend/src/pages/documents/VisioSlideshow.tsx`、`frontend/src/pages/documents/DocumentAssetView.tsx`、`frontend/src/pages/documents/pptxPrefetch.ts` | `frontend/src/pages/documents/PdfSlideshow.test.tsx`、`frontend/src/pages/documents/PptxSlideshow.test.tsx`、`frontend/tests/e2e/critical/pptx-async-pdf.spec.ts` | 3fb4b54a |
 
 > 状态只取「未开始 / 进行中 / 已落地」。标「已落地」的期必须有代码落点与测试文件；全期落地后由人确认 `Status` 是否改 `Accepted` / `Implemented`。`make adr-check` 会校验本表与代码、测试、CHANGELOG 的对应关系。
 
 ## 交接（会话结束更新）
 
-- 当前阶段：P0 / P1 / P2 全部落地（未提交，等人工确认后按 H4 提交）
+- 当前阶段：P0 / P1 / P2 全部落地并提交 `3fb4b54a`（ADR 0240）
 - 已完成：需求卡片 0240、本 ADR；P0 旁车 `pdf_cache_meta.py`（`<key>.pdf.meta.json`，页数 / 字节 / 生成时间 / 版本互校验）+ `pptx_pdf.cached_pdf_info` 唯一命中入口 + 旁车随转换落盘 + 失效 / TTL / 孤儿 / 容量淘汰同步删旁车 + 补扫覆盖 VSDX + `GET /asset/pdf/status` 轻量状态 + `GET /asset/pdf` 带 `X-Pdf-Cache: hit` 且页数取旁车；P1 阅读器先查状态命中即直用（不拉原件、不挂载 `PptxPreview`）+ 未命中路径零改动；P2 `PdfSlideshow`（PDF 放映适配层）+ `VisioSlideshow` 收敛为薄包装 + PPTX 放映优先走 PDF + 悬停预取状态 + e2e 两条命中用例
-- 下一步：① 人工确认 I1（命中即直用）/ I5（转换不重复）是否登记为 H 条目（H27）；② 按 H4 提交（`feat(documents): ...`）并让 CI 跑全量；③ 部署环境实测命中前后首屏与放映耗时，回填本表与 CHANGELOG
+- 下一步：① 人工确认 I1（命中即直用）/ I5（转换不重复）是否登记为 H 条目（H27）；② 推送后由 CI 跑全量（e2e 归 CI）；③ 部署环境实测命中前后首屏与放映耗时，回填本表与 CHANGELOG
 - 已知坑：需求方仅生产 docker compose 环境（有 `pdf-worker`），桌面端不新增能力；缓存根整体沿用 `CACHE_DIR`，不拆第二个根；`PptxSlideshow.test.tsx` 10 例与 `DocumentAssetView.test.tsx` 既有用例是 P1/P2 的验收线，任何改动都必须让它们保持全绿
 - 已知坑（本轮）：`make go` 因工作区里并存的另一条改动线（团队迁入工作区，改了 `frontend/src/index.css` 等共享文件）无法收窄，exit 3；已用等价定向集替代（后端 `tests/test_pptx_pdf_preview*.py` / `tests/test_backup.py` / `tests/test_app_lifespan.py`，前端 `vitest run src/pages/documents/ src/api/`）。e2e 需 webServer，本地未跑，归 CI
 - 最近一次全绿：`make preflight` @ 997bd378（2026-12-09）；后端 `pytest -k "pptx or pdf or preview"` + 前端 `vitest run src/pages/documents/ src/api/`（67 files / 863 tests）@ 2026-12-09
