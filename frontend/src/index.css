@@ -9488,18 +9488,20 @@ body.cn-doc-focus-view .cn-doc-stats {
 /* ─────────────── GitHub 线型统一（全主题） ───────────────
  * 目标：按钮 / 输入 / 选择 / 搜索框 / 表格 / 卡片统一为 1px 中性描边，
  * 不使用粗描边、渐变或投影表达层级；聚焦只保留一条品牌色细线 + 1px ring。
- * 颜色全部走 --cn-border-soft / --cn-brand-color，10 套主题自动适配。 */
+ * 颜色分两档（ADR 0236 D1 / H25）：按钮 / 输入 / 选择等**控件**取
+ * `--cn-border-control`（边界要清），卡片 / 表格 / 分割线等**结构**取
+ * `--cn-border`（分界要弱）。全部走变量，10 套主题自动适配。 */
 .ant-btn {
   border-radius: var(--cn-radius-base);
   box-shadow: none;
 }
 
 .ant-btn-default:not(:disabled) {
-  border-color: var(--cn-border);
+  border-color: var(--cn-border-control);
 }
 
 .ant-btn-default:not(:disabled):hover {
-  border-color: var(--cn-border);
+  border-color: var(--cn-border-control);
   background: var(--cn-bg-subtle);
 }
 
@@ -9513,13 +9515,16 @@ body.cn-doc-focus-view .cn-doc-stats {
   box-shadow: none;
 }
 
-/* 输入 / 选择 / 日期 / 数字：1px 中性线，聚焦品牌色 1px ring（不叠厚光晕） */
+/* 输入 / 选择 / 日期 / 数字：1px 中性线，聚焦品牌色 1px ring（不叠厚光晕）。
+ * 线色取**控件档** `--cn-border-control`（ADR 0236 D1 / H25）：这类元素需要「边界清楚」，
+ * 与卡片 / 分割线用的结构档 `--cn-border` 分两档。此前统一写 `--cn-border`，
+ * 两档拆开后被这条 `!important` 覆盖全废，输入框看起来和卡片边框一样浅。 */
 .ant-input,
 .ant-input-affix-wrapper,
 .ant-input-number,
 .ant-picker,
 .ant-select:not(.ant-select-borderless) .ant-select-selector {
-  border-color: var(--cn-border) !important;
+  border-color: var(--cn-border-control) !important;
   box-shadow: none !important;
 }
 
@@ -9528,7 +9533,7 @@ body.cn-doc-focus-view .cn-doc-stats {
 .ant-input-number:hover,
 .ant-picker:hover,
 .ant-select:not(.ant-select-borderless):hover .ant-select-selector {
-  border-color: var(--cn-border) !important;
+  border-color: var(--cn-border-control) !important;
 }
 
 .ant-input:focus,
