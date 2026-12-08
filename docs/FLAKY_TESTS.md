@@ -39,7 +39,6 @@
 | 测试 / 范围 | 首次出现 | 现象 | 当前假设 / 根因 | 状态 | 截止 |
 |---|---|---|---|---|---|
 | `Frontend Test shard 2/4`（原 2/3；用例名待 default reporter 捕获） | run 1113 / `1782c604` | 同分片 5 分钟后退出 1；同 commit 后续 run 1114 与本地 101 文件 / 1210 例全绿 | 尚未拿到用例名：旧 CI 仅 `blob` reporter，日志不含失败用例；下一次失败可直接看 JUnit / default 输出 | 观测中 | 2026-12-10 |
-| `ContentTemplatePanel.test.tsx` 自动选中竞态 | 需求 0184 记录 | 并发 worker 下偶发找不到 `content-template-duplicate` / `content-template-export-template` | 两个查询（自定义列表 + 内置库）就绪前测试就操作右栏；已加 `data-ready` 与统一等待，待压力跑确认 | 修复验证中 | 2026-12-10 |
 | 导入后台任务三例（`test_data_robustness.py::TestXlsxStructuralGuard::test_task_structural_bad_xlsx_fails_with_message`、`test_import_column_mapping.py::TestColumnMappingImport::test_confirm_with_mapping_writes_target_fields`、`test_import_cleaning_chain.py::TestExecuteImportTaskPassesCleaningActions::test_passes_none_when_empty`） | 2026-12-07（ADR 0229 实施期，`make cov-changed` 两次连跑各红一条，用例不同） | `cov-changed` 的 8900 例全量跑里随机红其中一条；单独跑该文件 / 全量 `make test` 均全绿（exit 0，重跑 3 次一致） | 当前假设：三条都是 `execute_import_task` 的同步路径，`tests/conftest.py` 的 `_sync_import_tasks` 把后台线程改成同步以规避 StaticPool 单连接回滚，但覆盖率插桩 + `-n 32` 下仍偶发（撞到时 `error_message` 为空 / 目标字段未写入）。与本次改动的模块无交集（改的是 workspaces/inbox + change_requests 分发），且全量 `make test` 连跑 3 次全绿（exit 0） | 观测中 | 2026-12-21 |
 | `frontend/tests/e2e/critical/user-password.spec.ts`「自助改密 → 自动登录，下次展示一次且可登录」（`chromium-authed`） | 2026-12-07（PR #43 的 CI run 47870933063，E2E shard 3） | `--fail-on-flaky-tests` 判红（`1 flaky`）；同 commit 重跑该 shard 即绿，本地连跑 3 次均 4 例全绿 | 假设：账号安全 tab 的弹窗懒加载挂载慢于断言，CI 容器冷启动时超时后由 retry 救回。**非本轮改动引入**——`a6f07c81` 已为该用例加过一次「等待懒加载弹窗挂载」，说明是同类问题的第二次出现（累计 2 次，按规则须处置） | 观测中 | 2026-12-21 |
 
@@ -49,4 +48,4 @@
 
 | 测试 | 关闭日期 | 修法 |
 |---|---|---|
-| — | — | — |
+| `ContentTemplatePanel.test.tsx` 自动选中竞态 | 2026-12-07 | 加 `data-ready` 与统一等待（两个查询就绪前不操作右栏）；`make test-flake FILE=src/pages/documents/ContentTemplatePanel.test.tsx N=20` 连跑 **20 次全绿**（520 例次），按规则 4 关闭。顺带修了 `make test-flake` 在 Windows 上直接 `WinError 2` 的工具缺陷（`pnpm` 实为 `.cmd` 垫片，需 `cmd /c`；与 `verify_changed.py` 同一规则，补 `tests/test_flake_check.py` 6 例） |

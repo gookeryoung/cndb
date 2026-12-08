@@ -13,12 +13,29 @@ test is not averaged away by later green runs.
 from __future__ import annotations
 
 import argparse
+import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 FRONTEND = ROOT / "frontend"
+
+
+def runnable(cmd: list[str]) -> list[str]:
+    """Make commands such as ``pnpm`` executable on Windows, where they are ``.cmd`` shims.
+
+    CreateProcess cannot start ``pnpm.cmd`` directly (``WinError 2``), it must go through
+    ``cmd /c``; on POSIX the command is returned unchanged. Same rule as
+    ``scripts/verify_changed.py`` so the two probes behave identically.
+    """
+    if os.name != "nt":
+        return cmd
+    exe = shutil.which(cmd[0])
+    if exe and Path(exe).suffix.lower() in {".cmd", ".bat"}:
+        return ["cmd", "/c", exe, *cmd[1:]]
+    return cmd
 
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
@@ -45,7 +62,7 @@ def main(argv: list[str]) -> int:
     for index in range(1, args.times + 1):
         print(f"[flake] run {index}/{args.times}", flush=True)
         result = subprocess.run(
-            ["pnpm", "exec", "vitest", "run", target],
+            runnable(["pnpm", "exec", "vitest", "run", target]),
             cwd=FRONTEND,
             check=False,
         )
