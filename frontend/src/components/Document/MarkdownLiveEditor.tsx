@@ -43,7 +43,7 @@ import { mixColor } from '@/theme/themeMix'
 export type MarkdownEditorMode = 'live' | 'source'
 
 /** 编辑器快捷键动作（由页面决定具体行为） */
-export type MarkdownEditorShortcut = 'find' | 'bold' | 'italic' | 'link' | 'escape'
+export type MarkdownEditorShortcut = 'find' | 'bold' | 'italic' | 'link' | 'escape' | 'strike'
 
 export interface MarkdownEditorHandle {
   /** 当前选区（字符偏移） */
@@ -64,8 +64,10 @@ interface MarkdownLiveEditorProps {
   onChange: (value: string) => void
   /** 粘贴图片：由调用方上传并插入引用 */
   onPasteImages?: (files: File[]) => void
-  /** Ctrl/Cmd+F/H/B/I/K */
+  /** Ctrl/Cmd+F/H/B/I/K/Shift+X */
   onShortcut?: (action: MarkdownEditorShortcut) => void
+  /** Tab / Shift+Tab 缩进（仅源码模式；参数 true = 反缩进）。不传时 Tab 走浏览器默认导航 */
+  onIndent?: (outdent: boolean) => void
   /** `[[` 双链候选（当前工作区文档；文件夹由候选构造层排除） */
   wikilinkTargets?: readonly WikilinkTarget[]
   style?: CSSProperties
@@ -679,7 +681,7 @@ const editorTheme = EditorView.theme({
 
 const EDITOR_STYLE: CSSProperties = { flex: 1, minHeight: 0, overflow: 'hidden' }
 
-function MarkdownLiveEditor({ value, mode, workspaceId, placeholder, onChange, onPasteImages, onShortcut, wikilinkTargets, style, ref }: MarkdownLiveEditorProps) {
+function MarkdownLiveEditor({ value, mode, workspaceId, placeholder, onChange, onPasteImages, onShortcut, onIndent, wikilinkTargets, style, ref }: MarkdownLiveEditorProps) {
   const wikilinkTargetsRef = useRef<readonly WikilinkTarget[]>(wikilinkTargets ?? [])
   wikilinkTargetsRef.current = wikilinkTargets ?? []
 
@@ -805,6 +807,8 @@ function MarkdownLiveEditor({ value, mode, workspaceId, placeholder, onChange, o
           { key: 'Mod-b', run: () => { onShortcutRef.current?.('bold'); return true } },
           { key: 'Mod-i', run: () => { onShortcutRef.current?.('italic'); return true } },
           { key: 'Mod-k', run: () => { onShortcutRef.current?.('link'); return true } },
+          // 需求 0242 C1：删除线（Mod-Shift-x 与多数 Markdown 编辑器一致）
+          { key: 'Mod-Shift-x', run: () => { onShortcutRef.current?.('strike'); return true } },
           indentWithTab,
           ...defaultKeymap,
           ...historyKeymap,
@@ -856,8 +860,29 @@ function MarkdownLiveEditor({ value, mode, workspaceId, placeholder, onChange, o
             onShortcut?.('escape')
             return
           }
+          // 需求 0242 C4：多行选中时 Tab / Shift+Tab 调层级（思维导图层级靠缩进）；
+          // 单行不接管 —— 保留 Tab 的默认焦点导航（无障碍要求，C4 边界）。
+          // 实时模式（CodeMirror）已有 indentWithTab，这里只补源码模式。
+          if (e.key === 'Tab' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+            const el = e.currentTarget
+            const { selectionStart, selectionEnd } = el
+            const multiLine = value.slice(selectionStart, selectionEnd).includes('\n')
+            // 未选中任何内容时也接管：光标在行首 Tab 即缩进当前行（列表 / 脑图高频操作）
+            const atLineStart = value.lastIndexOf('\n', selectionStart - 1) + 1 === selectionStart
+            if (multiLine || atLineStart) {
+              e.preventDefault()
+              onIndent?.(e.shiftKey)
+            }
+            return
+          }
           if (!(e.ctrlKey || e.metaKey) || e.altKey) return
           const key = e.key.toLowerCase()
+          // 需求 0242 C1：Ctrl+Shift+X = 删除线（先于普通组合判断，避免落进 x 分支）
+          if (key === 'x' && e.shiftKey) {
+            e.preventDefault()
+            onShortcut?.('strike')
+            return
+          }
           if (key === 'f' || key === 'h') {
             e.preventDefault()
             onShortcut?.('find')

@@ -85,6 +85,7 @@ import type {
 } from '@/components/Document/MarkdownLiveEditor'
 import MarkdownToolbar, { type MarkdownAction } from '@/components/Document/MarkdownToolbar'
 import { findMatches, nextMatchIndex, replaceAllMatches, replaceMatch } from '@/components/Document/documentSearch'
+import { indentLines, toggleStrikethrough } from '@/components/Document/markdownEdit'
 import { documentStats, formatStatsLabel } from '@/components/Document/documentStats'
 import { buildImageSnippet, isImageFile } from '@/components/Document/imageRef'
 import { buildTableSkeleton, insertLink, wrapSelection } from '@/components/Document/markdownEdit'
@@ -1219,7 +1220,7 @@ export default function DocumentEditorPage() {
     }
   }, [])
 
-  /** 编辑器快捷键：查找 / 加粗 / 斜体 / 链接 / Esc 关闭查找条（Ctrl+S 由全局处理） */
+  /** 编辑器快捷键：查找 / 加粗 / 斜体 / 删除线 / 链接 / Esc 关闭查找条（Ctrl+S 由全局处理） */
   const applyEditorShortcut = useCallback((action: MarkdownEditorShortcut) => {
     if (action === 'escape') {
       if (findOpen) closeFind()
@@ -1231,10 +1232,18 @@ export default function DocumentEditorPage() {
       applyMarkdownAction((v, s, e) => wrapSelection(v, s, e, '**'))
     } else if (action === 'italic') {
       applyMarkdownAction((v, s, e) => wrapSelection(v, s, e, '*'))
+    } else if (action === 'strike') {
+      // 需求 0242 C1：与工具栏「删除线」同一纯函数，行为必须一致
+      applyMarkdownAction((v, s, e) => toggleStrikethrough(v, s, e))
     } else {
       applyMarkdownAction((v, s, e) => insertLink(v, s, e))
     }
   }, [findOpen, closeFind, openFind, applyMarkdownAction])
+
+  /** Tab / Shift+Tab 调层级（需求 0242 C4）：与列表 / 思维导图两空格的层级口径一致 */
+  const applyIndent = useCallback((outdent: boolean) => {
+    applyMarkdownAction((v, s, e) => indentLines(v, s, e, outdent))
+  }, [applyMarkdownAction])
 
   // 在光标位置插入数据表引用占位符（前后自动补空行保证独占段落）
   const resetInsertState = () => {
@@ -2286,6 +2295,7 @@ export default function DocumentEditorPage() {
                       onChange={setContent}
                       onPasteImages={handlePasteImages}
                       onShortcut={applyEditorShortcut}
+                      onIndent={applyIndent}
                       wikilinkTargets={treeQuery.data ?? []}
                     />
                   </Suspense>
@@ -2326,6 +2336,7 @@ export default function DocumentEditorPage() {
                     onChange={setContent}
                     onPasteImages={handlePasteImages}
                     onShortcut={applyEditorShortcut}
+                    onIndent={applyIndent}
                     wikilinkTargets={treeQuery.data ?? []}
                   />
                 </Suspense>

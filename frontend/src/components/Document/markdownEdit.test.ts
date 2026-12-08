@@ -3,12 +3,18 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  INDENT_UNIT,
   buildTableSkeleton,
+  indentLines,
+  insertHorizontalRule,
   insertLink,
   setHeadingLevel,
   toggleHeading,
   toggleLinePrefix,
   toggleOrderedList,
+  toggleStrikethrough,
+  toggleTaskCheckedInLine,
+  toggleTaskList,
   wrapCodeBlock,
   wrapSelection,
 } from './markdownEdit'
@@ -189,4 +195,116 @@ describe('buildTableSkeleton', () => {
     expect(lines).toEqual(['| 列 1 | 列 2 |', '| --- | --- |'])
   })
 })
+})
+
+describe('删除线（需求 0242 C1）', () => {
+  it('选中文字加 ~~ 包裹，再点一次取消（幂等）', () => {
+    const on = toggleStrikethrough('废弃的写法', 0, 5)
+    expect(on.value).toBe('~~废弃的写法~~')
+    expect(on.value.slice(on.selectionStart, on.selectionEnd)).toBe('废弃的写法')
+
+    const off = toggleStrikethrough(on.value, on.selectionStart, on.selectionEnd)
+    expect(off.value).toBe('废弃的写法')
+  })
+
+  it('无选中时插入占位文字并选中', () => {
+    const r = toggleStrikethrough('abc', 1, 1)
+    expect(r.value).toBe('a~~文本~~bc')
+    expect(r.value.slice(r.selectionStart, r.selectionEnd)).toBe('文本')
+  })
+})
+
+describe('任务列表（需求 0242 C2）', () => {
+  it('纯文本行 → 加 - [ ] 前缀', () => {
+    const r = toggleTaskList('第一项', 0, 0)
+    expect(r.value).toBe('- [ ] 第一项')
+  })
+
+  it('已有无序列表项被升级为任务项（不重复加 -）', () => {
+    // 单行：' - 第一项' → '- [ ] 第一项'
+    expect(toggleTaskList('- 第一项', 0, 0).value).toBe('- [ ] 第一项')
+    // 多行选区覆盖两行 → 两行都升级
+    expect(toggleTaskList('- 第一项\n- 第二项', 0, 11).value).toBe('- [ ] 第一项\n- [ ] 第二项')
+  })
+
+  it('多行选中：整块切换；再次点击取消回普通列表', () => {
+    const on = toggleTaskList('a\nb', 0, 3)
+    expect(on.value).toBe('- [ ] a\n- [ ] b')
+    const off = toggleTaskList(on.value, on.selectionStart, on.selectionEnd)
+    expect(off.value).toBe('- a\n- b')
+  })
+
+  it('整块全是任务项 → 取消回普通列表（勾选态不影响判定）', () => {
+    // 单行已是任务项 → 「全部已有」，取消任务标记
+    expect(toggleTaskList('- [x] a', 0, 0).value).toBe('- a')
+    // 两行都是任务项（一行勾选一行未勾选）→ 同样「全部已有」→ 整块取消
+    expect(toggleTaskList('- [x] a\n- [ ] b', 0, 15).value).toBe('- a\n- b')
+    // 混合（一行任务项 + 一行普通列表）→ 不是「全部已有」→ 逐行补齐 / 升级
+    expect(toggleTaskList('- [x] a\n- b', 0, 11).value).toBe('- [ ] a\n- [ ] b')
+  })
+
+  it('翻转单行勾选状态（供预览区点击复选框回写）', () => {
+    expect(toggleTaskCheckedInLine('- [ ] 待办')).toBe('- [x] 待办')
+    expect(toggleTaskCheckedInLine('- [x] 已完成')).toBe('- [ ] 已完成')
+    expect(toggleTaskCheckedInLine('- [X] 大写')).toBe('- [ ] 大写')
+    expect(toggleTaskCheckedInLine('普通文本')).toBe('普通文本')
+    expect(toggleTaskCheckedInLine('')).toBe('')
+  })
+})
+
+describe('分隔线（需求 0242 C3）', () => {
+  it('行首插入 --- 并留空行，光标落到下一段', () => {
+    const r = insertHorizontalRule('正文', 0, 0)
+    expect(r.value).toBe('---\n\n正文')
+    expect(r.selectionStart).toBe(5)
+  })
+
+  it('行中插入时先断行，避免与上一行粘成 setext 标题', () => {
+    // s=1 落在「标题」行内：先补换行断开，再插 ---，最后补一个换行
+    const r = insertHorizontalRule('标题\n正文末尾', 1, 1)
+    expect(r.value).toBe('标\n---\n\n题\n正文末尾')
+  })
+
+  it('替换选中内容', () => {
+    const r = insertHorizontalRule('abcXYZdef', 3, 6)
+    expect(r.value).toBe('abc\n---\n\ndef')
+  })
+})
+
+describe('缩进（需求 0242 C4）', () => {
+  it('单行进一层（两个空格），与列表 / 思维导图口径一致', () => {
+    expect(INDENT_UNIT).toBe('  ')
+    const r = indentLines('节点', 0, 0)
+    expect(r.value).toBe('  节点')
+  })
+
+  it('多行整体进一层，选区起点仍落在行首（便于连续缩进）', () => {
+    const r = indentLines('a\nb', 0, 3)
+    expect(r.value).toBe('  a\n  b')
+    // 起点在行首时保持在行首，终点随内容后推 → 选区覆盖整块
+    expect(r.value.slice(r.selectionStart, r.selectionEnd)).toBe('  a\n  b')
+    // 连续缩进两次不会把选区越缩越窄
+    const twice = indentLines(r.value, r.selectionStart, r.selectionEnd)
+    expect(twice.value).toBe('    a\n    b')
+    expect(twice.value.slice(twice.selectionStart, twice.selectionEnd)).toBe('    a\n    b')
+  })
+
+  it('反缩进去掉至多两个空格；制表符按一个处理', () => {
+    expect(indentLines('    a', 0, 0, true).value).toBe('  a')
+    expect(indentLines('  a', 0, 0, true).value).toBe('a')
+    expect(indentLines('\ta', 1, 1, true).value).toBe('a')
+  })
+
+  it('空行不进缩进（避免产生带空格的空行）', () => {
+    const r = indentLines('a\n\nb', 0, 4)
+    expect(r.value).toBe('  a\n\n  b')
+  })
+
+  it('思维导图骨架可整体缩进 / 反缩进', () => {
+    const map = 'mindmap\n  root\n    分支'
+    const deeper = indentLines(map, 0, map.length)
+    expect(deeper.value).toBe('  mindmap\n    root\n      分支')
+    const back = indentLines(deeper.value, 0, deeper.value.length, true)
+    expect(back.value).toBe(map)
+  })
 })

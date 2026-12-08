@@ -21,11 +21,30 @@ describe('MarkdownToolbar', () => {
     }
     expect(screen.getByLabelText('加粗（Ctrl+B）')).toBeInTheDocument()
     expect(screen.getByLabelText('链接（Ctrl+K）')).toBeInTheDocument()
+    // 需求 0242：新增删除线（strike）、任务列表（task）、分隔线（hr）
     expect(MARKDOWN_TOOLBAR_ITEMS.map(i => i.key)).toEqual([
-      'bold', 'italic', 'code', 'heading', 'ul', 'ol', 'quote', 'codeblock', 'table', 'link',
+      'bold', 'italic', 'strike', 'code', 'heading', 'ul', 'ol', 'task', 'quote',
+      'codeblock', 'hr', 'table', 'link',
     ])
     expect(MARKDOWN_HEADING_LEVELS.map(l => l.label)).toEqual(['一级标题', '二级标题', '三级标题', '四级标题', '正文'])
     expect(MARKDOWN_TABLE_PRESETS.map(p => p.key)).toEqual(['2x2', '3x3', '4x4'])
+  })
+
+  it('新增三个按钮各自把正确的纯函数交给 onAction（需求 0242）', () => {
+    const onAction = vi.fn()
+    renderProviders(<MarkdownToolbar onAction={onAction} />)
+
+    fireEvent.click(screen.getByTestId('md-toolbar-strike'))
+    expect(onAction.mock.calls[0]![0]('要删的', 0, 3).value).toBe('~~要删的~~')
+
+    onAction.mockClear()
+    fireEvent.click(screen.getByTestId('md-toolbar-task'))
+    expect(onAction.mock.calls[0]![0]('待办', 0, 0).value).toBe('- [ ] 待办')
+
+    onAction.mockClear()
+    fireEvent.click(screen.getByTestId('md-toolbar-hr'))
+    // 分隔线作为独占段落插入：换行 + 一个空行，避免与下一段粘在一起
+    expect(onAction.mock.calls[0]![0]('正文', 0, 0).value).toBe('---\n\n正文')
   })
 
   it('点击按钮把对应纯函数交给 onAction（在选区上求值）', () => {

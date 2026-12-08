@@ -10,6 +10,7 @@ import {
   BarChartOutlined,
   BoldOutlined,
   BlockOutlined,
+  CheckSquareOutlined,
   CodeOutlined,
   CompressOutlined,
   DatabaseOutlined,
@@ -18,9 +19,11 @@ import {
   HighlightOutlined,
   ItalicOutlined,
   LinkOutlined,
+  MenuOutlined,
   MessageOutlined,
   OrderedListOutlined,
   PictureOutlined,
+  StrikethroughOutlined,
   TableOutlined,
   UnorderedListOutlined,
 } from '@ant-design/icons'
@@ -28,10 +31,13 @@ import {
 import type { DocumentAiInstruction } from '@/api/documents'
 
 import {
+  insertHorizontalRule,
   insertLink,
   setHeadingLevel,
   toggleLinePrefix,
   toggleOrderedList,
+  toggleStrikethrough,
+  toggleTaskList,
   wrapCodeBlock,
   wrapSelection,
   type MarkdownEditResult,
@@ -101,12 +107,33 @@ export const MARKDOWN_AI_ITEMS: {
 export const MARKDOWN_TOOLBAR_ITEMS: ToolbarItem[] = [
   { key: 'bold', icon: <BoldOutlined />, title: '加粗（Ctrl+B）', action: (v, s, e) => wrapSelection(v, s, e, '**') },
   { key: 'italic', icon: <ItalicOutlined />, title: '斜体（Ctrl+I）', action: (v, s, e) => wrapSelection(v, s, e, '*') },
+  // 需求 0242 C1：删除线（GFM `~~…~~`），快捷键 Ctrl+Shift+X
+  {
+    key: 'strike',
+    icon: <StrikethroughOutlined />,
+    title: '删除线（Ctrl+Shift+X）',
+    action: (v, s, e) => toggleStrikethrough(v, s, e),
+  },
   { key: 'code', icon: <CodeOutlined />, title: '行内代码', action: (v, s, e) => wrapSelection(v, s, e, '`') },
   { key: 'heading', icon: <FontSizeOutlined />, title: '标题层级（H1–H4 / 正文）' },
   { key: 'ul', icon: <UnorderedListOutlined />, title: '无序列表', action: (v, s, e) => toggleLinePrefix(v, s, e, '- ') },
   { key: 'ol', icon: <OrderedListOutlined />, title: '有序列表', action: (v, s, e) => toggleOrderedList(v, s, e) },
+  // 需求 0242 C2：任务列表（GFM `- [ ]`），已有 `- ` 列表项会被升级
+  {
+    key: 'task',
+    icon: <CheckSquareOutlined />,
+    title: '任务列表',
+    action: (v, s, e) => toggleTaskList(v, s, e),
+  },
   { key: 'quote', icon: <MessageOutlined />, title: '引用', action: (v, s, e) => toggleLinePrefix(v, s, e, '> ') },
   { key: 'codeblock', icon: <BlockOutlined />, title: '代码块', action: (v, s, e) => wrapCodeBlock(v, s, e) },
+  // 需求 0242 C3：分隔线（独占段落）
+  {
+    key: 'hr',
+    icon: <MenuOutlined />,
+    title: '分隔线',
+    action: (v, s, e) => insertHorizontalRule(v, s, e),
+  },
   { key: 'table', icon: <TableOutlined />, title: '插入 Markdown 表格' },
   { key: 'link', icon: <LinkOutlined />, title: '链接（Ctrl+K）', action: (v, s, e) => insertLink(v, s, e) },
 ]
