@@ -24,6 +24,12 @@ export interface EngineCanvas {
   /** `'fit-viewport'` + 参考点 = 适配并居中；第二参缺省时引擎把图形钉在左上角 */
   zoom: (level?: number | 'fit-viewport', center?: { x: number; y: number }) => number
   viewbox: () => { scale: number; outer?: { width: number; height: number } }
+  /**
+   * 让引擎丢掉**缓存的视口尺寸**（diagram-js 的 `viewbox()` 会缓存 `outer`，
+   * 只有 `canvas.resized()` 才失效）。容器尺寸变了却不调用它，读到的 outer 仍是旧宽度，
+   * 适配算出的「中心」就是旧视口中心 —— 查看态图形偏左 110px 的真因。
+   */
+  resized?: () => void
 }
 
 /** 引擎 `zoomScroll` 服务：±1 是相对步进，只能用 `stepZoom(delta)` 表达 */
@@ -41,6 +47,9 @@ export interface EngineZoomScroll {
 export function fitViewport(canvas: EngineCanvas | undefined): void {
   if (!canvas) return
   try {
+    // 先失效引擎缓存的视口尺寸：容器刚变宽 / 变窄（右栏展开、页签切换）时，
+    // `viewbox()` 仍会返回上一次的 outer，居中就会算到旧中心上。
+    canvas.resized?.()
     const outer = canvas.viewbox().outer
     // 容器仍不可测量（隐藏 / 尚未布局）时不传参考点，避免 0 尺寸算出的倍率把
     // viewbox 推到无穷远；可见后由宿主的 ready effect 再适配一次即可。
@@ -86,5 +95,54 @@ export function safeStepZoom(zoomScroll: EngineZoomScroll | undefined, delta: nu
     zoomScroll.stepZoom(delta)
   } catch {
     // 引擎未就绪 / 画布已销毁：保持现状，缩放失败不得打断阅读
+  }
+}
+
+/**
+ * 视口尺寸变化的自动跟随（查看态「图形贴在左上角 / 偏左」的根因修复）。
+ *
+ * 为什么 ready 之后还要再适配：ready 那一刻容器的尺寸**不等于**最终尺寸——
+ * 查看态常见两种时序：
+ * 1. 容器在 ready 时还是 0×0（页签 / 面板刚显示，或布局尚未算完），`fitViewport`
+ *    算不出参考点，引擎把 viewbox 归零 → 图形贴左上角；
+ * 2. ready 之后布局才收窄画布（右侧大纲栏展开、工具栏换行），此时按旧宽度居中的
+ *    结果就偏了（实测查看态偏 110px）。
+ * 两种都不是「适配逻辑错」，而是「适配发生在一个还没定型的视口上」。
+ *
+ * 策略：容器尺寸一变就重新适配，**直到用户自己缩放 / 平移过**——之后尊重用户的
+ * 视角，只由「适应画布」按钮显式恢复。
+ *
+ * 适配函数由宿主传入（`fitViewport` 需要引擎 `canvas`，本模块不持有引擎实例）；
+ * `fitViewport` 内部会先 `canvas.resized()` 失效引擎缓存的视口尺寸，否则重新适配
+ * 也会按旧尺寸算中心。
+ * 老环境 / jsdom 没有 `ResizeObserver` 时退化为「下一帧补一次」，不做持续跟随。
+ */
+export function watchViewport(container: HTMLElement | null, fit: () => void): () => void {
+  if (!container) return () => {}
+  let userAdjusted = false
+  const markAdjusted = () => {
+    userAdjusted = true
+  }
+  // 用户一旦缩放（滚轮）或按下（拖画布 / 拖元素 / 点调色板），后续尺寸变化不再抢视角
+  container.addEventListener('wheel', markAdjusted, { passive: true })
+  container.addEventListener('pointerdown', markAdjusted)
+
+  let disconnect: () => void
+  if (typeof ResizeObserver === 'undefined') {
+    const timer = setTimeout(fit, 0)
+    disconnect = () => clearTimeout(timer)
+  } else {
+    const observer = new ResizeObserver(() => {
+      if (userAdjusted) return
+      fit()
+    })
+    observer.observe(container)
+    disconnect = () => observer.disconnect()
+  }
+
+  return () => {
+    disconnect()
+    container.removeEventListener('wheel', markAdjusted)
+    container.removeEventListener('pointerdown', markAdjusted)
   }
 }

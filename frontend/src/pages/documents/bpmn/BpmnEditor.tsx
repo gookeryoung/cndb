@@ -35,7 +35,7 @@ import {
 
 import { classifyBpmnFailure, ensureBpmnDiagram, type BpmnFailure } from './bpmnDocument'
 import { bpmnTranslateModule } from './bpmnI18n'
-import { fitViewport, type EngineCanvas } from './bpmnCanvas'
+import { fitViewport, watchViewport, type EngineCanvas } from './bpmnCanvas'
 import CanvasControls from './CanvasControls'
 import { autoLayoutBlock, layoutBpmn } from './bpmnAutoLayout'
 import 'bpmn-js/dist/assets/diagram-js.css'
@@ -335,7 +335,11 @@ const BpmnEditor = forwardRef<BpmnEditorHandle, BpmnEditorProps>(function BpmnEd
    */
   useEffect(() => {
     if (!engineReady) return
-    fitViewport(instanceRef.current?.get('canvas') as EngineCanvas | undefined)
+    const canvas = () => instanceRef.current?.get('canvas') as EngineCanvas | undefined
+    const fit = () => fitViewport(canvas())
+    fit()
+    // 与查看态同一策略：视口定型（含 0×0 → 有尺寸、右栏展开导致收窄）前保持居中适配
+    return watchViewport(canvasRef.current, fit)
   }, [engineReady])
 
   // 只读态切换：bpmn-js Modeler 没有 viewModeEnabled，改用禁用调色板与拖拽的模块开关

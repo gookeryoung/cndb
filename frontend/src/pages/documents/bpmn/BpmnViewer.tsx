@@ -30,7 +30,10 @@ import {
 
 import { classifyBpmnFailure, ensureBpmnDiagram, type BpmnFailure } from './bpmnDocument'
 import CanvasControls from './CanvasControls'
-import { fitViewport, safeStepZoom, safeZoom, type EngineCanvas, type EngineZoomScroll } from './bpmnCanvas'
+import {
+  fitViewport, safeStepZoom, safeZoom, watchViewport,
+  type EngineCanvas, type EngineZoomScroll,
+} from './bpmnCanvas'
 // 样式随本 chunk 加载：bpmn 官方 CSS 只被这里用（docs/DESIGN_SYSTEM.md §1.1）
 import 'bpmn-js/dist/assets/diagram-js.css'
 import 'bpmn-js/dist/assets/bpmn-js.css'
@@ -149,9 +152,16 @@ export default function BpmnViewer({
   // 视图适配：**必须在画布可见之后**。effect 在 ready 那次提交后运行，容器已去掉
   // `hidden`、尺寸可读，`fitViewport` 才能按视口中心居中（而不是把图形钉在左上角）。
   // 适配失败只影响视图：`fitViewport` 内部已兜异常，不改 state。
+  //
+  // 还要跟随视口尺寸：查看态的容器常在 ready 之后才定型（0×0 → 有尺寸，或右栏展开后
+  // 收窄），只适配一次会停在「旧视口中心」，表现为图形偏左 / 贴左上角（用户报的现象）。
+  // `watchViewport` 在用户自己缩放 / 平移前持续跟随，之后不再抢视角。
   useEffect(() => {
     if (state !== 'ready') return
-    fitViewport(instanceRef.current?.get('canvas') as EngineCanvas | undefined)
+    const canvas = () => instanceRef.current?.get('canvas') as EngineCanvas | undefined
+    const fit = () => fitViewport(canvas())
+    fit()
+    return watchViewport(canvasRef.current, fit)
   }, [state])
 
   const downloadXml = useCallback(() => {

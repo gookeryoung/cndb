@@ -413,7 +413,7 @@ test("新建弹窗的流程图类别可达内置模板库，模板落库为 BPMN
     timeout: 20_000,
   });
   for (const group of ["process", "governance", "collaboration", "engineering", "people", "service"]) {
-    await expect(page.getByTestId(`doc-create-group-builtin-bpmn-${group}`)).toBeVisible();
+    await expect(page.getByTestId(`doc-create-group-builtin-${group}`)).toBeVisible();
   }
 
   await page.getByTestId("doc-create-template-bpmn-builtin:swimlane").click();
@@ -583,6 +583,60 @@ test("白板模板库只剩自由绘制类：流程图 / 泳道改用正式 BPMN
  * 断言口径选「**内容包围盒**中心 vs 画布中心」——起点事件 + 任务两块的并集才是引擎
  * 用来居中的包围盒（单看任务会偏半个图宽），这样不依赖具体倍率，也不依赖画布尺寸。
  */
+/**
+ * 同一缺陷在**查看态**（只读查看器 `NavigatedViewer`）同样存在过：进入查看模式后图形
+ * 贴在左上角。查看态的容器在「切模式」与「刷新直达」两条路径上挂载时机不同，两条都覆盖。
+ */
+test("查看态画布适配后同样居中（切模式与刷新直达）", async ({ page, request }) => {
+  test.skip(test.info().project.name === "chromium-anon", "anon 项目跳过");
+
+  const docId = await createDiagram(request, `只读居中 ${stamp}`);
+  const put = await apiCall(request, token, "put", `/workspaces/${wid}/documents/${docId}/content`, {
+    content: bpmnXml(),
+  });
+  expect(put.status, JSON.stringify(put.body)).toBe(200);
+
+  await openDoc(page, docId);
+  await page.getByTestId("doc-mode-switch").getByRole("button", { name: "查看" }).click();
+  await expect(page.getByTestId("bpmn-controls")).toBeVisible({ timeout: 30_000 });
+
+  const canvas = page.getByTestId("bpmn-canvas");
+  const startEvent = canvas.locator('[data-element-id="StartEvent_1"]').first();
+  const activity = canvas.locator('[data-element-id="Activity_1"]').first();
+  await expect(activity).toBeVisible({ timeout: 30_000 });
+
+  const offset = async () => {
+    const canvasBox = await canvas.boundingBox();
+    const startBox = await startEvent.boundingBox();
+    const activityBox = await activity.boundingBox();
+    if (!canvasBox || !startBox || !activityBox) throw new Error("画布或图形不可见");
+    const left = Math.min(startBox.x, activityBox.x);
+    const right = Math.max(startBox.x + startBox.width, activityBox.x + activityBox.width);
+    const top = Math.min(startBox.y, activityBox.y);
+    const bottom = Math.max(startBox.y + startBox.height, activityBox.y + activityBox.height);
+    return {
+      x: Math.abs((left + right) / 2 - (canvasBox.x + canvasBox.width / 2)),
+      y: Math.abs((top + bottom) / 2 - (canvasBox.y + canvasBox.height / 2)),
+    };
+  };
+
+  // ① 从编辑态切到查看态：适配即居中
+  await expect.poll(async () => (await offset()).x, { timeout: 15_000 }).toBeLessThan(12);
+  expect((await offset()).y).toBeLessThan(12);
+
+  // ② 刷新直达（页面首帧就是查看态）：同样居中。
+  //    先发布，否则草稿重新打开会回到编辑态（与 Markdown / 白板同口径）。
+  const publish = await apiCall(request, token, "patch", `/workspaces/${wid}/documents/${docId}`, {
+    status: "published",
+  });
+  expect(publish.status, JSON.stringify(publish.body)).toBe(200);
+  await page.reload();
+  await expect(page.getByTestId("bpmn-controls")).toBeVisible({ timeout: 30_000 });
+  await expect(canvas.locator('[data-element-id="Activity_1"]').first()).toBeVisible({ timeout: 30_000 });
+  await expect.poll(async () => (await offset()).x, { timeout: 15_000 }).toBeLessThan(12);
+  expect((await offset()).y).toBeLessThan(12);
+});
+
 test("画布适配后图形居中，不贴在左上角（编辑态）", async ({ page, request }) => {
   test.skip(test.info().project.name === "chromium-anon", "anon 项目跳过");
 
