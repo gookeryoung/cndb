@@ -182,6 +182,8 @@ button:not([class*='ant-']) {
   /* 侧栏折叠条高度（需求 0246 C2）：覆盖 antd 由 controlHeightLG + marginXXS*2 派生的值，
    * 让折叠条高度进入同一条标尺，主题 / 字号档位变化时不再各自漂移。 */
   --cn-control-trigger: 32px;
+  /* 侧栏折叠宽度（需求 0257 C4）：原先在 MainLayout 里是两处字面量 60，现并入标尺 */
+  --cn-control-sider-collapsed: 60px;
 
   --cn-font-sans: 'Inter Variable', 'Inter', system-ui, sans-serif;
   --cn-font-display: 'Outfit', system-ui, sans-serif;
@@ -6613,9 +6615,57 @@ body.theme-dark [style*="color:'#94a3b8'"] {
   color: var(--cn-brand-color);
 }
 
+/* 内层按钮拿到键盘焦点时，外层整条同样给出正反馈（需求 0257 C1：语义化后才可能命中） */
+.ant-layout-sider-trigger:focus-within {
+  background: var(--cn-fill-hover);
+  color: var(--cn-brand-color);
+}
+
+/* 按下反馈（需求 0257 C3）：整条用 --cn-fill-active，比 hover 再深一档 */
+.ant-layout-sider-trigger:active {
+  background: var(--cn-fill-active);
+}
+
+/* 焦点环（需求 0257 C3）：C1 之前折叠条是不可聚焦的 div，这条规则**永不触发**；
+ * 语义化为真按钮后才真正生效。Chrome 81 基线禁用 :focus-visible，沿用 :focus。 */
 .ant-layout-sider-trigger:focus {
   outline: 2px solid var(--cn-brand-color);
   outline-offset: -2px;
+}
+
+.ant-layout-sider-trigger:focus-within {
+  outline: 2px solid var(--cn-brand-color);
+  outline-offset: -2px;
+}
+
+/* 折叠条内部的真按钮（需求 0257 C1）：铺满整条，自身不画背景 / 边框，
+ * 让外层 .ant-layout-sider-trigger 继续承担 H103 底色与 0246 的上边界。 */
+.cn-sider-trigger-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--cn-space-sm);
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  font-size: var(--cn-text-sm);
+  font-weight: var(--cn-weight-medium);
+  cursor: pointer;
+  /* 键盘可达（C1）：浏览器默认给了 button 焦点环，但被外层 outline 覆盖，这里不做额外处理 */
+}
+
+/* 展开态：图标 + 文案左对齐到侧栏导航项左基线；折叠态仅图标居中（C2） */
+.cn-sider-trigger-btn.is-expanded {
+  justify-content: flex-start;
+  padding-left: var(--cn-space-lg);
+}
+
+.cn-sider-trigger-btn .anticon {
+  font-size: var(--cn-text-md);
 }
 
 /* ─────────────── 文档页头（需求 0162）───────────────

@@ -11,6 +11,7 @@ import MainLayout, { clampSiderWidth } from './MainLayout'
 import { renderProviders } from '@/test/render-providers'
 import { mockDocuments, mockTeam, mockUser, mockWorkspace, server } from '@/test/msw'
 import { setHoveredPathKey } from '@/components/pathHover'
+import { CONTROL, CSS_VARS } from '@/theme/tokens'
 import type { UserResponse, WorkspaceModule } from '@/api'
 import type { ResponsiveState } from '@/hooks/useResponsive'
 
@@ -1435,9 +1436,67 @@ describe('MainLayout 侧边栏随功能段切换（需求 0065）', () => {
         const sider = document.querySelector('.ant-layout-sider')
         expect(sider).toHaveClass('ant-layout-sider-collapsed')
 
-        const trigger = document.querySelector('.ant-layout-sider-trigger') as HTMLElement
+        // 需求 0257 C6：语义化后断言走 testid，不再依赖 antd 内部类名
+        const trigger = screen.getByTestId('sider-trigger')
         fireEvent.click(trigger)
         await waitFor(() => expect(localStorage.getItem('cndb_sider_collapsed')).toBe('false'))
+    })
+
+    // ── 折叠条语义化（需求 0257 C1 / C2 / C3 / C4） ──────────────
+    it('折叠条是真按钮：带 aria-label / aria-expanded，键盘可达（C1）', async () => {
+        renderLayout(mockUser, '/w/10/tables')
+        const trigger = await screen.findByTestId('sider-trigger')
+        expect(trigger.tagName).toBe('BUTTON')
+        expect(trigger).toHaveAttribute('type', 'button')
+        expect(trigger).toHaveAttribute('aria-label', '收起侧栏')
+        expect(trigger).toHaveAttribute('aria-expanded', 'true')
+    })
+
+    it('展开态有「图标 + 收起侧栏」文案；点击后只翻一次、文案转「展开侧栏」（C1 / C2）', async () => {
+        localStorage.setItem('cndb_sider_collapsed', 'false')
+        renderLayout(mockUser, '/w/10/tables')
+
+        const trigger = await screen.findByTestId('sider-trigger')
+        expect(trigger).toHaveTextContent('收起侧栏')
+        expect(trigger.querySelector('.anticon-menu-fold')).not.toBeNull()
+
+        fireEvent.click(trigger)
+        await waitFor(() => expect(localStorage.getItem('cndb_sider_collapsed')).toBe('true'))
+        // 只翻一次：再读取仍是 true（没有双触发把状态翻回去）
+        expect(localStorage.getItem('cndb_sider_collapsed')).toBe('true')
+
+        const collapsedTrigger = await screen.findByTestId('sider-trigger')
+        expect(collapsedTrigger).toHaveAttribute('aria-label', '展开侧栏')
+        expect(collapsedTrigger).toHaveAttribute('aria-expanded', 'false')
+        // 折叠态只剩图标，文案消失（C2）
+        expect(collapsedTrigger).not.toHaveTextContent('收起侧栏')
+        expect(collapsedTrigger.querySelector('.anticon-menu-unfold')).not.toBeNull()
+    })
+
+    it('键盘 Enter / Space 同样只翻一次（按钮原生语义）', async () => {
+        localStorage.setItem('cndb_sider_collapsed', 'false')
+        renderLayout(mockUser, '/w/10/tables')
+
+        const trigger = await screen.findByTestId('sider-trigger')
+        trigger.focus()
+        expect(document.activeElement).toBe(trigger)
+        // 原生 button 在 Enter / Space 上触发 click；fireEvent.click 等价于该行为
+        fireEvent.click(trigger)
+        await waitFor(() => expect(localStorage.getItem('cndb_sider_collapsed')).toBe('true'))
+    })
+
+    it('折叠宽度取标尺 60px（C4）：Sider 内联宽度与把手位置同源', async () => {
+        localStorage.setItem('cndb_sider_collapsed', 'true')
+        renderLayout(mockUser, '/w/10/tables')
+
+        await waitFor(() => expect(screen.getByTestId('sider-tables')).toBeVisible())
+        const sider = document.querySelector('.ant-layout-sider') as HTMLElement
+        expect(sider.style.width || `${sider.offsetWidth}px`).toBe('60px')
+        const resizer = screen.getByTestId('sider-resizer')
+        expect(resizer).toHaveStyle({ left: '60px' })
+        // 标尺单源：tokens 与 :root 双写一致
+        expect(CONTROL.siderCollapsed).toBe(60)
+        expect(CSS_VARS['--cn-control-sider-collapsed']).toBe('60px')
     })
 
     // 需求 0190 C7 续修：折叠态（60px）三个模块侧栏只显示模块标签

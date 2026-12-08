@@ -102,6 +102,8 @@ export const CONTROL = {
   header: 44,
   /** 32px — 侧栏折叠条高度（需求 0246 C2：原先由 antd triggerHeight 派生，不在标尺内） */
   trigger: 32,
+  /** 60px — 侧栏折叠宽度（需求 0257 C4：原先在 MainLayout 里是两处字面量，与 260 不同源） */
+  siderCollapsed: 60,
 } as const
 
 /* ─────────────── 字重（四档，CSS 与 TSX 共用） ─────────────── */
@@ -192,6 +194,7 @@ export const CSS_VARS: Readonly<Record<string, string>> = {
   '--cn-weight-bold': String(WEIGHT.bold),
   '--cn-control-header': px(CONTROL.header),
   '--cn-control-trigger': px(CONTROL.trigger),
+  '--cn-control-sider-collapsed': px(CONTROL.siderCollapsed),
   '--cn-font-sans': FONT.sans,
   '--cn-font-display': FONT.display,
   '--cn-font-mono': FONT.mono,

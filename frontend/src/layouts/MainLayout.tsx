@@ -53,7 +53,7 @@ import { scrollActiveTabIntoViewNextFrame } from './tabScroll'
 import { readScrollTop, writeScrollTop } from './scrollMemory'
 import { recordRecentWorkspace } from '@/utils/recentWorkspaces'
 import { usePersistedState } from '@/utils/persistedState'
-import { WEIGHT } from '@/theme/tokens'
+import { CONTROL, WEIGHT } from '@/theme/tokens'
 
 // 主页导航 rail：只在无工作区上下文（主页 / 团队页）出现，lazy 化避免计入应用外壳体积
 const HomeNav = lazy(() => import('@/components/HomeNav'))
@@ -1472,7 +1472,25 @@ export default function MainLayout() {
             collapsible={siderMode !== 'home'}
             collapsed={siderMode === 'home' ? false : collapsed}
             onCollapse={setCollapsed}
-            width={siderWidth} collapsedWidth={60}
+            width={siderWidth}
+            /* 折叠宽度取标尺（需求 0257 C4）：原先与下面的把手位置各写一个 60，
+               与 SIDER_WIDTH_DEFAULT = 260 不同源。 */
+            collapsedWidth={CONTROL.siderCollapsed}
+            /* 折叠条语义化（需求 0257 C1 / C2）：真 <button> 提供 role / aria-label /
+               aria-expanded 与键盘可达；**按钮自身不挂 onClick** —— 点击交给 antd 外层
+               `.ant-layout-sider-trigger` 的 onClick 冒泡处理，否则一次点击翻两次。 */
+            trigger={
+              <button
+                type="button"
+                className={`cn-sider-trigger-btn${collapsed ? '' : ' is-expanded'}`}
+                aria-label={collapsed ? '展开侧栏' : '收起侧栏'}
+                aria-expanded={!collapsed}
+                data-testid="sider-trigger"
+              >
+                {collapsed ? <MenuUnfoldOutlined /> : <MenuFoldOutlined />}
+                {!collapsed && <span>收起侧栏</span>}
+              </button>
+            }
             /* 侧栏底比内容区容器底低一档（0190 C9）：原先两边同底色，只靠 1px 线分开，
                眼睛分不出层次；--cn-bg-subtle 是现成 token，零新增。 */
             className="cn-app-sider"
@@ -1500,7 +1518,9 @@ export default function MainLayout() {
             aria-orientation="vertical"
             aria-label="调整侧栏宽度"
             data-testid="sider-resizer"
-            style={{ left: collapsed && siderMode !== 'home' ? 60 : siderWidth }}
+            style={{
+              left: collapsed && siderMode !== 'home' ? CONTROL.siderCollapsed : siderWidth,
+            }}
             onMouseDown={startSiderResize}
             onDoubleClick={() => setSiderWidth(SIDER_WIDTH_DEFAULT)}
           />
