@@ -827,7 +827,7 @@ FEATURE_DELIVERY = """<?xml version="1.0" encoding="UTF-8"?>
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Flow_F4_di" bpmnElement="Flow_F4">
         <di:waypoint x="415" y="245" />
-        <di:waypoint x="415" y="348" />
+        <di:waypoint x="415" y="330" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Flow_F5_di" bpmnElement="Flow_F5">
         <di:waypoint x="590" y="220" />
@@ -1197,8 +1197,8 @@ ONBOARDING = """<?xml version="1.0" encoding="UTF-8"?>
         <di:waypoint x="480" y="220" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Flow_N4_di" bpmnElement="Flow_N4">
-        <di:waypoint x="400" y="245" />
-        <di:waypoint x="400" y="348" />
+        <di:waypoint x="405" y="245" />
+        <di:waypoint x="405" y="330" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Flow_N5_di" bpmnElement="Flow_N5">
         <di:waypoint x="505" y="195" />
@@ -1206,7 +1206,7 @@ ONBOARDING = """<?xml version="1.0" encoding="UTF-8"?>
         <di:waypoint x="580" y="120" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Flow_N6_di" bpmnElement="Flow_N6">
-        <di:waypoint x="530" y="195" />
+        <di:waypoint x="530" y="220" />
         <di:waypoint x="530" y="250" />
         <di:waypoint x="580" y="250" />
       </bpmndi:BPMNEdge>
@@ -1356,17 +1356,17 @@ CUSTOMER_SUPPORT = """<?xml version="1.0" encoding="UTF-8"?>
         <di:waypoint x="380" y="220" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Flow_T3_di" bpmnElement="Flow_T3">
-        <di:waypoint x="392" y="195" />
-        <di:waypoint x="392" y="110" />
+        <di:waypoint x="405" y="195" />
+        <di:waypoint x="405" y="110" />
         <di:waypoint x="480" y="110" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Flow_T4_di" bpmnElement="Flow_T4">
-        <di:waypoint x="405" y="220" />
+        <di:waypoint x="430" y="220" />
         <di:waypoint x="480" y="240" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Flow_T5_di" bpmnElement="Flow_T5">
-        <di:waypoint x="392" y="245" />
-        <di:waypoint x="392" y="370" />
+        <di:waypoint x="405" y="245" />
+        <di:waypoint x="405" y="370" />
         <di:waypoint x="480" y="370" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Flow_T6_di" bpmnElement="Flow_T6">
@@ -1376,8 +1376,9 @@ CUSTOMER_SUPPORT = """<?xml version="1.0" encoding="UTF-8"?>
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Flow_T7_di" bpmnElement="Flow_T7">
         <di:waypoint x="580" y="240" />
-        <di:waypoint x="665" y="240" />
-        <di:waypoint x="665" y="245" />
+        <di:waypoint x="600" y="240" />
+        <di:waypoint x="600" y="220" />
+        <di:waypoint x="640" y="220" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Flow_T8_di" bpmnElement="Flow_T8">
         <di:waypoint x="580" y="370" />
@@ -1403,8 +1404,9 @@ CUSTOMER_SUPPORT = """<?xml version="1.0" encoding="UTF-8"?>
       <bpmndi:BPMNEdge id="Flow_T13_di" bpmnElement="Flow_T13">
         <di:waypoint x="990" y="360" />
         <di:waypoint x="1030" y="360" />
-        <di:waypoint x="1030" y="200" />
-        <di:waypoint x="840" y="200" />
+        <di:waypoint x="1030" y="280" />
+        <di:waypoint x="800" y="280" />
+        <di:waypoint x="800" y="260" />
       </bpmndi:BPMNEdge>
     </bpmndi:BPMNPlane>
   </bpmndi:BPMNDiagram>
@@ -1524,17 +1526,17 @@ CONTRACT_REVIEW = """<?xml version="1.0" encoding="UTF-8"?>
         <di:waypoint x="380" y="220" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Flow_C3_di" bpmnElement="Flow_C3">
-        <di:waypoint x="400" y="195" />
-        <di:waypoint x="400" y="110" />
+        <di:waypoint x="405" y="195" />
+        <di:waypoint x="405" y="110" />
         <di:waypoint x="480" y="110" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Flow_C4_di" bpmnElement="Flow_C4">
-        <di:waypoint x="405" y="220" />
+        <di:waypoint x="430" y="220" />
         <di:waypoint x="480" y="240" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Flow_C5_di" bpmnElement="Flow_C5">
-        <di:waypoint x="400" y="245" />
-        <di:waypoint x="400" y="370" />
+        <di:waypoint x="405" y="245" />
+        <di:waypoint x="405" y="370" />
         <di:waypoint x="480" y="370" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Flow_C6_di" bpmnElement="Flow_C6">
@@ -1544,8 +1546,9 @@ CONTRACT_REVIEW = """<?xml version="1.0" encoding="UTF-8"?>
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Flow_C7_di" bpmnElement="Flow_C7">
         <di:waypoint x="580" y="240" />
-        <di:waypoint x="665" y="240" />
-        <di:waypoint x="665" y="245" />
+        <di:waypoint x="600" y="240" />
+        <di:waypoint x="600" y="220" />
+        <di:waypoint x="640" y="220" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Flow_C8_di" bpmnElement="Flow_C8">
         <di:waypoint x="580" y="370" />
@@ -1566,7 +1569,9 @@ CONTRACT_REVIEW = """<?xml version="1.0" encoding="UTF-8"?>
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Flow_C12_di" bpmnElement="Flow_C12">
         <di:waypoint x="790" y="370" />
-        <di:waypoint x="300" y="370" />
+        <di:waypoint x="760" y="370" />
+        <di:waypoint x="760" y="300" />
+        <di:waypoint x="300" y="300" />
         <di:waypoint x="300" y="260" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Flow_C13_di" bpmnElement="Flow_C13">
@@ -1697,10 +1702,10 @@ EXPENSE_REIMBURSEMENT = """<?xml version="1.0" encoding="UTF-8"?>
         <di:waypoint x="790" y="220" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Flow_E7_di" bpmnElement="Flow_E7">
-        <di:waypoint x="730" y="300" />
-        <di:waypoint x="765" y="300" />
-        <di:waypoint x="765" y="245" />
-        <di:waypoint x="790" y="245" />
+        <di:waypoint x="730.0" y="300.0" />
+        <di:waypoint x="765.0" y="300.0" />
+        <di:waypoint x="765" y="220" />
+        <di:waypoint x="790" y="220" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Flow_E8_di" bpmnElement="Flow_E8">
         <di:waypoint x="840" y="220" />
@@ -1708,8 +1713,7 @@ EXPENSE_REIMBURSEMENT = """<?xml version="1.0" encoding="UTF-8"?>
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Flow_E9_di" bpmnElement="Flow_E9">
         <di:waypoint x="815" y="245" />
-        <di:waypoint x="815" y="418" />
-        <di:waypoint x="818" y="418" />
+        <di:waypoint x="815" y="400" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Flow_E10_di" bpmnElement="Flow_E10">
         <di:waypoint x="990" y="220" />
@@ -1849,8 +1853,7 @@ VENDOR_ONBOARDING = """<?xml version="1.0" encoding="UTF-8"?>
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Flow_V10_di" bpmnElement="Flow_V10">
         <di:waypoint x="815" y="245" />
-        <di:waypoint x="815" y="418" />
-        <di:waypoint x="818" y="418" />
+        <di:waypoint x="815" y="400" />
       </bpmndi:BPMNEdge>
     </bpmndi:BPMNPlane>
   </bpmndi:BPMNDiagram>
@@ -1971,13 +1974,13 @@ DOCUMENT_ISSUE = """<?xml version="1.0" encoding="UTF-8"?>
         <di:waypoint x="530" y="220" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Flow_S4_di" bpmnElement="Flow_S4">
-        <di:waypoint x="550" y="195" />
-        <di:waypoint x="550" y="140" />
+        <di:waypoint x="555" y="195" />
+        <di:waypoint x="555" y="140" />
         <di:waypoint x="630" y="140" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Flow_S5_di" bpmnElement="Flow_S5">
-        <di:waypoint x="550" y="245" />
-        <di:waypoint x="550" y="310" />
+        <di:waypoint x="555" y="245" />
+        <di:waypoint x="555" y="310" />
         <di:waypoint x="630" y="310" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Flow_S6_di" bpmnElement="Flow_S6">

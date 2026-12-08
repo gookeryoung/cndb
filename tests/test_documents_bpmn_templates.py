@@ -15,6 +15,7 @@ from __future__ import annotations
 import pytest
 
 from cndb.plugins.documents.services import bpmn_builtins
+from cndb.plugins.documents.services.bpmn.di_geometry import find_docking_issues
 from cndb.plugins.documents.services.bpmn.validate import diagram_summary, validate_diagram
 from cndb.plugins.documents.services.bpmn_builtins import (
     BUILTIN_BPMN_CATEGORIES,
@@ -248,3 +249,51 @@ def test_no_template_table_added() -> None:
 
     table_names = {t.name for t in models.Base.metadata.tables.values()}
     assert "documents_bpmntemplate" not in table_names
+
+
+class TestBuiltinBpmnDiGeometry:
+    """DI 折点几何自检（需求 0253 C1 / C4）.
+
+    导入期 bpmn-js 按 DI 原样渲染、不重算折点，所以模板里手写错的点会直接可见：
+    起点取到形状中心（A）、起点离边界有缺口（B）、折点穿模（C）、终点在形状内部（D）。
+    这里把「15 套模板缺陷数必须为 0」钉成回归守卫。
+    """
+
+    def test_all_builtin_templates_have_zero_docking_issues(self) -> None:
+        offenders: dict[str, list[str]] = {}
+        for key, template in bpmn_builtins.BUILTIN_BPMN_TEMPLATES.items():
+            issues = find_docking_issues(template.bpmn_xml)
+            if issues:
+                offenders[key] = [f"{it.code}:{it.edge_id}:{it.detail}" for it in issues]
+        assert offenders == {}
+
+    def test_covers_all_fifteen_templates(self) -> None:
+        # 守卫本身别退化成「扫了个空集合」：15 套模板都必须有 DI 连线段
+        assert len(bpmn_builtins.BUILTIN_BPMN_TEMPLATES) == 15
+        for template in bpmn_builtins.BUILTIN_BPMN_TEMPLATES.values():
+            assert "bpmndi:BPMNEdge" in template.bpmn_xml
+
+    def test_detects_gateway_centre_start(self) -> None:
+        """A 类：起点取网关菱形中心必须被报出（反向用例证明校验有效）."""
+        from cndb.plugins.documents.services.bpmn_builtin_xml import CUSTOMER_SUPPORT
+
+        broken = CUSTOMER_SUPPORT.replace('<di:waypoint x="405" y="195" />', '<di:waypoint x="405" y="220" />', 1)
+        issues = find_docking_issues(broken)
+        assert any(issue.code == "A" for issue in issues)
+
+    def test_detects_endpoint_inside_circle(self) -> None:
+        """D 类：终点取结束圆圆心必须被报出."""
+        from cndb.plugins.documents.services.bpmn_builtin_xml import EXPENSE_REIMBURSEMENT
+
+        broken = EXPENSE_REIMBURSEMENT.replace('<di:waypoint x="815" y="400" />', '<di:waypoint x="818" y="418" />', 1)
+        issues = find_docking_issues(broken)
+        assert any(issue.code == "D" for issue in issues)
+
+    def test_validate_diagram_unchanged(self) -> None:
+        """C5：几何校验**不**进文档写入口，`validate_diagram` 行为不变."""
+        from cndb.plugins.documents.services.bpmn_builtin_xml import CUSTOMER_SUPPORT
+
+        # 故意把折点改错：`validate_diagram` 仍应通过（它只管安全与结构）
+        broken = CUSTOMER_SUPPORT.replace('<di:waypoint x="405" y="195" />', '<di:waypoint x="405" y="220" />', 1)
+        validate_diagram(broken)  # 不抛异常即符合口径
+        assert find_docking_issues(broken)  # 几何自检仍然能发现
