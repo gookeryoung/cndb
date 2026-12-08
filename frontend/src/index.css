@@ -9530,8 +9530,16 @@ body.cn-doc-focus .ant-layout-content {
   background: var(--cn-bg-container);
 }
 
-.cn-doc-focus-page:fullscreen,
-.cn-doc-focus-page:-webkit-full-screen {
+/* 全屏目标是 <html>（见 DocumentEditorPage.enterFocusMode）：antd 的弹层都 portal 到 body，
+ * 只有根元素全屏才能把提交确认框 / 抽屉 / 消息提示一起带进全屏子树，
+ * 避免「专注模式下点了提交却看不见弹窗」。文档页容器沿用 height:100% 填满 100vh 布局。 */
+html:fullscreen,
+html:-webkit-full-screen {
+  overflow: hidden;
+}
+
+html:fullscreen .cn-doc-focus-page,
+html:-webkit-full-screen .cn-doc-focus-page {
   height: 100vh;
   width: 100vw;
   overflow: hidden;
@@ -11025,39 +11033,252 @@ body.cn-doc-focus-view .cn-doc-stats {
   margin-top: var(--cn-space-xs);
 }
 
-/* ── 新建文档的体裁选择器（需求 0241） ──────────────────────────
- * 三张卡片竖排：每张都有「能 / 不能做什么」的说明，下拉一收起就看不见，
- * 所以用卡片而不是 Select。选中态靠左侧色条 + 浅底，与迁入弹窗的候选行同款。
+/* ── 新建文档统一弹窗（需求 0250） ────────────────────────────────
+ * 布局：左侧类别竖栏（图标 + 名称 + 一句差异）+ 右侧模板网格（首格「空白」）+ 底部标题栏。
+ * 同类应用（飞书 / 语雀 / 钉钉）都是「类型 → 模板」两级同屏，默认动作（空白）零点击可达。
  */
-.cn-doc-create-types {
+.cn-dcn {
   display: flex;
   flex-direction: column;
-  gap: var(--cn-space-xs);
+  gap: var(--cn-space-md);
 }
 
-.cn-doc-create-type-card {
-  cursor: pointer;
+.cn-dcn-body {
+  display: flex;
+  gap: var(--cn-space-md);
+  min-height: 0;
+}
+
+/* 类别竖栏：定宽，避免长文案把模板区挤成一条缝 */
+.cn-dcn-rail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cn-space-hairline);
+  flex: 0 0 176px;
+  padding-right: var(--cn-space-sm);
+  border-right: 1px solid var(--cn-border);
+}
+
+.cn-dcn-rail-item {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--cn-space-sm);
+  width: 100%;
+  padding: var(--cn-space-md) var(--cn-space-lg);
+  border: 0;
   border-left: 2px solid transparent;
+  border-radius: var(--cn-radius-sm);
+  background: transparent;
+  font-family: inherit;
+  text-align: start;
+  cursor: pointer;
 }
 
-.cn-doc-create-type-card.is-active {
+.cn-dcn-rail-item:hover {
+  background: var(--cn-bg-subtle);
+}
+
+.cn-dcn-rail-item.is-active {
   border-left-color: var(--cn-brand-color);
   background: var(--cn-primary-bg);
 }
 
-.cn-doc-create-type-card.is-disabled {
-  cursor: not-allowed;
-  opacity: 0.6;
+.cn-dcn-rail-item:focus {
+  outline: none;
+  border-left-color: var(--cn-brand-color);
+  background: var(--cn-bg-subtle);
 }
 
-.cn-doc-create-type-card:focus {
-  outline: none;
+.cn-dcn-rail-icon {
+  color: var(--cn-brand-color);
+  line-height: 1.6;
+}
+
+.cn-dcn-rail-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cn-space-hairline);
+  min-width: 0;
+}
+
+.cn-dcn-rail-desc {
+  font-size: var(--cn-text-2xs);
+  line-height: 1.35;
+}
+
+.cn-dcn-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cn-space-sm);
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.cn-dcn-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cn-space-sm);
+}
+
+.cn-dcn-search {
+  max-width: 200px;
+}
+
+/* 模板网格：卡片最小 176px，2–3 列自适应；纵向滚动封顶，弹窗不超视口 */
+.cn-dcn-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(176px, 1fr));
+  gap: var(--cn-space-sm);
+  align-content: start;
+  max-height: 46vh;
+  overflow-y: auto;
+  padding: var(--cn-space-hairline);
+}
+
+.cn-dcn-group {
+  display: contents;
+}
+
+.cn-dcn-group-title {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cn-space-sm);
+  padding-top: var(--cn-space-hairline);
+}
+
+.cn-dcn-group-name {
+  font-size: var(--cn-text-2xs);
+  font-weight: var(--cn-weight-semibold);
+  letter-spacing: 0.02em;
+}
+
+.cn-dcn-group-count {
+  font-size: var(--cn-text-2xs);
+}
+
+.cn-dcn-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cn-space-hairline);
+  padding: var(--cn-space-md) var(--cn-space-lg);
+  border: 1px solid var(--cn-border);
+  border-radius: var(--cn-radius-base);
+  background: var(--cn-bg-container);
+  font-family: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.cn-dcn-card:hover {
   border-color: var(--cn-brand-color);
 }
 
-.cn-doc-create-type-icon {
+.cn-dcn-card.is-active {
+  border-color: var(--cn-brand-color);
+  background: var(--cn-primary-bg);
+  box-shadow: inset 0 0 0 1px var(--cn-brand-color);
+}
+
+.cn-dcn-card:focus {
+  border-color: var(--cn-brand-color);
+}
+
+.cn-dcn-card--blank {
+  border-style: dashed;
+}
+
+.cn-dcn-card--blank.is-active {
+  border-style: solid;
+}
+
+.cn-dcn-card-icon {
   color: var(--cn-brand-color);
-  line-height: 1.6;
+  font-size: var(--cn-text-lg);
+  line-height: 1.4;
+}
+
+.cn-dcn-card-name {
+  display: flex;
+  align-items: center;
+  gap: var(--cn-space-sm);
+  font-weight: var(--cn-weight-medium);
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.cn-dcn-card-badge {
+  flex: 0 0 auto;
+  padding: 0 var(--cn-space-xs);
+  border: 1px solid var(--cn-border);
+  border-radius: var(--cn-radius-sm);
+  font-size: var(--cn-text-2xs);
+  font-weight: var(--cn-weight-regular);
+  color: var(--cn-text-secondary);
+}
+
+.cn-dcn-card-desc {
+  font-size: var(--cn-text-2xs);
+  color: var(--cn-text-secondary);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.cn-dcn-empty {
+  grid-column: 1 / -1;
+  padding: var(--cn-space-sm) 0;
+}
+
+.cn-dcn-note {
+  margin-top: 0;
+}
+
+.cn-dcn-selected {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cn-space-sm);
+  padding: var(--cn-space-sm) var(--cn-space-md);
+  border-radius: var(--cn-radius-sm);
+  background: var(--cn-bg-subtle);
+}
+
+.cn-dcn-body-input {
+  resize: vertical;
+}
+
+/* 底部标题栏：与类别 / 模板同屏但视觉上收口，主按钮固定右下 */
+.cn-dcn-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--cn-space-sm);
+  flex-wrap: wrap;
+  padding-top: var(--cn-space-sm);
+  border-top: 1px solid var(--cn-border);
+}
+
+.cn-dcn-foot > .ant-input {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+@media (max-width: 767.98px) {
+  .cn-dcn-mobile-types {
+    align-self: stretch;
+  }
+
+  .cn-dcn-grid {
+    grid-template-columns: 1fr;
+    max-height: 40vh;
+  }
+
+  .cn-dcn-foot > .ant-input {
+    flex: 1 1 100%;
+  }
 }
 
 .cn-team-recent-name {

@@ -1,6 +1,7 @@
 /** 内容模板面板（需求 0169 / ADR 0177 C3 / ADR 0185）.
  *
- * 内容模板是「从模板新建文档」用的工作区级 Markdown 正文骨架，与导出模板
+ * 内容模板是新建文档时可选的工作区级 Markdown 正文骨架（入口在新建弹窗的 Markdown
+ * 类别下，需求 0250），与导出模板
  * （`ExportTemplatePanel` / ADR 0152）**模型独立**。两个面板由 `DocumentTemplatesPage` 按
  * `?kind=` 切换。需求 0234 起文档区只保留一个「文档模板」页签，分区开关下沉到页内
  * 分区器（Segmented）——反转 ADR 0177 D4，理由见 `DocumentTemplatesPage.tsx` 头注释。
@@ -137,7 +138,7 @@ export default function ContentTemplatePanel() {
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({})
 
   // 导出模板候选（ADR 0177 C6）：内容模板可绑定一份排版模板，
-  // 「从模板新建」时写入新文档，可作为文档级默认导出排版
+  // 新建弹窗里选用它时写入新文档，可作为文档级默认导出排版
   const exportTemplatesQuery = useQuery({
     queryKey: ['export-templates', Number(workspaceId)],
     queryFn: () => exportTemplateApi.list(workspaceId),
@@ -601,7 +602,7 @@ export default function ContentTemplatePanel() {
       <PageHead
         icon={<SnippetsOutlined />}
         title="内容模板"
-        subtitle="「从模板新建」套用的 Markdown 正文骨架；与「导出模板」（Word / PDF 排版）互不影响"
+        subtitle="「新建」弹窗里可选用的 Markdown 正文骨架；与「导出模板」（Word / PDF 排版）互不影响"
         actions={
           <>
             <input
@@ -825,7 +826,7 @@ export default function ContentTemplatePanel() {
                   <Text type="secondary" style={{ fontSize: 'var(--cn-text-xs)' }}>
                     {viewMode === 'preview'
                       ? '预览：新建文档时将写入的正文骨架（只读）'
-                      : '正文在「从模板新建文档」时作为初始 Markdown 写入；左侧清单可拖拽排序'}
+                      : '正文在新建弹窗里选它时作为初始 Markdown 写入；左侧清单可拖拽排序'}
                   </Text>
                   {viewMode === 'edit' && (
                     <Space size={SPACE.sm}>

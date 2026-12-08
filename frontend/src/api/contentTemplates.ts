@@ -2,7 +2,7 @@
  *
  * 模型与导出模板（`exportTemplates.ts`，ADR 0152）独立，只共用后端的
  * `services/templates_common`（名称唯一 / 404 / `{items, total}` 载荷）；
- * 本接口只管「从模板新建文档」用的 Markdown 正文骨架。
+ * 本接口只管「新建文档时套用」的 Markdown 正文骨架（入口在新建弹窗，需求 0250）。
  */
 
 import api from './client'

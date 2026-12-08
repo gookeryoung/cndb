@@ -299,14 +299,14 @@ describe('DocumentTree 组件', () => {
         })
     })
 
-    it('新建文档：工具栏入口 → 输入标题 → 创建成功并跳转编辑页', async () => {
+    it('新建文档：工具栏入口 → 与列表页同一个弹窗 → 创建成功并跳转编辑页', async () => {
         renderTree()
         await screen.findByTestId('doc-tree-folder-1')
 
         fireEvent.click(screen.getByTestId('doc-tree-new-doc'))
-        const input = await screen.findByTestId('doc-tree-dialog-input')
+        const input = await screen.findByTestId('doc-create-title')
         fireEvent.change(input, { target: { value: '新文档' } })
-        fireEvent.click(screen.getByRole('button', { name: /创\s*建/ }))
+        fireEvent.click(screen.getByTestId('doc-create-submit'))
 
         // POST 成功（msw 返回 id=99）→ 导航到新文档编辑页
         await waitFor(() => {
@@ -314,7 +314,7 @@ describe('DocumentTree 组件', () => {
         })
     })
 
-    it('新建弹窗可选体裁：选白板后提交 content_type=scene（需求 0241 C4）', async () => {
+    it('树内新建默认白板，切到流程图后提交 content_type=bpmn（需求 0250 / 0241 C4）', async () => {
         const posted: Array<Record<string, unknown>> = []
         server.use(
             http.post('/api/v1/workspaces/:wid/documents', async ({ request }) => {
@@ -330,25 +330,25 @@ describe('DocumentTree 组件', () => {
         await screen.findByTestId('doc-tree-folder-1')
 
         fireEvent.click(screen.getByTestId('doc-tree-new-doc'))
-        // 默认 Markdown（C2）
-        expect(await screen.findByTestId('doc-create-type-markdown')).toHaveAttribute('aria-checked', 'true')
+        // 0250：默认类别是白板（与列表页同一弹窗、同一默认值）
+        expect(await screen.findByTestId('doc-create-type-scene')).toHaveAttribute('aria-selected', 'true')
 
-        fireEvent.click(screen.getByTestId('doc-create-type-scene'))
-        fireEvent.change(screen.getByTestId('doc-tree-dialog-input'), { target: { value: '白板一号' } })
-        fireEvent.click(screen.getByRole('button', { name: /创\s*建/ }))
+        fireEvent.click(screen.getByTestId('doc-create-type-bpmn'))
+        fireEvent.change(screen.getByTestId('doc-create-title'), { target: { value: '流程一号' } })
+        fireEvent.click(screen.getByTestId('doc-create-submit'))
 
         await waitFor(() => expect(posted.length).toBe(1))
-        expect(posted[0].content_type).toBe('scene')
-        expect(String(posted[0].content)).toContain('excalidraw')
+        expect(posted[0].content_type).toBe('bpmn')
+        expect(String(posted[0].content)).toContain('bpmn:definitions')
     })
 
-    it('新建文件夹不显示体裁选择器（C4 边界）', async () => {
+    it('新建文件夹不显示类别选择（文件夹不是体裁）', async () => {
         renderTree()
         await screen.findByTestId('doc-tree-folder-1')
 
         fireEvent.click(screen.getByTestId('doc-tree-new-folder'))
         await screen.findByTestId('doc-tree-dialog-input')
-        expect(screen.queryByTestId('doc-create-type')).toBeNull()
+        expect(screen.queryByTestId('doc-create-types')).toBeNull()
     })
 
     it('右键文档节点：重命名就地编辑，回车提交 PATCH title（需求 0197）', async () => {

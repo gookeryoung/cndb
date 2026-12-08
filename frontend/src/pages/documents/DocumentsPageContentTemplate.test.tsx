@@ -1,7 +1,7 @@
-/** 文档列表「从模板新建文档」入口测试（需求 0169 C4）.
+/** 新建弹窗内的内容模板（需求 0169 C4 → 0250 C2：模板不再是独立入口）.
  *
- * 覆盖：入口可见、模板选择弹层列出模板、选中后以模板名与正文调用现有
- * create_document（草稿口径与直接新建一致）。
+ * 覆盖：Markdown 类别下模板分组、搜索过滤、选中后以模板名与正文调用现有
+ * create_document（草稿口径与直接新建一致），以及无模板时的空态引导。
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -67,7 +67,16 @@ function renderPage() {
   )
 }
 
-describe('从内容模板新建文档（需求 0169 C4）', () => {
+/** 0250：打开唯一入口的新建弹窗，再切到 Markdown 类别看内容模板 */
+async function openMarkdownDialog() {
+  renderPage()
+  fireEvent.click(await screen.findByTestId('doc-create-menu'))
+  await screen.findByTestId('doc-create-modal')
+  fireEvent.click(screen.getByTestId('doc-create-type-markdown'))
+  return screen.findByTestId('doc-create-template-grid')
+}
+
+describe('新建弹窗内的内容模板（需求 0169 C4 / 0250 C2）', () => {
   let createdPayload: Record<string, unknown> | null = null
 
   beforeEach(() => {
@@ -101,18 +110,15 @@ describe('从内容模板新建文档（需求 0169 C4）', () => {
     )
   })
 
-  it('新建下拉提供「从模板新建文档」，选中模板后携带模板正文建文档', async () => {
-    renderPage()
+  it('选中「我的模板」条目后携带模板正文建文档', async () => {
+    await openMarkdownDialog()
 
-    fireEvent.click(await screen.findByTestId('doc-create-menu'))
-    // 需求 0234 C5：主列表只留动词，「从模板新建」是子菜单，再选体裁。
-    // 子菜单由 menu.triggerSubMenuAction='click' 点击展开（hover 展开在 e2e 有动画竞态）。
-    fireEvent.click(await screen.findByText('从模板新建'))
-    fireEvent.click(await screen.findByTestId('from-template-doc'))
-
-    const option = await screen.findByTestId('content-template-option-7')
+    const option = await screen.findByTestId('doc-create-template-content-7')
     expect(option).toHaveTextContent('会议纪要')
     fireEvent.click(option)
+    // 选中后标题预填模板名
+    expect((screen.getByTestId('doc-create-title') as HTMLInputElement).value).toBe('会议纪要')
+    fireEvent.click(screen.getByTestId('doc-create-submit'))
 
     await waitFor(() => {
       expect(createdPayload).toMatchObject({
@@ -124,45 +130,30 @@ describe('从内容模板新建文档（需求 0169 C4）', () => {
     })
   })
 
-  it('选择器按内置分类分组，再列「我的模板」', async () => {
-    renderPage()
-
-    fireEvent.click(await screen.findByTestId('doc-create-menu'))
-    // 需求 0234 C5：主列表只留动词，「从模板新建」是子菜单，再选体裁。
-    // 子菜单由 menu.triggerSubMenuAction='click' 点击展开（hover 展开在 e2e 有动画竞态）。
-    fireEvent.click(await screen.findByText('从模板新建'))
-    fireEvent.click(await screen.findByTestId('from-template-doc'))
+  it('模板按内置分类分组，再列「我的模板」，内置条目带「内置」标记', async () => {
+    await openMarkdownDialog()
 
     // 内置分类标题来自接口返回（前端不硬编码领域）
-    expect(await screen.findByTestId('content-template-picker-category-research-pm')).toHaveTextContent('科研项目管理')
-    expect(screen.getByTestId('content-template-picker-custom')).toHaveTextContent('我的模板')
-    expect(screen.getByTestId('content-template-option-research-pm.weekly-report')).toHaveTextContent('内置')
+    expect(await screen.findByTestId('doc-create-group-builtin-research-pm')).toHaveTextContent('科研项目管理')
+    expect(screen.getByTestId('doc-create-group-custom')).toHaveTextContent('我的模板')
+    expect(screen.getByTestId('doc-create-template-content-builtin:research-pm.weekly-report')).toHaveTextContent('内置')
   })
 
   it('搜索同时过滤内置与自定义两组', async () => {
-    renderPage()
-    fireEvent.click(await screen.findByTestId('doc-create-menu'))
-    // 需求 0234 C5：主列表只留动词，「从模板新建」是子菜单，再选体裁。
-    // 子菜单由 menu.triggerSubMenuAction='click' 点击展开（hover 展开在 e2e 有动画竞态）。
-    fireEvent.click(await screen.findByText('从模板新建'))
-    fireEvent.click(await screen.findByTestId('from-template-doc'))
+    await openMarkdownDialog()
 
-    fireEvent.change(await screen.findByTestId('content-template-search'), { target: { value: '结题' } })
-    expect(await screen.findByTestId('content-template-option-research-pm.final-report')).toBeInTheDocument()
-    expect(screen.queryByTestId('content-template-option-research-pm.weekly-report')).not.toBeInTheDocument()
+    fireEvent.change(await screen.findByTestId('doc-create-template-search'), { target: { value: '结题' } })
+    expect(await screen.findByTestId('doc-create-template-content-builtin:research-pm.final-report')).toBeInTheDocument()
+    expect(screen.queryByTestId('doc-create-template-content-builtin:research-pm.weekly-report')).not.toBeInTheDocument()
     // 自定义组不匹配时整组隐藏
-    expect(screen.queryByTestId('content-template-picker-custom')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('doc-create-group-custom')).not.toBeInTheDocument()
   })
 
   it('选内置条目后以接口返回正文 + 绑定调用创建', async () => {
-    renderPage()
-    fireEvent.click(await screen.findByTestId('doc-create-menu'))
-    // 需求 0234 C5：主列表只留动词，「从模板新建」是子菜单，再选体裁。
-    // 子菜单由 menu.triggerSubMenuAction='click' 点击展开（hover 展开在 e2e 有动画竞态）。
-    fireEvent.click(await screen.findByText('从模板新建'))
-    fireEvent.click(await screen.findByTestId('from-template-doc'))
+    await openMarkdownDialog()
 
-    fireEvent.click(await screen.findByTestId('content-template-option-research-pm.final-report'))
+    fireEvent.click(await screen.findByTestId('doc-create-template-content-builtin:research-pm.final-report'))
+    fireEvent.click(screen.getByTestId('doc-create-submit'))
 
     await waitFor(() => {
       expect(createdPayload).toMatchObject({
@@ -174,20 +165,19 @@ describe('从内容模板新建文档（需求 0169 C4）', () => {
     })
   })
 
-  it('先打开新建文件夹再取消，从模板新建仍建文档（不残留 is_folder）', async () => {
+  it('先打开新建文件夹再取消，选模板新建仍建文档（不残留 is_folder）', async () => {
     renderPage()
 
-    // 先进入「新建文件夹」弹窗再取消（createType 会残留 folder）
+    // 先进入「新建文件夹」弹窗再取消（0250：文件夹走独立小弹窗）
     fireEvent.click(await screen.findByTestId('doc-create-folder'))
     expect(await screen.findByPlaceholderText('文件夹名称')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: /^取\s*消$/ }))
+    fireEvent.click(screen.getByRole('button', { name: /取\s*消|Cancel/ }))
 
     fireEvent.click(await screen.findByTestId('doc-create-menu'))
-    // 需求 0234 C5：主列表只留动词，「从模板新建」是子菜单，再选体裁。
-    // 子菜单由 menu.triggerSubMenuAction='click' 点击展开（hover 展开在 e2e 有动画竞态）。
-    fireEvent.click(await screen.findByText('从模板新建'))
-    fireEvent.click(await screen.findByTestId('from-template-doc'))
-    fireEvent.click(await screen.findByTestId('content-template-option-7'))
+    await screen.findByTestId('doc-create-modal')
+    fireEvent.click(screen.getByTestId('doc-create-type-markdown'))
+    fireEvent.click(await screen.findByTestId('doc-create-template-content-7'))
+    fireEvent.click(screen.getByTestId('doc-create-submit'))
 
     await waitFor(() => {
       expect(createdPayload).toMatchObject({
@@ -207,15 +197,10 @@ describe('从内容模板新建文档（需求 0169 C4）', () => {
         HttpResponse.json({ categories: [] }),
       ),
     )
-    renderPage()
+    await openMarkdownDialog()
 
-    fireEvent.click(await screen.findByTestId('doc-create-menu'))
-    // 需求 0234 C5：主列表只留动词，「从模板新建」是子菜单，再选体裁。
-    // 子菜单由 menu.triggerSubMenuAction='click' 点击展开（hover 展开在 e2e 有动画竞态）。
-    fireEvent.click(await screen.findByText('从模板新建'))
-    fireEvent.click(await screen.findByTestId('from-template-doc'))
-
-    expect(await screen.findByText('还没有内容模板')).toBeInTheDocument()
+    const empty = await screen.findByTestId('doc-create-templates-empty')
+    expect(empty).toHaveTextContent('还没有内容模板')
     expect(screen.getByRole('button', { name: '去创建模板' })).toBeInTheDocument()
   })
 })

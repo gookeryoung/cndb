@@ -753,6 +753,15 @@ export const handlers = [
   // 文档问题清单列表（默认空；单用例 server.use 覆盖）
   http.get('/api/v1/workspaces/:wid/document-issues', () =>
     HttpResponse.json({ items: [], total: 0 })),
+  // 新建文档弹窗的模板库（需求 0250）：默认全空，单用例 server.use 覆盖
+  http.get('/api/v1/workspaces/:wid/document-content-templates', () =>
+    HttpResponse.json({ items: [], total: 0 })),
+  http.get('/api/v1/workspaces/:wid/document-content-templates/builtin', () =>
+    HttpResponse.json({ categories: [] })),
+  http.get('/api/v1/workspaces/:wid/document-scene-templates/builtin', () =>
+    HttpResponse.json({ categories: [] })),
+  http.get('/api/v1/workspaces/:wid/document-bpmn-templates/builtin', () =>
+    HttpResponse.json({ categories: [] })),
   // 附件（useFileObjectUrl 经 axios 取 blob；1x1 PNG 字节即可）
   http.post('/api/v1/workspaces/:wid/files', () =>
     HttpResponse.json({ file_key: 'mock-upload.png', filename: 'mock-upload.png', size: 4, mime_type: 'image/png' }, { status: 201 })),

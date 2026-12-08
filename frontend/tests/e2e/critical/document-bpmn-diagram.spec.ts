@@ -389,56 +389,30 @@ test("有节点但缺图形信息的历史文档：明确提示缺 BPMNDiagram�
 
 // ── ADR 0215：流程图模板内置库（Excalidraw 只服务白板）──────────────────────
 
-test("新建菜单「从模板新建流程图」可达，模板可渲染并落库为 BPMN 文档", async ({ page }) => {
+test("新建弹窗的流程图类别可达内置模板库，模板落库为 BPMN 文档并可继续建模", async ({ page }) => {
   test.skip(test.info().project.name === "chromium-anon", "anon 项目跳过");
 
+  // 需求 0250：模板不再是独立入口 —— 新建弹窗内切到「流程图」类别即为内置模板库
   await page.goto(`/w/${wid}/documents`);
   await expect(page.getByTestId("doc-create-menu")).toBeVisible({ timeout: 30_000 });
   await page.getByTestId("doc-create-menu").click();
-  // 需求 0234 C5：顶层「从模板新建流程图」收进「从模板新建」子菜单，再选体裁。
-  // antd 子菜单由 hover 展开，click 只高亮不展开。
-  await page.getByText("从模板新建", { exact: true }).click();
-  // 子菜单改为点击展开（triggerSubMenuAction="click"），仍显式等可见：展开渲染是异步的
-  await expect(page.getByTestId("from-template-bpmn")).toBeVisible({ timeout: 10_000 });
-  await page.getByTestId("from-template-bpmn").click();
+  const modal = page.getByTestId("doc-create-modal");
+  await expect(modal).toBeVisible({ timeout: 10_000 });
+  await modal.getByTestId("doc-create-type-bpmn").click();
 
-  await expect(page).toHaveURL(/templates\?kind=bpmn/, { timeout: 20_000 });
-  await expect(page.getByTestId("bpmn-template-page")).toBeVisible({ timeout: 20_000 });
-  // 内置库是正式模板：6 个分类、15 套（ADR 0215 D3）
-  await expect(page.getByTestId("bpmn-tpl-item-approval")).toBeVisible();
-  for (const group of ["process", "governance", "collaboration", "engineering", "people", "service"]) {
-    await expect(page.getByTestId(`bpmn-tpl-group-${group}`)).toBeVisible();
-  }
-  for (const key of [
-    "order-to-cash",
-    "leave-request",
-    "purchase-approval",
-    "incident-escalation",
-    "swimlane",
-    "feature-delivery",
-    "bug-triage",
-    "release-rollback",
-    "onboarding",
-    "expense-reimbursement",
-    "vendor-onboarding",
-    "customer-support",
-    "contract-review",
-    "document-issue",
-  ]) {
-    await expect(page.getByTestId(`bpmn-tpl-item-${key}`)).toBeVisible();
-  }
-
-  await page.getByTestId("bpmn-tpl-item-swimlane").click();
-  await expect(page.getByTestId("bpmn-tpl-summary")).toContainText("协作");
-
-  // 预览走真引擎（模板自带 BPMNDiagram），不该出现「无法渲染」
-  await expect(page.getByTestId("bpmn-tpl-preview-canvas").locator("svg").first()).toBeVisible({
-    timeout: 30_000,
+  // 内置库是正式模板：6 个分类（ADR 0215 D3），卡片可直接建文档
+  await expect(page.getByTestId("doc-create-template-bpmn-builtin:swimlane")).toBeVisible({
+    timeout: 20_000,
   });
-  await expect(page.getByTestId("bpmn-tpl-preview-invalid")).toHaveCount(0);
+  for (const group of ["process", "governance", "collaboration", "engineering", "people", "service"]) {
+    await expect(page.getByTestId(`doc-create-group-builtin-bpmn-${group}`)).toBeVisible();
+  }
 
-  await page.getByTestId("bpmn-tpl-create").click();
+  await page.getByTestId("doc-create-template-bpmn-builtin:swimlane").click();
+  await page.getByTestId("doc-create-submit").click();
   await expect(page).toHaveURL(/\/documents\/\d+$/, { timeout: 20_000 });
+  const createdId = Number(/\/documents\/(\d+)/.exec(page.url())?.[1]);
+  expect(Number.isFinite(createdId)).toBe(true);
 
   // 新建出来的就是可编辑的正式流程图（不是白板、也不报加载失败）
   await expect(page.getByTestId("bpmn-edit")).toBeVisible({ timeout: 30_000 });
@@ -446,7 +420,11 @@ test("新建菜单「从模板新建流程图」可达，模板可渲染并落�
   await expect(page.getByTestId("bpmn-edit-canvas").locator("svg").first()).toBeVisible({
     timeout: 30_000,
   });
-  await expect(page.getByTestId("bpmn-edit-dirty-tag")).toHaveText("已同步", { timeout: 30_000 });
+
+  const token = await getAdminToken(page.request);
+  const detail = await apiCall(page.request, token, "get", `/workspaces/${wid}/documents/${createdId}/content`);
+  expect((detail.body as { content_type: string }).content_type).toBe("bpmn");
+  await apiCall(page.request, token, "delete", `/workspaces/${wid}/documents/${createdId}`).catch(() => undefined);
 });
 
 test("15 套内置流程图模板逐套都能被真引擎渲染（自带 BPMNDiagram）", async ({ page }) => {

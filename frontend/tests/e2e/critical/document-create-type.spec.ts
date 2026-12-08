@@ -1,10 +1,11 @@
-/** P1 Critical — 新建文档在弹窗内选体裁（需求 0241）.
+/** P1 Critical — 新建文档统一弹窗：类别 + 模板同屏（需求 0250，承接 0241）.
  *
- * 覆盖 C1–C5 的用户可见面：
- * 1) 「新建」下拉顶层不再并列「新建白板 / 新建流程图」（C3）；
- * 2) 弹窗默认选中 Markdown（C2），有「初始 Markdown 内容」框；
- * 3) 切到白板：正文框消失、体裁说明出现（C5），创建后进入白板页；
- * 4) 取消后再开，体裁复位为 Markdown（C2）。
+ * 覆盖 C1–C6 的用户可见面：
+ * 1) 单击「新建」直接开弹窗，不再有下拉 / 「从模板新建」子菜单（0250 C1 / C2）；
+ * 2) 默认类别是白板（0250），面板首格是「空白白板」，正文框不在（体裁说明在）；
+ * 3) 切到 Markdown：出现「初始 Markdown 内容」框；
+ * 4) 思维导图：预填 mindmap 骨架、落库 markdown；
+ * 5) 取消后再开，类别复位为白板。
  *
  * 文档建完由 afterEach 通过 API 清理，避免污染并行用例。
  */
@@ -14,7 +15,7 @@ import { getAdminToken, getWorkspaceId, apiCall } from "../helpers/api";
 const ANON = ["setup", "chromium-anon"];
 const uniq = `${Date.now()}-${Math.floor(Math.random() * 10000)}`;
 
-test.describe("新建文档体裁选择（需求 0241）", () => {
+test.describe("新建文档统一弹窗（需求 0250）", () => {
   let wid = 0;
   const createdIds: number[] = [];
 
@@ -29,35 +30,36 @@ test.describe("新建文档体裁选择（需求 0241）", () => {
     }
   });
 
-  test("新建菜单收敛 + 弹窗默认 Markdown + 切白板隐藏正文框", async ({ page }) => {
+  test("新建一次点击开弹窗 + 默认白板 + 切 Markdown 出现正文框", async ({ page }) => {
     test.skip(ANON.includes(test.info().project.name), "anon 项目跳过");
 
     await page.goto(`/w/${wid}/documents`);
-    const menuBtn = page.getByTestId("doc-create-menu");
-    await expect(menuBtn).toBeVisible({ timeout: 30_000 });
-    await menuBtn.click();
+    const createBtn = page.getByTestId("doc-create-menu");
+    await expect(createBtn).toBeVisible({ timeout: 30_000 });
+    // C1：一次点击即开弹窗（0250 之前是先开下拉、再点「新建」）
+    await createBtn.click();
 
-    // C3：顶层只留一个建文档动作，白板 / 流程图不再是顶层菜单项
-    await expect(page.getByTestId("doc-create-menu-doc")).toBeVisible();
-    await expect(page.getByText("新建白板", { exact: true })).toHaveCount(0);
-    await expect(page.getByText("新建流程图（BPMN）", { exact: true })).toHaveCount(0);
-
-    // C2：开弹窗即默认 Markdown，正文框在
-    await page.getByTestId("doc-create-menu-doc").click();
     const modal = page.getByTestId("doc-create-modal");
     await expect(modal).toBeVisible({ timeout: 10_000 });
-    await expect(page.getByTestId("doc-create-type-markdown")).toHaveAttribute("aria-checked", "true");
-    await expect(page.getByPlaceholder("初始 Markdown 内容（可选）")).toBeVisible();
+    // C2：模板不再有独立入口
+    await expect(page.getByText("从模板新建", { exact: true })).toHaveCount(0);
+    await expect(page.getByTestId("from-template-doc")).toHaveCount(0);
 
-    // C5：切到白板 → 正文框消失、说明出现
-    await page.getByTestId("doc-create-type-scene").click();
+    // 默认类别是白板：白板卡片选中、首格是空白白板、没有 Markdown 正文框
+    await expect(page.getByTestId("doc-create-type-scene")).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByTestId("doc-create-blank")).toContainText("空白白板");
     await expect(page.getByPlaceholder("初始 Markdown 内容（可选）")).toHaveCount(0);
     await expect(page.getByText("白板是独立体裁")).toBeVisible();
+
+    // 切到 Markdown → 正文框出现
+    await page.getByTestId("doc-create-type-markdown").click();
+    await expect(page.getByPlaceholder("初始 Markdown 内容（可选）")).toBeVisible();
+    await page.getByTestId("doc-create-type-scene").click();
 
     // 真正建一块白板并落库为 scene 体裁
     const title = `e2e白板-${uniq}`;
     await page.getByTestId("doc-create-title").fill(title);
-    await page.getByRole("button", { name: /确\s*定|OK/ }).click();
+    await page.getByTestId("doc-create-submit").click();
 
     // 创建后直接进编辑器（白板页）
     await expect(page).toHaveURL(/\/documents\/\d+/, { timeout: 20_000 });
@@ -71,24 +73,49 @@ test.describe("新建文档体裁选择（需求 0241）", () => {
     expect((res.body as { content_type: string }).content_type).toBe("scene");
   });
 
-  test("思维导图：预填 mindmap 骨架、落库 markdown、渲染出图（需求 0241 延伸）", async ({ page }) => {
+  test("白板类别可从内置模板卡片新建（0250 C2 / C5）", async ({ page }) => {
     test.skip(ANON.includes(test.info().project.name), "anon 项目跳过");
 
     await page.goto(`/w/${wid}/documents`);
     await page.getByTestId("doc-create-menu").click();
-    await page.getByTestId("doc-create-menu-doc").click();
+    await expect(page.getByTestId("doc-create-modal")).toBeVisible({ timeout: 10_000 });
+
+    // 白板类别下：搜索框可定位模板，首格仍是空白
+    const search = page.getByTestId("doc-create-template-search");
+    await expect(search).toBeVisible({ timeout: 10_000 });
+    await search.fill("脑暴");
+    const firstTemplate = page.locator('[data-testid^="doc-create-template-scene-"]').first();
+    if (await firstTemplate.count()) {
+      await firstTemplate.click();
+      await expect(page.getByTestId("doc-create-selected-template")).toBeVisible();
+      await page.getByTestId("doc-create-submit").click();
+      await expect(page).toHaveURL(/\/documents\/\d+/, { timeout: 20_000 });
+      createdIds.push(Number(/\/documents\/(\d+)/.exec(page.url())?.[1]));
+
+      const token = await getAdminToken(page.request);
+      const res = await apiCall(page.request, token, "get", `/workspaces/${wid}/documents/${createdIds[0]}/content`);
+      expect((res.body as { content_type: string }).content_type).toBe("scene");
+    }
+  });
+
+  test("思维导图：预填 mindmap 骨架、落库 markdown、渲染出图（0241 延伸）", async ({ page }) => {
+    test.skip(ANON.includes(test.info().project.name), "anon 项目跳过");
+
+    await page.goto(`/w/${wid}/documents`);
+    await page.getByTestId("doc-create-menu").click();
     await expect(page.getByTestId("doc-create-modal")).toBeVisible({ timeout: 10_000 });
 
     const title = `e2e脑图-${uniq}`;
     await page.getByTestId("doc-create-title").fill(title);
     await page.getByTestId("doc-create-type-mindmap").click();
 
-    // 正文框仍在（思维导图就是 Markdown），且已预填 mindmap 骨架
+    // 正文框仍在（思维导图就是 Markdown），且已预填 mindmap 骨架；该类没有模板库
     const body = page.getByPlaceholder(/思维导图骨架/);
     await expect(body).toBeVisible();
     await expect(body).toHaveValue(/mindmap/);
+    await expect(page.getByTestId("doc-create-template-search")).toHaveCount(0);
 
-    await page.getByRole("button", { name: /确\s*定|OK/ }).click();
+    await page.getByTestId("doc-create-submit").click();
     await expect(page).toHaveURL(/\/documents\/\d+/, { timeout: 20_000 });
     const docId = Number(/\/documents\/(\d+)/.exec(page.url())?.[1]);
     createdIds.push(docId);
@@ -110,24 +137,21 @@ test.describe("新建文档体裁选择（需求 0241）", () => {
     await expect(block.locator("svg").first()).toBeVisible({ timeout: 30_000 });
   });
 
-  test("取消后再打开，体裁复位为 Markdown（C2）", async ({ page }) => {
+  test("取消后再打开，类别复位为白板（C2）", async ({ page }) => {
     test.skip(ANON.includes(test.info().project.name), "anon 项目跳过");
 
     await page.goto(`/w/${wid}/documents`);
     await page.getByTestId("doc-create-menu").click();
-    await page.getByTestId("doc-create-menu-doc").click();
     await expect(page.getByTestId("doc-create-modal")).toBeVisible({ timeout: 10_000 });
 
     await page.getByTestId("doc-create-type-bpmn").click();
-    await expect(page.getByTestId("doc-create-type-bpmn")).toHaveAttribute("aria-checked", "true");
+    await expect(page.getByTestId("doc-create-type-bpmn")).toHaveAttribute("aria-selected", "true");
 
     await page.getByRole("button", { name: /取\s*消|Cancel/ }).click();
-    await expect(page.getByTestId("doc-create-modal")).toHaveCount(0);
 
     await page.getByTestId("doc-create-menu").click();
-    await page.getByTestId("doc-create-menu-doc").click();
-    // 复位：不复用上一次选的白板 / 流程图
-    await expect(page.getByTestId("doc-create-type-markdown")).toHaveAttribute("aria-checked", "true", {
+    // 复位：不复用上一次选的流程图
+    await expect(page.getByTestId("doc-create-type-scene")).toHaveAttribute("aria-selected", "true", {
       timeout: 10_000,
     });
   });

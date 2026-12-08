@@ -70,15 +70,14 @@ test.describe("文档模板整合与文档级绑定", () => {
 
     // ── 文档列表：「从模板新建」 ──
     await page.goto(`/w/${wid}/documents`);
+    // 需求 0250：入口只剩「新建」，模板是 Markdown 类别下的卡片
     await page.getByTestId("doc-create-menu").click();
-    // 需求 0234 C5：顶层「从模板新建文档」收进「从模板新建」子菜单，再选「文档」
-    await page.getByText("从模板新建", { exact: true }).click();
-    // 子菜单改为点击展开（triggerSubMenuAction="click"），仍显式等可见：展开渲染是异步的
-    await expect(page.getByTestId("from-template-doc")).toBeVisible({ timeout: 10_000 });
-    await page.getByTestId("from-template-doc").click();
-    const picker = page.getByRole("dialog", { name: "从模板新建文档" });
+    const picker = page.getByTestId("doc-create-modal");
     await expect(picker).toBeVisible({ timeout: 10_000 });
+    await picker.getByTestId("doc-create-type-markdown").click();
+    await expect(picker.getByTestId("doc-create-template-search")).toBeVisible({ timeout: 10_000 });
     await picker.getByText(TEMPLATE_NAME, { exact: true }).click();
+    await page.getByTestId("doc-create-submit").click();
 
     await expect(page).toHaveURL(new RegExp(`/w/${wid}/documents/\\d+`), { timeout: 20_000 });
     const docId = Number(/\/documents\/(\d+)/.exec(page.url())?.[1]);
@@ -126,18 +125,17 @@ test.describe("文档模板整合与文档级绑定", () => {
 
     // ── 文档列表：「从模板新建」按内置分类分组 ──
     await page.goto(`/w/${wid}/documents`);
+    // 需求 0250：模板是 Markdown 类别下的卡片，按内置分类分组
     await page.getByTestId("doc-create-menu").click();
-    // 需求 0234 C5：顶层「从模板新建文档」收进「从模板新建」子菜单，再选「文档」
-    await page.getByText("从模板新建", { exact: true }).click();
-    // 子菜单改为点击展开（triggerSubMenuAction="click"），仍显式等可见：展开渲染是异步的
-    await expect(page.getByTestId("from-template-doc")).toBeVisible({ timeout: 10_000 });
-    await page.getByTestId("from-template-doc").click();
-    const picker = page.getByRole("dialog", { name: "从模板新建文档" });
+    const picker = page.getByTestId("doc-create-modal");
     await expect(picker).toBeVisible({ timeout: 10_000 });
-    await expect(picker.getByTestId("content-template-picker-category-research-pm")).toContainText(
+    await picker.getByTestId("doc-create-type-markdown").click();
+    await expect(picker.getByTestId("doc-create-group-builtin-research-pm")).toContainText(
       "科研项目管理",
+      { timeout: 10_000 },
     );
-    await picker.getByTestId("content-template-option-research-pm.weekly-report").click();
+    await picker.getByTestId("doc-create-template-content-builtin:research-pm.weekly-report").click();
+    await page.getByTestId("doc-create-submit").click();
 
     await expect(page).toHaveURL(new RegExp(`/w/${wid}/documents/\\d+`), { timeout: 20_000 });
     const docId = Number(/\/documents\/(\d+)/.exec(page.url())?.[1]);

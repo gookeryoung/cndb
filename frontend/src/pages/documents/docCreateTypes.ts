@@ -1,4 +1,4 @@
-/** 新建文档的体裁清单（需求 0241 C1）—— 新建弹窗类别选择器的**唯一来源**.
+/** 新建文档的体裁清单（需求 0241 C1 / 0250）—— 新建弹窗类别选择器的**唯一来源**.
  *
  * 为什么单独成文件：`DocumentsPage`（列表页新建弹窗）与 `DocumentTree`（左栏新建弹窗）
  * 两处都要让用户选体裁，若各自写一份清单，第三处出现时必然漂移。这里只放
@@ -43,8 +43,9 @@ export const DOC_CREATE_TYPES: readonly DocCreateTypeOption[] = [
   },
 ]
 
-/** 默认类别（需求 0241 C2：每次打开弹窗都复位到这里，不复用上次选择） */
-export const DEFAULT_DOC_CREATE_TYPE: DocCreateType = 'markdown'
+/** 默认类别（需求 0250：**白板**——需求方指定；每次打开弹窗都复位到这里，不复用上次选择，
+ * 0250 之前 0241 C2 的默认值是 markdown，0250 反转该默认值，弹窗复位语义不变） */
+export const DEFAULT_DOC_CREATE_TYPE: DocCreateType = 'scene'
 
 /** 该类别是否走 Markdown 正文输入框（C5：非 Markdown 隐藏正文框，改显示说明）.
  *
@@ -58,4 +59,13 @@ export function hasMarkdownBody(type: DocCreateType): boolean {
 /** 提交给后端的 ``content_type``：思维导图落库为 markdown（不新增体裁） */
 export function contentTypeForCreate(type: DocCreateType): 'markdown' | 'scene' | 'bpmn' {
   return type === 'mindmap' ? 'markdown' : type
+}
+
+/** 该类别是否有模板库可列（需求 0250 C2）.
+ *
+ * 内容模板 → Markdown；白板 / 流程图 → 各自只读内置库；思维导图没有模板库，只给空白骨架。
+ * 弹窗据此决定是否渲染搜索框与模板区，避免「搜索一个永远为空的列表」。
+ */
+export function hasTemplateSource(type: DocCreateType): boolean {
+  return type === 'markdown' || type === 'scene' || type === 'bpmn'
 }

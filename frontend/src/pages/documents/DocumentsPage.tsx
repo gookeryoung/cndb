@@ -34,17 +34,8 @@ import {
 import type { DataNode } from 'antd/es/tree'
 import type { MenuProps } from 'antd'
 import MoveDocumentModal, { moveSummary } from './MoveDocumentModal'
-// 白板（场景）新建时的空白正文（ADR 0203 C2）
-import { createEmptyScene } from './scene/sceneValidate'
-import { createEmptyBpmn } from './bpmn/bpmnDocument'
-import DocCreateTypePicker from './DocCreateTypePicker'
-import {
-  DEFAULT_DOC_CREATE_TYPE,
-  contentTypeForCreate,
-  hasMarkdownBody,
-  type DocCreateType,
-} from './docCreateTypes'
-import { createMindmapDoc } from './docMindmap'
+// 新建文档统一弹窗（需求 0250）：类别 + 该类模板 + 标题，列表页与左树共用
+import DocumentCreateDialog from './DocumentCreateDialog'
 import {
   ApartmentOutlined,
   AppstoreOutlined,
@@ -66,7 +57,6 @@ import {
   MoreOutlined,
   PushpinOutlined,
   SearchOutlined,
-  SnippetsOutlined,
   SortAscendingOutlined,
   UnorderedListOutlined,
 } from '@ant-design/icons'
@@ -79,7 +69,6 @@ import {
 import { clearRecentDocs, loadRecentDocs } from './recentDocs'
 import { documentsApi } from '@/api/documents'
 import type { DocumentItem, VaultExportStyle } from '@/api/documents'
-import { contentTemplateApi } from '@/api'
 import { useResponsive } from '@/hooks/useResponsive'
 import { useCapabilities } from '@/hooks/useCapabilities'
 import { useCreateParam } from '@/hooks/useCreateParam'
@@ -223,16 +212,12 @@ export default function DocumentsPage() {
 
   // 标题过滤关键词：与侧栏「过滤标题」联动（共享同一关键词，一套 UI 两处生效）
   const [titleKeyword] = useDocTitleFilter()
-  const [createOpen, setCreateOpen] = useState(false)
-  // 需求 0241 C3：新建文档的体裁**在弹窗里选**（默认 Markdown），不再由菜单项决定。
-  // createIsFolder 仍由入口决定（文件夹不是体裁，走独立按钮，C4 边界）。
-  const [createIsFolder, setCreateIsFolder] = useState(false)
-  const [createType, setCreateType] = useState<DocCreateType>(DEFAULT_DOC_CREATE_TYPE)
-  const [newTitle, setNewTitle] = useState('')
-  const [newContent, setNewContent] = useState('')
-  // 从内容模板新建（需求 0169 C4）：模板选择弹层
-  const [templatePickerOpen, setTemplatePickerOpen] = useState(false)
-  const [templateKeyword, setTemplateKeyword] = useState('')
+  // 需求 0250：新建文档只有一个入口 —— “新建” 按钮直开弹窗，类别与模板都在弹窗内选。
+  // 文件夹不是体裁（0241 Q / 0250 Q2），仍走独立按钮与独立小弹窗。
+  const [docCreateOpen, setDocCreateOpen] = useState(false)
+  const [createPrefillTitle, setCreatePrefillTitle] = useState('')
+  const [folderOpen, setFolderOpen] = useState(false)
+  const [folderTitle, setFolderTitle] = useState('')
   // 就地重命名（需求 0197）：系列详情头 / 列表行 / 树共用同一套 hook，不再弹 Modal
   const titleEdit = useDocumentTitleEdit(workspaceId)
   // 批量重命名弹窗（需求 0197 Q1 并入）：勾选 ≥2 项时按规则改名，先预览再提交
@@ -338,99 +323,24 @@ export default function DocumentsPage() {
     void qc.invalidateQueries({ queryKey: ['documents', workspaceId] })
   }, [qc, workspaceId])
 
-  const createMut = useMutation({
-    /** 从模板新建时直接传标题与正文（避免依赖 React state 异步更新） */
-    mutationFn: (override?: { title: string; content: string; export_template_ref?: string | null }) =>
+  /** 新建文件夹（需求 0250 Q2：文件夹不是体裁，不进类别选择，保留独立小弹窗） */
+  const folderMut = useMutation({
+    mutationFn: () =>
       documentsApi.create(workspaceId, {
-        title: override?.title ?? newTitle.trim(),
-        // 需求 0241：体裁来自弹窗内的选择（默认 Markdown）。白板 / 流程图用各自的空白正文
-        // 工厂（ADR 0203 C2 / ADR 0212 P1），Markdown 用输入框里的初始正文。
-        content: override
-          ? override.content
-          : createIsFolder
-            ? ''
-            : createType === 'scene'
-              ? createEmptyScene()
-              : createType === 'bpmn'
-                ? createEmptyBpmn(newTitle.trim())
-                : // markdown 与思维导图都走这里：思维导图的正文就是带 mindmap 围栏的 Markdown
-                  newContent || (createType === 'mindmap' ? createMindmapDoc(newTitle.trim()) : ''),
-        // 从模板新建一定是文档（模板不给文件夹用）
-        is_folder: override ? false : createIsFolder,
+        title: folderTitle.trim(),
+        content: '',
+        is_folder: true,
         parent_id: parentId,
-        // 内容模板的排版模板绑定随「从模板新建」写入文档（ADR 0177 C6）
-        export_template_ref: override?.export_template_ref ?? null,
-        // 体裁白名单与后端 kinds.WRITABLE_CONTENT_TYPES 对齐（ADR 0203 I2）
-        content_type: override ? 'markdown' : createIsFolder ? 'markdown' : contentTypeForCreate(createType),
+        content_type: 'markdown',
       }),
-    onSuccess: (doc, override) => {
-      message.success(
-        override || !createIsFolder
-          ? createType === 'markdown'
-            ? '文档已创建'
-            : createType === 'mindmap'
-              ? '思维导图已创建'
-              : createType === 'scene'
-              ? '白板已创建'
-              : '流程图已创建'
-          : '文件夹已创建',
-      )
-      setCreateOpen(false)
-      setTemplatePickerOpen(false)
-      setNewTitle('')
-      setNewContent('')
+    onSuccess: () => {
+      message.success('文件夹已创建')
+      setFolderOpen(false)
+      setFolderTitle('')
       invalidate()
-      // 文件夹停在列表；三种体裁都直接进编辑器
-      if (override || !createIsFolder) {
-        navigate(`/w/${workspaceId}/documents/${doc.id}`)
-      }
     },
     onError: () => message.error('创建失败'),
   })
-
-  /** 模板选择弹层的数据（需求 0169 C4 / ADR 0185 D6）：只在弹层打开时拉取 */
-  const contentTemplatesQuery = useQuery({
-    queryKey: ['content-templates', workspaceId],
-    queryFn: () => contentTemplateApi.list(workspaceId),
-    enabled: templatePickerOpen,
-  })
-  // 内置库（ADR 0185 D4）：独立只读端点，用于选择器两级分组
-  const builtinTemplatesQuery = useQuery({
-    queryKey: ['content-templates-builtin', workspaceId],
-    queryFn: () => contentTemplateApi.listBuiltin(workspaceId),
-    enabled: templatePickerOpen,
-    staleTime: Infinity,
-  })
-  const templateItems = useMemo(() => {
-    const items = contentTemplatesQuery.data?.items ?? []
-    const keyword = templateKeyword.trim().toLowerCase()
-    if (!keyword) return items
-    return items.filter(
-      item =>
-        item.name.toLowerCase().includes(keyword) ||
-        (item.description ?? '').toLowerCase().includes(keyword),
-    )
-  }, [contentTemplatesQuery.data, templateKeyword])
-  /** 内置分类（搜索同时过滤两组，空分类自动隐藏） */
-  const builtinTemplateGroups = useMemo(() => {
-    const keyword = templateKeyword.trim().toLowerCase()
-    return (builtinTemplatesQuery.data?.categories ?? [])
-      .map(category => ({
-        ...category,
-        templates: keyword
-          ? category.templates.filter(
-              template =>
-                template.name.toLowerCase().includes(keyword) ||
-                (template.description ?? '').toLowerCase().includes(keyword),
-            )
-          : category.templates,
-      }))
-      .filter(category => category.templates.length > 0)
-  }, [builtinTemplatesQuery.data, templateKeyword])
-  const builtinTemplateCount = useMemo(
-    () => (builtinTemplatesQuery.data?.categories ?? []).reduce((sum, c) => sum + c.templates.length, 0),
-    [builtinTemplatesQuery.data],
-  )
 
   const duplicateMut = useMutation({
     mutationFn: (id: number) => documentsApi.duplicate(workspaceId, id),
@@ -709,27 +619,20 @@ export default function DocumentsPage() {
   const selectableIds = visibleOrder
   const allSelected = selectableIds.length > 0 && selectedIds.length === selectableIds.length
 
-  /** 切换体裁：思维导图需要一份骨架（mindmap 围栏），其它体裁不动正文（需求 0241 延伸） */
-  const changeCreateType = (next: DocCreateType) => {
-    setCreateType(next)
-    if (next === 'mindmap') {
-      setNewContent(createMindmapDoc(newTitle.trim()))
-    } else if (createType === 'mindmap') {
-      // 从思维导图切回其它体裁：如果正文还是自动生成的骨架（未被改过），清掉
-      setNewContent('')
-    }
-  }
-
-  /** 打开新建弹窗（需求 0241）.
+  /** 打开新建弹窗（需求 0250）.
    *
-   * 入口只决定「文件夹 vs 文档」；文档的具体体裁在弹窗里选，且每次打开都复位为
-   * Markdown（C2：不复用上一次的选择，避免「上次选了白板，这次想建普通文档」踩坑）。
+   * 入口只有「新建」一个：点击即开弹窗，类别 / 模板 / 标题全在弹窗里定。
+   * 文件夹不是体裁，走独立按钮与独立小弹窗（0250 Q2）。
+   * 每次打开复位到默认类别（白板），不复用上一次选择（0250 / 0241 C2 语义）。
    */
   const openCreate = (kind: 'doc' | 'folder' = 'doc') => {
-    setCreateIsFolder(kind === 'folder')
-    setCreateType(DEFAULT_DOC_CREATE_TYPE)
-    setNewContent('')
-    setCreateOpen(true)
+    if (kind === 'folder') {
+      setFolderTitle('')
+      setFolderOpen(true)
+      return
+    }
+    setCreatePrefillTitle('')
+    setDocCreateOpen(true)
   }
 
   /** 列表行打开：文件夹下钻当前层级，文档进编辑器（网格卡片与列表共用） */
@@ -742,9 +645,8 @@ export default function DocumentsPage() {
   // 命令面板「新建文档」经 URL ?create=1 触发（0067 C3）；
   // 知识图谱断链节点「去创建」带 ?title= 预填标题（0191 C5）
   useCreateParam(params => {
-    openCreate('doc')
-    const prefill = params.get('title')
-    if (prefill) setNewTitle(prefill)
+    setCreatePrefillTitle(params.get('title') ?? '')
+    setDocCreateOpen(true)
   })
 
   /** 最近打开（过滤掉已删除/不可见的文档，避免死链） */
@@ -1055,7 +957,7 @@ export default function DocumentsPage() {
       onClick: () => setDocView(docView === 'list' ? 'grid' : 'list'),
     },
     { type: 'divider' },
-    // 需求 0241 C3：白板 / 流程图的「新建」入口收进弹窗的类别选择，顶层只留一个建文档动作
+    // 需求 0250：类别 / 模板全在弹窗里选，移动端菜单同样只有一个建文档动作
     { key: 'doc', icon: <FileAddOutlined />, label: '新建', onClick: () => openCreate('doc') },
     { key: 'folder', icon: <FolderAddOutlined />, label: '新建文件夹', onClick: () => openCreate('folder') },
     { key: 'import', icon: <ImportOutlined />, label: '导入', onClick: () => setFileImportOpen(true) },
@@ -1537,61 +1439,16 @@ export default function DocumentsPage() {
                 ]}
               />
             )}
-            <Dropdown
-              menu={{
-                // 子菜单改为点击展开（默认 hover）：hover 展开有动画竞态，e2e 里偶发落空；
-                // 点击展开也更适合触屏与键盘可达（需求 0234 C5）。这是 Menu 的 prop。
-                triggerSubMenuAction: 'click',
-                // 需求 0234 C5：主列表只留「动词」，把「新建 X / 从模板新建 X」这对同动作
-                // 的两个变体收进子菜单。原先 6 项平铺，其中 3 项是「从模板新建 …」，
-                // 顺序还是「文档 / 从模板 / 白板 / 从模板流程图 / 从模板白板 / 流程图」无规律，
-                // 主列表被动作变体稀释（飞书文档 / Notion 都是这个结构）。
-                items: [
-                  // 需求 0241 C3：体裁在弹窗里选（默认 Markdown），顶层不再并列三个「新建 X」
-                  {
-                    key: 'doc',
-                    icon: <FileAddOutlined />,
-                    label: '新建',
-                    'data-testid': 'doc-create-menu-doc',
-                    onClick: () => openCreate('doc'),
-                  },
-                  { type: 'divider' },
-                  {
-                    key: 'from-template',
-                    icon: <SnippetsOutlined />,
-                    label: '从模板新建',
-                    children: [
-                      {
-                        key: 'from-template-doc',
-                        label: '文档',
-                        // 测试定位用（子菜单由 hover 展开，文本「文档」会与列表页标题撞名）
-                        'data-testid': 'from-template-doc',
-                        onClick: () => {
-                          setTemplateKeyword('')
-                          setTemplatePickerOpen(true)
-                        },
-                      },
-                      {
-                        key: 'from-template-scene',
-                        label: '白板',
-                        'data-testid': 'from-template-scene',
-                        onClick: () => navigate(`/w/${workspaceId}/documents/templates?kind=scene`),
-                      },
-                      {
-                        key: 'from-template-bpmn',
-                        label: '流程图',
-                        'data-testid': 'from-template-bpmn',
-                        onClick: () => navigate(`/w/${workspaceId}/documents/templates?kind=bpmn`),
-                      },
-                    ],
-                  },
-                ],
-              }}
-              trigger={['click']}
-              placement="bottomRight"
+            {/* 需求 0250 C1：「新建」不再是下拉 —— 点一下直接开弹窗，类别与模板在弹窗内选，
+                模板不再占独立入口（原「从模板新建 ▸」子菜单整块删除） */}
+            <Button
+              type="primary"
+              icon={<FileAddOutlined />}
+              data-testid="doc-create-menu"
+              onClick={() => openCreate('doc')}
             >
-              <Button type="primary" icon={<FileAddOutlined />} data-testid="doc-create-menu">新建</Button>
-            </Dropdown>
+              新建
+            </Button>
             <Button
               icon={<FolderAddOutlined />}
               data-testid="doc-create-folder"
@@ -2064,225 +1921,39 @@ export default function DocumentsPage() {
         </Drawer>
       )}
 
-      {/* 从内容模板新建（需求 0169 C4）：选中后以模板正文调用现有 create_document */}
-      <Modal
-        title="从模板新建文档"
-        open={templatePickerOpen}
-        onCancel={() => setTemplatePickerOpen(false)}
-        footer={null}
-        data-testid="content-template-picker"
-        destroyOnHidden
-      >
-        {contentTemplatesQuery.isError ? (
-          <Alert
-            type="error"
-            showIcon
-            title="模板加载失败"
-            action={
-              <Button size="small" onClick={() => void contentTemplatesQuery.refetch()}>
-                重试
-              </Button>
-            }
-          />
-        ) : contentTemplatesQuery.isLoading || builtinTemplatesQuery.isLoading ? (
-          <Text type="secondary">加载模板…</Text>
-        ) : (contentTemplatesQuery.data?.items.length ?? 0) + builtinTemplateCount === 0 ? (
-          <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="还没有内容模板">
-            <Button
-              type="primary"
-              onClick={() => {
-                setTemplatePickerOpen(false)
-                navigate(`/w/${workspaceId}/documents/content-templates`)
-              }}
-            >
-              去创建模板
-            </Button>
-          </Empty>
-        ) : (
-          <Space orientation="vertical" size={8} style={{ width: '100%' }}>
-            <Input
-              allowClear
-              placeholder="搜索模板名称或说明"
-              value={templateKeyword}
-              data-testid="content-template-search"
-              onChange={e => setTemplateKeyword(e.target.value)}
-            />
-            {templateItems.length === 0 && builtinTemplateGroups.length === 0 ? (
-              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="没有匹配的模板" />
-            ) : (
-              <div style={{ maxHeight: 380, overflowY: 'auto' }} data-testid="content-template-picker-list">
-                {/* 内置库两级分组（ADR 0185 D6）：分类标题 + 条目，正文与绑定均取接口返回值 */}
-                {builtinTemplateGroups.map(category => (
-                  <div key={category.key} data-testid={`content-template-picker-category-${category.key}`}>
-                    <div className="cn-doc-tpl-group" role="presentation">
-                      <span className="cn-doc-tpl-group-title">{category.name}</span>
-                      <span>{category.templates.length}</span>
-                    </div>
-                    {category.templates.map(template => (
-                      <div
-                        key={template.ref}
-                        role="button"
-                        tabIndex={0}
-                        aria-disabled={createMut.isPending}
-                        data-testid={`content-template-option-${template.key}`}
-                        className="cn-qc-row cn-qc-row--selectable"
-                        onClick={() =>
-                          !createMut.isPending &&
-                          createMut.mutate({
-                            title: template.name,
-                            content: template.content_markdown,
-                            export_template_ref: template.export_template_ref,
-                          })
-                        }
-                        onKeyDown={e => {
-                          if ((e.key === 'Enter' || e.key === ' ') && !createMut.isPending) {
-                            createMut.mutate({
-                              title: template.name,
-                              content: template.content_markdown,
-                              export_template_ref: template.export_template_ref,
-                            })
-                          }
-                        }}
-                      >
-                        <CnListMeta
-                          avatar={template.icon || <SnippetsOutlined />}
-                          title={
-                            <span className="cn-doc-tpl-row-title">
-                              <Text strong>{template.name}</Text>
-                              <Tag>内置</Tag>
-                            </span>
-                          }
-                          description={template.description || `${template.content_markdown.length} 字符`}
-                        />
-                      </div>
-                    ))}
-                  </div>
-                ))}
-                {/* 我的模板（自定义）：既有平铺不变（C6） */}
-                {templateItems.length > 0 && (
-                  <div data-testid="content-template-picker-custom">
-                    <div className="cn-doc-tpl-group" role="presentation">
-                      <span className="cn-doc-tpl-group-title">我的模板</span>
-                      <span>{templateItems.length}</span>
-                    </div>
-                    {templateItems.map(item => (
-                      <div
-                        key={item.id}
-                        role="button"
-                        tabIndex={0}
-                        aria-disabled={createMut.isPending}
-                        data-testid={`content-template-option-${item.id}`}
-                        className="cn-qc-row cn-qc-row--selectable"
-                        onClick={() =>
-                          !createMut.isPending &&
-                          createMut.mutate({
-                            title: item.name,
-                            content: item.content_markdown,
-                            export_template_ref: item.export_template_ref,
-                          })
-                        }
-                        onKeyDown={e => {
-                          if ((e.key === 'Enter' || e.key === ' ') && !createMut.isPending) {
-                            createMut.mutate({
-                              title: item.name,
-                              content: item.content_markdown,
-                              export_template_ref: item.export_template_ref,
-                            })
-                          }
-                        }}
-                      >
-                        <CnListMeta
-                          avatar={item.icon || <SnippetsOutlined />}
-                          title={item.name}
-                          description={item.description || `${item.content_markdown.length} 字符`}
-                        />
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-          </Space>
-        )}
-      </Modal>
+      {/* 新建文档统一弹窗（需求 0250）：类别竖栏 + 该类别模板网格 + 底部标题。
+          列表页只负责「建完去哪」——进入编辑器。 */}
+      <DocumentCreateDialog
+        open={docCreateOpen}
+        workspaceId={workspaceId}
+        parentId={parentId}
+        initialTitle={createPrefillTitle}
+        onClose={() => setDocCreateOpen(false)}
+        onCreated={doc => {
+          setDocCreateOpen(false)
+          navigate(`/w/${workspaceId}/documents/${doc.id}`)
+        }}
+      />
 
-      {/* 新建弹窗（需求 0241 C1）：文档体裁在这里选，默认 Markdown（C2） */}
+      {/* 新建文件夹（需求 0250 Q2）：文件夹不是体裁，保留独立小弹窗 */}
       <Modal
-        title={
-          createIsFolder
-            ? '新建文件夹'
-            : createType === 'scene'
-              ? '新建白板'
-              : createType === 'bpmn'
-                ? '新建流程图'
-                : createType === 'mindmap'
-                  ? '新建思维导图'
-                  : '新建文档'
-        }
-        open={createOpen}
-        onCancel={() => setCreateOpen(false)}
-        onOk={() => createMut.mutate()}
-        okButtonProps={{ disabled: !newTitle.trim(), loading: createMut.isPending }}
-        // 关闭即卸载：否则内容留在 DOM 里（宽高归零但仍在），`toHaveCount(0)` 类断言
-        // 与「重开后体裁复位」都读不到干净初态。与同文件其余 Modal 口径一致。
+        title={parentId === null ? '新建文件夹' : `在「${currentFolderNode?.title ?? '根目录'}」下新建文件夹`}
+        open={folderOpen}
+        onCancel={() => setFolderOpen(false)}
+        onOk={() => folderMut.mutate()}
+        okButtonProps={{ disabled: !folderTitle.trim(), loading: folderMut.isPending }}
+        okText="创建"
+        cancelText="取消"
         destroyOnHidden
       >
-        {/* 测试锚点必须挂在**内容**上，不能写在上面的 <Modal> 上：antd 会把 data-testid
-            透传到 `.ant-modal-root` 包装层，该层是 height: 0 的定位壳，Playwright 的
-            toBeVisible 需要非空包围盒 —— 挂在外层必然报 hidden（需求 0241 e2e 长期失败
-            的真因）。挂在这里还有一个好处：关闭时内容随弹窗卸载，`toHaveCount(0)` 断言
-            自然成立。 */}
-        <Space orientation="vertical" style={{ width: '100%' }} size={12} data-testid="doc-create-modal">
-          {!createIsFolder && (
-            <DocCreateTypePicker value={createType} onChange={changeCreateType} disabled={createMut.isPending} />
-          )}
-          <Input
-            placeholder={
-              createIsFolder
-                ? '文件夹名称'
-                : createType === 'scene'
-                  ? '白板名称'
-                  : createType === 'bpmn'
-                    ? '流程图名称'
-                    : createType === 'mindmap'
-                      ? '思维导图标题'
-                      : '文档标题'
-            }
-            value={newTitle}
-            onChange={e => setNewTitle(e.target.value)}
-            autoFocus
-            data-testid="doc-create-title"
-          />
-          {/* C5：只有 Markdown 有「初始正文」；其它体裁正文由空白工厂生成 */}
-          {!createIsFolder && hasMarkdownBody(createType) && (
-            <Input.TextArea
-              placeholder={
-                createType === 'mindmap'
-                  ? '思维导图骨架（Markdown + mindmap 围栏，缩进即层级）'
-                  : '初始 Markdown 内容（可选）'
-              }
-              rows={createType === 'mindmap' ? 10 : 6}
-              value={newContent}
-              onChange={e => setNewContent(e.target.value)}
-            />
-          )}
-          {!createIsFolder && createType === 'scene' && (
-            <Alert
-              type="info"
-              showIcon
-              title="白板是独立体裁"
-              description="白板正文是场景 JSON，不进双链与知识图谱，也不导出为 Markdown / Word / PDF。创建后显示为只读预览（编辑能力在后续版本提供）。"
-            />
-          )}
-          {!createIsFolder && createType === 'bpmn' && (
-            <Alert
-              type="info"
-              showIcon
-              title="流程图是独立体裁"
-              description="正文是标准 BPMN 2.0 XML，不进双链与知识图谱，也不导出为 Markdown / Word / PDF。创建后可直接在浏览器里建模，也可导出 .bpmn 文件用本地工具编辑。"
-            />
-          )}
-        </Space>
+        <Input
+          placeholder="文件夹名称"
+          value={folderTitle}
+          autoFocus
+          data-testid="doc-create-folder-title"
+          onChange={e => setFolderTitle(e.target.value)}
+          onPressEnter={() => { if (folderTitle.trim() && !folderMut.isPending) folderMut.mutate() }}
+        />
       </Modal>
 
       {/* 导出方式选择弹窗（需求 0088）：两种方式均为 .zip，原件族按原文件导出 */}
