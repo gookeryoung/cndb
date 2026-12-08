@@ -152,14 +152,14 @@ export function parseMarks(text: string): Array<MarkRange>
 
 | 期 | 状态 | 代码落点 | 测试 | 提交 |
 |---|---|---|---|---|
-| P0 | 已落地 | `frontend/src/components/Document/markSyntax.ts`、`frontend/src/components/Document/MarkdownPreview.tsx`、`frontend/src/index.css` | `frontend/src/components/Document/markSyntax.test.ts`、`frontend/src/components/Document/MarkdownPreview.test.tsx` | 待提交 |
-| P1 | 已落地 | `frontend/src/components/Document/MarkdownLiveEditor.tsx` | `frontend/src/components/Document/MarkdownLiveEditor.test.tsx` | 待提交 |
-| P2 | 已落地 | `src/cndb/plugins/documents/services/export/markdown_blocks.py`、`src/cndb/plugins/documents/services/export/docx.py`、`src/cndb/plugins/documents/services/export/pdf.py` | `tests/test_document_export_fidelity.py`（本期在此文件补 4 例，不另建文件） | 待提交 |
+| P0 | 已落地 | `frontend/src/components/Document/markSyntax.ts`、`frontend/src/components/Document/MarkdownPreview.tsx`、`frontend/src/index.css` | `frontend/src/components/Document/markSyntax.test.ts`、`frontend/src/components/Document/MarkdownPreview.test.tsx` | `b7c6c04d` |
+| P1 | 已落地 | `frontend/src/components/Document/MarkdownLiveEditor.tsx` | `frontend/src/components/Document/MarkdownLiveEditor.test.tsx` | `b7c6c04d` |
+| P2 | 已落地 | `src/cndb/plugins/documents/services/export/markdown_blocks.py`、`src/cndb/plugins/documents/services/export/docx.py`、`src/cndb/plugins/documents/services/export/pdf.py` | `tests/test_document_export_fidelity.py`（本期在此文件补 4 例，不另建文件） | `86bf076b` |
 
 ## 交接（会话结束更新）
 
 - 当前阶段：P0-P2 全部落地（Status: Implemented），等提交与人工复核
 - 已完成：`markSyntax.ts` 单解析 + 查看态 rehype 插件 + 编辑器 `cm-md-mark` 装饰 + docx `highlight_color` / pdf `backColor` 导出 + 样式变量；测试补 `markSyntax.test.ts` 17 例、预览 5 例、编辑器 5 例、导出 4 例、e2e 1 条
-- 下一步：人工复核 D3 配色（`#fff3b8` / `rgba(250,204,21,.28)`）；确认后按 conventional commits 提交
+- 下一步：人工复核 D3 配色（`#fff3b8` / `rgba(250,204,21,.28)`）；确认后可推送
 - 已知坑：`react-markdown` 不渲染原始 HTML（必须走插件）；`_plain_inline` 若漏剥离 `==`，导出会出现字面量；CodeMirror 块级装饰只能由 `StateField` 下发；插件顺序必须是「标记先、查找后」（ADR D6），否则 DOM 方向相反、查找底色会被标记盖住
-- 最近一次全绿：需求 0245 收尾（前端 330 文件 / 4254 例）@ 工作区未提交（2026-12-08）
+- 最近一次全绿：`make go` + 前端 331 文件 4281 例 + 导出五套用例 @ `b7c6c04d`（2026-12-08）
