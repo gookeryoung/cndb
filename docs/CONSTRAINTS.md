@@ -63,6 +63,9 @@
 | H29 | 样式只从设计标尺与主题 token 取值：CSS 间距 / 字号 / 圆角不写裸数值（例外 `0` / `auto` / `1px` / `50%`），新增档位先加进 `tokens.ts` 与 `:root`；字号用 `var(--cn-text-*)`、字重用 `var(--cn-weight-*)`、颜色只用 `var(--cn-*)`；字体只经 npm `@fontsource` 导入 latin 子集，不引 CDN、不保留 `public/fonts` | `make frontend-coverage` | 全局 |
 | H102 | 主题主色作为背景时必须可读：主色底与该主题规定前景色（`SEGMENTED_ON_PRIMARY` / 按钮文字）的 WCAG 对比度 ≥ 4.5:1（13px 正文口径）；新增主题自动纳入单测；不达标只能把主色加深一档，不得靠改前景色规避 | `make frontend-coverage` | ADR 0236 I2 |
 | H103 | `Layout` 子区域底色 / 前景取主题色板：折叠条 `triggerBg` 必须等于该主题 `siderBg`、`triggerColor` 取该主题文本色，禁止落回 antd 默认色板（默认 `#002140` 与 10 套主题全不匹配） | `make frontend-coverage` | ADR 0236 I5 |
+| H104 | 表面分层下限：常驻外壳（侧栏 / 顶栏）相对 `--cn-bg-page` 的 WCAG 对比度 ≥1.06:1，静态分区底（`--cn-bg-subtle` 作底）相对 `--cn-bg-container` ≥1.03:1；禁止两套主题出现 1.00:1 的「表面融合」（侧栏与页面同色，边界只能靠一根 1px 线独扛）；新增主题自动纳入单测 | `make frontend-coverage` | ADR 0246 I1 |
+| H105 | 交互填充下限：按击 / 悬停填充（`--cn-fill-hover`）相对 `--cn-bg-container` ≥1.08:1；导航激活填充（`--cn-fill-active`）相对 `--cn-bg-container` ≥1.35:1（与 H24 普通选中同门槛）；禁止用 `--cn-bg-subtle` 当 hover / 激活填充，禁止未定义变量靠硬编码 fallback 蒙过 | `make frontend-coverage` | ADR 0246 I2 |
+| H106 | 主题派生色单源且必须存在：品牌色 / 表面色 / 填充色一律由 `theme.ts::themeCssVars()` 派生下发，`index.css` 主题块不得再手写派生色；样式表与行内 style 里的 `var(--cn-*)` 必须有定义处（**带回落值也不豁免**），回落到硬编码色等同隐藏第二种口径 | `make frontend-coverage` | ADR 0246 I4 / I5 |
 | H30 | 页面根容器用 `.cn-page`、空态 / 加载态用 `.cn-state`；断点只允许 `767.98px` / `575.98px`；不新增 `[style*="..."]` 兜底；代码高亮颜色只走 `--cn-code-*`，新增语言只加词法配置 | `make frontend-coverage` | 全局 |
 | H31 | 首屏 / 受控 chunk 禁止静态引入重型依赖（echarts / jspdf / html2canvas-pro 等）与按需弹层（Dialog / Modal / Drawer / Manager / Editor），必须 lazy 到按需 chunk | `make frontend-static` | 全局 |
 | H32 | `bundle-budget` 基线 / 上限只能经脚本调整：必须带 `--reason`，`--set-budget` 必须 `--only`，禁止手改 JSON；单次基线上调 >10% 须在 PR 说明 | `frontend/scripts/bundle-budget.mjs` | 全局 |

@@ -85,7 +85,7 @@ export default function WidgetShell({
         height: '100%', minHeight: 0, display: 'flex', flexDirection: 'column',
         padding: '10px 12px', boxSizing: 'border-box', overflow: 'hidden',
         background: 'var(--cn-bg-container)',
-        border: `1px solid ${selected ? 'var(--cn-primary, #1677ff)' : 'var(--cn-border)'}`,
+        border: `1px solid ${selected ? 'var(--cn-brand-color)' : 'var(--cn-border)'}`,
         borderRadius: 8,
         boxShadow: selected ? '0 0 0 2px var(--cn-primary-bg, rgba(22,119,255,.15))' : undefined,
         transition: 'border-color .15s, box-shadow .15s',

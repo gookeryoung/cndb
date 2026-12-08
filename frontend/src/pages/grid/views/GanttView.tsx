@@ -488,7 +488,7 @@ export default function GanttView({
                       bottom: 0,
                       left: 0,
                       width: totalTimelineWidth,
-                      backgroundImage: `repeating-linear-gradient(to right, transparent 0, transparent ${secondaryGrid.segWidth - 1}px, var(--cn-border-secondary, #f0f0f0) ${secondaryGrid.segWidth - 1}px, var(--cn-border-secondary, #f0f0f0) ${secondaryGrid.segWidth}px)`,
+                      backgroundImage: `repeating-linear-gradient(to right, transparent 0, transparent ${secondaryGrid.segWidth - 1}px, var(--cn-border-soft) ${secondaryGrid.segWidth - 1}px, var(--cn-border-soft) ${secondaryGrid.segWidth}px)`,
                     }}
                   />
                 )}
@@ -512,7 +512,7 @@ export default function GanttView({
                         justifyContent: 'center',
                         borderRight: secondaryGrid
                           ? undefined
-                          : `1px solid ${levelDef.anchorScale === 'year' ? 'var(--cn-border)' : 'var(--cn-border-secondary, #f0f0f0)'}`,
+                          : `1px solid ${levelDef.anchorScale === 'year' ? 'var(--cn-border)' : 'var(--cn-border-soft)'}`,
                         fontSize: ds.headerFontSize,
                         color: 'var(--cn-text-muted)',
                         whiteSpace: 'nowrap',
@@ -581,7 +581,7 @@ export default function GanttView({
                     top: 0,
                     bottom: 0,
                     width: secondaryGrid.width,
-                    backgroundImage: `repeating-linear-gradient(to right, transparent 0, transparent ${secondaryGrid.segWidth - 1}px, var(--cn-border-secondary, #eee) ${secondaryGrid.segWidth - 1}px, var(--cn-border-secondary, #eee) ${secondaryGrid.segWidth}px)`,
+                    backgroundImage: `repeating-linear-gradient(to right, transparent 0, transparent ${secondaryGrid.segWidth - 1}px, var(--cn-border-soft) ${secondaryGrid.segWidth - 1}px, var(--cn-border-soft) ${secondaryGrid.segWidth}px)`,
                   }}
                 />
               )}

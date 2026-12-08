@@ -63,7 +63,8 @@
 }
 
 .cn-mindmap-drag {
-  color: var(--cn-text-tertiary, var(--cn-text-secondary));
+  /* H106：`--cn-text-tertiary` 从未定义；弱化文字只有 secondary / muted 两档 */
+  color: var(--cn-text-secondary);
   cursor: grab;
   flex: none;
 }

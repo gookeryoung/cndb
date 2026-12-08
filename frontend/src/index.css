@@ -179,6 +179,9 @@ button:not([class*='ant-']) {
 
   /* 控件高度（需求 0190 C6：顶栏高度从内联 style 收进标尺） */
   --cn-control-header: 44px;
+  /* 侧栏折叠条高度（需求 0246 C2）：覆盖 antd 由 controlHeightLG + marginXXS*2 派生的值，
+   * 让折叠条高度进入同一条标尺，主题 / 字号档位变化时不再各自漂移。 */
+  --cn-control-trigger: 32px;
 
   --cn-font-sans: 'Inter Variable', 'Inter', system-ui, sans-serif;
   --cn-font-display: 'Outfit', system-ui, sans-serif;
@@ -204,12 +207,20 @@ body.theme-modern {
   --cn-text-secondary: #6b7280;
   --cn-text-muted: #9ca3af;
   --cn-text-disabled: #d1d5db;
-  --cn-brand-color: #3b82f6;
+  /* H106：品牌色 / 表面色 / 填充色由 theme.ts::themeCssVars() 派生下发；
+   * 这里只保留**首帧兜底**（ThemeProvider 的 layout effect 执行前也要有颜色），
+   * 取值必须与 modern 主题的 presets + surfaceColors() 一致，theme.test.ts 逐条比对。 */
+  --cn-brand-color: #2563eb;
+  --cn-surface-sider: #e6edf9;
+  --cn-fill-hover: #f2f2f3;
+  --cn-fill-active: #cbdafa;
   --cn-bg-selected: #c7ddfe;
   --cn-bg-selected-strong: #aecffd;
   --cn-bg-danger-subtle: #fff2f0;
   --cn-bg-warning-subtle: #fffbe6;
   --cn-bg-success-subtle: #f6ffed;
+  /* Markdown 高亮标记 `==x==` 的底色（需求 0247 D3）：只加变量、不加主题分支，
+   * 其余主题沿用浅色一套（与 --cn-code-* 同口径）。 */
   /* 投影色 RGB 三元组：浅色主题冷灰投影，供 rgb(var()/alpha) 派生 */
   --cn-shadow-color: 15 23 42;
 
@@ -249,12 +260,12 @@ body.theme-dark {
   --cn-text-secondary: #8b949e;
   --cn-text-muted: #6e7681;
   --cn-text-disabled: #484f58;
-  --cn-brand-color: #58a6ff;
   --cn-bg-selected: #2a4a6e;
   --cn-bg-selected-strong: #3a638f;
   --cn-bg-danger-subtle: #3b1313;
   --cn-bg-warning-subtle: #3b2e12;
   --cn-bg-success-subtle: #122b13;
+  /* 深色下高亮要减弱饱和度，避免正文被荧光块压住（需求 0247 D3） */
   /* 深色主题用纯黑投影：浅色投影会在深底上产生错误发光 */
   --cn-shadow-color: 0 0 0;
 
@@ -291,7 +302,6 @@ body.theme-github-light {
   --cn-text-secondary: #59636e;
   --cn-text-muted: #6e7781;
   --cn-text-disabled: #d0d7de;
-  --cn-brand-color: #0969da;
   --cn-bg-selected: #b9dcff;
   --cn-bg-selected-strong: #9fd8ff;
   --cn-bg-danger-subtle: #fff2f0;
@@ -313,7 +323,6 @@ body.theme-minimal {
   --cn-text-secondary: #737373;
   --cn-text-muted: #a3a3a3;
   --cn-text-disabled: #d4d4d4;
-  --cn-brand-color: #525252;
   --cn-bg-selected: #d6d6d6;
   --cn-bg-selected-strong: #c8c8c8;
   --cn-bg-danger-subtle: #fff2f0;
@@ -333,10 +342,9 @@ body.theme-ocean {
   --cn-border-soft: #d1d9e0;
   --cn-border-control: #6e7781;
   --cn-text-primary: #0f3a45;
-  --cn-text-secondary: #5b7c88;
+  --cn-text-secondary: #4e6d79;
   --cn-text-muted: #8aa7b0;
   --cn-text-disabled: #c2d6dd;
-  --cn-brand-color: #0891b2;
   --cn-bg-selected: #b6e2eb;
   --cn-bg-selected-strong: #98d5e3;
   --cn-bg-danger-subtle: #fff2f0;
@@ -359,7 +367,6 @@ body.theme-forest {
   --cn-text-secondary: #5c7560;
   --cn-text-muted: #8fa894;
   --cn-text-disabled: #c6d8ca;
-  --cn-brand-color: #16a34a;
   --cn-bg-selected: #bce2c8;
   --cn-bg-selected-strong: #a4d9b4;
   --cn-bg-danger-subtle: #fff2f0;
@@ -382,7 +389,6 @@ body.theme-sepia {
   --cn-text-secondary: #7a6a4d;
   --cn-text-muted: #a89878;
   --cn-text-disabled: #d3c7a8;
-  --cn-brand-color: #a16207;
   --cn-bg-selected: #e4cba0;
   --cn-bg-selected-strong: #dec78e;
   --cn-bg-danger-subtle: #f9e8d9;
@@ -402,10 +408,9 @@ body.theme-sakura {
   --cn-border-soft: #d1d9e0;
   --cn-border-control: #6e7781;
   --cn-text-primary: #3d2230;
-  --cn-text-secondary: #92708a;
+  --cn-text-secondary: #845f79;
   --cn-text-muted: #bfa3b2;
   --cn-text-disabled: #e8d3de;
-  --cn-brand-color: #db2777;
   --cn-bg-selected: #f7c4d9;
   --cn-bg-selected-strong: #f5b8d3;
   --cn-bg-danger-subtle: #fff2f0;
@@ -428,7 +433,6 @@ body.theme-midnight {
   --cn-text-secondary: #a299c2;
   --cn-text-muted: #7d749c;
   --cn-text-disabled: #4a4366;
-  --cn-brand-color: #a78bfa;
   --cn-bg-selected: #3f3560;
   --cn-bg-selected-strong: #554878;
   --cn-bg-danger-subtle: #421c2e;
@@ -451,7 +455,6 @@ body.theme-oled {
   --cn-text-secondary: #a3a3a3;
   --cn-text-muted: #737373;
   --cn-text-disabled: #404040;
-  --cn-brand-color: #22d3ee;
   --cn-bg-selected: #114550;
   --cn-bg-selected-strong: #1a6473;
   --cn-bg-danger-subtle: #2d1212;
@@ -525,7 +528,7 @@ body {
 }
 
 .cn-codeblock-copy:hover {
-  background: var(--cn-bg-subtle);
+  background: var(--cn-fill-hover);
   color: var(--cn-text-primary);
 }
 
@@ -715,7 +718,7 @@ body {
 }
 
 .cn-app-header .cn-header-btn-outlined:not(:disabled):hover {
-  background: var(--cn-bg-subtle);
+  background: var(--cn-fill-hover);
   color: var(--cn-text-primary);
 }
 
@@ -880,17 +883,20 @@ body {
 
 .cn-header-nav-item:not(.cn-header-nav-item-active):hover {
   color: var(--cn-text-primary);
-  background: var(--cn-bg-subtle);
+  background: var(--cn-fill-hover);
 }
 
 /* 激活态：胶囊底 + 品牌色文字（与 .cn-table-tab-active 同一套视觉语言）。
- * 用 :not() 把 hover 排除在外，不需要再写一遍 -active:hover 覆盖。 */
+ * 用 :not() 把 hover 排除在外，不需要再写一遍 -active:hover 覆盖。
+ *
+ * 填充走 `--cn-fill-active`（H105 / H106：品牌色 24% + 容器底，相对容器 1.37–1.61）。
+ * 原先内联的 12% 只有 1.17–1.22，低于 H24「选中 ≥1.35」的口径 —— 浅色主题上
+ * 「当前在哪个模块」几乎读不出来。 */
 .cn-header-nav-item-active {
   color: var(--cn-mix-brand-color-78-text-primary);
   color: color-mix(in srgb, var(--cn-brand-color) 78%, var(--cn-text-primary));
   font-weight: var(--cn-weight-medium);
-  background: var(--cn-mix-brand-color-12-bg-container);
-  background: color-mix(in srgb, var(--cn-brand-color) 12%, var(--cn-bg-container));
+  background: var(--cn-fill-active);
 }
 
 /* ── 顶栏工作区搜索（GitHub 风格）：范围选择器 + 分组结果面板 ──
@@ -1342,13 +1348,13 @@ body {
 }
 
 /* 激活态：悬浮胶囊底，与工作区 Tabs 的贴底墨条区分层级；
- * 文字色加深品牌混合，保障浅色主题下胶囊底上的 AA 对比度 */
+ * 文字色加深品牌混合，保障浅色主题下胶囊底上的 AA 对比度。
+ * 填充与顶栏一级导航共用 `--cn-fill-active`（H105 / H106，见上方注释）。 */
 .cn-table-tab-active {
   color: var(--cn-mix-brand-color-78-text-primary);
   color: color-mix(in srgb, var(--cn-brand-color) 78%, var(--cn-text-primary));
   font-weight: var(--cn-weight-medium);
-  background: var(--cn-mix-brand-color-12-bg-container);
-  background: color-mix(in srgb, var(--cn-brand-color) 12%, var(--cn-bg-container));
+  background: var(--cn-fill-active);
 }
 
 /* ─────────────── 窄屏导航层级（工作区页签 vs 二级页签） ───────────────
@@ -2119,7 +2125,7 @@ button.ant-btn-primary:not([disabled]):not(.ant-btn-dangerous):active {
 }
 
 .cn-home-landing-row:hover {
-  background: var(--cn-bg-text-hover, rgba(0, 0, 0, 0.04));
+  background: var(--cn-fill-hover);
 }
 
 .cn-home-landing-row-name {
@@ -2303,7 +2309,7 @@ button.ant-btn-primary:not([disabled]):not(.ant-btn-dangerous):active {
 
 /* 侧栏「我的视图」深链定位（/w#my-views）：短暂描边高亮后回落 */
 .cn-myviews-panel.is-targeted {
-  border-color: var(--cn-primary, #2563eb);
+  border-color: var(--cn-brand-color);
   box-shadow: 0 0 0 3px var(--cn-mix-primary-10-transparent, rgba(37, 99, 235, 0.1));
 }
 
@@ -2336,7 +2342,7 @@ button.ant-btn-primary:not([disabled]):not(.ant-btn-dangerous):active {
 }
 
 .cn-home-teams-row:hover {
-  background: var(--cn-bg-text-hover, rgba(0, 0, 0, 0.04));
+  background: var(--cn-fill-hover);
 }
 
 .cn-home-teams-icon {
@@ -3227,7 +3233,7 @@ body.theme-dark [style*="color:'#94a3b8'"] {
 }
 
 .settings-modal-tabs.is-side > .ant-tabs-nav .ant-tabs-tab:hover {
-  background: var(--cn-bg-subtle);
+  background: var(--cn-fill-hover);
   color: var(--cn-text-primary);
 }
 
@@ -4001,7 +4007,7 @@ body.theme-dark [style*="color:'#94a3b8'"] {
 }
 
 .vcvd-rule:hover {
-  background: var(--cn-bg-subtle);
+  background: var(--cn-fill-hover);
 }
 
 .vcvd-rule-index {
@@ -4942,7 +4948,7 @@ body.theme-dark [style*="color:'#94a3b8'"] {
 }
 
 .cn-help-docs-toc-link:hover {
-  background: var(--cn-bg-subtle);
+  background: var(--cn-fill-hover);
   color: var(--cn-text-primary);
 }
 
@@ -5330,7 +5336,7 @@ body.theme-dark [style*="color:'#94a3b8'"] {
 }
 
 .cn-stat-list-row:hover {
-  background: var(--cn-bg-subtle);
+  background: var(--cn-fill-hover);
 }
 
 /* 排名：定宽等宽数字，前十位数对齐不跳动；非前三用次级文字色避免喧宾夺主 */
@@ -5951,7 +5957,7 @@ body.theme-dark [style*="color:'#94a3b8'"] {
  * 只加底色 + 圆角，不动行高 / 不换字色（避免与选中态抢注意力）。 */
 .cn-doc-sider-tree .cn-doc-sider-title-path-hover {
   border-radius: var(--cn-radius-sm);
-  background: var(--cn-bg-text-hover, rgba(0, 0, 0, 0.04));
+  background: var(--cn-fill-hover);
 }
 
 .cn-doc-sider-tree .cn-doc-sider-title .anticon {
@@ -5983,6 +5989,92 @@ body.theme-dark [style*="color:'#94a3b8'"] {
   height: 120px;
   border-radius: var(--cn-radius-lg);
   background: var(--cn-bg-subtle);
+}
+
+/* ─────────────── Markdown 查看态排版（需求 0245 C8 / P2） ───────────────
+ * 为什么从组件内联样式搬到这里：内联 style 无法被深色主题 / 专注模式 / 打印样式覆盖，
+ * 迁移前深色主题只能靠 `[style*="..."]` 补丁（DESIGN_SYSTEM §4 第 3 条已禁止新增）。
+ * 现在排版与高亮、主题变量集中在同一段，改一处即全站生效。
+ *
+ * 边界：表格 / 行内代码用显式类名（`.cn-md-table` / `.cn-md-inline-code`）而不是裸选择器，
+ * 因为 `.doc-md-preview` 里还嵌着 TableEmbed（antd Table）与 CodeBlock（pre > code），
+ * 裸选择器会把它们的样式一起改掉。 */
+.doc-md-preview {
+  line-height: 1.75;
+  word-break: break-word;
+}
+
+.doc-md-preview h1,
+.doc-md-preview h2,
+.doc-md-preview h3,
+.doc-md-preview h4,
+.doc-md-preview h5,
+.doc-md-preview h6 {
+  margin: var(--cn-space-xl) 0 var(--cn-space-md);
+  line-height: 1.35;
+}
+
+.doc-md-preview h1 { font-size: 1.6em; }
+.doc-md-preview h2 { font-size: 1.4em; }
+.doc-md-preview h3 { font-size: 1.2em; }
+
+.doc-md-preview blockquote {
+  margin: var(--cn-space-md) 0;
+  padding: var(--cn-space-xs) var(--cn-space-xl);
+  border-left: 4px solid var(--cn-border);
+  color: var(--cn-text-secondary);
+}
+
+.doc-md-preview table.cn-md-table {
+  border-collapse: collapse;
+  margin: var(--cn-space-md) 0;
+  width: 100%;
+  font-size: var(--cn-text-sm);
+}
+
+.doc-md-preview table.cn-md-table th,
+.doc-md-preview table.cn-md-table td {
+  border: 1px solid var(--cn-border);
+  padding: var(--cn-space-sm) var(--cn-space-lg);
+}
+
+/* 表头底色与文字都走主题变量：曾引用未定义的 --cn-bg-secondary，
+ * 深色主题回退成白底白字（MarkdownPreview.test.tsx 有回归断言）。 */
+.doc-md-preview table.cn-md-table th {
+  background: var(--cn-bg-subtle);
+  color: var(--cn-text-primary);
+}
+
+.doc-md-preview code.cn-md-inline-code {
+  background: var(--cn-bg-subtle);
+  border: 1px solid var(--cn-border);
+  padding: var(--cn-space-hairline) var(--cn-space-sm);
+  border-radius: var(--cn-radius-sm);
+  font-size: 0.9em;
+  font-family: var(--cn-font-mono);
+}
+
+/* 仅含图片的段落容器（antd Image 根元素是 div，不能塞进 <p>）：对齐方式仍是用户设置，
+ * 由组件下发 textAlign；间距属排版，收在这里。 */
+.doc-md-preview .cn-md-image-paragraph {
+  margin: var(--cn-space-sm) 0;
+}
+
+/* ─────────────── 查看态查找命中高亮（需求 0245 C2/C4） ───────────────
+ * 与代码块词法着色（`.cn-tok-*`）互不重叠：插件跳过 pre / code 子树。
+ * 配色复用检索结果 `<mark>` 的口径（.cn-gs-item mark），只走主题变量，H30。 */
+.doc-md-preview .cn-md-hit {
+  padding-inline: 1px;
+  border-radius: var(--cn-radius-xs);
+  background: var(--cn-mix-brand-color-22-transparent);
+  background: color-mix(in srgb, var(--cn-brand-color) 22%, transparent);
+  color: inherit;
+}
+
+/* 当前命中项：用选中态底色，浅色 / 深色主题都有足够对比度 */
+.doc-md-preview .cn-md-hit[data-current='true'] {
+  background: var(--cn-bg-selected-strong);
+  color: var(--cn-text-primary);
 }
 
 .cn-doc-image-missing {
@@ -6282,7 +6374,7 @@ body.theme-dark [style*="color:'#94a3b8'"] {
 }
 
 .cn-doc-list .ant-listy-item:hover {
-  background: var(--cn-bg-subtle);
+  background: var(--cn-fill-hover);
 }
 
 /* 末行不画分隔线：Listy 每项都带 1px 下边框，容器本身也有 1px 外框，
@@ -6381,7 +6473,9 @@ body.theme-dark [style*="color:'#94a3b8'"] {
 .cn-sider-resizer {
   position: absolute;
   top: 0;
-  bottom: 0;
+  /* 需求 0246 C4：底端让出折叠条高度。折叠条是 fixed 定位、贴在侧栏底部，
+   * 把手若铺满全高就会盖住折叠条最右 6px —— 想点「展开」却触发了 resize。 */
+  bottom: var(--cn-control-trigger);
   width: var(--cn-space-sm);
   transform: translateX(-50%);
   z-index: 20;
@@ -6411,8 +6505,40 @@ body.theme-dark [style*="color:'#94a3b8'"] {
  * 折叠条的 triggerBg 也取 siderBg，两处各写一套时 oled 上就分家了
  * （侧栏 #050505 / 折叠条 #000000，同一条侧栏两个底色）—— H103 要求两者相等。 */
 .cn-app-sider {
-  background: var(--cn-sider-bg, var(--cn-bg-subtle));
+  /* H103 / H104：底色取 `--cn-sider-bg`（= 主题 `Layout.siderBg`，由 themeCssVars 下发），
+   * 再叠一层 `--cn-surface-sider` 的兜底只在变量缺失时生效。两者现值相同（都来自
+   * presets 的 siderBg 与 surfaceColors 的对齐），H103 的单一来源不变。 */
+  background: var(--cn-sider-bg, var(--cn-surface-sider, var(--cn-bg-subtle)));
   border-right: 1px solid var(--cn-border);
+}
+
+/* 侧栏折叠条（需求 0246 C1 / C2 / C3）：这里是全仓唯一一处声明它的样式。
+ *
+ * 此前没有任何规则，只剩 antd 给的 `background: triggerBg` + `color: triggerColor`，
+ * 而 10 套主题的 triggerBg 都等于 siderBg（H103）—— 于是「同色 + 无边」使它在每套主题下
+ * 都与侧栏融为一体，用户报的「收起按钮看不到边界」就是这个。
+ * 修法只加一条结构线（与 `.cn-app-sider` 的 border-right 同档、同色，形成 L 形收口），
+ * 不改底色：H103 的 triggerBg === siderBg 口径保持不动。 */
+.ant-layout-sider-trigger {
+  height: var(--cn-control-trigger);
+  line-height: var(--cn-control-trigger);
+  border-top: 1px solid var(--cn-border);
+  background: var(--cn-sider-bg, var(--cn-surface-sider, var(--cn-bg-subtle)));
+  color: var(--cn-text-secondary);
+  transition: background-color 0.18s ease, color 0.18s ease;
+}
+
+/* hover / focus：给出「这里可点」的正反馈（需求 0246 C3 / H105）。
+ * 填充走统一的 `--cn-fill-hover`（H106 单源；相对容器 1.11–1.16，达标 H105）。 */
+.ant-layout-sider-trigger:hover,
+.ant-layout-sider-trigger:focus {
+  background: var(--cn-fill-hover);
+  color: var(--cn-brand-color);
+}
+
+.ant-layout-sider-trigger:focus {
+  outline: 2px solid var(--cn-brand-color);
+  outline-offset: -2px;
 }
 
 /* ─────────────── 文档页头（需求 0162）───────────────
@@ -6448,7 +6574,7 @@ body.theme-dark [style*="color:'#94a3b8'"] {
  * 改造前：12px + 次要文字色 + 只有根可点，看上去跟说明文字同级。
  * 这里统一为 13px + 主文字色，每级是可聚焦链接（hover / focus 转品牌色 + 浅底），
  * 当前项加粗且不可点（`aria-current="page"` 已在组件里带上）。
- * 颜色全部走 --cn-* token，hover 底色用 antd 的 --cn-bg-text-hover（与官方链接 hover 同口径），
+ * 颜色全部走 --cn-* token，hover 底色用中性的 `--cn-fill-hover`（H105 / ADR 0246），
  * 不新增静态描边 / 投影（H25）。 */
 .cn-path-crumb {
   min-width: 0;
@@ -6496,7 +6622,7 @@ body.theme-dark [style*="color:'#94a3b8'"] {
 
 .cn-path-crumb-link:hover {
   color: var(--cn-brand-color);
-  background: var(--cn-bg-text-hover, rgba(0, 0, 0, 0.04));
+  background: var(--cn-fill-hover);
 }
 
 .cn-path-crumb-link:focus {
@@ -6529,7 +6655,7 @@ body.theme-dark [style*="color:'#94a3b8'"] {
 
 .cn-path-crumb-ellipsis:hover {
   color: var(--cn-brand-color);
-  background: var(--cn-bg-text-hover, rgba(0, 0, 0, 0.04));
+  background: var(--cn-fill-hover);
 }
 
 .cn-path-crumb-ellipsis:focus {
@@ -6589,7 +6715,7 @@ body.theme-dark [style*="color:'#94a3b8'"] {
 }
 
 .cn-doc-table .ant-table-tbody > tr:hover > td {
-  background: var(--cn-bg-subtle);
+  background: var(--cn-fill-hover);
 }
 
 .cn-doc-table-name {
@@ -7515,7 +7641,7 @@ body.theme-dark [style*="color:'#94a3b8'"] {
   flex: 0 0 220px;
   min-width: 0;
   overflow: hidden;
-  transition: flex-basis var(--cn-motion-base, 0.2s) ease;
+  transition: flex-basis 0.2s ease;
   display: flex;
   flex-direction: column;
 }
@@ -7962,7 +8088,7 @@ body.theme-dark [style*="color:'#94a3b8'"] {
 }
 
 .cn-qc-row--selectable:hover {
-  background: var(--cn-bg-subtle);
+  background: var(--cn-fill-hover);
 }
 
 /* 选中行：直接使用主题语义选中底色（比 12% 品牌混合更饱和），
@@ -8167,7 +8293,7 @@ body.theme-dark [style*="color:'#94a3b8'"] {
 }
 
 .cn-qc-run-step:hover {
-  background: var(--cn-bg-subtle);
+  background: var(--cn-fill-hover);
 }
 
 .cn-qc-run-step-uses {
@@ -8259,7 +8385,7 @@ body.theme-dark [style*="color:'#94a3b8'"] {
 }
 
 .cn-qc-run-finding:hover {
-  background: var(--cn-bg-subtle);
+  background: var(--cn-fill-hover);
 }
 
 .cn-qc-run-finding-msg {
@@ -9505,7 +9631,7 @@ body.cn-doc-focus-view .cn-doc-stats {
 
 .ant-btn-default:not(:disabled):hover {
   border-color: var(--cn-border-control);
-  background: var(--cn-bg-subtle);
+  background: var(--cn-fill-hover);
 }
 
 .ant-btn-primary:not(:disabled) {
@@ -9687,7 +9813,7 @@ body.cn-doc-focus-view .cn-doc-stats {
 }
 
 .cn-cr-item:hover {
-  background: var(--cn-bg-subtle);
+  background: var(--cn-fill-hover);
 }
 
 .cn-cr-item-main {
@@ -10501,7 +10627,7 @@ body.cn-doc-focus-view .cn-doc-stats {
 .cn-header-team-crumb:hover {
   color: var(--cn-brand-color);
   border-color: var(--cn-border);
-  background: var(--cn-bg-subtle);
+  background: var(--cn-fill-hover);
 }
 
 .cn-header-team-crumb-personal {
@@ -10645,7 +10771,7 @@ body.cn-doc-focus-view .cn-doc-stats {
 }
 
 .cn-scope-row:hover {
-  background: var(--cn-bg-subtle);
+  background: var(--cn-fill-hover);
 }
 
 .cn-scope-row-active {
@@ -10707,7 +10833,7 @@ body.cn-doc-focus-view .cn-doc-stats {
 
 .cn-scope-footer-btn:hover {
   color: var(--cn-brand-color);
-  background: var(--cn-bg-subtle);
+  background: var(--cn-fill-hover);
 }
 
 /* 首页团队 chips */
@@ -10860,7 +10986,7 @@ body.cn-doc-focus-view .cn-doc-stats {
 
 .cn-team-import-row:hover,
 .cn-team-import-row:focus {
-  background: var(--cn-bg-subtle);
+  background: var(--cn-fill-hover);
   outline: none;
 }
 
@@ -10966,7 +11092,7 @@ body.cn-doc-focus-view .cn-doc-stats {
 }
 
 .cn-mobile-team-group summary:hover {
-  background: var(--cn-bg-subtle);
+  background: var(--cn-fill-hover);
 }
 
 .cn-mobile-team-name {
@@ -11001,7 +11127,7 @@ body.cn-doc-focus-view .cn-doc-stats {
 .cn-mobile-team-ws:hover,
 .cn-mobile-team-link:hover {
   color: var(--cn-brand-color);
-  background: var(--cn-bg-subtle);
+  background: var(--cn-fill-hover);
 }
 
 .cn-mobile-team-ws-name {

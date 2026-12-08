@@ -2,6 +2,9 @@
  *
  * 逻辑（匹配计算、选中定位、写回正文）留在编辑器；这里只负责输入与触发，
  * 便于桌面顶栏与窄屏「更多」共用同一套界面。
+ *
+ * 查看模式（需求 0245）：传 `showReplace={false}`，只保留查找侧（输入 / 计数 /
+ * 上一个 / 下一个 / 大小写 / 关闭），替换输入与两个按钮整体不渲染。
  */
 
 import { Button, Input, Space, Tooltip, Typography } from 'antd'
@@ -34,6 +37,10 @@ interface FindReplaceBarProps {
   onReplaceAll: () => void
   onToggleCase: () => void
   onClose: () => void
+  /** 是否展示替换区（需求 0245 C1）：查看态没有编辑器实例，只查不替换 */
+  showReplace?: boolean
+  /** 替换区隐藏时输入框的提示（同一组件两态共用，文案跟随态） */
+  placeholder?: string
 }
 
 export default function FindReplaceBar({
@@ -50,6 +57,8 @@ export default function FindReplaceBar({
   onReplaceAll,
   onToggleCase,
   onClose,
+  showReplace = true,
+  placeholder = '查找',
 }: FindReplaceBarProps) {
   const total = matches.length
   const ordinal = total === 0 ? 0 : currentIndex >= 0 ? currentIndex + 1 : 0
@@ -62,7 +71,7 @@ export default function FindReplaceBar({
           size="small"
           allowClear
           autoFocus
-          placeholder="查找"
+          placeholder={placeholder}
           value={query}
           style={{ width: 150 }}
           data-testid="doc-find-input"
@@ -124,34 +133,38 @@ export default function FindReplaceBar({
           />
         </Tooltip>
 
-        <Input
-          size="small"
-          allowClear
-          placeholder="替换为"
-          value={replacement}
-          style={{ width: 140 }}
-          data-testid="doc-find-replacement"
-          onChange={e => onReplacementChange(e.target.value)}
-        />
-        <Button
-          size="small"
-          icon={<SwapOutlined />}
-          disabled={total === 0}
-          data-testid="doc-find-replace"
-          onMouseDown={e => e.preventDefault()}
-          onClick={onReplace}
-        >
-          替换
-        </Button>
-        <Button
-          size="small"
-          disabled={total === 0}
-          data-testid="doc-find-replace-all"
-          onMouseDown={e => e.preventDefault()}
-          onClick={onReplaceAll}
-        >
-          全部替换
-        </Button>
+        {showReplace && (
+          <>
+            <Input
+              size="small"
+              allowClear
+              placeholder="替换为"
+              value={replacement}
+              style={{ width: 140 }}
+              data-testid="doc-find-replacement"
+              onChange={e => onReplacementChange(e.target.value)}
+            />
+            <Button
+              size="small"
+              icon={<SwapOutlined />}
+              disabled={total === 0}
+              data-testid="doc-find-replace"
+              onMouseDown={e => e.preventDefault()}
+              onClick={onReplace}
+            >
+              替换
+            </Button>
+            <Button
+              size="small"
+              disabled={total === 0}
+              data-testid="doc-find-replace-all"
+              onMouseDown={e => e.preventDefault()}
+              onClick={onReplaceAll}
+            >
+              全部替换
+            </Button>
+          </>
+        )}
         <Tooltip title="关闭（Esc）">
           <Button
             size="small"

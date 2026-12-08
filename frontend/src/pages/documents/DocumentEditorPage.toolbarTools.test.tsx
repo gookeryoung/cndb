@@ -246,6 +246,82 @@ describe('DocumentEditorPage Markdown 快捷工具', () => {
 })
 })
 
+describe('DocumentEditorPage 查看态查找（需求 0245）', () => {
+    /** 切到查看模式并等预览挂载（mock 正文 '# 需求说明\n\n正文段落。\n'） */
+    async function enterViewMode() {
+        renderEditor()
+        expect(await screen.findByRole('heading', { level: 4, name: '需求说明' })).toBeInTheDocument()
+        fireEvent.click(within(screen.getByTestId('doc-mode-switch')).getByText('查看'))
+        await waitFor(() => expect(document.querySelector('.doc-md-preview')).toBeInTheDocument())
+    }
+
+    it('查看态点击「更多 → 查找」打开查找条，且不带替换区', async () => {
+        setResponsiveState({
+            deviceType: 'mobile', isMobile: true, isTablet: false, isDesktop: false,
+            width: 390, height: 844,
+        })
+        await enterViewMode()
+
+        expect(screen.queryByTestId('doc-find-bar')).toBeNull()
+        fireEvent.click(screen.getByTestId('doc-more-actions'))
+        // 查看态文案跟随模式：只查不替换
+        fireEvent.click(await screen.findByText('查找'))
+
+        expect(await screen.findByTestId('doc-find-bar')).toBeInTheDocument()
+        expect(screen.queryByTestId('doc-find-replace')).toBeNull()
+        expect(screen.queryByTestId('doc-find-replace-all')).toBeNull()
+        expect(screen.queryByTestId('doc-find-replacement')).toBeNull()
+    })
+
+    it('查看态输入查询串：计数与预览区 mark 命中同步', async () => {
+        setResponsiveState({
+            deviceType: 'mobile', isMobile: true, isTablet: false, isDesktop: false,
+            width: 390, height: 844,
+        })
+        await enterViewMode()
+        fireEvent.click(screen.getByTestId('doc-more-actions'))
+        fireEvent.click(await screen.findByText('查找'))
+
+        fireEvent.change(await screen.findByTestId('doc-find-input'), { target: { value: '正文' } })
+        await waitFor(() => expect(screen.getByTestId('doc-find-count')).toHaveTextContent('1/1'))
+        await waitFor(() =>
+            expect(document.querySelectorAll('.doc-md-preview mark.cn-md-hit').length).toBe(1),
+        )
+
+        fireEvent.change(screen.getByTestId('doc-find-input'), { target: { value: '不存在的词' } })
+        await waitFor(() => expect(screen.getByTestId('doc-find-count')).toHaveTextContent('无结果'))
+        expect(document.querySelectorAll('.doc-md-preview mark.cn-md-hit').length).toBe(0)
+    })
+
+    it('查看态「下一个」按序号环绕并标记当前命中项', async () => {
+        setResponsiveState({
+            deviceType: 'mobile', isMobile: true, isTablet: false, isDesktop: false,
+            width: 390, height: 844,
+        })
+        await enterViewMode()
+        fireEvent.click(screen.getByTestId('doc-more-actions'))
+        fireEvent.click(await screen.findByText('查找'))
+
+        fireEvent.change(await screen.findByTestId('doc-find-input'), { target: { value: '段落' } })
+        await waitFor(() => expect(screen.getByTestId('doc-find-count')).toHaveTextContent('1/1'))
+
+        fireEvent.click(screen.getByTestId('doc-find-next'))
+        await waitFor(() =>
+            expect(document.querySelectorAll('.doc-md-preview mark[data-current="true"]').length).toBe(1),
+        )
+        // 单处命中时环绕回自己
+        fireEvent.click(screen.getByTestId('doc-find-next'))
+        await waitFor(() => expect(screen.getByTestId('doc-find-count')).toHaveTextContent('1/1'))
+    })
+
+    it('查看态 Ctrl+F 打开查找条（编辑态仍由编辑器拦截）', async () => {
+        await enterViewMode()
+        expect(screen.queryByTestId('doc-find-bar')).toBeNull()
+        fireEvent.keyDown(window, { key: 'f', ctrlKey: true })
+        expect(await screen.findByTestId('doc-find-bar')).toBeInTheDocument()
+    })
+})
+
 describe('DocumentEditorPage 查找与替换', () => {
     // mock 正文为 '# 需求说明\n\n正文段落。\n'
     it('Ctrl+F 打开查找条并实时统计匹配数', async () => {

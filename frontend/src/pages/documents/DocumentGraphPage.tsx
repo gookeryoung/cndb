@@ -284,7 +284,7 @@ function readThemeColors(): ThemeColors {
     text: read('--cn-text-primary', '#1f2937'),
     error: read('--cn-error', '#cf1322'),
     warning: read('--cn-warning', '#faad14'),
-    primary: read('--cn-primary', '#2563eb'),
+    primary: read('--cn-brand-color', '#2563eb'),
   }
 }
 

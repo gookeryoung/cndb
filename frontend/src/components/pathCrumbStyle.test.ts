@@ -68,6 +68,7 @@ describe('导航路径样式契约（需求 0202）', () => {
 
   it('C7：侧栏联动高亮类已定义（供路径 → 树联动）', () => {
     const hover = ruleBody(css, '.cn-doc-sider-tree .cn-doc-sider-title-path-hover')
-    expect(hover).toContain('background: var(--cn-bg-text-hover')
+    // H106 / ADR 0246：中性的交互填充统一走 --cn-fill-hover（原 --cn-bg-text-hover 从未定义）
+    expect(hover).toContain('background: var(--cn-fill-hover')
   })
 })

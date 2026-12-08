@@ -237,15 +237,15 @@ describe('MarkdownPreview GFM 元素', () => {
     expect(container.querySelector('.doc-md-preview td')?.textContent).toBe('苹果')
   })
 
-  it('表格头背景与文字都走主题变量（深色主题下不出现白底白字）', () => {
+  it('原生表格带显式类名，排版不再写在行内（需求 0245 P2）', () => {
     const { container } = renderProviders(
       <MarkdownPreview content={'| 名称 |\n| --- |\n| 苹果 |'} />,
     )
-    const th = container.querySelector('.doc-md-preview th') as HTMLTableCellElement
-    const style = th.getAttribute('style') ?? ''
-    // 回归：曾引用未定义的 --cn-bg-secondary，深色主题回退到 #fafafa 白底 + 亮色文字
-    expect(style).toContain('var(--cn-bg-subtle')
-    expect(style).toContain('var(--cn-text-primary')
+    const table = container.querySelector('.doc-md-preview table') as HTMLTableElement
+    // 显式类名是「不波及 TableEmbed 的 antd Table」的隔离手段（样式见 index.css）
+    expect(table.className).toContain('cn-md-table')
+    expect(table.getAttribute('style')).toBeNull()
+    expect(container.querySelector('.doc-md-preview table th')?.getAttribute('style')).toBeNull()
   })
 
   it('无序 / 有序列表渲染为 ul / ol', () => {
@@ -266,4 +266,53 @@ describe('MarkdownPreview GFM 元素', () => {
     expect(boxes.map(box => box.checked)).toEqual([false, true])
     expect(boxes.every(box => box.disabled)).toBe(true)
   })
+})
+
+/** 查看态查找命中高亮（需求 0245 C2）：react-markdown 里挂 rehype 插件包 mark */
+describe('MarkdownPreview 查找命中高亮', () => {
+  const content = '# 需求说明\n\n正文段落，正文再出现一次。\n\n```ts\nconst 正文 = 1\n```\n'
+
+  it('查询串命中处包 mark，正文文本不变', () => {
+    const { container } = renderProviders(
+      <MarkdownPreview content={content} workspaceId={WID} highlightQuery="正文" highlightActive={-1} />,
+    )
+    const hits = Array.from(container.querySelectorAll('.doc-md-preview mark.cn-md-hit'))
+    // 段落内 2 处；代码块内 `const 正文 = 1` 不参与（pre / code 子树跳过）
+    expect(hits.map(h => h.textContent)).toEqual(['正文', '正文'])
+    expect(container.querySelector('.doc-md-preview')?.textContent).toContain('正文段落')
+  })
+
+  it('代码块内不包裹（与 codeHighlight 的词法着色不叠加底色）', () => {
+    const { container } = renderProviders(
+      <MarkdownPreview content={'```ts\nconst 正文 = 1\n```'} workspaceId={WID} highlightQuery="正文" />,
+    )
+    expect(container.querySelectorAll('.doc-md-preview mark.cn-md-hit').length).toBe(0)
+    expect(container.querySelector('.cn-codeblock')).not.toBeNull()
+  })
+
+  it('当前命中项带 data-current，切换序号时只保留一处', () => {
+    const { container, rerender } = renderProviders(
+      <MarkdownPreview content={content} workspaceId={WID} highlightQuery="正文" highlightActive={0} />,
+    )
+    expect(container.querySelectorAll('.doc-md-preview mark[data-current="true"]').length).toBe(1)
+
+    rerender(
+      <MarkdownPreview content={content} workspaceId={WID} highlightQuery="正文" highlightActive={1} />,
+    )
+    const current = Array.from(container.querySelectorAll('.doc-md-preview mark[data-current="true"]'))
+    expect(current.length).toBe(1)
+    expect(current[0]?.textContent).toBe('正文')
+  })
+
+  it('大小写开关影响命中数（与编辑态同一纯函数）', () => {
+    const mixed = 'Alpha alpha ALPHA'
+    const { container, rerender } = renderProviders(
+      <MarkdownPreview content={mixed} highlightQuery="alpha" highlightCaseSensitive={false} />,
+    )
+    expect(container.querySelectorAll('.doc-md-preview mark.cn-md-hit').length).toBe(3)
+
+    rerender(<MarkdownPreview content={mixed} highlightQuery="alpha" highlightCaseSensitive />)
+    expect(container.querySelectorAll('.doc-md-preview mark.cn-md-hit').length).toBe(1)
+  })
+
 })

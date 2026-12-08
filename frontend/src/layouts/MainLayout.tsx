@@ -114,7 +114,7 @@ function toTreeNode(node: DocTreeNode, hoveredKey: string | null = null): DataNo
   return {
     key: String(node.id),
     icon: node.is_folder
-      ? <FolderFilled style={{ color: 'var(--cn-primary, #1677ff)' }} />
+      ? <FolderFilled style={{ color: 'var(--cn-brand-color)' }} />
       : <FormatIcon style={{ color: fmt.color }} />,
     // 可见性提示：未发布的文档同事看不到，明确告知以免误以为"文档丢了"（与旧文档树口径一致）
     // 单行省略：文本占满剩余宽度截断（完整标题放 title 悬停提示），私有锁等尾缀图标不参与截断

@@ -107,7 +107,27 @@
   避免成员看到的发布版与编辑中草稿不一致。
 - **修改申请入口**：工具栏徽标显示本文件待审核条数，抽屉展开列表 + 内容 DIFF。
 
-### 4.5 代码块渲染与高亮
+### 4.5 查找与查看态命中高亮（需求 0245）
+
+- **入口**：`Ctrl/⌘+F`（编辑态由编辑器拦截，查看态由页面 window 监听）、窄屏「更多 → 查找 / 查找替换」；
+  标签文案跟随模式（查看态「查找」，编辑态「查找替换」）。
+- **两态同一套匹配口径**：`components/Document/documentSearch.ts` 的 `findMatches`（大小写开关同口径）。
+- **查看态只查不替换**：`FindReplaceBar` 传 `showReplace={false}`，替换输入框与两个按钮整体不渲染
+  （不可见即不可操作，与 ADR 0042 同口径）。查看态没有编辑器实例，替换缺字符偏移回写。
+- **命中高亮**：`components/Document/findHighlight.ts` 自写零依赖 rehype 插件，把 hast 文本节点
+  按匹配区间切成 `<mark class="cn-md-hit" data-testid="doc-find-hit">`；**跳过 `pre` / `code` 子树**，
+  与 `codeHighlight.ts` 的词法着色不叠加底色。
+- **当前项**：插件不编号（预览是分片渲染，`{{table:…}}` / 图表块会切开正文）；页面改「第几处」，
+  渲染后 `markActiveHit` 按 DOM 顺序给第 N 个命中打 `data-current` 并滚动定位 —— 顺序与用户所见一致。
+- **样式**：`index.css` 的 `.doc-md-preview .cn-md-hit`（普通命中 = 品牌色 22% 透明，当前项 = `--cn-bg-selected-strong`），
+  与检索结果 `<mark>` 同口径，只走主题变量（H30）。
+- **计数口径与插件一致**：查看态的「共 N 处」走 `findViewMatches`（先剥离围栏代码块 / 行内代码再匹配），
+  否则代码里的同形文本会被算进总数却永远不会被包裹（需求 0245 C2 落地补充）。
+- **排版归属**：预览的标题 / 引用 / 表格 / 行内代码 / 图片段落 / 行高统一在 `index.css` 的 `.doc-md-preview` 段，
+  `MarkdownPreview.tsx` 只保留锚点 id、代码块分派与对齐取值；表格 / 行内代码用显式类名
+  （`cn-md-table` / `cn-md-inline-code`）与 TableEmbed、CodeBlock 隔离（需求 0245 C8）。
+
+### 4.6 代码块渲染与高亮
 
 编辑器与预览对围栏代码块用同一套词法（`frontend/src/components/Document/codeHighlight.ts`，零依赖，
 不引入 highlight.js / shiki，见 `docs/BUNDLE_BUDGET.md`）：
@@ -122,7 +142,7 @@
 - **配色**：全部走 `index.css` 的 `--cn-code-*` 主题变量（浅色 / 深色各一套，见
   `docs/DESIGN_SYSTEM.md` 的「代码高亮」小节），换主题自动跟随。
 
-### 4.6 实时预览的元素渲染（`MarkdownLiveEditor.tsx`）
+### 4.7 实时预览的元素渲染（`MarkdownLiveEditor.tsx`）
 
 实时预览按语法树（`@codemirror/lang-markdown` + GFM）下发装饰，**光标离开元素时渲染，光标进入时还原为源码**：
 
@@ -143,7 +163,7 @@
 - 单元格解析在 `components/Document/mdTable.ts`（`parseMdTable`，按未转义的 `|` 切分、列宽以表头为准）。
 - 大文档保护：单块 > 100 KB 不做词法高亮，单次重建的高亮总量预算 300 KB。
 
-### 4.7 大纲与文内锚点跳转
+### 4.8 大纲与文内锚点跳转
 
 - **大纲抽屉**（`OutlineDrawer.tsx` + `components/Document/outline.ts`）：从当前内容实时解析 ATX 标题
   （跳过围栏内的 `#` 行），点击条目切到查看模式并滚动定位预览区标题。
@@ -261,6 +281,7 @@
 | `components/Document/mdTable.ts` | Markdown 表格源码解析（表头 / 对齐 / 数据行），供实时预览渲染真表格 |
 | `components/Document/CodeBlock.tsx` | 预览代码块：语言标签 + 行数 + 复制按钮 |
 | `components/Document/codeHighlight.ts` | 零依赖词法高亮（预览与编辑器共用） |
+| `components/Document/findHighlight.ts` | 查看态查找命中高亮：rehype 插件包 `mark` + 渲染后标当前项 / 滚动（需求 0245） |
 | `pages/documents/DocumentsPage.tsx` | 列表：状态筛选、`仅自己可见 / 已发布` 标记 |
 | `api/documents.ts` | 上述端点的前端封装（`saveDraft` / `submit` / `changeRequests` / `mergeChangeRequest` 等） |
 

@@ -165,7 +165,7 @@ export default function PublicSharePage() {
       data-testid="public-share-page"
       style={{
         minHeight: '100vh',
-        background: 'var(--cn-bg-layout, #f5f6f8)',
+        background: 'var(--cn-bg-page)',
         padding: '40px 16px 64px',
       }}
     >

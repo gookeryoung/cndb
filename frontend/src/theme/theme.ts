@@ -207,6 +207,71 @@ export function getThemeConfig(mode: ThemeMode): ThemeConfig {
   }
 }
 
+/* ─────────────── 主题表面色（H104 / ADR 0246 I1） ───────────────
+ *
+ * `--cn-bg-page` / `--cn-bg-container` 的字面值仍由 `index.css` 主题块声明（首帧无 JS 也要有底色），
+ * 这里存一份同值的 TS 镜像，仅供派生计算；`theme.test.ts` 逐主题双向比对，漂移即失败。
+ *
+ * 为什么需要镜像：表面色 / 填充色要从「品牌色 × 页面底色」「文字色 × 容器底色」算出字面量，
+ * 而纯 TS 派发不能读 CSS 变量（ThemeProvider 跑在 layout effect 里，读计算样式会强迫全文档重算）。
+ */
+export const THEME_SURFACES: Record<ThemeMode, { page: string; container: string }> = {
+  modern: { page: '#f5f7fa', container: '#ffffff' },
+  'github-light': { page: '#f6f8fa', container: '#ffffff' },
+  minimal: { page: '#fafafa', container: '#ffffff' },
+  ocean: { page: '#f0f8fa', container: '#ffffff' },
+  forest: { page: '#f2f7f3', container: '#ffffff' },
+  sepia: { page: '#efe7d2', container: '#fbf6ea' },
+  sakura: { page: '#fdf5f9', container: '#ffffff' },
+  'github-dark': { page: '#0d1117', container: '#161b22' },
+  midnight: { page: '#100d1a', container: '#1d1830' },
+  oled: { page: '#000000', container: '#0a0a0a' },
+}
+
+/** 逐通道线性插值（与 CSS `color-mix(in srgb, a p%, b)` 同口径，不含 alpha）。
+ *
+ * 不用运行时 `color-mix()` 表达式：① Chrome 81 不支持（ADR 0026）；
+ * ② 字面量可在 TS 里直接算，`theme.test.ts` 能对对比度做断言。 */
+function mixHex(a: string, pct: number, b: string): string {
+  const hex = (v: string) => {
+    const s = v.trim().replace('#', '')
+    const full = s.length === 3 ? s.split('').map(c => c + c).join('') : s
+    return [0, 2, 4].map(i => Number.parseInt(full.slice(i, i + 2), 16))
+  }
+  const [ra, ga, ba] = hex(a)
+  const [rb, gb, bb] = hex(b)
+  const w = Math.min(100, Math.max(0, pct)) / 100
+  const ch = (x: number, y: number) => Math.min(255, Math.max(0, Math.round(x * w + y * (1 - w))))
+  const to2 = (n: number) => n.toString(16).padStart(2, '0')
+  return `#${to2(ch(ra, rb))}${to2(ch(ga, gb))}${to2(ch(ba, bb))}`
+}
+
+/** 派生的表面 / 填充色（ADR 0246 D1 / D2 的公式，唯一入口）。
+ *
+ * | 变量 | 公式 | 门槛 |
+ * |---|---|---|
+ * | `--cn-surface-sider` | 品牌色 7%% + 页面底 | 相对页面 ≥1.06（H104） |
+ * | `--cn-fill-hover`    | 文本主色 6%% + 容器底 | 相对容器 ≥1.08（H105） |
+ * | `--cn-fill-active`   | 品牌色 24%% + 容器底 | 相对容器 ≥1.35（H105） |
+ *
+ * 百分比是**门槛反推**的结果，不是手感：7% 时 10 套主题落在 1.08–1.11；
+ * 6% 时 hover 落在 1.11–1.16；24% 时激活落在 1.37–1.61（22% 时 sepia 仅 1.33 不达标）。
+ */
+export function surfaceColors(mode: ThemeMode): {
+  sider: string
+  hover: string
+  active: string
+} {
+  const { page, container } = THEME_SURFACES[mode]
+  const brand = THEMES[mode].token?.colorPrimary ?? '#1677ff'
+  const ink = THEMES[mode].token?.colorTextBase ?? (THEME_META[mode].isDark ? '#e6edf3' : '#1f2937')
+  return {
+    sider: mixHex(brand, 7, page),
+    hover: mixHex(ink, 6, container),
+    active: mixHex(brand, 24, container),
+  }
+}
+
 /** 主题圆角以 CSS 变量下发，供 index.css 里手写的卡片/浮层复用。
  *  否则 10 套主题的 antd 组件圆角在变、CSS 里的卡片永远 8/10px 写死，同一页面出现两种圆角语言。 */
 export function themeCssVars(mode: ThemeMode): Record<string, string> {
@@ -214,6 +279,7 @@ export function themeCssVars(mode: ThemeMode): Record<string, string> {
   const { sm, lg } = radiusFamily(base)
   const lines = lineColors(mode)
   const siderBg = THEMES[mode].components?.Layout?.siderBg
+  const surfaces = surfaceColors(mode)
   return {
     '--cn-radius-base': `${base}px`,
     '--cn-radius-sm': `${sm}px`,
@@ -222,6 +288,11 @@ export function themeCssVars(mode: ThemeMode): Record<string, string> {
     '--cn-border': lines.structural,
     '--cn-border-soft': lines.structural,
     '--cn-border-control': lines.control,
+    // H106：品牌色 / 表面色 / 填充色由本函数一处派生下发，index.css 主题块不再手写
+    '--cn-brand-color': THEMES[mode].token?.colorPrimary ?? '#1677ff',
+    '--cn-surface-sider': surfaces.sider,
+    '--cn-fill-hover': surfaces.hover,
+    '--cn-fill-active': surfaces.active,
     // H103：侧栏底色只有一个来源（`Layout.siderBg`），CSS 里的 `.cn-app-sider` 必须用它，
     // 不能再写 `--cn-bg-subtle` —— 两套取值在 oled 上就分家了（#050505 vs #000000），
     // 折叠条取 siderBg 而侧栏取 bg-subtle，同一条侧栏出现两个底色。

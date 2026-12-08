@@ -412,7 +412,7 @@ export default function WbsView({
           background: node.depth % 2 === 0 ? 'transparent' : 'rgba(0,0,0,0.015)',
         }}
         onClick={() => onRowClick?.(node.row)}
-        onMouseEnter={e => { (e.currentTarget as HTMLDivElement).style.background = 'var(--cn-bg-hover, rgba(0,0,0,0.04))' }}
+        onMouseEnter={e => { (e.currentTarget as HTMLDivElement).style.background = 'var(--cn-fill-hover)' }}
         onMouseLeave={e => {
           const el = e.currentTarget as HTMLDivElement
           el.style.background = node.depth % 2 === 0 ? 'transparent' : 'rgba(0,0,0,0.015)'
@@ -518,7 +518,7 @@ export default function WbsView({
                 <div style={{
                   width: `${Math.max(0, Math.min(100, progress))}%`,
                   height: '100%',
-                  background: node.hasChildren ? 'var(--cn-brand-color-light, #91caff)' : 'var(--cn-brand-color, #1677ff)',
+                  background: node.hasChildren ? 'var(--cn-fill-active)' : 'var(--cn-brand-color, #1677ff)',
                   borderRadius: 3,
                   transition: 'width 0.2s',
                 }} />

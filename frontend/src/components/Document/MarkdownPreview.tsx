@@ -6,7 +6,7 @@
 
 // react-markdown / hast 依赖链使用 Object.hasOwn（Chrome 93+），在懒加载 chunk 内补齐
 import '@/compat/polyfills'
-import { memo, useMemo } from 'react'
+import { memo, useEffect, useMemo, useRef } from 'react'
 import ReactMarkdown, { defaultUrlTransform } from 'react-markdown'
 import CodeBlock from './CodeBlock'
 import MermaidBlock from './MermaidBlock'
@@ -23,6 +23,8 @@ import type { RefWidthChange } from './refWidth'
 import { headingAnchor } from './outline'
 import { scrollToHeading } from './docAnchor'
 import { parseWikilinkHref, transformWikilinks } from './wikilink'
+import { markActiveHit, rehypeFindHighlight } from './findHighlight'
+import type { RehypePluginList } from './findHighlight'
 
 /** React 子节点提取纯文本（生成标题锚点用） */
 function childrenToText(children: React.ReactNode): string {
@@ -51,48 +53,27 @@ function isImageOnlyParagraph(node?: MarkdownNode): boolean {
   return only.tagName === 'a' && (only.children ?? []).some((c) => c.tagName === 'img')
 }
 
+/* 排版（字号 / 间距 / 边框 / 配色）一律落在 index.css 的 `.doc-md-preview` 段（需求 0245 P2）：
+ * 内联 style 覆盖不了深色主题与专注模式，且会迫使后续加 `[style*=]` 补丁。
+ * 组件这里只保留「语义」部分：标题锚点 id、代码块分派、图片对齐取值。 */
 const mdComponents = {
   h1: ({ children, ...rest }: React.ComponentProps<'h1'>) => (
-    <h1
-      id={headingAnchor(childrenToText(children))}
-      style={{ fontSize: '1.6em', margin: '0.8em 0 0.4em' }}
-      {...rest}
-    >
-      {children}
-    </h1>
+    <h1 id={headingAnchor(childrenToText(children))} {...rest}>{children}</h1>
   ),
   h2: ({ children, ...rest }: React.ComponentProps<'h2'>) => (
-    <h2
-      id={headingAnchor(childrenToText(children))}
-      style={{ fontSize: '1.4em', margin: '0.8em 0 0.4em' }}
-      {...rest}
-    >
-      {children}
-    </h2>
+    <h2 id={headingAnchor(childrenToText(children))} {...rest}>{children}</h2>
   ),
   h3: ({ children, ...rest }: React.ComponentProps<'h3'>) => (
-    <h3
-      id={headingAnchor(childrenToText(children))}
-      style={{ fontSize: '1.2em', margin: '0.7em 0 0.4em' }}
-      {...rest}
-    >
-      {children}
-    </h3>
+    <h3 id={headingAnchor(childrenToText(children))} {...rest}>{children}</h3>
   ),
   h4: ({ children, ...rest }: React.ComponentProps<'h4'>) => (
-    <h4 id={headingAnchor(childrenToText(children))} {...rest}>
-      {children}
-    </h4>
+    <h4 id={headingAnchor(childrenToText(children))} {...rest}>{children}</h4>
   ),
   h5: ({ children, ...rest }: React.ComponentProps<'h5'>) => (
-    <h5 id={headingAnchor(childrenToText(children))} {...rest}>
-      {children}
-    </h5>
+    <h5 id={headingAnchor(childrenToText(children))} {...rest}>{children}</h5>
   ),
   h6: ({ children, ...rest }: React.ComponentProps<'h6'>) => (
-    <h6 id={headingAnchor(childrenToText(children))} {...rest}>
-      {children}
-    </h6>
+    <h6 id={headingAnchor(childrenToText(children))} {...rest}>{children}</h6>
   ),
   code: ({ className, children, ...rest }: React.ComponentProps<'code'> & { className?: string }) => {
     const raw = String(children)
@@ -105,60 +86,15 @@ const mdComponents = {
       // 其余围栏代码块交给 CodeBlock：语言标签 + 复制按钮 + 词法高亮
       return <CodeBlock code={raw} language={language} />
     }
-    return (
-      <code
-        style={{
-          background: 'var(--cn-bg-subtle, #f0f0f0)',
-          border: '1px solid var(--cn-border, transparent)',
-          padding: '2px 6px',
-          borderRadius: 4,
-          fontSize: '0.9em',
-          fontFamily: 'var(--cn-font-mono)',
-        }}
-        {...rest}
-      >
-        {children}
-      </code>
-    )
+    // 行内代码：类名区分于 CodeBlock 的块级 code（样式见 .cn-md-inline-code）
+    return <code className="cn-md-inline-code" {...rest}>{children}</code>
   },
   // `pre` 默认会包住上面的代码块，形成 <pre><div> 的非法嵌套；
   // 直接透传子节点，块级容器由 CodeBlock 自己提供
   pre: ({ children }: React.ComponentProps<'pre'>) => <>{children}</>,
-  blockquote: (props: React.ComponentProps<'blockquote'>) => (
-    <blockquote
-      style={{
-        margin: '0.8em 0',
-        padding: '4px 16px',
-        borderLeft: '4px solid var(--cn-border, #d0d0d0)',
-        color: 'var(--cn-text-secondary, #666)',
-      }}
-      {...props}
-    />
-  ),
+  // 原生 Markdown 表格：显式类名，避免命中 `.doc-md-preview table` 而波及 TableEmbed 的 antd Table
   table: (props: React.ComponentProps<'table'>) => (
-    <table
-      style={{
-        borderCollapse: 'collapse',
-        margin: '0.8em 0',
-        width: '100%',
-        fontSize: 'var(--cn-text-sm)',
-      }}
-      {...props}
-    />
-  ),
-  th: (props: React.ComponentProps<'th'>) => (
-    <th
-      style={{
-        border: '1px solid var(--cn-border, #e0e0e0)',
-        padding: '6px 12px',
-        background: 'var(--cn-bg-subtle, #fafafa)',
-        color: 'var(--cn-text-primary, #1f2937)',
-      }}
-      {...props}
-    />
-  ),
-  td: (props: React.ComponentProps<'td'>) => (
-    <td style={{ border: '1px solid var(--cn-border, #e0e0e0)', padding: '6px 12px' }} {...props} />
+    <table className="cn-md-table" {...props} />
   ),
 } as const
 
@@ -168,12 +104,15 @@ function Md({
   workspaceId,
   publicFileBase,
   onWikilink,
+  rehypePlugins,
 }: {
   text: string
   workspaceId?: number | string
   /** 公开分享页的免登录图片基地址（提供后站内图片直接走公开 URL） */
   publicFileBase?: string
   onWikilink?: (title: string) => void
+  /** 预构建的 rehype 插件列表（父层 useMemo 一份，多分片共用；空数组 = 不高亮） */
+  rehypePlugins: RehypePluginList
 }) {
   // 个人设置（文档页签）：图片对齐方式，作用于仅含图片的段落容器
   const imageAlign = useDocSettingsStore(s => s.imageAlign)
@@ -191,7 +130,7 @@ function Md({
       p: ({ children, node }: React.ComponentProps<'p'> & { node?: MarkdownNode }) => {
         const onlyImage = isImageOnlyParagraph(node)
         return onlyImage
-          ? <div style={{ margin: '0.6em 0', textAlign: imageAlign }}>{children}</div>
+          ? <div className="cn-md-image-paragraph" style={{ textAlign: imageAlign }}>{children}</div>
           : <p>{children}</p>
       },
       a: ({ href, children, ...rest }: React.ComponentProps<'a'>) => {
@@ -204,7 +143,7 @@ function Md({
               <a
                 href={href}
                 data-testid="doc-anchor-link"
-                style={{ color: 'var(--cn-primary, #1890ff)', cursor: 'pointer' }}
+                style={{ color: 'var(--cn-brand-color)', cursor: 'pointer' }}
                 {...rest}
                 onClick={e => {
                   e.preventDefault()
@@ -221,7 +160,7 @@ function Md({
           <a
             href={href}
             data-testid="doc-wikilink"
-            style={{ color: 'var(--cn-primary, #1890ff)', cursor: 'pointer' }}
+            style={{ color: 'var(--cn-brand-color)', cursor: 'pointer' }}
             onClick={e => {
               e.preventDefault()
               onWikilink?.(title)
@@ -235,9 +174,13 @@ function Md({
     }),
     [onWikilink, workspaceId, publicFileBase, imageAlign],
   )
+  // 命中高亮插件由父层构建：查询串 / 大小写变化才重建实例（插件闭包捕获 options）
   return (
     <ReactMarkdown
       remarkPlugins={[remarkGfm]}
+      // 插件列表类型：react-markdown 的 `PluggableList` 来自仓内未直接依赖的 `unified`，
+      // 这里用本地最小类型（只要求「可被调用的 rehype 插件」）
+      rehypePlugins={rehypePlugins as unknown as RehypePluginList}
       components={components}
       // react-markdown 默认只放行 http/https/mailto 等协议，会剥离自定义的 `file:`；
       // 站内图片引用必须原样保留，交给 DocumentImage 用带鉴权的请求取 blob
@@ -248,7 +191,7 @@ function Md({
   )
 }
 
-function MarkdownPreviewBase({ content, workspaceId, shareToken, publicFileBase, onWikilink, onEditChart, onRefWidthChange, onChartWidthChange }: {
+function MarkdownPreviewBase({ content, workspaceId, shareToken, publicFileBase, onWikilink, onEditChart, onRefWidthChange, onChartWidthChange, highlightQuery, highlightCaseSensitive, highlightActive }: {
   content: string
   /** 工作区 ID：提供后启用 `{{table:…}}` 动态引用与图表块渲染 */
   workspaceId?: number
@@ -264,6 +207,12 @@ function MarkdownPreviewBase({ content, workspaceId, shareToken, publicFileBase,
   onRefWidthChange?: (change: RefWidthChange) => void
   /** 图表块宽度调整回调（ADR 0052 D8：宽度写入正文块） */
   onChartWidthChange?: (occurrence: number, width: number) => void
+  /** 查看态查找查询串（需求 0245 C2）；空 / 缺省时不高亮，既有调用方零变化 */
+  highlightQuery?: string
+  /** 查找是否区分大小写（与 FindReplaceBar 同口径） */
+  highlightCaseSensitive?: boolean
+  /** 当前命中序号（0 基，DOM 顺序）；-1 / 缺省只高亮不标当前项 */
+  highlightActive?: number
 }) {
   // 游客分享模式：无工作区上下文但带分享 token，只切 chart 片段（table 占位维持文本）
   const publicMode = workspaceId === undefined && shareToken !== undefined
@@ -276,17 +225,41 @@ function MarkdownPreviewBase({ content, workspaceId, shareToken, publicFileBase,
   )
   const hasRef = segments?.some(s => s.type !== 'md') ?? false
 
+  // 命中高亮：查询串 / 大小写变化才重建插件（插件闭包捕获 options）
+  const highlight = useMemo(
+    () => (highlightQuery && highlightQuery.trim()
+      ? { query: highlightQuery, caseSensitive: highlightCaseSensitive }
+      : undefined),
+    [highlightQuery, highlightCaseSensitive],
+  )
+  const rehypePlugins = useMemo(
+    () => (highlight ? [rehypeFindHighlight(highlight)] : []),
+    [highlight],
+  )
+  const rootRef = useRef<HTMLDivElement>(null)
+  // 渲染后再标当前项：分片渲染下「第几处」按 DOM 顺序判定，与正文偏移无关
+  useEffect(() => {
+    if (!highlight) return
+    markActiveHit(rootRef.current, highlightActive ?? -1)
+  }, [highlight, highlightActive, content])
+
   // 无工作区上下文或无引用片段：整体按 Markdown 渲染
   if (!hasRef) {
     return (
-      <div className="doc-md-preview" style={{ lineHeight: 1.75, wordBreak: 'break-word' }}>
-        <Md text={content} workspaceId={workspaceId} publicFileBase={publicFileBase} onWikilink={onWikilink} />
+      <div ref={rootRef} className="doc-md-preview">
+        <Md
+          text={content}
+          workspaceId={workspaceId}
+          publicFileBase={publicFileBase}
+          onWikilink={onWikilink}
+          rehypePlugins={rehypePlugins}
+        />
       </div>
     )
   }
 
   return (
-    <div className="doc-md-preview" style={{ lineHeight: 1.75, wordBreak: 'break-word' }}>
+    <div ref={rootRef} className="doc-md-preview">
       {(() => {
         // 同一定义可被多次插入：图表按出现序号定位（宽度 / 编辑），数据表仍按 ID 计数
         const ordinals = new Map<string, number>()
@@ -298,7 +271,14 @@ function MarkdownPreviewBase({ content, workspaceId, shareToken, publicFileBase,
         return segments!.map((seg, i) => {
           if (seg.type === 'md') {
             return (
-              <Md key={i} text={seg.text} workspaceId={workspaceId} publicFileBase={publicFileBase} onWikilink={onWikilink} />
+              <Md
+                key={i}
+                text={seg.text}
+                workspaceId={workspaceId}
+                publicFileBase={publicFileBase}
+                onWikilink={onWikilink}
+                rehypePlugins={rehypePlugins}
+              />
             )
           }
           if (seg.type === 'table') {

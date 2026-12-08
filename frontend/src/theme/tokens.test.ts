@@ -197,16 +197,29 @@ function declaredVars(): Set<string> {
   return declared
 }
 
+/** 有意「引用但不声明」的语义色白名单（H106 之前的历史口径）。
+ *
+ * H106 / ADR 0246 之前，带回落值的引用一律放行；结果是 10 个死变量（`--cn-bg-layout` /
+ * `--cn-shadow` / `--cn-text-tertiary` / `--cn-bg-text-hover` …）长期靠 fallback 生效，
+ * 深色主题下表现为「颜色不对但没人发现」。现在**带回落值也不豁免**，只有这里列出的例外可以。
+ *
+ * 新增例外必须在此写一句理由；白名单只应收缩，不应扩张。 */
+const FALLBACK_ONLY_ALLOWED = new Set<string>([
+  // 语义色（危险 / 警告）：设计上允许主题不声明，由 antd token 或浏览器语义色兜底
+  '--cn-danger',
+  '--cn-warning',
+])
+
 describe('CSS 变量引用必须真有定义', () => {
-  /** 收集 `var(--cn-xxx)` 中**没有回落值**的引用（带回落值的变量缺失是容错写法，不算错） */
+  /** 收集 `var(--cn-xxx)` 引用（H106：带回落值也要求有定义，白名单除外） */
   function unresolvedRefs(
     text: string,
     where: string,
     declared: Set<string>,
   ): string[] {
     const misses: string[] = []
-    for (const m of text.matchAll(/var\(\s*(--cn-[a-z0-9-]+)\s*(,)?/g)) {
-      if (m[2]) continue
+    for (const m of text.matchAll(/var\(\s*(--cn-[a-z0-9-]+)/g)) {
+      if (FALLBACK_ONLY_ALLOWED.has(m[1])) continue
       if (declared.has(m[1])) continue
       const line = text.slice(0, m.index).split('\n').length
       misses.push(`${where}:${line} 引用未定义的 ${m[1]}`)
@@ -234,7 +247,9 @@ describe('CSS 变量引用必须真有定义', () => {
     const probe = declaredVars()
     expect(unresolvedRefs('a { color: var(--cn-text); }', 'probe', probe)).toHaveLength(1)
     expect(unresolvedRefs('a { color: var(--cn-text-primary); }', 'probe', probe)).toHaveLength(0)
-    // 带回落值的写法允许（--cn-warning / --cn-danger 这类未声明但有意回落的语义色）
+    // H106：带回落值**不再**豁免 —— `--cn-bg-layout` 这类死变量就是靠 fallback 长期隐藏的
+    expect(unresolvedRefs('a { color: var(--cn-bg-layout, #fafafa); }', 'probe', probe)).toHaveLength(1)
+    // 白名单里的语义色仍允许只写回落值
     expect(unresolvedRefs('a { color: var(--cn-warning, #d46b08); }', 'probe', probe)).toHaveLength(0)
   })
 })

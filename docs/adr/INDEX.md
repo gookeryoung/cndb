@@ -119,3 +119,4 @@
 | [0239](0239-team-workspace-import.md) | 团队「迁入工作区」（既有工作区改归属，不复制数据） | Implemented | 0239-team-workspace-import.md | src/cndb/plugins/workspaces/routers/workspaces.py, src/cndb/plugins/workspaces/routers/teams.py |
 | [0240](0240-pptx-pdf-cache-hit-fast-path.md) | PPTX 预览 / 放映的 PDF 缓存命中快路径 | Implemented | 0240-pptx-pdf-cache-hit-fast-path.md | src/cndb/plugins/documents/services/preview/pptx_pdf.py, src/cndb/plugins/documents/routers/documents.py |
 | [0243](0243-mindmap-structural-editor.md) | 思维导图结构化编辑（右侧树面板改缩进文本，正文仍是唯一真相） | Implemented | 0243-mindmap-structural-editor.md | frontend/src/pages/documents/docMindmap.ts, frontend/src/components/Document/MermaidBlock.tsx |
+| [0246](0246-theme-surface-layering.md) | 主题表面分层与控件边界可见性（表面 / 交互 / 激活三级量化） | Accepted | 0246-theme-surface-layering.md | frontend/src/index.css, frontend/src/theme/theme.ts |

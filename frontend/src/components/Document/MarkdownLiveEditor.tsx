@@ -674,8 +674,8 @@ const editorTheme = EditorView.theme({
     textOverflow: 'ellipsis',
   },
   '.cm-md-tableref-invalid': {
-    borderColor: 'var(--cn-warning-color, #faad14)',
-    color: 'var(--cn-warning-color, #faad14)',
+    borderColor: 'var(--cn-bg-warning-subtle)',
+    color: 'var(--cn-bg-warning-subtle)',
   },
 })
 

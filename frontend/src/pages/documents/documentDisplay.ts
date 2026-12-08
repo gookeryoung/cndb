@@ -39,6 +39,6 @@ export interface DocumentStatusMeta {
 
 export const DOC_STATUS_META: Record<string, DocumentStatusMeta> = {
   draft: { Icon: EditOutlined, color: 'var(--cn-text-muted, #999)', label: '草稿' },
-  published: { Icon: CheckCircleOutlined, color: 'var(--cn-success, #52c41a)', label: '已发布' },
+  published: { Icon: CheckCircleOutlined, color: 'var(--cn-bg-success-subtle)', label: '已发布' },
   archived: { Icon: InboxOutlined, color: 'var(--cn-warning, #faad14)', label: '归档' },
 }

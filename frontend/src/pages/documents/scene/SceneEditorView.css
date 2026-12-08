@@ -23,7 +23,8 @@
   position: relative;
   flex: 1;
   min-height: 0;
-  background: var(--cn-bg-layout, #fafafa);
+  /* H106：`--cn-bg-layout` 从未定义（声明靠 fallback 侥幸生效）；画布底就是页面底 */
+  background: var(--cn-bg-page);
 }
 
 .cn-scene-edit-frame {
@@ -44,9 +45,10 @@
   gap: var(--cn-space-md);
   padding: var(--cn-space-md) var(--cn-space-lg);
   border-radius: var(--cn-radius-lg);
-  background: var(--cn-bg-container, #fff);
-  color: var(--cn-text-secondary, #666);
-  box-shadow: var(--cn-shadow, 0 2px 8px rgb(0 0 0 / 12%));
+  background: var(--cn-bg-elevated);
+  color: var(--cn-text-secondary);
+  /* H106：`--cn-shadow` 从未定义；全站投影统一由 --cn-shadow-color 三元组派生 */
+  box-shadow: 0 2px 8px rgb(var(--cn-shadow-color) / 0.12);
   font-size: var(--cn-text-sm);
   pointer-events: none;
 }

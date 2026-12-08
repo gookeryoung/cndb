@@ -93,7 +93,7 @@ export const DOC_FORMAT_META: Record<string, DocFormatMeta> = {
 const FALLBACK: DocFormatMeta = {
   label: '未知格式',
   Icon: FileTextOutlined,
-  color: 'var(--cn-primary, #1890ff)',
+  color: 'var(--cn-brand-color)',
   asset: true,
   kind: 'unknown',
 }

@@ -100,6 +100,8 @@ export const CONTROL = {
   lg: 36,
   /** 44px — 应用顶栏高度（需求 0190 C6：从 tsx 内联 style 收进标尺） */
   header: 44,
+  /** 32px — 侧栏折叠条高度（需求 0246 C2：原先由 antd triggerHeight 派生，不在标尺内） */
+  trigger: 32,
 } as const
 
 /* ─────────────── 字重（四档，CSS 与 TSX 共用） ─────────────── */
@@ -189,6 +191,7 @@ export const CSS_VARS: Readonly<Record<string, string>> = {
   '--cn-weight-semibold': String(WEIGHT.semibold),
   '--cn-weight-bold': String(WEIGHT.bold),
   '--cn-control-header': px(CONTROL.header),
+  '--cn-control-trigger': px(CONTROL.trigger),
   '--cn-font-sans': FONT.sans,
   '--cn-font-display': FONT.display,
   '--cn-font-mono': FONT.mono,

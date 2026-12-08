@@ -77,6 +77,18 @@ describe('FindReplaceBar', () => {
     expect(screen.getByTestId('doc-find-replace-all')).toBeDisabled()
   })
 
+  it('查看态（showReplace=false）只查不替换：替换区整体不渲染', () => {
+    setup({ showReplace: false })
+    // 查找侧仍在
+    expect(screen.getByTestId('doc-find-input')).toBeInTheDocument()
+    expect(screen.getByTestId('doc-find-count')).toHaveTextContent('1/2')
+    expect(screen.getByTestId('doc-find-next')).toBeInTheDocument()
+    // 替换侧不可见即不可操作（与 ADR 0042「模式即门禁」同口径）
+    expect(screen.queryByTestId('doc-find-replacement')).toBeNull()
+    expect(screen.queryByTestId('doc-find-replace')).toBeNull()
+    expect(screen.queryByTestId('doc-find-replace-all')).toBeNull()
+  })
+
   it('查找框回车=下一个，Shift+回车=上一个', () => {
     const props = setup()
     fireEvent.keyDown(screen.getByTestId('doc-find-input'), { key: 'Enter' })

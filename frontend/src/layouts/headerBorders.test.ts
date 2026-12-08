@@ -93,7 +93,9 @@ describe('顶栏线条契约（搜索框 / 图标按钮 / 分界线）', () => {
     const active = ruleBody('.cn-header-nav-item-active')
     // 三层导航不再靠「线宽 2px vs 3px」区分层级
     expect(active).not.toContain('box-shadow')
-    expect(active).toContain('background: var(--cn-mix-brand-color-12-bg-container)')
+    // H105 / H106（ADR 0246）：激活填充统一走 --cn-fill-active（brand 24% + 容器底，
+    // 相对容器 1.37–1.61），原先内联的 12% 只有 1.17–1.22、低于 H24 的 1.35 门槛
+    expect(active).toContain('background: var(--cn-fill-active)')
     // 胶囊形状由基类提供（与 .cn-table-tab-active 同一套视觉语言）
     expect(ruleBody('.cn-header-nav-item')).toContain('border-radius: var(--cn-radius-base)')
   })

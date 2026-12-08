@@ -118,6 +118,29 @@
 **降级策略**（0190 C6）：顶栏窄屏收起由 **CSS 媒体查询**驱动（`.cn-header-compact` / `.cn-header-narrow`），
 不用 JS 布尔条件渲染整块移除元素；`data-compact` 属性保留给单测 / e2e 判定。
 
+### 表面分层与交互填充（H104 / H105 / H106，ADR 0246）
+
+线只能表达「边界」，表达不了「层次」。一个元素看不见，通常是**两层原因同时失效**：表面之间没有色差（只能靠一根线独扛），
+交互态与静态底同值（hover 了看不出）。所以这三档也要有量化下限，取值全部由 `theme.ts::themeCssVars()` 一处派生：
+
+| 变量 | 公式 | 门槛 | 用在哪 |
+| --- | --- | --- | --- |
+| `--cn-surface-sider` | `color-mix(brand 7%, --cn-bg-page)` | 相对页面底 **≥1.06:1** | 侧栏 / 顶栏等常驻外壳 |
+| `--cn-fill-hover` | `color-mix(--cn-text-primary 6%, --cn-bg-container)` | 相对容器底 **≥1.08:1** | 行 / 按钮 / 菜单项 hover、focus |
+| `--cn-fill-active` | `color-mix(brand 24%, --cn-bg-container)` | 相对容器底 **≥1.35:1** | 导航激活胶囊（顶栏一级 / 内容区页签） |
+
+- **百分比是门槛反推的**：7% 时 10 套主题落在 1.08–1.11；6% 时 hover 落在 1.11–1.16；
+  24% 时激活落在 1.37–1.61（20% 时 modern / sepia 不达标，22% 时 sepia 仅 1.33）。改公式前先算对比度。
+- **`--cn-bg-subtle` 只做静态分区底与计数胶囊**，不得再当 hover / 激活填充（浅色主题上与容器差 1.00–1.06，等于没有反馈）。
+- **品牌色也只有一处来源**：`index.css` 主题块不再手写 `--cn-brand-color`，`themeCssVars()` 下发的 `colorPrimary` 是唯一值；
+  首帧兜底写在 `:root`，由 `theme.test.ts` 与 presets 逐主题比对。
+- **`var(--cn-*)` 必须有定义，带 fallback 也不豁免**：带回落值等于藏着第二种口径，
+  历史上 `--cn-bg-layout` / `--cn-shadow` / `--cn-text-tertiary` 就是这样活了很久。仅危险 / 警告类语义色可例外（白名单在 `tokens.test.ts`）。
+
+**折叠条**（`.ant-layout-sider-trigger`）是三档的集中体现：底色与侧栏同色（H103），区分靠 `border-top: 1px solid var(--cn-border)`；
+高度走 `--cn-control-trigger`(32px)；hover 用 `--cn-fill-hover` + 品牌色前景。侧栏拖拽把手 `.cn-sider-resizer` 的 `bottom`
+必须让出该高度，否则会把折叠条最右 6px 盖住。
+
 ### 线条与描边（GitHub 线型，H25）
 
 - 全站静态边界统一 **1px**：卡片 / 列表 / 表格 / 方盒 / 分割线不再使用 `1.5px` 粗描边。
@@ -187,6 +210,25 @@
 浅色系取 GitHub Light 口径，深色系取 GitHub Dark 口径；其余主题（ocean / forest / sepia / sakura / minimal）
 沿用浅色一套，不再单独配色 —— 换主题时只改背景，不重排语法色，避免「每套主题一套高亮」的维护成本。
 新增语言只加词法配置，**不要在组件里写死颜色**（H30）。
+
+### 查找命中高亮（`--cn-mix-brand-color-22-transparent`）
+
+查看模式的查找命中与检索结果共用一套视觉：命中 = 品牌色 22% 透明底（`background: var(--cn-mix-brand-color-22-transparent)`
++ `color-mix` 双写，Chrome 81 走前者兜底），当前命中 = `--cn-bg-selected-strong`（选中态底色）。
+规则只在 `index.css` 定义一次（`.doc-md-preview .cn-md-hit`，需求 0245），组件只出类名与 `data-current`。
+
+**不要**给命中再加边框 / 下划线 / 字重：文档正文里已经有代码块底色、行内代码底色、表格底色三种填充，
+第四种修饰（描边）会让「高亮」与「引用块 / 判读提示」混淆。
+
+### Markdown 预览排版归属（需求 0245 C8）
+
+`.doc-md-preview` 的排版（标题字号与间距、引用块、表格、行内代码、图片段落、根容器行高）**只在 `index.css` 定义**，
+`MarkdownPreview.tsx` 的 `mdComponents` 只承担语义：标题锚点 id、代码块 / Mermaid 分派、图片对齐取值、`cn-md-table`
+与 `cn-md-inline-code` 两个类名。原因：行内 style 覆盖不了深色主题与专注模式（`body.cn-doc-focus-view`），
+历史上只能靠 `[style*="..."]` 补丁维持（§4 第 3 条已禁止新增）。
+
+类名隔离是硬要求：`.doc-md-preview` 内部还嵌着 TableEmbed（antd Table）与 CodeBlock（`pre > code`），
+用裸 `table` / `code` 选择器会一起改掉它们的样式 —— 新增原生元素样式时请沿用显式类名。
 
 ## 4. 硬规则（H29 / H30）
 

@@ -85,6 +85,7 @@ import type {
 } from '@/components/Document/MarkdownLiveEditor'
 import MarkdownToolbar, { type MarkdownAction } from '@/components/Document/MarkdownToolbar'
 import { findMatches, nextMatchIndex, replaceAllMatches, replaceMatch } from '@/components/Document/documentSearch'
+import { findViewMatches } from '@/components/Document/findHighlight'
 import { indentLines, toggleStrikethrough } from '@/components/Document/markdownEdit'
 import { documentStats, formatStatsLabel } from '@/components/Document/documentStats'
 import { buildImageSnippet, isImageFile } from '@/components/Document/imageRef'
@@ -1045,10 +1046,15 @@ export default function DocumentEditorPage() {
   /** 并排预览用延迟值：长文档逐键渲染不阻塞编辑输入（React 会在空闲时追平） */
   const splitPreviewContent = useDeferredValue(content)
 
-  /** 全部匹配（随正文 / 查询 / 大小写开关实时重算） */
+  /** 全部匹配（随正文 / 查询 / 大小写开关实时重算）。
+   *  查看态的计数口径与预览插件一致：先剥离围栏代码块 / 行内代码再匹配
+   *  （插件跳过 `pre` / `code`，否则代码里的同形文本会计进「共 N 处」却不可见）。 */
   const findMatchesList = useMemo(
-    () => findMatches(content, findQuery, { caseSensitive: findCaseSensitive }),
-    [content, findQuery, findCaseSensitive],
+    () =>
+      (viewMode === 'view'
+        ? findViewMatches(content, findQuery, { caseSensitive: findCaseSensitive })
+        : findMatches(content, findQuery, { caseSensitive: findCaseSensitive })),
+    [content, findQuery, findCaseSensitive, viewMode],
   )
 
   /** 选中并滚动到指定区间（编辑器负责聚焦与滚动） */
@@ -1066,14 +1072,16 @@ export default function DocumentEditorPage() {
     focusRange(m.start, m.end)
   }, [findMatchesList, focusRange])
 
-  /** 打开查找条；若编辑器中有选中文本（且不含换行）则作为查询词 */
+  /** 打开查找条；若编辑器 / 页面中有选中文本（且不含换行）则作为查询词 */
   const openFind = useCallback(() => {
     const selection = editorRef.current?.getSelection()
+    // 查看态没有编辑器实例：退回页面选区（React 预览区是真实 DOM，可直接读）
     const selected = selection && selection.end > selection.start
       ? content.slice(selection.start, selection.end)
-      : ''
+      : (window.getSelection()?.toString() ?? '')
     if (selected && !selected.includes('\n') && selected.length <= 200) setFindQuery(selected)
     setFindOpen(true)
+    setMatchIndex(-1)
   }, [content])
 
   const closeFind = useCallback(() => {
@@ -1082,13 +1090,23 @@ export default function DocumentEditorPage() {
     requestAnimationFrame(() => editorRef.current?.focus())
   }, [])
 
-  /** 上一个 / 下一个匹配（从当前光标位置起算，越界环绕） */
+  /** 上一个 / 下一个匹配（越界环绕）。
+   *  编辑态从光标位置起算并选中；查看态没有光标与编辑器选区，
+   *  改为按「第几处」环绕，由预览按 DOM 顺序标当前项并滚动（需求 0245 C3）。 */
   const stepMatch = useCallback((direction: 1 | -1) => {
     if (findMatchesList.length === 0) return
+    if (viewMode === 'view') {
+      const total = findMatchesList.length
+      const next = matchIndex < 0
+        ? (direction === 1 ? 0 : total - 1)
+        : (matchIndex + direction + total) % total
+      setMatchIndex(next)
+      return
+    }
     const caret = editorRef.current?.getSelection().end ?? 0
     const idx = nextMatchIndex(findMatchesList, caret, direction)
     if (idx >= 0) selectMatch(idx)
-  }, [findMatchesList, selectMatch])
+  }, [findMatchesList, selectMatch, viewMode, matchIndex])
 
   /** 替换当前匹配，并自动跳到下一处（与常见编辑器行为一致） */
   const handleReplaceOne = useCallback(() => {
@@ -1359,6 +1377,20 @@ export default function DocumentEditorPage() {
     for (const file of files) enqueueImageUpload(file)
   }, [enqueueImageUpload])
 
+  // 查看态 Ctrl/Cmd+F 查找（需求 0245 C1）：编辑态由编辑器内部拦截（CodeMirror keymap /
+  // 源码 textarea 的 onKeyDown），这里只在查看态接管，避免同一次按键被处理两遍
+  useEffect(() => {
+    if (viewMode !== 'view') return
+    const handler = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return
+      if (event.key.toLowerCase() !== 'f') return
+      event.preventDefault()
+      openFind()
+    }
+    window.addEventListener('keydown', handler)
+    return () => window.removeEventListener('keydown', handler)
+  }, [viewMode, openFind])
+
   // Ctrl/Cmd+S 保存
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
@@ -1620,7 +1652,8 @@ export default function DocumentEditorPage() {
     ...(isAssetDoc
       ? []
       : [
-          { key: 'find', icon: <SearchOutlined />, label: '查找替换', onClick: openFind },
+          // 查看态只查不替换（需求 0245 C1/C5）：两态共用同一条目，文案跟随模式
+          { key: 'find', icon: <SearchOutlined />, label: viewMode === 'view' ? '查找' : '查找替换', onClick: openFind },
           ...(llmConfigured
             ? [
                 { key: 'ai-summarize', icon: <ReadOutlined />, label: 'AI 摘要', onClick: openAiSummary },
@@ -2235,6 +2268,25 @@ export default function DocumentEditorPage() {
           </Suspense>
         ) : viewMode === 'view' ? (
           <>
+            {findOpen && (
+              <FindReplaceBar
+                query={findQuery}
+                replacement={replaceText}
+                matches={findMatchesList}
+                currentIndex={matchIndex < findMatchesList.length ? matchIndex : -1}
+                caseSensitive={findCaseSensitive}
+                onQueryChange={q => { setFindQuery(q); setMatchIndex(-1) }}
+                onReplacementChange={setReplaceText}
+                onPrev={() => stepMatch(-1)}
+                onNext={() => stepMatch(1)}
+                onReplace={handleReplaceOne}
+                onReplaceAll={handleReplaceAll}
+                onToggleCase={() => { setFindCaseSensitive(v => !v); setMatchIndex(-1) }}
+                onClose={closeFind}
+                // 查看态无编辑器实例：只查不替换（需求 0245 C1）
+                showReplace={false}
+              />
+            )}
             <div
               className="cn-doc-view-scroll"
               style={{ flex: 1, minHeight: 0, overflow: 'auto', padding: isMobile ? 16 : '20px 24px' }}
@@ -2247,6 +2299,10 @@ export default function DocumentEditorPage() {
                 onEditChart={canEditCharts ? openChartDesignerForEdit : undefined}
                 onRefWidthChange={canEditCharts ? changeRefWidth : undefined}
                 onChartWidthChange={canEditCharts ? changeChartWidth : undefined}
+                // 查看态查找命中高亮（需求 0245 C2）：查询串与当前项都由页面持有
+                highlightQuery={findQuery}
+                highlightCaseSensitive={findCaseSensitive}
+                highlightActive={matchIndex}
               />
             </div>
             {/* 查看态同样展示正文体量：与编辑态状态栏同口径（字数 / 行数 / 预计阅读时长） */}

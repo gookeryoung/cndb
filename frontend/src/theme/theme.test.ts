@@ -17,6 +17,7 @@ import {
   AUTO_DARK,
   getThemeConfig,
   themeCssVars,
+  THEME_SURFACES,
   loadThemeMode,
   saveThemeMode,
   FONT_SCALES,
@@ -491,5 +492,112 @@ describe('saveFontSettings', () => {
     saveFontSettings({ scale: 'huge', bold: true })
     expect(JSON.parse(localStorage.getItem('cndb_font') ?? '')).toEqual({ scale: 'huge', bold: true })
     expect(loadFontSettings()).toEqual({ scale: 'huge', bold: true })
+  })
+})
+
+describe('表面 / 交互 / 激活三级层次（H104 / H105 / ADR 0246 I1 / I2）', () => {
+  function luminance(hex: string): number {
+    const channels = [1, 3, 5].map(start => parseInt(hex.slice(start, start + 2), 16) / 255)
+    const linear = channels.map(c => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+    return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+  }
+  function ratio(a: string, b: string): number {
+    const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x)
+    return (hi + 0.05) / (lo + 0.05)
+  }
+
+  it('H104：常驻外壳相对页面底 ≥1.06:1（现状 minimal / oled 为 1.00）', () => {
+    for (const mode of THEME_MODES) {
+      const { page } = THEME_SURFACES[mode]
+      const sider = themeCssVars(mode)['--cn-surface-sider']
+      const r = ratio(sider, page)
+      expect(r, `${mode} 侧栏相对页面 ${r.toFixed(3)}`).toBeGreaterThanOrEqual(1.06)
+    }
+  })
+
+  it('H105：hover 填充 ≥1.08:1、激活填充 ≥1.35:1（相对容器底）', () => {
+    for (const mode of THEME_MODES) {
+      const { container } = THEME_SURFACES[mode]
+      const vars = themeCssVars(mode)
+      const hover = ratio(vars['--cn-fill-hover'], container)
+      const active = ratio(vars['--cn-fill-active'], container)
+      expect(hover, `${mode} hover 填充 ${hover.toFixed(3)}`).toBeGreaterThanOrEqual(1.08)
+      expect(active, `${mode} 激活填充 ${active.toFixed(3)}`).toBeGreaterThanOrEqual(1.35)
+    }
+  })
+
+  it('H106：品牌色只有一处来源 —— themeCssVars 与 presets 的 colorPrimary 逐主题同值', () => {
+    for (const mode of THEME_MODES) {
+      const primary = THEMES[mode].token?.colorPrimary
+      expect(primary, `${mode} 缺 colorPrimary`).toBeTruthy()
+      expect(themeCssVars(mode)['--cn-brand-color'], `${mode} 品牌色与 presets 分叉`).toBe(primary)
+    }
+  })
+
+  it('THEME_SURFACES 与 index.css 主题块逐主题同值（TS 镜像不得漂移）', () => {
+    const css = fs
+      .readFileSync(path.resolve(process.cwd(), 'src/index.css'), 'utf-8')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+    for (const mode of THEME_MODES) {
+      const target = `body.${THEME_META[mode].bodyClass}`
+      let block: string | null = null
+      for (const match of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+        const selectors = match[1].split(',').map(s => s.trim())
+        // `:root` 与 modern 共用一个块（首个主题块写作 `:root, body.theme-modern`）
+        if ((selectors.includes(target) || (mode === 'modern' && selectors.includes(':root')))
+          && match[2].includes('--cn-bg-container')) {
+          block = match[2]
+        }
+      }
+      expect(block, `${mode} 缺少主题变量块`).not.toBeNull()
+      const read = (name: string) => block!.match(new RegExp(`${name}:\\s*(#[0-9a-fA-F]{6})`))?.[1]
+      expect(read('--cn-bg-page'), `${mode} --cn-bg-page 漂移`).toBe(THEME_SURFACES[mode].page)
+      expect(read('--cn-bg-container'), `${mode} --cn-bg-container 漂移`).toBe(THEME_SURFACES[mode].container)
+    }
+  })
+
+  it('H102 延伸：次要文字相对容器 ≥4.5:1（ocean / sakura 曾为 4.48 / 4.28）', () => {
+    const css = fs
+      .readFileSync(path.resolve(process.cwd(), 'src/index.css'), 'utf-8')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+    for (const mode of THEME_MODES) {
+      const target = `body.${THEME_META[mode].bodyClass}`
+      let block: string | null = null
+      for (const match of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+        const selectors = match[1].split(',').map(s => s.trim())
+        if ((selectors.includes(target) || (mode === 'modern' && selectors.includes(':root')))
+          && match[2].includes('--cn-text-secondary')) {
+          block = match[2]
+        }
+      }
+      expect(block, `${mode} 缺少次要文字声明`).not.toBeNull()
+      const read = (name: string) => block!.match(new RegExp(`${name}:\\s*(#[0-9a-fA-F]{6})`))![1]
+      const r = ratio(read('--cn-text-secondary'), read('--cn-bg-container'))
+      expect(r, `${mode} 次要文字对比度 ${r.toFixed(2)}`).toBeGreaterThanOrEqual(4.5)
+    }
+  })
+
+  it('H106：index.css 主题块不再手写派生色（品牌色 / 填充色已由 themeCssVars 下发）', () => {
+    const css = fs
+      .readFileSync(path.resolve(process.cwd(), 'src/index.css'), 'utf-8')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+    // `:root` 的那条是首帧兜底（ThemeProvider 尚未下发时的唯一来源），其余主题块不允许重复声明。
+    // 首个主题块写作 `:root, body.theme-modern` —— 它与 :root 共享，属兜底块，跳过。
+    const themeBlocks = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+      .filter(([, selector]) => /body\.theme-[a-z-]+/.test(selector) && !/:root/.test(selector))
+      .map(([, , body]) => body)
+    for (const block of themeBlocks) {
+      expect(block, '主题块不得再手写 --cn-brand-color').not.toContain('--cn-brand-color:')
+    }
+    // 兜底值必须存在（否则首帧无色）。`:root` 有两个块（标尺块 + 主题兜底块
+    // `:root, body.theme-modern`），这里合并所有含 :root 的块再判定。
+    const rootBlock = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+      .filter(([, selector]) => selector.includes(':root'))
+      .map(([, , body]) => body)
+      .join('\n')
+    expect(rootBlock).toContain('--cn-brand-color:')
+    expect(rootBlock).toContain('--cn-fill-hover:')
+    expect(rootBlock).toContain('--cn-fill-active:')
+    expect(rootBlock).toContain('--cn-surface-sider:')
   })
 })

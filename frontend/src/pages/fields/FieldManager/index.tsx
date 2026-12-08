@@ -378,7 +378,7 @@ export default function FieldManager({ open, wid, tid, fields, onClose, onChange
                     （抽样 {impact.sampled_rows} 行测算，仅供估算）
                   </div>
                   {impact.force_required && (
-                    <div style={{ color: 'var(--cn-warning-text, #b45309)' }}>
+                    <div style={{ color: 'var(--cn-text-primary)' }}>
                       该表超过强制确认阈值（{impact.threshold_rows} 行），确认后将直接执行
                     </div>
                   )}
@@ -713,7 +713,7 @@ export default function FieldManager({ open, wid, tid, fields, onClose, onChange
           <div style={{ maxHeight: 240, overflowY: 'auto', border: '1px solid #f0f0f0', borderRadius: 4, padding: 8 }}>
             {(importPreview.gap_analysis?.planned_fields ?? []).map((p, i) => (
               <div key={i} style={{ padding: '4px 0', display: 'flex', alignItems: 'center', gap: 8 }}>
-                <CheckCircleOutlined style={{ color: 'var(--cn-success, #52c41a)' }} />
+                <CheckCircleOutlined style={{ color: 'var(--cn-brand-color)' }} />
                 <span style={{ fontWeight: WEIGHT.medium }}>{p.name}</span>
                 <Tag color={getFieldTypeColor(p.field_type)} style={{ marginLeft: 4 }}>{getFieldTypeLabel(p.field_type)}</Tag>
               </div>

@@ -350,7 +350,7 @@ export default function TreeView({
           background: node.depth % 2 === 0 ? 'transparent' : 'rgba(0,0,0,0.015)',
         }}
         onClick={() => onRowClick?.(node.row)}
-        onMouseEnter={e => { (e.currentTarget as HTMLDivElement).style.background = 'var(--cn-bg-hover, rgba(0,0,0,0.04))' }}
+        onMouseEnter={e => { (e.currentTarget as HTMLDivElement).style.background = 'var(--cn-fill-hover)' }}
         onMouseLeave={e => {
           const el = e.currentTarget as HTMLDivElement
           el.style.background = node.depth % 2 === 0 ? 'transparent' : 'rgba(0,0,0,0.015)'
