@@ -1,6 +1,6 @@
 # ADR 0249: DOCX 原件预览保真度（本地报告级 PDF + 分层解析，零镜像增量）
 
-Status: Accepted（2026-12-10 人工评审通过，按 P0 → P1 → P2 实施）
+Status: Implemented（2026-12-10 评审通过当日按 P0 → P1 → P2 全部实施）
 Date: 2026-12-10
 Related: `src/cndb/plugins/documents/services/preview/office.py`、`src/cndb/plugins/documents/services/preview/pptx_pdf.py`、`src/cndb/plugins/documents/services/export/pdf_fonts.py`、`src/cndb/plugins/documents/routers/documents.py`、`frontend/src/pages/documents/DocumentAssetView.tsx`
 新增（本期拟创建）：`src/cndb/plugins/documents/services/preview/docx_model.py`、`src/cndb/plugins/documents/services/preview/docx_pdf.py`、`src/cndb/plugins/documents/services/preview/docx_html.py`

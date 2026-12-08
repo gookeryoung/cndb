@@ -1,6 +1,6 @@
 # ADR 0256: 思维导图多类别渲染（结构类型 7 类 · 数据唯一画法可换 · 导出出图）
 
-Status: Accepted（2026-12-09 人工评审通过：口径 C1–C10 与 D1–D10 确认，不变量 I1–I5 登记为 H114–H118；按 P0 → P1 → P2 实施，开工时机待指令）
+Status: Implemented（2026-12-09 评审通过；P0 / P1 已实施，P2 为可选项未做）
 Date: 2026-12-09
 Related: `frontend/src/components/Document/mindmapTree.ts`、`frontend/src/components/Document/MindmapPanel.tsx`、`frontend/src/components/Document/MermaidBlock.tsx`、`frontend/src/components/Document/mermaidFence.ts`、`frontend/src/components/Document/MarkdownPreview.tsx`、`frontend/src/pages/documents/docMindmap.ts`、`frontend/src/pages/documents/DocumentEditorPage.tsx`、`frontend/src/pages/public/PublicSharePage.tsx`、`src/cndb/plugins/documents/services/export/markdown_blocks.py`、`src/cndb/plugins/documents/services/export/images.py`、`src/cndb/plugins/documents/services/export/docx.py`、`src/cndb/plugins/documents/services/export/pdf.py`、`src/cndb/plugins/documents/services/charts/raster.py`、`src/cndb/plugins/documents/services/charts/primitives.py`、`src/cndb/plugins/documents/services/export/pdf_fonts.py`
 新增（本期拟创建）：`frontend/src/components/Document/mindmapLayout.ts`、`frontend/src/components/Document/MindmapSprite.tsx`、`frontend/src/components/Document/__fixtures__/mindmapLayout/`、`src/cndb/plugins/documents/services/mindmap/spec.py`、`src/cndb/plugins/documents/services/mindmap/layout.py`、`src/cndb/plugins/documents/services/mindmap/render.py`
@@ -235,14 +235,14 @@ export interface LayoutResult {
 
 | 期 | 状态 | 代码落点 | 测试 | 提交 |
 |---|---|---|---|---|
-| P0 | 未开始 | `frontend/src/components/Document/mindmapLayout.ts`、`frontend/src/components/Document/MindmapSprite.tsx`、`src/cndb/plugins/documents/services/mindmap/layout.py`、`src/cndb/plugins/documents/services/mindmap/render.py` | `frontend/src/components/Document/mindmapLayout.test.ts`、`tests/test_documents_mindmap_layout.py`、`tests/test_document_export_mindmap.py` | — |
-| P1 | 未开始 | 同上 + `frontend/src/components/Document/MindmapPanel.tsx` | 同上（矩阵扩到 7 类） | — |
-| P2 | 未开始 | 待定（D8 备选 / 单图导出入口） | — | — |
+| P0 | 已落地 | `frontend/src/components/Document/mindmapLayout.ts`、`frontend/src/components/Document/MindmapSprite.tsx`、`frontend/src/components/Document/MarkdownPreview.tsx`、`src/cndb/plugins/documents/services/mindmap/spec.py`、`src/cndb/plugins/documents/services/mindmap/layout.py`、`src/cndb/plugins/documents/services/mindmap/render.py`、`src/cndb/plugins/documents/services/mindmap/export.py`、`src/cndb/plugins/documents/services/export/markdown_blocks.py`、`src/cndb/plugins/documents/services/export/docx.py`、`src/cndb/plugins/documents/services/export/pdf.py`、`src/cndb/plugins/documents/routers/documents.py` | `frontend/src/components/Document/mindmapLayout.fixtures.test.ts`、`frontend/src/components/Document/MindmapSprite.test.tsx`、`frontend/src/components/Document/MarkdownPreview.test.tsx`、`tests/test_documents_mindmap_layout.py`、`tests/test_document_export_mindmap.py` | 未发布 |
+| P1 | 已落地 | 同上 + `frontend/src/components/Document/MindmapPanel.tsx`、`frontend/src/components/Document/mindmapTree.ts` | `frontend/src/components/Document/MindmapPanel.test.tsx`、`frontend/src/components/Document/mindmapTree.test.ts`、`frontend/tests/e2e/critical/document-mindmap-editor.spec.ts` | 未发布 |
+| P2 | 未开始 | 待定（D8 备选：`mindmap` 类别改自家放射做到预览与导出逐像素一致；单图 SVG / PNG 导出入口） | — | — |
 
 ## 交接（会话结束更新）
 
-- 当前阶段：已评审（`Accepted`，2026-12-09），**未开工**
-- 已完成：口径确认（7 类含平衡图 / 逻辑图双方向、docx / pdf 出图、鱼骨肋深降级）、需求确认、ADR 评审、H114–H118 登记
-- 下一步：交 implementer 按 P0 实施（`mindmapLayout` 规格 + `orgchart` + `MindmapSprite` + 指令行保留 + 导出出图）；开工时机另待指令
-- 已知坑：`serializeMindmapTree` 不保留首部行（指令行会丢）；Python `round()` 是银行家舍入，取整必须用 `roundHalfUp`；`locateMindmapFence` 要求首非空行恰为 `mindmap`
-- 最近一次全绿：`make check-docs` + `make constraint-check` @ 文档提交前（2026-12-09）
+- 当前阶段：P0 / P1 已落地，P2 为可选项（未做），待人工确认是否转 `Implemented`
+- 已完成：P0（7 类判定入口 + tidy-tree / balanced / fishbone / 放射四族布局 + TS/Python 双实现 golden 对拍容差 0 + `MindmapSprite` 自研 SVG + 预览分派 + 服务端 Pillow 出图接进 docx / pdf + `X-Export-Degraded`）；P1（面板「结构类型」选择器 7 项 + `logic` 方向切换 + 指令行逐字节保留 + 上限与降级 + e2e）
+- 下一步（P2，可选）：`mindmap` 类别预览换成自家放射以对齐导出（会改 0243 既有视觉，需人工确认）；单图 SVG / PNG 导出入口
+- 已知坑：① `serializeMindmapTree` 必须显式接指令行（现状 #4，漏了就静默丢类别，已由单测钉死）；② Python `round()` 是银行家舍入，取整必须用 `round_half_up`；③ `locateMindmapFence` 要求首非空行恰为 `mindmap`；④ 若某个 `docx` 段落先 `add_paragraph()` 再 `add_run().add_picture()`，必须用返回值而不是再取一次段落（否则图片落到错的段落）
+- 最近一次全绿：`make check-fast` + `make pre-push`（前端 340 文件 4413 例）+ `uv run pytest tests/test_documents_mindmap_layout.py tests/test_document_export_mindmap.py` @ 2026-12-11

@@ -1,6 +1,6 @@
 # ADR 0251: 流程图（BPMN）标签字号可调（文档级 + 元素级，`cn:` 扩展属性承载）
 
-Status: Accepted（2026-12-08 人工评审通过：口径 ①②③④ 确认、H112 / H113 登记；按 P0 → P1 → P2 实施）
+Status: Implemented（2026-12-08 评审通过；P0 → P2 全部实施）
 Date: 2026-12-08
 Related: `frontend/src/pages/documents/bpmn/BpmnEditor.tsx`、`frontend/src/pages/documents/bpmn/BpmnViewer.tsx`、`frontend/src/pages/documents/bpmn/bpmnDocument.ts`、`frontend/src/pages/documents/bpmn/CanvasControls.tsx`、`frontend/src/pages/public/PublicSharePage.tsx`、`src/cndb/plugins/documents/services/bpmn/validate.py`
 上游：ADR 0212（BPMN 2.0 体裁 / 导出在浏览器侧出图）、ADR 0230（画布控制簇 D17 三行预算 / I1 单一缩放源 / I2 历史真相来自引擎 / I4 破坏性操作有守卫）、需求 0230
