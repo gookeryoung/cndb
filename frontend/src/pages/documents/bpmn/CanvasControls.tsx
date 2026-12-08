@@ -14,7 +14,7 @@
  *    「能不能并进已有行、能不能删」，否则控制簇会盖住画布（D17）。
  */
 import type { ReactNode } from 'react'
-import { Button, Space, Tooltip } from 'antd'
+import { Button, Popover, Space, Tooltip } from 'antd'
 
 import './CanvasControls.css'
 
@@ -32,6 +32,11 @@ export interface CanvasControlButton {
   testIdPrefix?: string
   /** 行内读数（缩放百分比）：渲染在按钮之间，等宽数字（同知识图谱口径） */
   readout?: ReactNode
+  /**
+   * 点击展开的浮层（字号这类「一格按钮 + 面板」的控件）：
+   * 内容放浮层里，**不新增行**（D17 行数预算）。
+   */
+  popover?: { title: string; content: ReactNode }
 }
 
 export interface CanvasControlsProps {
@@ -57,21 +62,34 @@ function ControlButton({ control }: { control: CanvasControlButton }) {
       </span>
     )
   }
-  return (
-    <Tooltip title={control.label}>
-      <Button
-        size="small"
-        icon={control.icon}
-        // 与知识图谱的开关语义一致：按下态用 primary，普通态用 default
-        type={control.pressed ? 'primary' : 'default'}
-        aria-label={control.label}
-        aria-pressed={control.pressed === undefined ? undefined : control.pressed}
-        disabled={control.disabled}
-        onClick={control.onClick}
-        data-testid={testId}
-      />
-    </Tooltip>
+  const button = (
+    <Button
+      size="small"
+      icon={control.icon}
+      // 与知识图谱的开关语义一致：按下态用 primary，普通态用 default
+      type={control.pressed ? 'primary' : 'default'}
+      aria-label={control.label}
+      aria-pressed={control.pressed === undefined ? undefined : control.pressed}
+      disabled={control.disabled}
+      onClick={control.popover ? undefined : control.onClick}
+      data-testid={testId}
+    />
   )
+  // 浮层控件：按钮开面板，所以 tooltip 让位给 Popover 标题（避免两层浮层打架）
+  if (control.popover) {
+    return (
+      <Popover
+        title={control.popover.title}
+        content={control.popover.content}
+        trigger="click"
+        placement="topRight"
+        destroyOnHidden
+      >
+        {button}
+      </Popover>
+    )
+  }
+  return <Tooltip title={control.label}>{button}</Tooltip>
 }
 
 export default function CanvasControls({ testId, groups }: CanvasControlsProps) {

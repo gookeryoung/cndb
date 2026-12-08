@@ -1,6 +1,6 @@
 # ADR 0251: 流程图（BPMN）标签字号可调（文档级 + 元素级，`cn:` 扩展属性承载）
 
-Status: Proposed（待评审）
+Status: Accepted（2026-12-08 人工评审通过：口径 ①②③④ 确认、H112 / H113 登记；按 P0 → P1 → P2 实施）
 Date: 2026-12-08
 Related: `frontend/src/pages/documents/bpmn/BpmnEditor.tsx`、`frontend/src/pages/documents/bpmn/BpmnViewer.tsx`、`frontend/src/pages/documents/bpmn/bpmnDocument.ts`、`frontend/src/pages/documents/bpmn/CanvasControls.tsx`、`frontend/src/pages/public/PublicSharePage.tsx`、`src/cndb/plugins/documents/services/bpmn/validate.py`
 上游：ADR 0212（BPMN 2.0 体裁 / 导出在浏览器侧出图）、ADR 0230（画布控制簇 D17 三行预算 / I1 单一缩放源 / I2 历史真相来自引擎 / I4 破坏性操作有守卫）、需求 0230
@@ -62,7 +62,7 @@ Related: `frontend/src/pages/documents/bpmn/BpmnEditor.tsx`、`frontend/src/page
 - **I4 不静默失败**：不可用态（未选中 / 引擎未就绪）用 `disabled` + tooltip 说明原因；写不进去（引擎异常）必须报错而不是假装成功。
 - **I5 体积与兼容不回归**：零新增依赖；两个新模块只进既有 lazy chunk（H31 / `bundle-budget` 基线按既有流程回填，不放宽）；`cn:*` 对不认识它的旧版本前端 / 外部工具只产生一条 `unknown attribute` 告警且原样保留。
 
-> 跨需求长期生效的不变量须在 `Proposed → Accepted` 前登记入 [CONSTRAINTS.md](../CONSTRAINTS.md)（来源写 `ADR 0251 I#`，H27）。拟登记：I1（字号单一解析入口）、I3（扩展属性写入必带命名空间声明）。**H 条目增改须人工确认**，评审时一并拍板。
+> 跨需求长期生效的不变量须在 `Proposed → Accepted` 前登记入 [CONSTRAINTS.md](../CONSTRAINTS.md)（来源写 `ADR 0251 I#`，H27）。**已登记**：H112（字号单一解析入口，I1 + I2）、H113（扩展属性写入必带命名空间声明，I3）——2026-12-08 人工确认。
 
 ## Decision
 
@@ -118,7 +118,7 @@ export function resolveLabelFontSize(
 | 层 | 文件 | 改动 |
 |---|---|---|
 | 纯函数 | `frontend/src/pages/documents/bpmn/bpmnLabelFont.ts`（新） | `CN_BPMN_NS` / `DEFAULT_LABEL_FONT_SIZE` / `parseFontSize` / `resolveLabelFontSize` / `readDocumentFontSize` / `ensureCnNamespace` / `setDocumentFontSize` / `setElementFontSize` / `installLabelFontModule(modeler, getDocumentFontSize)` / `registerFontSizeCommand(commandStack)` |
-| 渲染 | `frontend/src/pages/documents/bpmn/bpmnLabelRenderer.ts`（新） | 包装 `bpmn-js/lib/draw/TextRenderer`（`createText` / `getDimensions` 合并字号，`getDefaultStyle` / `getExternalStyle` 反映文档级）+ `bpmnRenderer` 子类（`drawShape` / `drawConnection` 进出设置「当前元素」上下文） |
+| 渲染 | `frontend/src/pages/documents/bpmn/bpmnLabelRenderer.ts`（新） | 包装 `bpmn-js/lib/draw/TextRenderer`（`createText` / `getDimensions` 合并字号，`getDefaultStyle` / `getExternalStyle` 反映文档级）+ 替换 `bpmnRenderer` 并在其上覆写 `drawShape` / `drawConnection`（进出设置「当前元素」上下文） |
 | 宿主（编辑） | `bpmn/BpmnEditor.tsx` | 创建 `Modeler` 时 `additionalModules` 注入上述模块；注册 `cn.setLabelFontSize` 命令；`importXML` 后同步「文档级字号」到渲染器；`editorReady` 后暴露当前元素上下文给 Popover |
 | 宿主（只读） | `bpmn/BpmnViewer.tsx` | 同上但**不注册命令 / 不装 UI**；`importXML` 后同步文档级字号 |
 | UI | `bpmn/BpmnFontSizePopover.tsx`（新）、`bpmn/CanvasControls.tsx` | 视图行新增 1 格 `Aa` 按钮（`data-testid="bpmn-font-size"`）；Popover 内容：stepper（12–24）+「应用到选中」+「清除选中」+ 「混合」态；禁用态带说明 |
@@ -150,7 +150,7 @@ export function resolveLabelFontSize(
 |---|---|---|---|---|---|
 | D1 | 总体路线 | **在正文里存字号（扩展属性）+ 自定义渲染模块**，编辑态可改、三端一致、导出同源 | 现状 #1 / #2 / #6：字号是渲染常量且换行由测量决定，只有「数据化 + 渲染器读数据」能同时满足可调、可保存、可导出 | ①**仅 CSS 覆盖**：不重算换行、导出与屏幕不一致（现状 #2）；②**只做缩放**：治不了「别人导出/打开也小」，用户要的是字号；③**重建引擎 + 传 `textRenderer.defaultStyle`**：实现最短但清空撤销栈且不持久化 | 全部 |
 | D2 | 持久化载体 | **`cn:` 扩展属性**（用户已确认）：`definitions@cn:labelFontSize` + 元素 `cn:fontSize` | 现状 #8 已 spike：`$attrs` 往返稳定、值变化不依赖引擎语义；后端不归一化（#7） | **标准 `bpmndi:BPMNLabelStyle` + `dc:Font@size`**：`bpmn-moddle` 认识类型但 `bpmn-js/lib` **零处**引用（不渲染、不维护），元素级要为每个标签建一个 style 节点、且 DI 重写时引用可能被丢弃——语义最正但今天没人读，收益等于零还多一份体积 | `bpmnLabelFont.ts` |
-| D3 | 渲染扩展点 | **替换 `textRenderer` 服务 + `bpmnRenderer` 子类提供「当前元素」上下文** | 现状 #12：`renderLabel` 是模块内闭包，不可覆写；`BpmnRenderer` 通过注入的 `textRenderer` 出文字，包装它才能改字号**并重新测量换行**；子类只在 `drawShape` / `drawConnection` 前后设置同步上下文（绘制是同步的） | ①**渲染后改 DOM 的 `font-size`**：不重算换行（现状 #2）；②**整份替换 `BpmnRenderer`**：等于 fork 引擎，升级成本高 | `bpmnLabelRenderer.ts` |
+| D3 | 渲染扩展点 | **替换 `textRenderer` 服务（包装引擎实现）+ 替换 `bpmnRenderer` 并在其上覆写 `drawShape` / `drawConnection` 提供「当前元素」上下文** | 现状 #12：`renderLabel` 是模块内闭包，不可覆写；`BpmnRenderer` 通过注入的 `textRenderer` 出文字，包装它才能改字号**并重新测量换行**；上下文只在同步绘制期间存在（`try/finally` 不泄漏） | ①**渲染后改 DOM 的 `font-size`**：不重算换行（现状 #2）；②**整份 fork `BpmnRenderer` 源码**：升级成本高（改为「构造引擎原实现后覆写两个方法」，不 fork 代码） | `bpmnLabelRenderer.ts` |
 | D4 | 文档级变更如何生效 | **不重建引擎**：写 `$attrs` → 对相关元素 fire `element.changed` 触发重渲染 | 重建 `importXML` 会清空 `commandStack`（I2 不破）；`ChangeSupport` 在 `element.changed` 时重跑 `drawShape`，重渲染即重新测量 | 重建实例（丢撤销历史）；直接改 `textRenderer.getDefaultStyle()` 且不重渲染（已生成节点不重排） | `bpmnLabelFont.ts`、`bpmnLabelRenderer.ts` |
 | D5 | 可撤销口径 | **文档级与元素级都走同一条自定义命令 `cn.setLabelFontSize`**（`scope: 'document' \| 'elements'`） | I2：撤销栈是唯一历史真相；「改字号不能撤销」会让 0230 的撤销按钮语义分叉 | 直接改属性不记命令（不能撤销、与 dirty 语义不一致） | `bpmnLabelFont.ts`、`BpmnEditor.tsx` |
 | D6 | 默认值 | **14**（用户已确认 ③），单一常量；存量不批量改写，缺属性按 14 渲染 | 12 是英文短名的默认；中文 12px 本已偏小，再乘 fit 倍率不可读；批量改写存量正文会让「打开旧文档」产生无意义版本 diff | ①保持 12（用户报的就是小）；②批量迁移存量（版本链噪音） | `bpmnLabelFont.ts`、`bpmnDocument.ts` |
@@ -197,16 +197,16 @@ export function resolveLabelFontSize(
 
 | 期 | 状态 | 代码落点 | 测试 | 提交 |
 |---|---|---|---|---|
-| P0 | 未开始 | `frontend/src/pages/documents/bpmn/bpmnLabelFont.ts`、`bpmn/bpmnDocument.ts` | `frontend/src/pages/documents/bpmn/bpmnLabelFont.test.ts` | — |
-| P1 | 未开始 | `bpmn/bpmnLabelRenderer.ts`、`bpmn/BpmnEditor.tsx`、`bpmn/BpmnViewer.tsx` | `BpmnEditor.test.tsx`、`BpmnViewer.test.tsx`、`frontend/tests/e2e/critical/document-bpmn-diagram.spec.ts` | — |
-| P2 | 未开始 | `bpmn/BpmnFontSizePopover.tsx`、`bpmn/CanvasControls.tsx`、`pages/help/content/tutorials/documents.tsx` | `BpmnFontSizePopover.test.tsx`、`BpmnEditor.test.tsx` | — |
+| P0 | 进行中 | `frontend/src/pages/documents/bpmn/bpmnLabelFont.ts`（新）、`bpmn/bpmnDocument.ts` | `frontend/src/pages/documents/bpmn/bpmnLabelFont.test.ts` | — |
+| P1 | 进行中 | `bpmn/bpmnLabelRenderer.ts`（新）、`bpmn/BpmnEditor.tsx`、`bpmn/BpmnViewer.tsx` | `BpmnEditor.test.tsx`、`BpmnViewer.test.tsx`、`frontend/tests/e2e/critical/document-bpmn-diagram.spec.ts` | — |
+| P2 | 进行中 | `bpmn/BpmnFontSizePopover.tsx`（新）、`bpmn/CanvasControls.tsx`、`pages/help/content/tutorials/documents.tsx` | `BpmnFontSizePopover.test.tsx`、`BpmnEditor.test.tsx` | — |
 
 > 状态只取「未开始 / 进行中 / 已落地」。标「已落地」的期必须有代码落点与测试文件；全期落地后由人确认 `Status` 是否改 `Accepted` / `Implemented`。`make adr-check` 会校验本表与代码、测试、CHANGELOG 的对应关系。
 
 ## 交接（会话结束更新）
 
-- 当前阶段：Proposed（需求卡片 `docs/requirements/0251-bpmn-label-font-size.md` 已按用户四条澄清定稿，等 ADR 人工评审；H5）
-- 已完成：现状核实（现状 #1–#12）、载体 spike（`$attrs` 往返 + `xmlns:cn` 缺失会静默丢属性两结论均已实测）、口径与分期
-- 下一步：人工评审通过 `Proposed → Accepted`（同轮确认 I1 / I3 是否登记为 H#）；随后按 P0 → P1 → P2 实施
+- 当前阶段：Accepted（2026-12-08 人工评审通过）；P0–P2 实施中，**被并行会话的 `watchViewport` 改动挡住接线**（`BpmnEditor.tsx` / `BpmnViewer.tsx` 同一工作区未提交改动）
+- 已完成：现状核实（现状 #1–#12）、载体 spike（`$attrs` 往返 + `xmlns:cn` 缺失会静默丢属性）、H112 / H113 登记、P0 纯函数层（`bpmnLabelFont.ts`）、P1 渲染层（`bpmnLabelRenderer.ts`）、P2 面板（`BpmnFontSizePopover.tsx`）、`CanvasControls` 浮层控件插槽
+- 下一步：等并行会话提交后接 `BpmnEditor` / `BpmnViewer`（装 `bpmnLabelFontModule`、导入后 `applyDocumentFontSize`、`registerLabelFontCommand`、视图行挂 `Aa`），再补单测 / e2e
 - 已知坑：① `renderLabel` 不可覆写（现状 #12）；② `xmlns:cn` 忘声明 = 静默丢数据（现状 #9）；③ 换行只能 e2e 验（现状 #11）；④ 两宿主同一份模块，别各写一份解析
-- 最近一次全绿：无（尚未进入实现）
+- 最近一次全绿：无（尚未进入验收）

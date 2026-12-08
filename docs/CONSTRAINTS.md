@@ -71,6 +71,8 @@
 | H109 | 原件预览不静默丢内容：模型对任何含文本的 OOXML 元素必须产出可见文本或结构化占位；「原件 `w:t` 文本量 ≤ 模型文本量」是硬指标，不得以「简化预览」为由丢内容 | `make test` | ADR 0249 I3 |
 | H110 | 预览内联样式值白名单：注入 HTML 的样式值只能是枚举（对齐 / 编号格式）或「数值 + 固定单位」，不得把 OOXML 原始字符串拼进样式属性（`html.escape` 不转义 `;` / `:`） | `make test` | ADR 0249 I4 |
 | H111 | docx 预览不依赖转换容器：`PPTX_PDF_CONVERTER_URL` 为空时 docx 的 PDF 预览仍必须可用，不得复用被 `is_configured()` 门控的 PPTX 判定入口；未部署 worker 的环境能力不得低于升级前 | `make test` | ADR 0249 I5 |
+| H112 | 流程图标签字号单一解析入口：字号只能经 `bpmnLabelFont.ts::resolveLabelFontSize()` 得出（元素 `cn:fontSize` → 文档 `cn:labelFontSize` → 默认 14），渲染 / UI 回显 / 导出不得各自读 `$attrs` 或写死数值；字号变更只能经 `commandStack` 的 `cn.setLabelFontSize` 命令（可撤销），不得直接改属性绕过撤销栈，也不得靠重建引擎实现 | `make frontend-coverage` | ADR 0251 I1 / I2 |
+| H113 | BPMN 扩展属性写入必带命名空间声明：写任何 `cn:*` 属性前必须先补 `bpmn:definitions@xmlns:cn`（`bpmnLabelFont.ts::ensureCnNamespace()` 单点），否则 moddle 序列化会静默丢弃该属性；存量文档缺属性时渲染回落默认 14，不得批量改写正文 | `make frontend-coverage` | ADR 0251 I3 |
 | H30 | 页面根容器用 `.cn-page`、空态 / 加载态用 `.cn-state`；断点只允许 `767.98px` / `575.98px`；不新增 `[style*="..."]` 兜底；代码高亮颜色只走 `--cn-code-*`，新增语言只加词法配置 | `make frontend-coverage` | 全局 |
 | H31 | 首屏 / 受控 chunk 禁止静态引入重型依赖（echarts / jspdf / html2canvas-pro 等）与按需弹层（Dialog / Modal / Drawer / Manager / Editor），必须 lazy 到按需 chunk | `make frontend-static` | 全局 |
 | H32 | `bundle-budget` 基线 / 上限只能经脚本调整：必须带 `--reason`，`--set-budget` 必须 `--only`，禁止手改 JSON；单次基线上调 >10% 须在 PR 说明 | `frontend/scripts/bundle-budget.mjs` | 全局 |
