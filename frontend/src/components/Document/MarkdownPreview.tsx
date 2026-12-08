@@ -24,6 +24,7 @@ import { headingAnchor } from './outline'
 import { scrollToHeading } from './docAnchor'
 import { parseWikilinkHref, transformWikilinks } from './wikilink'
 import { markActiveHit, rehypeFindHighlight } from './findHighlight'
+import { rehypeMarkHighlight } from './markSyntax'
 import type { RehypePluginList } from './findHighlight'
 
 /** React 子节点提取纯文本（生成标题锚点用） */
@@ -232,8 +233,14 @@ function MarkdownPreviewBase({ content, workspaceId, shareToken, publicFileBase,
       : undefined),
     [highlightQuery, highlightCaseSensitive],
   )
+  // 插件顺序（ADR 0247 §4.4 / D6）：标记高亮先切文本节点，查找命中再在切分后的
+  // 文本节点内包 mark —— 于是 DOM 是 `cn-md-mark > cn-md-hit`，内层查找底色绘在
+  // 外层标记底色之上，因此「查找优先」由绘制顺序天然成立，不需要透明规则。
   const rehypePlugins = useMemo(
-    () => (highlight ? [rehypeFindHighlight(highlight)] : []),
+    () => [
+      rehypeMarkHighlight(),
+      ...(highlight ? [rehypeFindHighlight(highlight)] : []),
+    ],
     [highlight],
   )
   const rootRef = useRef<HTMLDivElement>(null)

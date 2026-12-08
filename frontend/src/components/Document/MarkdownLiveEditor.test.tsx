@@ -233,3 +233,40 @@ describe('MarkdownLiveEditor 数据表引用徽章', () => {
     unmount()
   })
 })
+
+describe('MarkdownLiveEditor 高亮标记 `==x==`（需求 0247 C3）', () => {
+  it('光标离开时内容加 cm-md-mark 且隐藏定界符', () => {
+    const { container } = renderEditor('前 ==重点== 后')
+    const marked = container.querySelector('.cm-md-mark')
+    expect(marked?.textContent).toBe('重点')
+    // 定界符被隐藏：可见文本里不再有 `==`
+    expect(container.querySelector('.cm-content')?.textContent).toBe('前 重点 后')
+  })
+
+  it('光标进入该范围时还原源码（含 `==`）', () => {
+    const initial = '前 ==重点== 后'
+    const { container, handle } = renderWithHandle(initial)
+    // 光标落在标记内（内容中间）
+    handle.current!.setSelection(initial.indexOf('重'))
+    expect(container.querySelector('.cm-md-mark')).toBeNull()
+    expect(container.querySelector('.cm-content')?.textContent).toContain('==重点==')
+  })
+
+  it('代码块内的 `==` 不装饰', () => {
+    const { container } = renderEditor('```\n==不是高亮==\n```')
+    expect(container.querySelector('.cm-md-mark')).toBeNull()
+  })
+
+  it('未闭合的 `==x` 保持原样、不吞字符', () => {
+    const { container } = renderEditor('==未闭合')
+    expect(container.querySelector('.cm-md-mark')).toBeNull()
+    expect(container.querySelector('.cm-content')?.textContent).toContain('==未闭合')
+  })
+
+  it('同一行多段高亮各自着色', () => {
+    // 行首留一段普通文本：光标初始在 0，若标记从 0 开始会被判为「光标在元素内」而还原源码
+    const { container } = renderEditor('前 ==甲== 与 ==乙==')
+    expect(Array.from(container.querySelectorAll('.cm-md-mark')).map(el => el.textContent))
+      .toEqual(['甲', '乙'])
+  })
+})

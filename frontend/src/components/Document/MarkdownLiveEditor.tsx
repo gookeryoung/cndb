@@ -36,6 +36,7 @@ import { parseImageRef } from './imageRef'
 import { buildWikilinkOptions, type WikilinkTarget } from './wikilink'
 import { parseMdTable, type MdTable, type MdTableAlign } from './mdTable'
 import { parseTableRef } from './tableRef'
+import { parseMarksInLine } from './markSyntax'
 import { subscribeRefNames, tableRefBadge } from './tableRefNames'
 import { WEIGHT } from '@/theme/tokens'
 import { mixColor } from '@/theme/themeMix'
@@ -519,6 +520,24 @@ function buildDecorations(state: EditorState, getView: () => EditorView | null):
     },
   })
 
+  // `==高亮==`（需求 0247 C3 / ADR 0247 D4）：与加粗 / 斜体同机制 ——
+  // 光标离开该范围时内容着色 + 隐藏定界符；光标进入整段还原源码，便于改标记本身。
+  for (let i = 1; i <= doc.lines; i++) {
+    const line = doc.line(i)
+    if (!line.text.includes('==')) continue
+    if (codeRanges.some(([from, to]) => line.from >= from && line.to <= to)) continue
+    for (const mark of parseMarksInLine(line.text)) {
+      const from = line.from + mark.from
+      const to = line.from + mark.to
+      if (active(from, to)) continue
+      const innerFrom = line.from + mark.innerFrom
+      const innerTo = line.from + mark.innerTo
+      ranges.push(Decoration.mark({ class: 'cm-md-mark' }).range(innerFrom, innerTo))
+      push(hide(from, innerFrom))
+      push(hide(innerTo, to))
+    }
+  }
+
   // 数据表引用占位符（0071）：独占行 `{{table:…}}` 渲染成可读徽章，
   // 光标进入还原源码；代码块内的同形文本不装饰；名称未加载完成时保持源码。
   const wid = state.facet(tableRefContext)
@@ -599,6 +618,11 @@ const editorTheme = EditorView.theme({
   '.cm-md-em': { fontStyle: 'italic' },
   '.cm-md-strong': { fontWeight: WEIGHT.bold },
   '.cm-md-strike': { textDecoration: 'line-through' },
+  // `==x==` 高亮（需求 0247）：底色取主题变量，与查看态 `.cn-md-mark` 一致
+  '.cm-md-mark': {
+    backgroundColor: 'var(--cn-md-mark-bg)',
+    borderRadius: 'var(--cn-radius-xs)',
+  },
   '.cm-md-code': {
     fontFamily: 'var(--cn-font-mono)',
     backgroundColor: 'var(--cn-bg-subtle, #fafafa)',

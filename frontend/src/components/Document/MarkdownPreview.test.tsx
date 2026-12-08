@@ -315,4 +315,69 @@ describe('MarkdownPreview 查找命中高亮', () => {
     expect(container.querySelectorAll('.doc-md-preview mark.cn-md-hit').length).toBe(1)
   })
 
+  it('不传查询串时零行为变化（既有调用方 / 分享页 / 内容模板）', () => {
+    const { container } = renderProviders(<MarkdownPreview content={content} workspaceId={WID} />)
+    expect(container.querySelector('.doc-md-preview mark.cn-md-hit')).toBeNull()
+    expect(container.querySelector('.doc-md-preview')?.textContent).toContain('需求说明')
+  })
+
+  it('数据表引用分片渲染时，Markdown 片段同样高亮', async () => {
+    const { container } = renderProviders(
+      <MarkdownPreview
+        content={'正文前\n\n{{table:100|limit=5}}\n\n正文后'}
+        workspaceId={WID}
+        highlightQuery="正文"
+      />,
+    )
+    expect(await screen.findByText(/客户表/)).toBeInTheDocument()
+    const hits = Array.from(container.querySelectorAll('.doc-md-preview mark.cn-md-hit'))
+    expect(hits.map(h => h.textContent)).toEqual(['正文', '正文'])
+  })
+})
+
+/** `==高亮==` 标记（需求 0247 C1）：rehype 插件产出 mark，代码内视为字面量 */
+describe('MarkdownPreview 高亮标记', () => {
+  const content = '# 标题\n\n前 ==重点== 后\n\n`==码==` 保持字面量\n\n```ts\nconst x = "==内=="\n```\n'
+
+  it('渲染为 mark.cn-md-mark，定界符被吃掉', () => {
+    const { container } = renderProviders(<MarkdownPreview content={content} workspaceId={WID} />)
+    const marks = Array.from(container.querySelectorAll('.doc-md-preview mark.cn-md-mark'))
+    expect(marks.map(m => m.textContent)).toEqual(['重点'])
+    expect(container.querySelector('.doc-md-preview')?.textContent).toContain('前 重点 后')
+  })
+
+  it('行内代码与围栏代码块内的 `==` 视为字面量', () => {
+    const { container } = renderProviders(<MarkdownPreview content={content} workspaceId={WID} />)
+    expect(container.querySelector('.doc-md-preview')?.textContent).toContain('==码==')
+    expect(container.querySelector('.cn-codeblock')?.textContent).toContain('==内==')
+  })
+
+  it('未闭合 / 空内容 / `===` 不渲染', () => {
+    const { container } = renderProviders(
+      <MarkdownPreview content={'==未闭合\n\n====\n\na===b'} workspaceId={WID} />,
+    )
+    expect(container.querySelectorAll('.doc-md-preview mark.cn-md-mark').length).toBe(0)
+  })
+
+  it('与查找命中同时存在时：标记 mark 在外层、查找 mark 在内层（D6）', () => {
+    const { container } = renderProviders(
+      <MarkdownPreview content={'==重点内容=='} workspaceId={WID} highlightQuery="重点" />,
+    )
+    // 插件顺序：标记先切文本节点，查找再在切分后的节点内包 —— 于是内层（查找）绘在上层，
+    // 「查找优先」由绘制顺序天然成立，不需要额外的透明规则。
+    const outer = container.querySelector('.doc-md-preview mark.cn-md-mark')
+    expect(outer).not.toBeNull()
+    expect(outer?.querySelector('mark.cn-md-hit')?.textContent).toBe('重点')
+    expect(outer?.textContent).toBe('重点内容')
+  })
+
+  it('标题 / 列表 / 表格单元格内同样生效', () => {
+    const { container } = renderProviders(
+      <MarkdownPreview
+        content={'## 标题==重点==\n\n- 列表==重点==\n\n| 列 ==重点== |\n| --- |\n| 值 |'}
+        workspaceId={WID}
+      />,
+    )
+    expect(container.querySelectorAll('.doc-md-preview mark.cn-md-mark').length).toBe(3)
+  })
 })

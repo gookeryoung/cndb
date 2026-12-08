@@ -221,6 +221,7 @@ body.theme-modern {
   --cn-bg-success-subtle: #f6ffed;
   /* Markdown 高亮标记 `==x==` 的底色（需求 0247 D3）：只加变量、不加主题分支，
    * 其余主题沿用浅色一套（与 --cn-code-* 同口径）。 */
+  --cn-md-mark-bg: #fff3b8;
   /* 投影色 RGB 三元组：浅色主题冷灰投影，供 rgb(var()/alpha) 派生 */
   --cn-shadow-color: 15 23 42;
 
@@ -266,6 +267,7 @@ body.theme-dark {
   --cn-bg-warning-subtle: #3b2e12;
   --cn-bg-success-subtle: #122b13;
   /* 深色下高亮要减弱饱和度，避免正文被荧光块压住（需求 0247 D3） */
+  --cn-md-mark-bg: rgba(250, 204, 21, 0.28);
   /* 深色主题用纯黑投影：浅色投影会在深底上产生错误发光 */
   --cn-shadow-color: 0 0 0;
 
@@ -6058,6 +6060,24 @@ body.theme-dark [style*="color:'#94a3b8'"] {
  * 由组件下发 textAlign；间距属排版，收在这里。 */
 .doc-md-preview .cn-md-image-paragraph {
   margin: var(--cn-space-sm) 0;
+}
+
+/* ─────────────── Markdown 高亮标记 `==x==`（需求 0247 C1 / D3 / D6） ───────────────
+ * 只加变量与一个类名，不按主题写选择器分支（H30）；深色主题改的是 `--cn-md-mark-bg`。
+ * 与查找命中共存时的优先级见下一条规则。 */
+.doc-md-preview .cn-md-mark {
+  padding-inline: 1px;
+  border-radius: var(--cn-radius-xs);
+  background: var(--cn-md-mark-bg);
+  color: inherit;
+}
+
+/* 查找命中优先（ADR 0247 D6）：查找是临时态、标记是持久内容。
+ * 插件顺序让 DOM 是 `cn-md-mark > cn-md-hit`（标记先切节点、查找再在切分后的节点内包），
+ * 内层查找底色绘在外层标记底色之上，因此**不需要**额外的透明规则；这里只保证
+ * 命中块不吃掉高亮的圆角与内边距（两层都是 1px + radius-xs，视觉上仍是一块）。 */
+.doc-md-preview .cn-md-mark .cn-md-hit {
+  padding-inline: 0;
 }
 
 /* ─────────────── 查看态查找命中高亮（需求 0245 C2/C4） ───────────────
