@@ -147,7 +147,7 @@ VSDX → PDF 由 LibreOffice 按 Visio 页序输出；前端只需按 PDF 页数
 |---|---|---|---|---|
 | P0 | 已落地 | `src/cndb/plugins/documents/models.py`、`src/cndb/plugins/documents/services/importers/formats.py`、`src/cndb/plugins/documents/services/preview/pdf_worker.py` | `tests/test_documents_kind_matrix.py`、`tests/test_documents_import_formats_registry.py`、`tests/test_pptx_pdf_worker.py` | `cdda15f1` |
 | P1 | 已落地 | `frontend/src/pages/documents/DocumentAssetView.tsx`、`frontend/src/components/Document/docFormat.ts`、`frontend/src/api/documents.ts` | `frontend/src/pages/documents/DocumentAssetView.test.tsx`（3 例） | `d17081fa` |
-| P2 | 已落地 | `frontend/src/pages/documents/Slideshow.tsx`、`frontend/src/pages/documents/PptxSlideshow.tsx`、`frontend/src/pages/documents/VisioSlideshow.tsx` | `frontend/src/pages/documents/Slideshow.test.tsx`、`frontend/src/pages/documents/VisioSlideshow.test.tsx`、`frontend/src/pages/documents/PptxSlideshow.test.tsx`（11+7+10 例） | 待提交 |
+| P2 | 已落地 | `frontend/src/pages/documents/Slideshow.tsx`、`frontend/src/pages/documents/PptxSlideshow.tsx`、`frontend/src/pages/documents/VisioSlideshow.tsx` | `frontend/src/pages/documents/Slideshow.test.tsx`、`frontend/src/pages/documents/VisioSlideshow.test.tsx`、`frontend/src/pages/documents/PptxSlideshow.test.tsx`（11+7+10 例） | `f640e441` |
 
 ## 交接
 
