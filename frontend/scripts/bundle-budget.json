@@ -108,7 +108,7 @@
       "budget": 11700,
       "reason": "perf(help): 需求 0109 按 L2 主题细拆 tutorials chunk —— 原单段 chunk 33.70 KiB 触达上限，打开任意一篇教程都要下载全部 14 篇；拆后一主题一 chunk，各条目按实测 gzip 收口并留约 15% 余量。resolve 用 moduleMarker 而非 assetPattern：`analytics-*` / `documents-*` 等名字与其它页面 chunk 撞名。2026-12-08：需求 0243 补思维导图面板说明、0249 把 Word 预览改述为「保真 PDF + 简化网页兜底」，教程正文 9.51 → 10.95 KiB（用户可见功能事实，散文无按需可拆），基线同步、上限 11.43 KiB 留 4% 余量",
       "updatedAt": "2026-12-08",
-      "commit": "14e3d7b5"
+      "commit": "8cf106fa"
     },
     {
       "name": "HelpTutorialQualityChecks（教程·质量检查）",
