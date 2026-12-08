@@ -1,6 +1,6 @@
 # ADR 0256: 思维导图多类别渲染（结构类型 7 类 · 数据唯一画法可换 · 导出出图）
 
-Status: Proposed（待评审）
+Status: Accepted（2026-12-09 人工评审通过：口径 C1–C10 与 D1–D10 确认，不变量 I1–I5 登记为 H114–H118；按 P0 → P1 → P2 实施，开工时机待指令）
 Date: 2026-12-09
 Related: `frontend/src/components/Document/mindmapTree.ts`、`frontend/src/components/Document/MindmapPanel.tsx`、`frontend/src/components/Document/MermaidBlock.tsx`、`frontend/src/components/Document/mermaidFence.ts`、`frontend/src/components/Document/MarkdownPreview.tsx`、`frontend/src/pages/documents/docMindmap.ts`、`frontend/src/pages/documents/DocumentEditorPage.tsx`、`frontend/src/pages/public/PublicSharePage.tsx`、`src/cndb/plugins/documents/services/export/markdown_blocks.py`、`src/cndb/plugins/documents/services/export/images.py`、`src/cndb/plugins/documents/services/export/docx.py`、`src/cndb/plugins/documents/services/export/pdf.py`、`src/cndb/plugins/documents/services/charts/raster.py`、`src/cndb/plugins/documents/services/charts/primitives.py`、`src/cndb/plugins/documents/services/export/pdf_fonts.py`
 新增（本期拟创建）：`frontend/src/components/Document/mindmapLayout.ts`、`frontend/src/components/Document/MindmapSprite.tsx`、`frontend/src/components/Document/__fixtures__/mindmapLayout/`、`src/cndb/plugins/documents/services/mindmap/spec.py`、`src/cndb/plugins/documents/services/mindmap/layout.py`、`src/cndb/plugins/documents/services/mindmap/render.py`
@@ -60,7 +60,7 @@ Related: `frontend/src/components/Document/mindmapTree.ts`、`frontend/src/compo
 - **I5 零增量**：不新增 Python / npm 依赖、不新增容器、不新装字族；服务端光栅只用 Pillow 与既有 CJK 字体链。
 - **I6 降级必报**：超限 / 渲染失败 / `fishbone` 肋深超限 → 预览保留源码块 + 提示，导出降级为代码块并带 `X-Export-Degraded: mindmap:<reason>`；不得静默丢内容、不得中断整篇导出。
 
-> I1–I6 跨需求长期生效，`Proposed → Accepted` 前须登记入 [CONSTRAINTS.md](../CONSTRAINTS.md)（H27）；预计至少 I1 / I2 / I3 / I4 / I5 需转 H 条目（人工确认后写入）。
+> I1–I6 跨需求长期生效，I1–I5 已于 2026-12-09 人工确认并登记为 H114 / H115 / H116 / H117 / H118（I6「降级必报」暂不入台账：它只约束本 ADR 的渲染 / 导出路径，未跨需求复用）；本 ADR 作废删除前须先迁移仍生效的 H 条目。
 
 ## Decision
 
@@ -241,8 +241,8 @@ export interface LayoutResult {
 
 ## 交接（会话结束更新）
 
-- 当前阶段：需求与方案（卡片 0256 + 本 ADR），**未开工**
-- 已完成：口径确认（7 类含平衡图 / 逻辑图双方向、docx / pdf 出图、鱼骨肋深降级）与需求确认（2026-12-09）；卡片 / ADR 已全部入仓，未写实现代码
-- 下一步：人工确认 H 条目（I1–I5）→ 改 `Status: Accepted` → 交 implementer 按 P0 实施（开工时机另待指令）
+- 当前阶段：已评审（`Accepted`，2026-12-09），**未开工**
+- 已完成：口径确认（7 类含平衡图 / 逻辑图双方向、docx / pdf 出图、鱼骨肋深降级）、需求确认、ADR 评审、H114–H118 登记
+- 下一步：交 implementer 按 P0 实施（`mindmapLayout` 规格 + `orgchart` + `MindmapSprite` + 指令行保留 + 导出出图）；开工时机另待指令
 - 已知坑：`serializeMindmapTree` 不保留首部行（指令行会丢）；Python `round()` 是银行家舍入，取整必须用 `roundHalfUp`；`locateMindmapFence` 要求首非空行恰为 `mindmap`
-- 最近一次全绿：`make check-docs` @ 文档提交前（2026-12-09）
+- 最近一次全绿：`make check-docs` + `make constraint-check` @ 文档提交前（2026-12-09）

@@ -99,6 +99,11 @@
 | H99 | 历史快照只读：`docs/releases/**` 不参与任何文档质量判定；`docs/adr/**`、`docs/requirements/**` 不参与链接 / 空白 / 死引用判定，不得为变绿改写历史归档 | `make check-docs` | ADR 0231 I3 |
 | H100 | 文档体积预算只降不升：上限只允许通过修改 ADR 0231 调整，不得在脚本内静默放宽；超限处理顺序固定为「拆文件 → 再谈上限」 | `make check-docs` | ADR 0231 I4 |
 | H101 | 文档免检白名单必须带理由：任何免检路径 / 文件条目必须携带非空理由字符串，空理由即判定失败 | `make check-docs` | ADR 0231 I5 |
+| H114 | 思维导图类别只改画法：切换结构类型（`%% cndb:type=`）前后节点树必须完全相等（文本 / 形状 / 顺序 / 层级），类别不得增删改节点 | `make test-frontend DIR=frontend/src/components/Document` | ADR 0256 I1 |
+| H115 | 思维导图类别解析单一入口：类别与方向只经 `mindmapLayout.ts::resolveMindmapKind()` 判定（后端镜像 `services/mindmap/spec.py::resolve_mindmap_style`）；未知 / 畸形取值静默回落 `mindmap`，不得报错、不得改正文、不得降级为代码块 | `make go` | ADR 0256 I2 |
+| H116 | 思维导图指令行不丢：`%% cndb:type=…` 必须被任何面板写路径（改文本 / 增删 / 拖拽 / 升降级 / 切类别）逐字节保留；解析失败一律不回写正文 | `make test-frontend DIR=frontend/src/components/Document` | ADR 0256 I3 |
+| H117 | 思维导图布局规格唯一：常量表与 `roundHalfUp` 取整单源（ADR 0256 §2），TS 预览与 Python 导出两份实现必须读同一批 golden fixtures 对拍、容差 0；差异按缺陷处理，禁止只改一侧或放宽容差 | `make go` + `make test-frontend DIR=frontend/src/components/Document` | ADR 0256 I4 |
+| H118 | 思维导图服务端出图零增量：docx / pdf 内嵌位图只经既有依赖（Pillow 光栅 + `pdf_fonts` 字体链 + python-docx / reportlab 插图），不得新增依赖 / 容器 / 字族，不得复用 pdf-worker，不得新增单图导出端点 | `make test` + 提交 diff 审查 | ADR 0256 I5 |
 
 ## 权限与安全
 
