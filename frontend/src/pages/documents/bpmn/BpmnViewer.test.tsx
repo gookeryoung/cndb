@@ -24,6 +24,10 @@ const engine = vi.hoisted(() => ({
   loadOrder: [] as string[],
   /** 引擎 `canvas.zoom()` 收到的参数（ADR 0230 D5：缩放必须走引擎） */
   zoomed: [] as (number | 'fit-viewport')[],
+  /** `canvas.zoom()` 收到的第二参（适配参考点；缺省 = 图形钉在左上角） */
+  centers: [] as ({ x: number; y: number } | undefined)[],
+  /** 画布容器尺寸（`viewbox().outer`）：0×0 模拟「容器还隐藏」 */
+  outer: { width: 1200, height: 800 },
   /** 当前缩放倍率：`viewbox().scale` 的返回值 */
   scale: 1,
   /** 注册过的事件处理器（`canvas.viewbox.changed` 等） */
@@ -68,9 +72,10 @@ vi.mock('bpmn-js/lib/NavigatedViewer', () => ({
       }
       if (name !== 'canvas') return undefined
       return {
-        zoom: (level?: number | 'fit-viewport') => {
+        zoom: (level?: number | 'fit-viewport', center?: { x: number; y: number }) => {
           if (level === undefined) return engine.scale
           engine.zoomed.push(level)
+          engine.centers.push(center)
           if (level === 'fit-viewport' && engine.fitThrows) {
             // 真实引擎在空画布上的行为：SVGMatrix.scale 拒绝非有限值
             throw new TypeError(
@@ -81,7 +86,7 @@ vi.mock('bpmn-js/lib/NavigatedViewer', () => ({
           for (const handler of engine.handlers['canvas.viewbox.changed'] ?? []) handler()
           return engine.scale
         },
-        viewbox: () => ({ scale: engine.scale }),
+        viewbox: () => ({ scale: engine.scale, outer: engine.outer }),
       }
     }
     destroy() {
@@ -118,6 +123,8 @@ const NO_DI = `<?xml version="1.0" encoding="UTF-8"?>
 
 function reset() {
   engine.zoomed = []
+  engine.centers = []
+  engine.outer = { width: 1200, height: 800 }
   engine.fitThrows = false
   engine.scale = 1
   engine.handlers = {}
@@ -281,6 +288,28 @@ describe('BpmnViewer', () => {
     expect(engine.zoomed).toEqual(['fit-viewport', 1, -1, 'fit-viewport'])
     expect(engine.imported.length).toBe(1)
     expect(canvas.className).toBe('cn-bpmn-view-canvas')
+  })
+
+  it('初始适配与「适应画布」都按视口中心居中（不再钉在左上角）', async () => {
+    reset()
+    render(<BpmnViewer content={DIAGRAM} />)
+    expect(await screen.findByTestId('bpmn-fit')).toBeInTheDocument()
+    // 导入完成后那次适配：参考点 = 视口中心（1200×800 → 600,400），引擎据此把图形
+    // 中心对齐视口中心；不传参考点时 diagram-js 直接把 viewbox 归零，图形贴左上角。
+    await waitFor(() => expect(engine.centers[0]).toEqual({ x: 600, y: 400 }))
+    fireEvent.click(screen.getByTestId('bpmn-fit'))
+    await waitFor(() =>
+      expect(engine.centers[engine.centers.length - 1]).toEqual({ x: 600, y: 400 }),
+    )
+  })
+
+  it('容器还不可测量时不传参考点（0×0 时不把 viewbox 推到无穷远）', async () => {
+    reset()
+    engine.outer = { width: 0, height: 0 }
+    render(<BpmnViewer content={DIAGRAM} />)
+    await waitFor(() => expect(engine.imported).toHaveLength(1))
+    await waitFor(() => expect(engine.centers.length).toBeGreaterThan(0))
+    expect(engine.centers.every(c => c === undefined)).toBe(true)
   })
 
   it('缩放读数来自 `canvas.viewbox().scale`，随引擎事件刷新（I1 单一缩放源）', async () => {

@@ -40,6 +40,10 @@ const engine = vi.hoisted(() => ({
   scale: 1,
   /** 引擎 `canvas.zoom()` / `editorActions.zoom()` 收到的参数（ADR 0230 D2） */
   zoomed: [] as (number | 'fit-viewport')[],
+  /** `canvas.zoom()` 收到的第二参（适配参考点；缺省 = 图形钉在左上角） */
+  centers: [] as ({ x: number; y: number } | undefined)[],
+  /** 画布容器尺寸（`viewbox().outer`）：0×0 模拟「容器还隐藏」 */
+  outer: { width: 1200, height: 800 },
   /** 引擎 `editorActions.trigger()` 收到的动作（撤销 / 重做 / 定位） */
   actions: [] as string[],
   /** 当前撤销 / 重做可用态（引擎 `commandStack.canUndo/canRedo` 的返回值） */
@@ -96,14 +100,21 @@ vi.mock('bpmn-js/lib/Modeler', () => ({
       if (name === 'palette') return { _container: paletteRef }
       if (name === 'canvas') {
         return {
-          zoom: (level?: number | 'fit-viewport') => {
+          zoom: (level?: number | 'fit-viewport', center?: { x: number; y: number }) => {
             if (level === undefined) return engine.scale
             engine.zoomed.push(level)
+            engine.centers.push(center)
+            if (level === 'fit-viewport' && engine.fitThrows) {
+              // 真实引擎在空画布上的行为：SVGMatrix.scale 拒绝非有限值
+              throw new TypeError(
+                "Failed to execute 'scale' on 'SVGMatrix': The provided float value is non-finite.",
+              )
+            }
             if (typeof level === 'number') engine.scale = level
             this.handlers.get('canvas.viewbox.changed')?.()
             return engine.scale
           },
-          viewbox: () => ({ scale: engine.scale }),
+          viewbox: () => ({ scale: engine.scale, outer: engine.outer }),
         }
       }
       if (name === 'commandStack') {
@@ -202,6 +213,8 @@ function reset() {
   engine.paletteDisplay = ''
   engine.scale = 1
   engine.zoomed = []
+  engine.centers = []
+  engine.outer = { width: 1200, height: 800 }
   engine.actions = []
   engine.canUndo = false
   engine.canRedo = false
@@ -418,8 +431,32 @@ describe('流程图编辑器：画布控制簇（ADR 0230 P0）', () => {
     fireEvent.click(screen.getByTestId('bpmn-edit-zoom-in'))
     fireEvent.click(screen.getByTestId('bpmn-edit-zoom-out'))
     fireEvent.click(screen.getByTestId('bpmn-edit-zoom-fit'))
-    // 「回到 100%」按钮已并入读数行（D17：视图行只有 − 读数 + 适应），不再单独一个按钮
-    expect(engine.zoomed).toEqual([1, -1, 'fit-viewport'])
+    // 首位是挂载后的初始适配（ready 之后）：编辑态一进来就把图形居中，而不是停在左上角。
+    // 「回到 100%」按钮已并入读数行（D17：视图行只有 − 读数 + 适应），不再单独一个按钮。
+    expect(engine.zoomed).toEqual(['fit-viewport', 1, -1, 'fit-viewport'])
+  })
+
+  it('初始适配与「适应画布」都按视口中心居中（不再钉在左上角）', async () => {
+    reset()
+    renderProviders(<BpmnEditor content={DIAGRAM} />)
+    await waitFor(() => expect(engine.imported).toHaveLength(1))
+    // 初始适配：画布 visible 之后才跑，参考点 = 视口中心（1200×800 → 600,400）
+    await waitFor(() => expect(engine.centers[0]).toEqual({ x: 600, y: 400 }))
+    expect(engine.zoomed[0]).toBe('fit-viewport')
+
+    fireEvent.click(screen.getByTestId('bpmn-edit-zoom-fit'))
+    await waitFor(() =>
+      expect(engine.centers[engine.centers.length - 1]).toEqual({ x: 600, y: 400 }),
+    )
+  })
+
+  it('容器还不可测量时不传参考点（0×0 时不把 viewbox 推到无穷远）', async () => {
+    reset()
+    engine.outer = { width: 0, height: 0 }
+    renderProviders(<BpmnEditor content={DIAGRAM} />)
+    await waitFor(() => expect(engine.imported).toHaveLength(1))
+    await waitFor(() => expect(engine.centers.length).toBeGreaterThan(0))
+    expect(engine.centers.every(c => c === undefined)).toBe(true)
   })
 
   it('撤销 / 重做可用态只读引擎 commandStack（I2）', async () => {

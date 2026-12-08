@@ -588,3 +588,51 @@ test("白板模板库只剩自由绘制类：流程图 / 泳道改用正式 BPMN
   await expect(page.getByTestId("scene-tpl-item-flowchart")).toHaveCount(0);
   await expect(page.getByTestId("scene-tpl-item-swimlane")).toHaveCount(0);
 });
+
+/**
+ * 适配后图形必须**居中**（ADR 0230 D22）。
+ *
+ * 这个缺陷只能在真引擎上复现：`canvas.zoom('fit-viewport')` 不带参考点时，diagram-js
+ * 的 `_fitViewport` 直接把 `viewbox` 归零，图形贴在画布左上角；带视口中心时才居中。
+ * 断言口径选「**内容包围盒**中心 vs 画布中心」——起点事件 + 任务两块的并集才是引擎
+ * 用来居中的包围盒（单看任务会偏半个图宽），这样不依赖具体倍率，也不依赖画布尺寸。
+ */
+test("画布适配后图形居中，不贴在左上角（编辑态）", async ({ page, request }) => {
+  test.skip(test.info().project.name === "chromium-anon", "anon 项目跳过");
+
+  const docId = await createDiagram(request, `居中 ${stamp}`);
+  await openDoc(page, docId);
+  await expect(page.getByTestId("bpmn-edit-controls")).toBeVisible({ timeout: 30_000 });
+
+  const canvas = page.getByTestId("bpmn-edit-canvas");
+  const startEvent = canvas.locator('[data-element-id="StartEvent_1"]').first();
+  const activity = canvas.locator('[data-element-id="Activity_1"]').first();
+  await expect(activity).toBeVisible({ timeout: 30_000 });
+  await expect(startEvent).toBeVisible({ timeout: 30_000 });
+
+  /** 内容包围盒中心与画布中心的偏差（px）：居中时应接近 0 */
+  const offset = async () => {
+    const canvasBox = await canvas.boundingBox();
+    const startBox = await startEvent.boundingBox();
+    const activityBox = await activity.boundingBox();
+    if (!canvasBox || !startBox || !activityBox) throw new Error("画布或图形不可见");
+    const left = Math.min(startBox.x, activityBox.x);
+    const right = Math.max(startBox.x + startBox.width, activityBox.x + activityBox.width);
+    const top = Math.min(startBox.y, activityBox.y);
+    const bottom = Math.max(startBox.y + startBox.height, activityBox.y + activityBox.height);
+    return {
+      x: Math.abs((left + right) / 2 - (canvasBox.x + canvasBox.width / 2)),
+      y: Math.abs((top + bottom) / 2 - (canvasBox.y + canvasBox.height / 2)),
+    }
+  }
+
+  // ① 进入编辑态即适配并居中（ready 之后的 effect），不是停在左上角
+  await expect.poll(async () => (await offset()).x, { timeout: 15_000 }).toBeLessThan(12);
+  expect((await offset()).y).toBeLessThan(12);
+
+  // ② 放大后点「适应画布」回到居中态（不是回到左上角）
+  await page.getByTestId("bpmn-edit-zoom-in").click();
+  await page.getByTestId("bpmn-edit-zoom-fit").click();
+  await expect.poll(async () => (await offset()).x, { timeout: 15_000 }).toBeLessThan(12);
+  expect((await offset()).y).toBeLessThan(12);
+});

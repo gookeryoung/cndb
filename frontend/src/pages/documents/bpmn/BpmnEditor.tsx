@@ -34,6 +34,7 @@ import {
 } from '@ant-design/icons'
 
 import { classifyBpmnFailure, ensureBpmnDiagram, type BpmnFailure } from './bpmnDocument'
+import { fitViewport, type EngineCanvas } from './bpmnCanvas'
 import CanvasControls from './CanvasControls'
 import { autoLayoutBlock, layoutBpmn } from './bpmnAutoLayout'
 import 'bpmn-js/dist/assets/diagram-js.css'
@@ -56,24 +57,20 @@ interface BpmnModelerInstance {
   destroy: () => void
 }
 
-/** 引擎 `canvas` 服务的最小面（缩放真相的唯一来源，ADR 0230 D2 / I1） */
-interface EngineCanvas {
-  zoom: (level?: number | 'fit-viewport') => number
-  viewbox: () => { scale: number }
-}
-
-/** 引擎 `editorActions` 服务（缩放 / 撤销重做的官方入口，D2）
+/** 引擎 `editorActions` 服务（撤销 / 重做 / 定位 / 相对缩放的官方入口，D2）
  *
  * diagram-js 15 的 EditorActions 只有 `trigger(action, opts)`，动作参数放在 `opts`：
  * - `trigger('stepZoom', { value: 1 })` 相对步进放大 / 缩小（`zoomScroll.stepZoom`）；
- * - `trigger('zoom', { value: 'fit-viewport' })` 交给引擎算适应画布；
  * - `trigger('undo' | 'redo' | 'selectElements')` 无参数。
  * 直接把数字传给动作会把 `opts.value` 变成 undefined，缩放静默失效。
+ *
+ * 注意「适应画布」**不走**这个入口：动作版是 `canvas.zoom('fit-viewport')`，不带参考点
+ * 时引擎把图形钉在左上角。居中口径统一在 `bpmnCanvas.fitViewport`（与只读视图共用）。
  */
 interface EngineEditorActions {
   trigger: (
-    action: 'undo' | 'redo' | 'selectElements' | 'stepZoom' | 'zoom',
-    opts?: { value?: number | 'fit-viewport' },
+    action: 'undo' | 'redo' | 'selectElements' | 'stepZoom',
+    opts?: { value?: number },
   ) => unknown
 }
 
@@ -324,6 +321,17 @@ const BpmnEditor = forwardRef<BpmnEditorHandle, BpmnEditorProps>(function BpmnEd
     // 正文变化（版本切换 / 丢弃草稿后重载）时重建实例：引擎没有可靠的「原地替换」入口
   }, [mount])
 
+  /**
+   * 视图适配：**必须在画布可见之后**（ready 前容器带 `hidden`，0×0，引擎算出的倍率是
+   * 0 / NaN，图形只能停在左上角）。effect 在 ready 那次提交后运行，尺寸已可读，
+   * `fitViewport` 才能按视口中心居中；reload / 换正文重建引擎时会再跑一次。
+   * 适配失败只影响视图：`fitViewport` 内部已兜异常，不改 state。
+   */
+  useEffect(() => {
+    if (!engineReady) return
+    fitViewport(instanceRef.current?.get('canvas') as EngineCanvas | undefined)
+  }, [engineReady])
+
   // 只读态切换：bpmn-js Modeler 没有 viewModeEnabled，改用禁用调色板与拖拽的模块开关
   useEffect(() => {
     const modeler = instanceRef.current as unknown as { get?: (name: string) => unknown } | null
@@ -447,24 +455,25 @@ const BpmnEditor = forwardRef<BpmnEditorHandle, BpmnEditorProps>(function BpmnEd
   }, [])
 
   /**
-   * 按引擎倍率缩放；`'fit-viewport'` 交给引擎自己算（不自己求图形包围盒）。
+   * 按引擎倍率缩放。`'fit-viewport'` 走与只读视图同一套「适配 + 居中」
+   * （`bpmnCanvas.fitViewport`），不自己求图形包围盒；相对步进仍交给引擎的
+   * `editorActions.stepZoom`（D2）。
    *
    * 空画布时引擎算出的缩放是 `NaN` / `Infinity`，`SVGMatrix.scale` 会抛
-   * 「The provided float value is non-finite」。这里必须兜住：否则用户点一次
+   * 「The provided float value is non-finite」。两条路径都已兜住：否则用户点一次
    * 「适应画布」就把编辑器打到异常态（与只看不编辑的场景同样脆）。
    */
   const handleZoom = useCallback((next: number | 'fit-viewport') => {
     const modeler = instanceRef.current
     if (!modeler) return
     const canvas = modeler.get('canvas') as EngineCanvas | undefined
+    if (next === 'fit-viewport') {
+      fitViewport(canvas)
+      return
+    }
     try {
       const actions = modeler.get('editorActions') as EngineEditorActions | undefined
-      // 相对步进与「适应画布」走两个已注册动作（见 EngineEditorActions 注释）；
-      if (next === 'fit-viewport') actions?.trigger('zoom', { value: 'fit-viewport' })
-      else actions?.trigger('stepZoom', { value: next })
-      // 非有限缩放说明图形包围盒为空：退回 100%，视图仍可用
-      const scale = canvas?.viewbox().scale
-      if (scale !== undefined && (!Number.isFinite(scale) || scale <= 0)) canvas?.zoom(1)
+      actions?.trigger('stepZoom', { value: next })
     } catch {
       // 缩放失败只影响视图，不得打断编辑（文档内容与脏标记都不受影响）
       try {
