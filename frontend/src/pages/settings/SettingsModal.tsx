@@ -327,7 +327,7 @@ function ProfilePanel({ onClose }: { onClose: () => void }) {
   )
 }
 
-/** 编辑器配色 / 字体实时预览（DSL 片段，不依赖 CodeMirror，避免设置页拉编辑器包） */
+/** 编辑器配色 / 字体实时预览（流水线 DSL 片段，不依赖 CodeMirror，避免设置页拉编辑器包） */
 function EditorPreview({ theme, family }: {
   theme: EditorThemeId
   family: EditorFontFamily
@@ -335,7 +335,7 @@ function EditorPreview({ theme, family }: {
   const { isDark } = useTheme()
   const p = getEditorPalette(theme, isDark)
   const keyword = (text: string) => <span style={{ color: p.keyword }}>{text}</span>
-  const number = (text: string) => <span style={{ color: p.number }}>{text}</span>
+  const string = (text: string) => <span style={{ color: p.string }}>{text}</span>
   const comment = (text: string) => <span style={{ color: p.comment }}>{text}</span>
   return (
     <div
@@ -355,19 +355,19 @@ function EditorPreview({ theme, family }: {
     >
       <div>
         <span style={{ color: p.muted, marginRight: 10 }}>1</span>
-        {keyword('param')} width = {number('120')}
+        {keyword('name')}: {string('日常质量巡检')}
       </div>
       <div>
         <span style={{ color: p.muted, marginRight: 10 }}>2</span>
-        {keyword('module')} base {'{'}
+        {keyword('jobs')}:
       </div>
       <div>
         <span style={{ color: p.muted, marginRight: 10 }}>3</span>
-        {'  '}{keyword('box')}(size = [{number('width')}, {number('80')}, {number('40')}]) {comment('// 底座')}
+        {'  '}{keyword('steps')}:
       </div>
       <div>
         <span style={{ color: p.muted, marginRight: 10 }}>4</span>
-        {'}'}
+        {'    - '}{keyword('uses')}: {string('table/null-rate')} {comment('# 空值率检查')}
       </div>
     </div>
   )
@@ -460,7 +460,7 @@ function ThemePanel() {
   )
 }
 
-/** 编辑器分页内容 — 结构 DSL 与流水线编辑器独立的配色 / 字体 / 字号，可单独恢复默认 */
+/** 编辑器分页内容 — 流水线检查编辑器独立的配色 / 字体 / 字号，可单独恢复默认 */
 function EditorPanel() {
   const { message } = App.useApp()
   const { editor, updateEditorSettings } = useTheme()
@@ -474,7 +474,7 @@ function EditorPanel() {
     <div style={{ padding: '12px 0' }}>
       <SectionHeader
         title="编辑器外观"
-        description="结构 DSL 与流水线编辑器独立配色，避免与页面主题相互迁就"
+        description="流水线检查编辑器独立配色，避免与页面主题相互迁就"
       />
       <div style={{ display: 'flex', alignItems: 'center', gap: 24, flexWrap: 'wrap' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>

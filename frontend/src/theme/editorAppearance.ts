@@ -1,4 +1,4 @@
-/** DSL / 流水线编辑器（CodeMirror 6）外观扩展.
+/** 流水线检查编辑器（CodeMirror 6）外观扩展.
  *
  * 色板与元信息在 `editorThemes`（无 CodeMirror 依赖，可被设置面板与首屏安全引用）；
  * 本模块只承载需要 CodeMirror 运行时 API 的主题 / 语法高亮组装，

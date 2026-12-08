@@ -9,7 +9,6 @@
 5. `examples/datasets/<工作区名>/documents/` — 典型文档种子目录树
 6. `examples/datasets/<工作区名>/datasource.json` — 数据同步任务种子（Provider + 标的 + 幂等键 + 字段映射），只注入配置不触发抓取
 7. `examples/datasets/<工作区名>/pipelines/*.yaml` — 质量检查流水线种子（ADR 0076），一份 YAML 一条定义，保存期全量编译校验
-8. （已移除）`examples/datasets/<工作区名>/designs/*.cnmd` 结构设计种子随 ADR 0211 删除。
 
 模块划分（原 `cli/seed.py` 单文件 2700 行，按职责拆分）：
 
