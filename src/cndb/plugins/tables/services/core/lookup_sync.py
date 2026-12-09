@@ -100,12 +100,28 @@ def _multi_text(value: Any) -> str:
     return str(value)
 
 
-def encode_lookup_values(multiple: bool, values: Any) -> tuple[Any, Any, Any]:
+def _source_sort_key(db: Any, config: dict[str, Any]) -> Any:
+    """源字段为自动编号文本时返回数字排序键（多值 first/max 用），否则 None."""
+    from cndb.plugins.tables.services.core.sort_keys import ScalarKey, auto_increment_config
+
+    source_id = config.get("source_field_id")
+    if db is None or not isinstance(source_id, int):
+        return None
+    source = db.get(DataField, source_id)
+    cfg = auto_increment_config(source) if source is not None else None
+    return ScalarKey(cfg.increment_prefix) if cfg is not None else None
+
+
+def encode_lookup_values(multiple: bool, values: Any, key: Any = None) -> tuple[Any, Any, Any]:
     """把一行某 lookup 字段的解析值编码为 (joined, first, max).
 
     - multiple=True：``values`` 为列表；joined 用 U+001F 拼接（无值为 ``''``），
       first/max 取非 None 元素的极小 / 极大值（无值均 None）；
     - multiple=False：``values`` 为标量或 None；joined/first/max 同值（无值均 None）。
+
+    ``key`` 为可选的标量排序键（``sort_keys.ScalarKey``）：源字段是自动编号文本时
+    传入，让多值的 first/max 按数字序取极值（否则 ``PRJ-10`` 会被字符串比较选中）。
+    落库仍是原始值，比较口径只影响选中哪个元素。
     """
     if multiple:
         items: list[Any] = values if isinstance(values, list) else ([] if values is None else [values])
@@ -113,11 +129,15 @@ def encode_lookup_values(multiple: bool, values: Any) -> tuple[Any, Any, Any]:
         non_null = [v for v in items if v is not None]
         if not non_null:
             return joined, None, None
-        try:
-            first, last = min(non_null), max(non_null)
-        except TypeError:
-            ordered = sorted(non_null, key=str)
+        if key is not None:
+            ordered = sorted(non_null, key=lambda v: (key.rank(v), str(v)))
             first, last = ordered[0], ordered[-1]
+        else:
+            try:
+                first, last = min(non_null), max(non_null)
+            except TypeError:
+                ordered = sorted(non_null, key=str)
+                first, last = ordered[0], ordered[-1]
         return joined, _storage_value(first), _storage_value(last)
 
     scalar = values
@@ -189,9 +209,10 @@ def sync_lookup_columns(
                     columns.append(name)
             link_field = _find_link_field(table, config.get("via_link_field_id"))
             multiple = bool(((link_field.config or {}) if link_field is not None else {}).get("multiple", True))
+            sort_key = _source_sort_key(db, config)
             values_by_row = _resolve_lookup_values(engine, db, table, config, ids, conn=active, links_cache=links_cache)
             for row_id in ids:
-                enc_joined, enc_first, enc_max = encode_lookup_values(multiple, values_by_row.get(row_id))
+                enc_joined, enc_first, enc_max = encode_lookup_values(multiple, values_by_row.get(row_id), sort_key)
                 payload[row_id][joined] = enc_joined
                 payload[row_id][first] = enc_first
                 payload[row_id][max_col] = enc_max
