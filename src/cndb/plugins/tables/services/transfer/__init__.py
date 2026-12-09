@@ -5,6 +5,7 @@
 - spreadsheet: 文件解析与格式识别（编码检测 / 分隔符嗅探 / 结构守卫）
 - options: select options 与样本值规整
 - exporting: 行导出序列化与公式注入防护
+- row_index_column: 行号列（序号）识别（名称 + 连续序号值双条件）
 - table_create: 列分析与建表导入编排
 - api_ingest: API 摄取编排
 - wps_images: WPS 嵌入单元格图片解析（DISPLIMG 公式 / cellimages 映射 / 落盘）
@@ -81,6 +82,14 @@ from cndb.plugins.tables.services.transfer.options import (
     _infer_decimals_config,
     _options_strings_to_dicts,
 )
+from cndb.plugins.tables.services.transfer.row_index_column import (
+    ROW_INDEX_NAMES,
+    RowIndexColumn,
+    detect_from_rows,
+    detect_row_index_columns,
+    is_row_index_name,
+    normalize_name,
+)
 from cndb.plugins.tables.services.transfer.spreadsheet import (
     _check_csv_row_overflow,
     _check_xlsx_row_overflow,
@@ -126,12 +135,14 @@ __all__ = [
     "HEADER_SCAN_ROWS",
     "MAX_CANDIDATES",
     "REVIEW_CONFIDENCE",
+    "ROW_INDEX_NAMES",
     "_CN_DATE_RE",
     "_GENERIC_DATE_RE",
     "_ISO_DATETIME_RE",
     "_ISO_DATE_RE",
     "HeaderCandidate",
     "HeaderDetection",
+    "RowIndexColumn",
     "WpsCellImage",
     "_analyze_dict_rows_as_csv",
     "_apply_column_overrides",
@@ -192,7 +203,9 @@ __all__ = [
     "create_table_from_file_with_detection",
     "create_table_from_json_data",
     "decode_bytes_auto",
+    "detect_from_rows",
     "detect_header_row",
+    "detect_row_index_columns",
     "ephemeral_image_saver",
     "export_rows_to_csv",
     "export_rows_to_json",
@@ -203,9 +216,11 @@ __all__ = [
     "import_rows_from_xlsx",
     "infer_column_type",
     "ingest_from_api",
+    "is_row_index_name",
     "make_displimg_resolver",
     "make_workspace_image_saver",
     "match_displimg_formula",
+    "normalize_name",
     "parse_file_to_rows",
     "parse_file_to_rows_with_detection",
     "parse_wps_cell_images",

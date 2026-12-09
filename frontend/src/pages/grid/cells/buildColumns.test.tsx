@@ -312,6 +312,69 @@ describe('buildColumns 序号列', () => {
     expect(cols.some(c => c.key === '__row_index__')).toBe(false)
   })
 
+  describe('auto 模式：字段里已有行号列时让位（需求 0263 / C6）', () => {
+    /** 文件自带「序号」字段的表 */
+    const fieldWithRowIndex: Field[] = [
+      makeField({ id: 1, name: '序号', field_type: 'number', order: 0 }),
+      makeField({ id: 2, name: '姓名', field_type: 'text', order: 1 }),
+    ]
+
+    const build = (fields: Field[], showRowIndex: boolean | 'auto' | 'always' | 'never', extra = {}) =>
+      buildColumns(fields, 10, [], [], () => { }, () => { }, undefined, undefined,
+        { showRowIndex, rowIndexBase: 0, rowIndexTotal: 2, ...extra })
+
+    it('auto + 已有「序号」字段 → 不渲染合成列', () => {
+      const cols = build(fieldWithRowIndex, 'auto')
+      expect(cols.map(c => c.key)).toEqual(['1', '2'])
+    })
+
+    it('auto + 「行号」/「No.」同样让位（名称归一）', () => {
+      for (const name of ['行号', ' No. ', '序号：']) {
+        const cols = build(
+          [makeField({ id: 1, name, field_type: 'number', order: 0 }), makeField({ id: 2, name: '姓名', field_type: 'text', order: 1 })],
+          'auto',
+        )
+        expect(cols.some(c => c.key === '__row_index__')).toBe(false)
+      }
+    })
+
+    it('auto + 无行号列字段 → 照常渲染合成列', () => {
+      const cols = build(FIELDS, 'auto')
+      expect(cols[0]?.key).toBe('__row_index__')
+    })
+
+    it('always 覆盖 auto：即使已有序号字段也渲染合成列', () => {
+      const cols = build(fieldWithRowIndex, 'always')
+      expect(cols[0]?.key).toBe('__row_index__')
+    })
+
+    it('never 即使无行号字段也不渲染合成列', () => {
+      const cols = build(FIELDS, 'never')
+      expect(cols.some(c => c.key === '__row_index__')).toBe(false)
+    })
+
+    it('序号字段被视图隐藏时合成列回来（不再重复，也不丢行号）', () => {
+      const cols = build(fieldWithRowIndex, 'auto', { hiddenFieldIds: new Set(['1']) })
+      expect(cols[0]?.key).toBe('__row_index__')
+    })
+
+    it('字段级 hidden 的序号字段不触发让位', () => {
+      const cols = build(
+        [makeField({ id: 1, name: '序号', field_type: 'number', order: 0, hidden: true }), makeField({ id: 2, name: '姓名', field_type: 'text', order: 1 })],
+        'auto',
+      )
+      expect(cols[0]?.key).toBe('__row_index__')
+    })
+
+    it('业务序号（项目序号）不触发让位 —— 只在整名命中白名单时才让位', () => {
+      const cols = build(
+        [makeField({ id: 1, name: '项目序号', field_type: 'text', order: 0 }), makeField({ id: 2, name: '姓名', field_type: 'text', order: 1 })],
+        'auto',
+      )
+      expect(cols[0]?.key).toBe('__row_index__')
+    })
+  })
+
   it('窄屏固定首列时仅序号列固定（保留充足横滑窗口）', () => {
     const cols = buildColumns(
       FIELDS, 10, [], [], () => { }, () => { }, undefined, undefined,

@@ -40,6 +40,7 @@
 | 行历史与回滚 | `/help/tutorials/record-lifecycle#help-row-history` | 0144 |
 | 并发冲突与写入幂等 | `/help/tutorials/record-lifecycle#help-concurrency` | 0140、0145 |
 | 导入表头识别与预览 | `/help/tutorials/import-export` | 0018 |
+| 导入行号列（序号）自动跳过与「序号列」显示开关 | `/help/tutorials/import-export#help-row-index` | 0263 |
 
 ## 文档与文件
 

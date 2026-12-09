@@ -606,6 +606,27 @@ def _apply_column_overrides(
     return overridden
 
 
+def _drop_skipped_columns(
+    columns: list[dict[str, Any]],
+    rows: list[dict[str, Any]],
+    skip_columns: list[str] | None,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """剔除不导入的源列：列定义与行数据同时去掉该键.
+
+    行号列（序号）由 :func:`transfer.row_index_column.detect_row_index_columns` 判定，
+    视图另有合成序号列，两者并存会重复且口径矛盾，所以默认在建表前丢掉。
+    未知列名直接忽略（文件列与表头不一致时不报错）。
+    """
+    if not skip_columns:
+        return columns, rows
+    skip = {str(n) for n in skip_columns if str(n)}
+    if not skip:
+        return columns, rows
+    kept_cols = [c for c in columns if c.get("name") not in skip]
+    kept_rows = [{k: v for k, v in r.items() if k not in skip} for r in rows]
+    return kept_cols, kept_rows
+
+
 def create_table_from_file(
     engine: Any,
     db: Any,
@@ -618,6 +639,7 @@ def create_table_from_file(
     owner_id: int | None = None,
     column_overrides: dict[str, dict[str, Any]] | None = None,
     header_row: int | None = None,
+    skip_columns: list[str] | None = None,
 ) -> tuple[DataTable, list[int], list[dict[str, Any]]]:
     """从任意支持的文件自动建表 + 导入数据 + 返回列信息（一站式入口）.
 
@@ -626,6 +648,8 @@ def create_table_from_file(
             ``{列名: {field_type, options?}}``，覆盖自动推断结果.
             例如 ``{"状态": {"field_type": "select", "options": ["进行中", "已完成"]}}``
         header_row: 可选，1 基表头行号（用户改选结果）；为空时自动识别。
+        skip_columns: 不导入的源列名（如识别出的行号列 / 用户勾选丢弃）——
+            既不出现在列定义里，也不写入行数据；见 :mod:`transfer.row_index_column`。
 
     Returns:
         (DataTable, 新行 id 列表, 最终采用的列信息 —— 含 overrides 结果)
@@ -647,6 +671,7 @@ def create_table_from_file(
         owner_id=owner_id,
         column_overrides=column_overrides,
         header_row=header_row,
+        skip_columns=skip_columns,
     )
     return dt, ids, columns
 
@@ -663,6 +688,7 @@ def create_table_from_file_with_detection(
     owner_id: int | None = None,
     column_overrides: dict[str, dict[str, Any]] | None = None,
     header_row: int | None = None,
+    skip_columns: list[str] | None = None,
 ) -> tuple[DataTable, list[int], list[dict[str, Any]], HeaderDetection | None]:
     """:func:`create_table_from_file` 的增强版：额外返回表头行识别结果."""
     from cndb.plugins.tables.services.transfer.wps_images import make_workspace_image_saver
@@ -680,6 +706,11 @@ def create_table_from_file_with_detection(
         columns = _header_only_columns(file_cols)
     if not columns:
         raise ValueError("文件没有有效列")
+
+    # 丢弃源列（行号列 / 用户勾选）：列定义与行数据同时剔除，保证预览与落库同口径
+    columns, rows = _drop_skipped_columns(columns, rows, skip_columns)
+    if not columns:
+        raise ValueError("文件没有有效列（全部列均被跳过）")
 
     # 应用前端字段类型覆盖（如果有）
     columns = _apply_column_overrides(columns, column_overrides)

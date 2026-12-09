@@ -27,12 +27,14 @@ export const importApi = {
     }).then(r => r.data)
   },
   /** 上传文件 + 自动建表 + 导入数据（tableName 留空则用文件名推断；columnOverrides 为可选字段类型覆盖） */
-  createFromFile: (wid: number | string, file: File, tableName?: string, columnOverrides?: Record<string, { field_type: string; options?: string[] }>, headerRow?: number) => {
+  createFromFile: (wid: number | string, file: File, tableName?: string, columnOverrides?: Record<string, { field_type: string; options?: string[] }>, headerRow?: number, skipColumns?: string[]) => {
     const fd = new FormData()
     fd.append('file', file)
     if (tableName) fd.append('table_name', tableName)
     if (columnOverrides) fd.append('column_overrides', JSON.stringify(columnOverrides))
     if (headerRow != null) fd.append('header_row', String(headerRow))
+    // 不导入的源列（如行号列 / 序号列）：不建字段、不写入行数据
+    if (skipColumns && skipColumns.length > 0) fd.append('skip_columns', JSON.stringify(skipColumns))
     return api.post<FileImportResult>(`/v1/workspaces/${wid}/import-file`, fd, {
       headers: { 'Content-Type': 'multipart/form-data' },
     }).then(r => r.data)

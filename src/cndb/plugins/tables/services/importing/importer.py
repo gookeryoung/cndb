@@ -52,6 +52,7 @@ from cndb.plugins.tables.services.transfer import (
     sniff_csv_delimiter,
 )
 from cndb.plugins.tables.services.transfer.header_detect import HEADER_SCAN_ROWS, HeaderDetection
+from cndb.plugins.tables.services.transfer.row_index_column import detect_from_rows
 from cndb.plugins.tables.services.transfer.spreadsheet import _resolve_header_detection
 
 logger = logging.getLogger(__name__)
@@ -244,6 +245,7 @@ class Importer:
             report["cleaning_suggestions"] = cast(list[dict[str, Any]], [])
             report["header_detection"] = detection.to_dict() if detection is not None else None
             report["header_row"] = detection.row if detection is not None else None
+            report["row_index_columns"] = [c.to_dict() for c in detect_from_rows(rows, headers=file_columns)]
             return ImportAnalysisResult(
                 report=report,
                 results=results,
@@ -292,6 +294,9 @@ class Importer:
         # ── 表头行识别结果（前端提示 + 允许改选后重算） ──
         report["header_detection"] = detection.to_dict() if detection is not None else None
         report["header_row"] = detection.row if detection is not None else None
+
+        # ── 行号列（序号）识别结果（前端据此把该列预置为「丢弃」） ──
+        report["row_index_columns"] = [c.to_dict() for c in detect_from_rows(rows, headers=file_columns)]
 
         return ImportAnalysisResult(
             report=report,

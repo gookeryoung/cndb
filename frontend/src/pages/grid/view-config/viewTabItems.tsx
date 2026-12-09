@@ -108,10 +108,13 @@ export function buildFieldsTab({
   fields,
   setDraftOpt,
   viewHiddenFieldIds,
+  rowIndexMode = 'auto',
 }: {
   fields: Field[]
   setDraftOpt: Dispatch<SetStateAction<Record<string, unknown>>>
   viewHiddenFieldIds: Set<string>
+  /** 合成序号列显示策略（view_options.row_index_mode，缺省 auto） */
+  rowIndexMode?: 'auto' | 'always' | 'never'
 }): ViewTabItem {
   return {
         key: 'fields',
@@ -123,6 +126,30 @@ export function buildFieldsTab({
         ),
         children: (
           <div className="vcvd-tab-body">
+            {/* 合成序号列：视图自带的行号列，与文件/字段自带的「序号」列可能重复 */}
+            <div className="vcvd-field-item" data-testid="row-index-mode-item">
+              <span>序号列</span>
+              <Segmented
+                size="small"
+                data-testid="row-index-mode-select"
+                value={rowIndexMode}
+                options={[
+                  { value: 'auto', label: '自动' },
+                  { value: 'always', label: '始终显示' },
+                  { value: 'never', label: '不显示' },
+                ]}
+                onChange={(v) => {
+                  const mode = v as 'auto' | 'always' | 'never'
+                  setDraftOpt(prev => {
+                    const p: Record<string, unknown> = { ...prev }
+                    if (mode === 'auto') delete p.row_index_mode
+                    else p.row_index_mode = mode
+                    return p
+                  })
+                }}
+              />
+              <HelpTip title="表格最左侧自动生成的行号列。「自动」= 表里已有「序号 / 行号 / No.」等字段时不再重复显示" />
+            </div>
             {fields.length === 0 && <div className="vcvd-empty">暂无字段</div>}
             <div className="vcvd-field-list">
               {fields.map(f => {

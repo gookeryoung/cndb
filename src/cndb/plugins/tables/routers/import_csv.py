@@ -28,6 +28,7 @@ from cndb.plugins.tables.services.transfer import (
     analyze_file_columns_with_detection,
     create_table_from_csv,
     create_table_from_file_with_detection,
+    detect_from_rows,
     parse_file_to_rows_with_detection,
 )
 from cndb.plugins.workspaces.models import Workspace, WorkspaceRole
@@ -119,6 +120,10 @@ async def import_file_analyze(
     if not valid_cols:
         raise HTTPException(status_code=400, detail="文件没有有效列名")
 
+    # 行号列（序号）识别：视图本身就有合成序号列，重复导入会并排出现两列
+    # （判定单入口：transfer/row_index_column.py，需求 0263）
+    row_index_columns = detect_from_rows(rows, headers=[c["name"] for c in valid_cols])
+
     # 样本截断：仅取前 50 行作为"典型数据 + 实时转换预览"
     SAMPLE_ROWS_LIMIT = 50
     sample_rows_preview: list[dict[str, Any]] = rows[:SAMPLE_ROWS_LIMIT]
@@ -131,6 +136,9 @@ async def import_file_analyze(
         "sample_rows": sample_rows_preview,
         "header_detection": header_detection.to_dict() if header_detection else None,
         "header_row": header_detection.row if header_detection else None,
+        # 需要「导入时默认跳过」的列（行号列；名称 + 值序列双命中）—— 前端默认勾掉，可一键改回
+        "skip_columns": [c.name for c in row_index_columns if c.default_skip],
+        "row_index_columns": [c.to_dict() for c in row_index_columns],
     }
 
 
@@ -147,6 +155,10 @@ async def import_file_create_table(
         '格式 {"列名": {"field_type": "select", "options": [...]}}',
     ),
     header_row: Optional[int] = Form(default=None, description="表头行号（1 基）；留空则自动识别"),
+    skip_columns: Optional[str] = Form(
+        default=None,
+        description='不导入的源列名（JSON 数组，如 ["序号"]）；由 analyze 的 skip_columns 回传',
+    ),
 ) -> dict[str, Any]:
     """上传文件 + 自动建表 + 导入数据（通用入口）."""
     _check_workspace_permission(workspace_id, current_user, db, WorkspaceRole.EDITOR)
@@ -178,6 +190,17 @@ async def import_file_create_table(
         except _json.JSONDecodeError as exc:
             raise HTTPException(status_code=400, detail=f"column_overrides JSON 格式错误: {exc}") from exc
 
+    # 解析 skip_columns（可选）—— 行号列默认不导入，前端可一键改回
+    skipped: list[str] | None = None
+    if skip_columns:
+        try:
+            parsed_skip = _json.loads(skip_columns)
+        except _json.JSONDecodeError as exc:
+            raise HTTPException(status_code=400, detail=f"skip_columns JSON 格式错误: {exc}") from exc
+        if not isinstance(parsed_skip, list):
+            raise HTTPException(status_code=400, detail="skip_columns 必须是 JSON 数组")
+        skipped = [str(x) for x in parsed_skip if str(x).strip()]
+
     try:
         engine = db.get_bind()
         # 解析 + DDL + 全量入库为重 CPU/IO 操作，放线程池避免阻塞事件循环
@@ -192,6 +215,7 @@ async def import_file_create_table(
             owner_id=current_user.id,
             column_overrides=overrides,
             header_row=header_row,
+            skip_columns=skipped,
         )
     except ValueError as exc:
         # CSV 结构守卫等客户端输入缺陷 → 400（区别于服务端故障的 500）

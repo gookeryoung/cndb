@@ -192,6 +192,29 @@ describe('ViewConfigDialog 视图配置', () => {
       expect(spies.onSaveOptions).not.toHaveBeenCalled()
     })
 
+    it('序号列开关：默认「自动」，切换后保存写入 row_index_mode', () => {
+      const spies = renderDialog()
+      fireEvent.click(screen.getByText('字段显示'))
+
+      expect(screen.getByTestId('row-index-mode-select')).toBeInTheDocument()
+      fireEvent.click(screen.getByText('始终显示'))
+      fireEvent.click(screen.getByRole('button', { name: /^保\s*存$/ }))
+
+      expect(spies.onSaveOptions).toHaveBeenCalledWith({ row_index_mode: 'always' })
+    })
+
+    it('序号列开关：已存 always 时回显，切回「自动」后保存清除该键', () => {
+      const spies = renderDialog({ viewOptions: { row_index_mode: 'never' } })
+      fireEvent.click(screen.getByText('字段显示'))
+
+      // 「不显示」为当前选中项
+      expect(screen.getByText('不显示')).toBeInTheDocument()
+      fireEvent.click(screen.getByText('自动'))
+      fireEvent.click(screen.getByRole('button', { name: /^保\s*存$/ }))
+
+      expect(spies.onSaveOptions).toHaveBeenCalledWith(null)
+    })
+
     it('必填字段未隐藏时不显示警示标注', () => {
       const requiredFields = [
         makeField({ id: 1, name: '姓名', field_type: 'text', required: true }),

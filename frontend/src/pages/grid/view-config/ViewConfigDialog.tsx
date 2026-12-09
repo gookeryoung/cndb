@@ -138,7 +138,9 @@ export default function ViewConfigDialog({
     // 字段显示 tab（仅 grid）：不进 viewOptionSchema 的原因是交互形态不同——
     // 全字段 checkbox + 字段级 hidden 禁用态，而非按类型过滤的有限选择。
     if (viewType === 'grid') {
-      items.push(buildFieldsTab({ fields, setDraftOpt, viewHiddenFieldIds }))
+      const rawMode = draftOpt.row_index_mode
+      const rowIndexMode = rawMode === 'always' || rawMode === 'never' ? rawMode : 'auto'
+      items.push(buildFieldsTab({ fields, setDraftOpt, viewHiddenFieldIds, rowIndexMode }))
     }
     if (viewSections.length > 0) {
       items.push(buildViewTab({
@@ -147,7 +149,6 @@ export default function ViewConfigDialog({
       }))
     }
     return items
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draftFilters, draftSorts, draftFilterLogic, filterableFields, sortableFields, viewSections, collapsed, draftOpt, viewHiddenFieldIds, viewType, fields, isChartView, chartList, activeIdx, activeChartOpts, chartDraft])
 
   return (

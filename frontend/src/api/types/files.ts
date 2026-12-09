@@ -39,6 +39,21 @@ export interface FileAnalyzeResult {
   header_detection?: HeaderDetection | null
   /** 本次分析实际使用的表头行（1-based）；JSON 格式为 null */
   header_row?: number | null
+  /** 识别出的行号列（序号列）：视图自带合成序号列，导入时默认跳过这些列 */
+  row_index_columns?: RowIndexColumnInfo[]
+  /** 建议默认跳过的列名（`row_index_columns` 中双条件命中的子集）；建表时回传给后端 */
+  skip_columns?: string[]
+}
+
+/** 行号列（序号列）识别结果 — 与后端 transfer/row_index_column.py 同结构 */
+export interface RowIndexColumnInfo {
+  name: string
+  /** 命中理由：name+sequence（名称 + 连续序号值）/ sequence（仅值像序号） */
+  reason: 'name+sequence' | 'sequence' | string
+  confidence: number
+  sample_count: number
+  /** 是否建议导入时默认跳过（只有双条件命中才建议跳过） */
+  default_skip: boolean
 }
 /** 通用文件建表导入结果（新） */
 export interface FileImportResult {

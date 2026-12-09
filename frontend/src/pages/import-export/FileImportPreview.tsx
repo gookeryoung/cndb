@@ -19,7 +19,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Modal, Input, Tag, Button, Popover, Select, Alert, App as AntApp, Tooltip } from 'antd'
+import { Modal, Input, Tag, Button, Popover, Select, Alert, App as AntApp, Tooltip, Checkbox } from 'antd'
 import { CheckOutlined, FileTextOutlined, InfoCircleOutlined, PlusOutlined, WarningOutlined } from '@ant-design/icons'
 import { importApi } from '@/api'
 import type { FileAnalyzeResult, FileImportResult, HeaderDetectionCandidate } from '@/api'
@@ -62,12 +62,15 @@ export default function FileImportPreview({ open, wid, file, analyzeResult, onCl
   /** 当前选中的表头行（1-based）；header_detection 为 null 时不使用 */
   const [headerRow, setHeaderRow] = useState<number | null>(null)
   const [headerLoading, setHeaderLoading] = useState(false)
+  /** 是否强行导入疑似行号列（序号）—— 默认 false：视图本身已有合成序号列，重复导入会出现两列 */
+  const [keepRowIndexColumns, setKeepRowIndexColumns] = useState(false)
 
   /** 把一次 analyze 结果同步为内部状态（列/表头/样本预览都基于它渲染） */
   const applyAnalyzeResult = useCallback((result: FileAnalyzeResult) => {
     setCurrentResult(result)
     setHeaderRow(result.header_detection?.row ?? result.header_row ?? null)
     setOverrides({})
+    setKeepRowIndexColumns(false)
     const firstCol = result.columns.find(c => c.name.trim())
     setSelectedField(firstCol?.name ?? null)
   }, [])
@@ -120,6 +123,12 @@ export default function FileImportPreview({ open, wid, file, analyzeResult, onCl
   }, [currentResult, overrides])
 
   const sampleRows = useMemo(() => currentResult?.sample_rows ?? [], [currentResult])
+
+  /** 行号列（序号）识别结果：默认跳过（视图已有合成序号列），可一键改回导入 */
+  const rowIndexInfo = useMemo(() => ({
+    names: (currentResult?.row_index_columns ?? []).map(c => c.name),
+    skip: currentResult?.skip_columns ?? [],
+  }), [currentResult])
 
   /** 某列的类型转换失败计数 —— 用于左侧字段卡片上的警示. */
   const columnFailCounts = useMemo(() => {
@@ -214,10 +223,12 @@ export default function FileImportPreview({ open, wid, file, analyzeResult, onCl
     setCreating(true)
     try {
       const ov = buildColumnOverrides()
+      // 行号列默认跳过（视图自带合成序号列）；用户勾「仍然导入」时不下发 skip_columns
+      const skipColumns = keepRowIndexColumns ? [] : (currentResult?.skip_columns ?? [])
       // 表头行仅在自动识别可用时提交（JSON 无表头概念，不传该参数）
       const result = headerDetection
-        ? await importApi.createFromFile(wid, file, tableName.trim(), ov, headerRow ?? undefined)
-        : await importApi.createFromFile(wid, file, tableName.trim(), ov)
+        ? await importApi.createFromFile(wid, file, tableName.trim(), ov, headerRow ?? undefined, skipColumns)
+        : await importApi.createFromFile(wid, file, tableName.trim(), ov, undefined, skipColumns)
       message.success(`已创建表 "${result.table_name}"，导入 ${result.imported_rows} 行`)
       onSuccess?.(result)
       onClose()
@@ -334,6 +345,37 @@ export default function FileImportPreview({ open, wid, file, analyzeResult, onCl
               看不准？看帮助
             </Link>
           </div>
+        </div>
+      )}
+
+      {/* 行号列（序号）提示 —— 表格视图本身已有合成序号列，重复导入会并排出现两列 */}
+      {rowIndexInfo.names.length > 0 && (
+        <div style={{ flexShrink: 0, marginBottom: 8, display: 'flex', alignItems: 'flex-start', gap: 8, flexWrap: 'wrap' }}>
+          <Alert
+            data-testid="row-index-column-alert"
+            type="info"
+            showIcon
+            style={{ flex: '1 1 480px', minWidth: 280, padding: '4px 10px' }}
+            title={
+              <span>
+                检测到「{rowIndexInfo.names.join('、')}」疑似行号列（从 1 开始的连续序号）。
+                表格视图本身已自动生成序号列，
+                {rowIndexInfo.skip.length > 0
+                  ? '导入时默认不导入这一列，避免重复显示。'
+                  : '这里只做提示，仍会照常导入。'}
+              </span>
+            }
+          />
+          {rowIndexInfo.skip.length > 0 && (
+            <Checkbox
+              data-testid="row-index-keep-columns"
+              checked={keepRowIndexColumns}
+              onChange={e => setKeepRowIndexColumns(e.target.checked)}
+              style={{ marginTop: 4, flexShrink: 0 }}
+            >
+              仍然导入{rowIndexInfo.skip.join('、')}
+            </Checkbox>
+          )}
         </div>
       )}
 

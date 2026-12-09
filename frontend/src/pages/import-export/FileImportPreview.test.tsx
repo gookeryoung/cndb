@@ -101,7 +101,8 @@ describe('FileImportPreview 文件导入预览', () => {
     fireEvent.click(screen.getByRole('button', { name: /建表并导入$/ }))
 
     expect(await screen.findByText('已创建表 "客户数据"，导入 3 行')).toBeInTheDocument()
-    expect(createSpy).toHaveBeenCalledWith(10, file, '客户数据', {})
+    // 无行号列时 skipColumns 为空数组（参数位固定，便于断言）
+    expect(createSpy).toHaveBeenCalledWith(10, file, '客户数据', {}, undefined, [])
     expect(onSuccess).toHaveBeenCalledWith(expect.objectContaining({ table_id: 1, imported_rows: 3 }))
     expect(onClose).toHaveBeenCalledTimes(1)
   })
@@ -254,7 +255,7 @@ describe('FileImportPreview 表头行自动识别与人工改选', () => {
     fireEvent.click(screen.getByRole('button', { name: /建表并导入$/ }))
 
     expect(await screen.findByText('已创建表 "客户数据"，导入 3 行')).toBeInTheDocument()
-    expect(createSpy).toHaveBeenCalledWith(10, file, '客户数据', {}, 2)
+    expect(createSpy).toHaveBeenCalledWith(10, file, '客户数据', {}, 2, [])
   })
 })
 
@@ -359,5 +360,67 @@ describe('FileImportPreview 图片列预览（WPS 带图片单元格 xlsx）', (
     // 字段卡片无转换失败红色计数 Tag
     const failTags = document.querySelectorAll('.ant-tag-red')
     expect(failTags.length).toBe(0)
+  })
+})
+
+describe('FileImportPreview 行号列（序号）提示', () => {
+  /** 文件自带「序号」列：后端按名称 + 连续序号双条件命中，建议默认不导入 */
+  const rowIndexResult: FileAnalyzeResult = {
+    filename: '带序号.csv',
+    format: 'csv',
+    total_rows: 3,
+    columns: [
+      { name: '序号', field_type: 'number', sample_values: ['1'], null_ratio: 0 },
+      { name: '姓名', field_type: 'text', sample_values: ['张三'], null_ratio: 0 },
+    ],
+    sample_rows: [
+      { 序号: 1, 姓名: '张三' },
+      { 序号: 2, 姓名: '李四' },
+      { 序号: 3, 姓名: '王五' },
+    ],
+    row_index_columns: [
+      { name: '序号', reason: 'name+sequence', confidence: 0.9, sample_count: 3, default_skip: true },
+    ],
+    skip_columns: ['序号'],
+  }
+
+  function setupRowIndex() {
+    renderProviders(
+      <FileImportPreview open wid={10} file={file} analyzeResult={rowIndexResult} onClose={() => { }} />,
+    )
+  }
+
+  it('显示提示条与「仍然导入」开关', () => {
+    setupRowIndex()
+
+    expect(screen.getByTestId('row-index-column-alert')).toBeInTheDocument()
+    expect(screen.getByText(/疑似行号列/)).toBeInTheDocument()
+    const keep = screen.getByTestId('row-index-keep-columns') as HTMLInputElement
+    expect(keep.checked).toBe(false)
+  })
+
+  it('默认把行号列放进 skip_columns 一起提交', async () => {
+    setupRowIndex()
+    const createSpy = vi.spyOn(importApi, 'createFromFile').mockResolvedValue({
+      table_id: 3, table_name: '带序号', imported_rows: 3, field_count: 1,
+    } as FileImportResult)
+
+    fireEvent.click(screen.getByRole('button', { name: /建表并导入$/ }))
+
+    expect(await screen.findByText(/已创建表/)).toBeInTheDocument()
+    expect(createSpy).toHaveBeenCalledWith(10, file, '带序号', {}, undefined, ['序号'])
+  })
+
+  it('勾选「仍然导入」后不再跳过该列', async () => {
+    setupRowIndex()
+    const createSpy = vi.spyOn(importApi, 'createFromFile').mockResolvedValue({
+      table_id: 4, table_name: '带序号', imported_rows: 3, field_count: 2,
+    } as FileImportResult)
+
+    fireEvent.click(screen.getByTestId('row-index-keep-columns'))
+    fireEvent.click(screen.getByRole('button', { name: /建表并导入$/ }))
+
+    expect(await screen.findByText(/已创建表/)).toBeInTheDocument()
+    expect(createSpy).toHaveBeenCalledWith(10, file, '带序号', {}, undefined, [])
   })
 })

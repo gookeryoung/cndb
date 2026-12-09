@@ -8,6 +8,7 @@ import type { ReactNode } from 'react'
 import type { RowResponse, Field, RowValues, ID } from '@/api'
 import GridCell from './GridCell'
 import AutoIncrementCell from './AutoIncrementCell'
+import { isRowIndexFieldName } from './rowIndexColumn'
 import ColumnFilterDropdown from '../layout/ColumnFilterDropdown'
 import { fieldRangeBadge } from '@/utils/fieldRange'
 import { WEIGHT } from '@/theme/tokens'
@@ -91,8 +92,15 @@ export interface ColumnOptions {
   onColumnOrderMove?: (fieldId: string, targetFieldId: string) => void
   /** 窄屏网格横向滚动时固定首个数据列，保证滚动中仍能识别当前行 */
   pinFirstColumn?: boolean
-  /** 是否在最左展示「序号」列（非字段列，不参与排序 / 筛选 / 列宽拖拽） */
-  showRowIndex?: boolean
+  /** 是否在最左展示「序号」列（非字段列，不参与排序 / 筛选 / 列宽拖拽）.
+   *
+   * - `auto`：可见字段里已有行号列（序号 / 行号 / No. 等，名单见
+   *   `cells/rowIndexColumn.ts`）时让位，避免与文件自带的序号列重复；
+   * - `always` / `true`：始终展示；`never` / `false` / 缺省：不展示。
+   *
+   * 缺省不展示是历史行为（其余调用方不传该选项）；grid 视图显式传
+   * `view_options.row_index_mode`，缺省 auto（见 GridPage）。 */
+  showRowIndex?: boolean | 'auto' | 'always' | 'never'
   /** 序号起始基准（当前分页 offset）：第 index 行显示 base + index + 1 */
   rowIndexBase?: number
   /** 总行数：用于按最大行号位数自适应列宽 */
@@ -159,10 +167,11 @@ export function buildColumns(
   /** 可选：视图级列宽覆盖与列序（见 ColumnOptions） */
   options?: ColumnOptions,
 ): ColumnsType<RowResponse> {
+  const visibleFields = fields
+    .filter(f => !f.hidden && !options?.hiddenFieldIds?.has(String(f.id)))
+    .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
   const cols: NonNullable<ColumnsType<RowResponse>>[number][] = applyFieldOrder(
-    fields
-      .filter(f => !f.hidden && !options?.hiddenFieldIds?.has(String(f.id)))
-      .sort((a, b) => (a.order ?? 0) - (b.order ?? 0)),
+    visibleFields,
     options?.fieldOrder,
   )
     .map<NonNullable<ColumnsType<RowResponse>>[number]>(f => {
@@ -341,10 +350,20 @@ export function buildColumns(
   }
 
   // 序号列：置于选择列之后、字段列之前；宽度随最大行号位数自适应
-  if (options?.showRowIndex) {
-    const base = options.rowIndexBase ?? 0
-    const total = options.rowIndexTotal ?? 0
-    const newRowKey = options.newRowKey
+  // auto（缺省）：可见字段里已有行号列（序号 / 行号 / No. …）→ 让位，避免与文件自带的序号列重复
+  const rowIndexMode = options?.showRowIndex === undefined
+    ? 'never'
+    : options.showRowIndex === true
+      ? 'always'
+      : options.showRowIndex === false
+        ? 'never'
+        : options.showRowIndex
+  const showRowIndex = rowIndexMode === 'always'
+    || (rowIndexMode === 'auto' && !visibleFields.some(f => isRowIndexFieldName(f.name)))
+  if (showRowIndex) {
+    const base = options?.rowIndexBase ?? 0
+    const total = options?.rowIndexTotal ?? 0
+    const newRowKey = options?.newRowKey
     cols.unshift({
       key: '__row_index__',
       title: '序号',

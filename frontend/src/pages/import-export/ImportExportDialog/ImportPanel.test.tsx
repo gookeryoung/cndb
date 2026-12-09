@@ -53,7 +53,20 @@ const previewReport = {
   warnings: [], errors: [],
 } as unknown as ValidationReport
 
+/** 报告含行号列（序号）：后端双条件命中 → 前端应默认勾掉该列（需求 0263 / C4） */
+const rowIndexReport = {
+  ...previewReport,
+  planned_columns: [
+    { name: '序号', field_type: 'number', sample_values: ['1', '2'] },
+    { name: '城市', field_type: 'text', sample_values: ['上海'] },
+  ],
+  row_index_columns: [
+    { name: '序号', reason: 'name+sequence', confidence: 0.9, sample_count: 3, default_skip: true },
+  ],
+} as unknown as ValidationReport
+
 const previewTask = makeTask({ status: 'pending_confirm', progress: 60, validation_report: previewReport })
+const rowIndexTask = makeTask({ status: 'pending_confirm', progress: 60, validation_report: rowIndexReport })
 const doneTask = makeTask({ status: 'done', progress: 100, imported_rows: 5 })
 const failedTask = makeTask({ status: 'failed', progress: 40, error_message: '第 3 行日期格式错误' })
 
@@ -270,3 +283,27 @@ describe('ImportPanel 表头行自动识别与人工改选', () => {
         ).toBeInTheDocument()
         expect(await screen.findByRole('button', { name: '导入另一份' })).toBeInTheDocument()
     })
+
+describe('ImportPanel 行号列（序号）默认丢弃', () => {
+  it('报告含 row_index_columns 时该列默认进 dropped_columns，并标注「疑似行号列」', async () => {
+    vi.spyOn(importApi, 'previewAnalyze').mockResolvedValue(makeTask())
+    vi.spyOn(importApi, 'getTask').mockResolvedValue(rowIndexTask)
+    const confirmSpy = vi.spyOn(importApi, 'confirmImport').mockResolvedValue({
+      task_id: 77, status: 'running', message: 'ok',
+    })
+    setup()
+
+    chooseFile(csvFile)
+
+    expect(await screen.findByText('疑似行号列', {}, { timeout: 3000 })).toBeInTheDocument()
+    // 「序号」默认被勾掉：预览里标注「将丢弃」
+    expect(screen.getByText('将丢弃')).toBeInTheDocument()
+
+    fireEvent.click(await screen.findByRole(
+      'button', { name: /确认导入（新增 3 \/ 更新 1）/ }, { timeout: 3000 },
+    ))
+
+    // droppedColumns 预置为 ['序号']（第 6 个参数）
+    expect(confirmSpy.mock.calls[0]?.[5]).toEqual(['序号'])
+  })
+})

@@ -1,7 +1,7 @@
 /** 异步导入任务、校验报告与表级权限. */
 
 import type { ID } from './common'
-import type { HeaderDetection } from './files'
+import type { HeaderDetection, RowIndexColumnInfo } from './files'
 
 export type ImportTaskStatus =
   | 'pending'
@@ -21,6 +21,8 @@ export interface ValidationReport {
   header_detection?: HeaderDetection | null
   /** 本次校验实际使用的表头行（1-based）；JSON 格式为 null */
   header_row?: number | null
+  /** 识别出的行号列（序号列）—— 前端把 `default_skip` 的列预置为「丢弃」 */
+  row_index_columns?: RowIndexColumnInfo[]
   /** V2: 待新增行数（未指定 match_keys 时等于 valid_count） */
   new_count?: number
   /** V2: 待更新行数 */

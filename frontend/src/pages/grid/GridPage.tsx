@@ -741,6 +741,13 @@ export default function GridPage() {
     return new Set<string>(Array.isArray(raw) ? raw.map(String) : [])
   }, [viewOptionsDraft])
 
+  /** 合成序号列显示策略（view_options.row_index_mode）：缺省 auto —— 可见字段里已有
+   *  行号列（序号 / 行号 / No. …）时让位，避免与文件自带的序号列重复两列 */
+  const rowIndexMode = useMemo<'auto' | 'always' | 'never'>(() => {
+    const raw = viewOptionsDraft?.row_index_mode
+    return raw === 'always' || raw === 'never' ? raw : 'auto'
+  }, [viewOptionsDraft])
+
   /** 骨架屏列数参考 —— 记录最近一次已加载表的可见字段数；切表元数据未到（isLoading）时
    *  TableSkeleton 按它渲染，避免骨架列数与真实表差距过大；冷启动无参考退化为 6. */
   const lastVisibleFieldsCountRef = useRef(0)
@@ -1176,6 +1183,7 @@ export default function GridPage() {
     (viewOptionsDraft?.column_widths && Object.keys(viewOptionsDraft.column_widths as object).length > 0)
     || (viewOptionsDraft?.field_order && (viewOptionsDraft.field_order as unknown[]).length > 0)
     || (viewOptionsDraft?.hidden_fields && (viewOptionsDraft.hidden_fields as unknown[]).length > 0)
+    || viewOptionsDraft?.row_index_mode != null
   )
   const handleResetColumnLayout = useCallback(() => {
     if (!viewOptionsDraft) return
@@ -1183,6 +1191,7 @@ export default function GridPage() {
     delete next.column_widths
     delete next.field_order
     delete next.hidden_fields
+    delete next.row_index_mode
     setViewOptionsDraft(next)
   }, [viewOptionsDraft, setViewOptionsDraft])
 
@@ -1195,15 +1204,16 @@ export default function GridPage() {
     {
       columnWidths, fieldOrder, hiddenFieldIds,
       pinFirstColumn: isMobile,
-      // 表格视图自动在最左侧补「序号」列：按当前分页 offset 续号，宽度随总行数位数自适应
-      showRowIndex: true,
+      // 表格视图在最左侧补「序号」列：按当前分页 offset 续号，宽度随总行数位数自适应；
+      // auto 时若表里已有序号字段则让位（视图设置里可切 always / never）
+      showRowIndex: rowIndexMode,
       // 附件上传归属：把表 id 透传到单元格，使下载按表/行权限校验
       tableId: tid,
       rowIndexBase: offset,
       rowIndexTotal: rowList.total ?? 0,
       newRowKey: NEW_ROW_KEY,
     },
-  ), [table?.fields, wid, viewSortings, viewFilters, _onFilterApply, _onFilterReset, _onCellSave, inlineOps, columnWidths, fieldOrder, hiddenFieldIds, isMobile, offset, rowList.total, tid])
+  ), [table?.fields, wid, viewSortings, viewFilters, _onFilterApply, _onFilterReset, _onCellSave, inlineOps, columnWidths, fieldOrder, hiddenFieldIds, isMobile, offset, rowList.total, tid, rowIndexMode])
 
   // 选中行聚合：过滤与计算收敛到同一个 useMemo。
   // 旧实现的 numericFields / selectedRows 每次渲染都是新数组，使本 memo 依赖恒变、缓存完全失效。

@@ -10,7 +10,7 @@
  * 从合并版「导入/导出」对话框拆出：导入全流程状态与渲染内聚于此，外层 Modal 由
  * `UpdateDialog`（更新 / API 抓取）负责.
  */
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Button, Progress, App as AntApp, Space, Select, Alert, Empty, Upload, Table, Tabs, Tag, Collapse, Radio, Descriptions, Tooltip, Checkbox } from 'antd'
 import { InboxOutlined, DownloadOutlined, FileTextOutlined, SettingOutlined, ReloadOutlined, SwapOutlined } from '@ant-design/icons'
 import { importApi } from '@/api'
@@ -64,6 +64,9 @@ export default function ImportPanel({ open, wid, tid, fields = [], onClose, onIm
         scrollPreviewTabs()
     }, [previewReportForTabs, matchKeys, scrollPreviewTabs])
 
+    /** 已被自动标记为「丢弃」的行号列（只自动丢弃一次：用户勾回后不再干预） */
+    const autoDroppedRowIndexRef = useRef<Set<string>>(new Set())
+
     const pollTimer = useRef<number | null>(null)
     // 连续轮询失败次数：网络/服务中断（如部署重启）时不再静默，超阈值给出明确提示
     const pollFailures = useRef(0)
@@ -81,9 +84,31 @@ export default function ImportPanel({ open, wid, tid, fields = [], onClose, onIm
             setMatchKeys([])
             setUnknownColsStrategy('add_text_field')
             setDroppedColumns([])
+            autoDroppedRowIndexRef.current.clear()
             setDiffing(false)
         }
     }, [open])
+
+    const previewReport = task?.validation_report
+
+    /** 行号列（序号列）：后端按「名称 + 连续序号值」双条件命中，建议默认不建字段 ——
+     *  表格视图本身已有合成序号列，同时导入会并排出现两列（见 transfer/row_index_column.py） */
+    const rowIndexColumnNames = useMemo(
+        () => (previewReport?.row_index_columns ?? []).map(c => c.name),
+        [previewReport],
+    )
+    const rowIndexDefaultSkip = useMemo(
+        () => (previewReport?.row_index_columns ?? []).filter(c => c.default_skip).map(c => c.name),
+        [previewReport],
+    )
+
+    // 报告出来后把行号列预置为「丢弃」（复用未知列丢弃通道，用户可勾回）
+    useEffect(() => {
+        const fresh = rowIndexDefaultSkip.filter(n => !autoDroppedRowIndexRef.current.has(n))
+        if (fresh.length === 0) return
+        for (const name of fresh) autoDroppedRowIndexRef.current.add(name)
+        setDroppedColumns(prev => [...new Set([...prev, ...fresh])])
+    }, [rowIndexDefaultSkip])
 
     // 轮询任务状态
     useEffect(() => {
@@ -567,6 +592,11 @@ export default function ImportPanel({ open, wid, tid, fields = [], onClose, onIm
                                                             <span style={{ color: 'var(--cn-text-muted)', fontSize: 'var(--cn-text-2xs)' }}>
                                                                 样本: {pc.sample_values.join(' / ')}
                                                             </span>
+                                                        )}
+                                                        {rowIndexColumnNames.includes(pc.name) && (
+                                                            <Tooltip title="这一列是从 1 开始、连续的序号，表格视图本身已自动生成行号列，默认不导入以免重复">
+                                                                <Tag color="orange" style={{ margin: 0 }}>疑似行号列</Tag>
+                                                            </Tooltip>
                                                         )}
                                                         {isDropped && (
                                                             <Tag color="red" style={{ marginLeft: 'auto', marginRight: 0 }}>将丢弃</Tag>
