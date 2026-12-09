@@ -153,7 +153,6 @@ function renderLayout(authUser: UserResponse, route = '/w/10/tables') {
                 <Route path="w/:wid/stats" element={<StatsStub />} />
                 <Route path="w/:wid/settings" element={<SettingsStub />} />
                 <Route path="w/:wid/analytics" element={<WsSectionStub />} />
-                <Route path="w/:wid/datasource" element={<WsSectionStub />} />
                 <Route path="w/:wid/pipelines" element={<WsSectionStub />} />
                 {/* 工作区根：旧深链被 App.tsx 的 Navigate 回这里后，再由落地段接力（I6） */}
                 <Route path="w/:wid" element={<WorkspaceRootStub />} />
@@ -441,14 +440,14 @@ describe('MainLayout 顶栏导航重构（需求 0081）', () => {
         expect(listTab).toHaveAttribute('aria-selected', 'true')
         // 二级模块维持在内容区上方页签行（原位置不动）
         expect(screen.getByRole('tab', { name: /数据分析/ })).toBeInTheDocument()
-        expect(screen.getByRole('tab', { name: /数据同步/ })).toBeInTheDocument()
         expect(screen.getByRole('tab', { name: /质量检查/ })).toBeInTheDocument()
         expect(screen.getByRole('tab', { name: /关联图/ })).toBeInTheDocument()
-        // 页签顺序（需求 0209 C1 前置）：数据列表 → 关联图 → 数据分析 → 数据同步 → 质量检查 → 修改申请 → 问题清单
+        // 页签顺序（需求 0209 C1 前置；ADR 0264 移除「数据同步」后）：
+        // 数据列表 → 关联图 → 数据分析 → 质量检查 → 修改申请 → 问题清单
         const tabLabels = within(document.querySelector('.cn-ws-tabs') as HTMLElement)
             .getAllByRole('tab')
             .map(tab => (tab.textContent ?? '').trim())
-        expect(tabLabels).toEqual(['数据列表', '关联图', '数据分析', '数据同步', '质量检查', '修改申请', '问题清单'])
+        expect(tabLabels).toEqual(['数据列表', '关联图', '数据分析', '质量检查', '修改申请', '问题清单'])
         // 一级模块已上移顶栏，不再出现在页签行
         expect(screen.queryByRole('tab', { name: /数据表/ })).toBeNull()
         expect(screen.queryByRole('tab', { name: /文档/ })).toBeNull()
@@ -456,11 +455,10 @@ describe('MainLayout 顶栏导航重构（需求 0081）', () => {
         expect(screen.queryByRole('tab', { name: /工作区设置/ })).toBeNull()
     })
 
-    it('落在质量检查段时页签行保持数据分析与数据同步（与数据分析行为一致）', async () => {
+    it('落在质量检查段时页签行保持数据分析（与数据分析行为一致）', async () => {
         renderLayout(mockUser, '/w/10/pipelines')
         await waitFor(() => expect(screen.getByTestId('ws-section-stub')).toBeVisible())
         expect(screen.getByRole('tab', { name: /数据分析/ })).toBeInTheDocument()
-        expect(screen.getByRole('tab', { name: /数据同步/ })).toBeInTheDocument()
         expect(screen.getByRole('tab', { name: /质量检查/ })).toBeInTheDocument()
     })
 
@@ -492,6 +490,22 @@ describe('MainLayout 顶栏导航重构（需求 0081）', () => {
         expect(screen.queryByRole('tab', { name: /数据同步/ })).toBeNull()
         // 页签行整体收敛，不留空页签栏
         expect(document.querySelector('.cn-ws-tabs .ant-tabs')).toBeNull()
+    })
+
+    it('切到统计模块时页签行不渲染质量检查（观测页不混入数据治理入口）', async () => {
+        renderLayout(mockUser, '/w/10/stats')
+        await waitFor(() => expect(screen.getByTestId('stats-page-stub')).toBeVisible())
+        expect(screen.queryByRole('tab', { name: /质量检查/ })).toBeNull()
+        // 统计段只留统计分项侧栏：数据表派生的二级页签一并收敛，不留空页签栏
+        expect(screen.queryByRole('tab', { name: /数据分析/ })).toBeNull()
+        expect(screen.queryByRole('tab', { name: /数据列表/ })).toBeNull()
+        expect(document.querySelector('.cn-ws-tabs .ant-tabs')).toBeNull()
+    })
+
+    it('切到统计的贡献统计分项时同样不渲染质量检查', async () => {
+        renderLayout(mockUser, '/w/10/stats?section=contribution')
+        await waitFor(() => expect(screen.getByTestId('stats-page-stub')).toBeVisible())
+        expect(screen.queryByRole('tab', { name: /质量检查/ })).toBeNull()
     })
 
     it('切到文档模块时页签行隐藏数据分析、数据同步与质量检查', async () => {
@@ -1056,7 +1070,7 @@ function useLandingOrderPref(landingOrder: WorkspaceModule[]) {
 }
 
 describe('MainLayout 工作区模块门控', () => {
-    it('仅勾选数据表的工作区不显示「文档」一级导航，数据分析与数据同步随表开放', async () => {
+    it('仅勾选数据表的工作区不显示「文档」一级导航，数据分析随表开放', async () => {
         useWorkspaceModules(['tables'])
         renderLayout(mockUser)
 
@@ -1064,7 +1078,7 @@ describe('MainLayout 工作区模块门控', () => {
         await waitFor(() => expect(screen.queryByTestId('ws-nav-documents')).toBeNull())
         expect(screen.getByTestId('ws-nav-tables')).toBeInTheDocument()
         expect(screen.getByRole('tab', { name: /数据分析/ })).toBeInTheDocument()
-        expect(screen.getByRole('tab', { name: /数据同步/ })).toBeInTheDocument()
+        expect(screen.queryByRole('tab', { name: /数据同步/ })).toBeNull()
     })
 
     it('仅勾选文档的工作区仅显示「文档/工作区设置」一级导航，侧栏切换为文档导航', async () => {
@@ -1578,7 +1592,7 @@ describe('MainLayout 侧边栏随功能段切换（需求 0065）', () => {
         expect(screen.queryByTestId('sider-tables')).toBeNull()
     })
 
-    it.each(['/w/10/analytics', '/w/10/datasource', '/w/10/pipelines'])(
+    it.each(['/w/10/analytics', '/w/10/pipelines'])(
         '分析 / 同步 / 质量检查段：数据表侧栏始终展开不折叠（%s）', async (path) => {
             renderLayout(mockUser, path)
 

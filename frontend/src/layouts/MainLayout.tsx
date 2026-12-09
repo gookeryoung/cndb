@@ -10,7 +10,7 @@ import {
   MenuOutlined, InfoCircleOutlined,
   DatabaseOutlined,
   FolderOutlined, FolderOpenOutlined,
-  PullRequestOutlined, BarChartOutlined, CloudDownloadOutlined,
+  PullRequestOutlined, BarChartOutlined,
   SafetyCertificateOutlined,
   SnippetsOutlined, FolderFilled, FileTextOutlined, SortAscendingOutlined, PaperClipOutlined,
   MenuUnfoldOutlined, MenuFoldOutlined, FileAddOutlined,
@@ -438,9 +438,7 @@ export default function MainLayout() {
               ? 'issues'
         : location.includes('/analytics')
           ? 'analytics'
-          : location.includes('/datasource')
-            ? 'datasource'
-            : location.includes('/pipelines')
+          : location.includes('/pipelines')
               ? 'pipelines'
               : location.includes(`/w/${wid}/stats`)
                 ? 'stats'
@@ -448,18 +446,26 @@ export default function MainLayout() {
                   ? 'settings'
               : 'tables'
 
-  /** 数据表派生二级功能（数据分析 / 数据同步）的显示窗口：仅在数据表模块上下文
-   * （表列表、表级页、分析段、同步段、质量检查段）显示；切到文档 / 工作区设置一级模块时隐藏，
+  /** 数据表派生二级功能的显示窗口：仅在数据表模块上下文
+   * （表列表、表级页、分析段）显示；切到文档 / 工作区设置 / 统计一级模块时隐藏，
    * 避免与当前模块无关的入口干扰导航。工作区级质量检查页（/pipelines）属数据表域：
    * 落在该页时窗口保持开启（与数据分析行为一致），页签行不消失。 */
   const tablesDerivedActive =
-    activeWsTab === 'tables' || activeWsTab === 'analytics' || activeWsTab === 'datasource'
+    activeWsTab === 'tables' || activeWsTab === 'analytics'
     || activeWsTab === 'pipelines'
     || activeWsTab === 'change-requests' || activeWsTab === 'issues'
     || activeWsTab === 'table-graph'
 
+  /** 质量检查页签的可见窗口：数据表域 + 质量检查页，文档（胶囊页签已承载）/ 工作区设置（只留设置分项）/
+   * 统计（观测页，不混入数据治理入口）三个一级模块上下文一律不渲染。 */
+  const pipelinesTabVisible =
+    wsFeatures.quality
+    && !inDocumentsContext
+    && activeWsTab !== 'settings'
+    && activeWsTab !== 'stats'
+
   /** 当前所在的一级导航段 —— 切换工作区时保持（0081 C4）。
-   * 二级派生段（数据分析 / 数据同步 / 质量检查）属数据表域，折算为 `tables`；
+   * 二级派生段（数据分析 / 质量检查）属数据表域，折算为 `tables`；
    * 「工作区设置」恒显，保持不变。 */
   const currentNavSegment: WorkspaceNavSegment =
     activeWsTab === 'documents' ? 'documents'
@@ -534,19 +540,11 @@ export default function MainLayout() {
         </span>
       ),
     }] : []),
-    ...(wsFeatures.datasource && tablesDerivedActive ? [{
-      key: 'datasource',
-      label: (
-        <span>
-          <CloudDownloadOutlined /> 数据同步
-        </span>
-      ),
-    }] : []),
-    // 质量检查 / 修改申请 / 问题清单（2026-11-03 用户口径）：排在数据分析、数据同步之后。
-    // 质量检查在文档 / 工作区设置上下文不显示——文档区胶囊页签已有入口，
-    // 设置页只保留设置分项（2026-11-08 用户口径）；
+    // 质量检查 / 修改申请 / 问题清单（2026-11-03 用户口径）：排在数据分析之后。
+    // 质量检查在文档 / 工作区设置 / 统计上下文不显示——文档区胶囊页签已有入口，
+    // 设置页只保留设置分项（2026-11-08 用户口径），统计为观测页不混入数据治理入口（见 pipelinesTabVisible）；
     // 修改申请 / 问题清单参考文档模块上移到数据表一级模块层级，跨可读表聚合，表级子页只保留「数据表设置」。
-    ...(wsFeatures.quality && !inDocumentsContext && activeWsTab !== 'settings' ? [{
+    ...(pipelinesTabVisible ? [{
       key: 'pipelines',
       label: (
         <span>
@@ -666,12 +664,10 @@ export default function MainLayout() {
     const inTables = location.startsWith(`/w/${wid}/tables`)
     const inDocuments = location.startsWith(`/w/${wid}/documents`)
     const inAnalytics = location.startsWith(`/w/${wid}/analytics`)
-    const inDatasource = location.startsWith(`/w/${wid}/datasource`)
     if (
       (!feat.tables && inTables) ||
       (!feat.documents && inDocuments) ||
-      (!feat.analytics && inAnalytics) ||
-      (!feat.datasource && inDatasource)
+      (!feat.analytics && inAnalytics)
     ) {
       navigate(`/w/${wid}/${workspaceLandingSegment(currentWs.modules, landingOrder)}`, { replace: true })
     }
