@@ -123,7 +123,7 @@
 | [0247](0247-mark-highlight-syntax.md) | Markdown 高亮标记（`==高亮==`）三端一致 | Implemented | 0247-mark-highlight-syntax.md | frontend/src/components/Document/MarkdownPreview.tsx, frontend/src/components/Document/MarkdownLiveEditor.tsx |
 | [0249](0249-docx-pdf-preview-fidelity.md) | DOCX 原件预览保真度（本地报告级 PDF + 分层解析，零镜像增量） | Implemented | 0249-docx-preview-fidelity.md | src/cndb/plugins/documents/services/preview/office.py, src/cndb/plugins/documents/services/preview/pptx_pdf.py |
 | [0251](0251-bpmn-label-font-size.md) | 流程图（BPMN）标签字号可调（文档级 + 元素级，`cn:` 扩展属性承载） | Implemented | 0251-bpmn-label-font-size.md | frontend/src/pages/documents/bpmn/BpmnEditor.tsx, frontend/src/pages/documents/bpmn/BpmnViewer.tsx |
-| [0254](0254-slides-deck.md) | 演示文稿（Slides）体裁：结构化 deck + 前端唯一布局求解 + 受控 OOXML 出口 | Accepted | 0254-slides-document.md | src/cndb/plugins/documents/kinds.py, src/cndb/plugins/documents/models.py |
+| [0254](0254-slides-deck.md) | 演示文稿（Slides）体裁：结构化 deck + 前端唯一布局求解 + 受控 OOXML 出口 | Implemented | 0254-slides-document.md | src/cndb/plugins/documents/kinds.py, src/cndb/plugins/documents/models.py |
 | [0256](0256-mindmap-layouts.md) | 思维导图多类别渲染（结构类型 7 类 · 数据唯一画法可换 · 导出出图） | Implemented | 0256-mindmap-layouts.md | frontend/src/components/Document/mindmapTree.ts, frontend/src/components/Document/MindmapPanel.tsx |
 | [0258](0258-mindmap-themes.md) | 思维导图渲染样式（8 套主题 · 与结构类型正交 · 预览与导出同色板） | Implemented | 0258-mindmap-themes.md | frontend/src/components/Document/mindmapLayout.ts, frontend/src/components/Document/mindmapTree.ts |
 | [0259](0259-mindmap-line-shapes.md) | 思维导图连线线形（主题自带线形 · 渲染期重塑 · 布局零改动） | Accepted | 0259-mindmap-line-shapes.md | frontend/src/components/Document/mindmapTheme.ts, frontend/src/components/Document/mindmapLayout.ts |

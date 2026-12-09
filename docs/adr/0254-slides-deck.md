@@ -1,6 +1,6 @@
 # ADR 0254: 演示文稿（Slides）体裁：结构化 deck + 前端唯一布局求解 + 受控 OOXML 出口
 
-Status: Accepted（2026-12-11 人工评审通过：D1–D14 确认，H119–H122 已登记；按 P0 → P1 实施）
+Status: Implemented（2026-12-11 评审通过；P0 – P3 全部落地，2026-12-12 人工确认转 Implemented）
 Date: 2026-12-11
 Related: `src/cndb/plugins/documents/kinds.py`、`src/cndb/plugins/documents/models.py`、`src/cndb/plugins/documents/routers/documents.py`、`src/cndb/plugins/documents/services/scene_export.py`、`src/cndb/plugins/documents/services/content_builtins.py`、`src/cndb/plugins/documents/services/charts/raster.py`、`src/cndb/plugins/documents/services/export/pdf.py`、`frontend/src/pages/documents/Slideshow.tsx`、`frontend/src/pages/documents/docCreateTypes.ts`、`frontend/src/pages/documents/DocumentEditorPage.tsx`
 新增（本期拟创建）：`frontend/src/pages/documents/slides/deckSchema.ts`、`slides/blocks.ts`、`slides/slidesLayout.ts`、`slides/theme.ts`、`slides/SlideRenderer.tsx`、`slides/SlidesEditor.tsx`、`slides/builtins.ts`、`src/cndb/plugins/documents/services/slides/__init__.py`、`slides/validate.py`、`slides/snapshot.py`、`slides/pptx.py`、`slides/pdf.py`、`src/cndb/plugins/documents/services/slides_builtins.py`、`services/slides_export.py`、`tests/test_documents_slides_*.py`、`frontend/src/pages/documents/slides/*.test.ts(x)`
@@ -296,7 +296,7 @@ export interface SlideLayoutTree {
 
 ## 交接（会话结束更新）
 
-- 当前阶段：`Accepted`（2026-12-11 评审通过），**P0 – P3 全部落地**（待人工确认是否转 `Implemented`）。
+- 当前阶段：`Implemented`（P0 – P3 全部落地，2026-12-12 人工确认）。
 - 已完成：P3——Python 布局求解器（`spec_constants.py` 常量镜像 + `themes.py` 主题镜像 + `layout.py` 求解）、与 TS 版**同 golden fixtures 对拍容差 0**（8 个用例逐元素比对，主题表也钉住）、无头 PNG 出图（复用既有 `charts` 光栅通道，逐页 zip；图表冻结位图贴到框上）。P2 全部——自定义模板落表（`documents_slidestemplate` + 迁移 + CRUD + 备份往返，**只存 deck 正文**，主题/版式仍在 JSON 里）、结构化版本 diff（`deckDiff.ts` 页/块/元信息三层，按 id 配对，未命中不再按位置硬配）、权限矩阵（可见性 / 写门槛 / 导出 / 复制 / 移动 / 分享 / 备份往返 13 例）。P1 全部——`snapshot.py`（导出瞬间按导出者权限冻结 tableRef / chartRef，fail-closed + `X-Export-Degraded`；PPTX 用**原生表格**、PDF 画真网格、图表贴冻结位图）、6 套内置模板（代码常量 + 导入期自检 + 只读端点）、PNG 逐页导出（浏览器快照 → 服务端标准库 zip，零新依赖）、分享页只读渲染（独立 chunk，不拉编辑器）、新建弹窗模板预览与来源接入。P0 全部——体裁与 `kind_of()` 分支、`excluded_types()` 拆成 `excluded_from_links()` / `excluded_from_fts()`（4 处调用方按语义改完）、deck schema 双侧校验（禁项 / 上限 / 容错）、前端布局求解器（唯一几何来源）、`SlideRenderer` + `SlidesEditor`（编辑 / 放映 / 导出）、受控 OOXML emitter（PPTX 原生形状）、reportlab PDF、`slides` / `md` 降级出口、POST 携带 LayoutTree 的导出契约、新建入口与体裁分派、讲稿进全文检索、帮助文案与 e2e。
 - 下一步：无（四期落地）。若要继续提升，下一层是图片字节嵌入 PPTX / 表格样式主题化，属另一件事。
 - 已知坑（P2 新增）：① **覆盖恢复必须清 `SlidesTemplate`**——`clear_workspace_content` 漏了它会让「同名模板」在导入时撞唯一键（实测踩到，错误被吞成 imported=0）；② 新增备份键**不升版本号**（旧包缺键按空导入，新包对旧端是未知键忽略）；③ alembic revision id 必须查重（`e9f0a1b2c3d4` / `f7a8b9c0d1e2` 都已被占用）。原坑：① 导出端点里 `pdf` / `png` / `md` 与**文本导出 / 场景 / 流程图**同名，必须**先按体裁分派**再判格式，否则白板的 `png` 会被 slides 分支抢走（已实测踩到）；② OOXML 的 `p:grpSpPr` 里也有一个 `a:off`（恒 0,0），断言形状坐标时必须走 `p:sp/p:spPr/a:xfrm/a:off`；③ `p:nvSpPr` 必须闭合（漏了 `<p:nvPr/>` + `</p:nvSpPr>` 会让 slide XML 变异步格式错误）；④ PPTX 兼容性（PowerPoint 打开是否提示修复）自动测试覆盖不到，需人工验收；⑤ `parseDeck` 的空白 deck 要传文档标题，否则新建页显示「演示文稿」。
