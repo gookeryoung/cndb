@@ -50,8 +50,8 @@ describe('createLabelTextRenderer（D4：改同一份 style 对象）', () => {
     expect(defaultStyle.fontSize).toBe(16)
     renderer.setDocumentFontSize(20)
     expect(defaultStyle.fontSize).toBe(20)
-    // 外部标签沿用「比正文小 1」的引擎口径
-    expect(externalStyle.fontSize).toBe(19)
+    // 外部标签与正文同一个字号（ADR 0251 §7：其它标签也是 18）
+    expect(externalStyle.fontSize).toBe(20)
   })
 
   it('元素级覆盖只在 withElementFontSize 的同步窗口内生效（异常也不残留）', () => {

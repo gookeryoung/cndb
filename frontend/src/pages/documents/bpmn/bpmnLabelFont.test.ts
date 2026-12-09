@@ -221,11 +221,14 @@ describe('命令层 cn.setLabelFontSize（I2：撤销栈是唯一历史真相）
   function makeEngine(selected: LabelFontElement[] = []) {
     const handlers: Record<string, unknown> = {}
     const fired: string[] = []
+    const pushed: number[] = []
     const doc = definitions({ [CN_NS_ATTR]: CN_BPMN_NS, [DOCUMENT_FONT_ATTR]: '14' })
     const eventBus = { fire: (name: string) => fired.push(name) }
+    const textRenderer = { setDocumentFontSize: (size: number) => pushed.push(size) }
     const engine = {
       handlers,
       fired,
+      pushed,
       definitions: doc,
       get(name: string) {
         if (name === 'commandStack') {
@@ -237,8 +240,9 @@ describe('命令层 cn.setLabelFontSize（I2：撤销栈是唯一历史真相）
               const Handler = handlers[command] as new (
                 bus: unknown,
                 registry: unknown,
+                renderer: unknown,
               ) => { preExecute?: (c: unknown) => void; execute?: (c: unknown) => void }
-              const instance = new Handler(eventBus, { getAll: () => selected })
+              const instance = new Handler(eventBus, { getAll: () => selected }, textRenderer)
               instance.preExecute?.(context)
               instance.execute?.(context)
             },
@@ -246,6 +250,7 @@ describe('命令层 cn.setLabelFontSize（I2：撤销栈是唯一历史真相）
         }
         if (name === 'eventBus') return eventBus
         if (name === 'elementRegistry') return { getAll: () => selected }
+        if (name === 'textRenderer') return textRenderer
         return undefined
       },
       getDefinitions: () => doc,
@@ -261,12 +266,14 @@ describe('命令层 cn.setLabelFontSize（I2：撤销栈是唯一历史真相）
     expect(registerLabelFontCommand({ get: () => undefined } as never)).toBe(false)
   })
 
-  it('文档级命令写入并触发全部元素重渲染', () => {
+  it('文档级命令写入、刷新渲染器度量并触发全部元素重渲染', () => {
     const selected = [element(), element()]
     const engine = makeEngine(selected)
     registerLabelFontCommand(engine as never)
     expect(executeSetLabelFontSize(engine as never, { scope: 'document', size: 18 })).toBe(true)
     expect(engine.definitions.$attrs?.[DOCUMENT_FONT_ATTR]).toBe('18')
+    // 只写 $attrs 不同步 TextRenderer 的话，画布仍按旧字号渲染（e2e 回归点）
+    expect(engine.pushed).toEqual([18])
     expect(engine.fired.filter(name => name === 'element.changed')).toHaveLength(2)
   })
 
@@ -289,12 +296,18 @@ describe('命令层 cn.setLabelFontSize（I2：撤销栈是唯一历史真相）
     const Handler = engine.handlers[SET_LABEL_FONT_COMMAND] as new (
       bus: unknown,
       registry: unknown,
+      renderer: unknown,
     ) => {
       preExecute: (c: unknown) => void
       execute: (c: unknown) => void
       revert: (c: unknown) => void
     }
-    const handler = new Handler({ fire: () => {} }, { getAll: () => [target] })
+    const pushed: number[] = []
+    const handler = new Handler(
+      { fire: () => {} },
+      { getAll: () => [target] },
+      { setDocumentFontSize: (size: number) => pushed.push(size) },
+    )
 
     const docContext = {
       definitions: engine.definitions,
@@ -306,6 +319,8 @@ describe('命令层 cn.setLabelFontSize（I2：撤销栈是唯一历史真相）
     expect(engine.definitions.$attrs?.[DOCUMENT_FONT_ATTR]).toBe('20')
     handler.revert(docContext)
     expect(engine.definitions.$attrs?.[DOCUMENT_FONT_ATTR]).toBe('14')
+    // 撤销也要把度量还原，否则画布停在撤销前的字号
+    expect(pushed).toEqual([20, 14])
 
     const elContext = {
       definitions: engine.definitions,

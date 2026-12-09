@@ -174,9 +174,13 @@ export function readDocumentFontSizeFromEngine(engine: LabelFontEngine | null | 
  */
 export function applyDocumentFontSize(engine: LabelFontEngine | null | undefined): number {
   const size = readDocumentFontSizeFromEngine(engine)
-  const textRenderer = engine?.get('textRenderer') as FontAwareTextRenderer | undefined
-  textRenderer?.setDocumentFontSize?.(size)
+  pushDocumentFontSize(engine?.get('textRenderer') as FontAwareTextRenderer | undefined, size)
   return size
+}
+
+/** 把文档级字号推给渲染器（命令的 execute / revert 也走这里，保证撤销后度量同步） */
+function pushDocumentFontSize(textRenderer: FontAwareTextRenderer | undefined, size: number): void {
+  textRenderer?.setDocumentFontSize?.(size)
 }
 
 /** 让一组元素重新渲染（字号是渲染期输入，必须重跑 `drawShape` 才会重新测量换行） */
@@ -203,21 +207,33 @@ function targetElements(
 /**
  * 命令处理器：`cn.setLabelFontSize`（ADR 0251 D5）。
  *
- * `execute` / `revert` 只做「写属性 + 重渲染」；脏标记与撤销可用态由
+ * `execute` / `revert` 只做「写属性 + 推字号给渲染器 + 重渲染」；脏标记与撤销可用态由
  * `commandStack.changed` 驱动，宿主不另存状态。
+ *
+ * 文档级字号必须在这里推给渲染器：`refreshElements` 只会让引擎重跑 `drawShape`，
+ * 而标签字号来自 `TextRenderer` 持有的样式对象——只写 `$attrs` 不同步样式，
+ * 画布会继续按旧字号渲染（撤销 / 重做同样要同步，故不能只靠宿主的一次性推送）。
  */
 class SetLabelFontSizeHandler {
-  static $inject = ['eventBus', 'elementRegistry']
+  static $inject = ['eventBus', 'elementRegistry', 'textRenderer']
 
   private readonly _eventBus: { fire?: (name: string, event: unknown) => unknown }
   private readonly _registry: { getAll?: () => LabelFontElement[] }
+  private readonly _textRenderer: FontAwareTextRenderer | undefined
 
   constructor(
     eventBus: { fire?: (name: string, event: unknown) => unknown },
     elementRegistry: { getAll?: () => LabelFontElement[] },
+    textRenderer?: FontAwareTextRenderer,
   ) {
     this._eventBus = eventBus
     this._registry = elementRegistry
+    this._textRenderer = textRenderer
+  }
+
+  /** 文档级字号变化后把同一份度量对象刷新到新值（`revert` 也走这里） */
+  private syncDocumentFontSize(definitions: LabelFontDefinitions): void {
+    pushDocumentFontSize(this._textRenderer, readDocumentFontSize(definitions))
   }
 
   preExecute(context: SetLabelFontSizeContext): void {
@@ -228,15 +244,19 @@ class SetLabelFontSizeHandler {
   }
 
   execute(context: SetLabelFontSizeContext): void {
-    if (context.scope === 'document') setDocumentFontSize(context.definitions, context.size)
-    else for (const element of context.elements ?? []) setElementFontSize(element, context.size)
+    if (context.scope === 'document') {
+      setDocumentFontSize(context.definitions, context.size)
+      this.syncDocumentFontSize(context.definitions)
+    } else for (const element of context.elements ?? []) setElementFontSize(element, context.size)
     refreshElements(this._eventBus, targetElements(context, this._registry))
   }
 
   revert(context: SetLabelFontSizeContext): void {
     const previous = context.previous
-    if (context.scope === 'document') setDocumentFontSize(context.definitions, previous?.documentSize ?? null)
-    else for (const entry of previous?.elements ?? []) setElementFontSize(entry.element, entry.size)
+    if (context.scope === 'document') {
+      setDocumentFontSize(context.definitions, previous?.documentSize ?? null)
+      this.syncDocumentFontSize(context.definitions)
+    } else for (const entry of previous?.elements ?? []) setElementFontSize(entry.element, entry.size)
     refreshElements(this._eventBus, targetElements(context, this._registry))
   }
 }

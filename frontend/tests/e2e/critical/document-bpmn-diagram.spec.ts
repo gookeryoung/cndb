@@ -695,9 +695,14 @@ test("标签字号：文档级可调、元素级可覆盖、撤销可回退、�
 
   /** 读某个元素标签的字号（引擎写成呈现属性，导出同源） */
   const labelFontSize = async (elementId: string) => {
+    // 外部标签（开始 / 结束事件等）是独立元素，id 形如 `StartEvent_1_label`；
+    // 任务标签则内嵌在形状里。两种都要命中，否则断言会一直读不到节点。
     const node = page
       .getByTestId("bpmn-edit-canvas")
-      .locator(`[data-element-id="${elementId}"] text, [data-element-id="${elementId}"] tspan`)
+      .locator(
+        `[data-element-id="${elementId}"] text, [data-element-id="${elementId}"] tspan, ` +
+          `[data-element-id="${elementId}_label"] text, [data-element-id="${elementId}_label"] tspan`,
+      )
       .first();
     return node.evaluate(el => {
       const attr = el.getAttribute("font-size")
@@ -717,6 +722,9 @@ test("标签字号：文档级可调、元素级可覆盖、撤销可回退、�
 
   // ② 元素级：把「当前文档字号」应用到选中，只它变（ADR 0251 C10：不给逐元素 stepper）
   await page.getByTestId("bpmn-edit-canvas").locator('[data-element-id="Activity_1"]').first().click()
+  // 上一步的 Escape 已收起浮层；选中后重新打开才能读到 / 改到面板
+  await page.getByTestId("bpmn-edit-font-size").click()
+  await expect(docSize).toBeVisible({ timeout: 5_000 })
   await docSize.fill("22")
   await docSize.press("Enter")
   // 面板回显来自命令执行后的引擎读数（I1）：值没变说明命令没生效，先暴露出来
@@ -725,6 +733,7 @@ test("标签字号：文档级可调、元素级可覆盖、撤销可回退、�
   // 文档级再降回 18：选中元素因为已有元素级字号不受影响
   await docSize.fill("18")
   await docSize.press("Enter")
+  await expect(docSize).toHaveValue("18")
   await page.keyboard.press("Escape")
   await expect.poll(() => labelFontSize("Activity_1"), { timeout: 15_000 }).toBe(22)
   await expect.poll(() => labelFontSize("StartEvent_1"), { timeout: 15_000 }).toBe(18)

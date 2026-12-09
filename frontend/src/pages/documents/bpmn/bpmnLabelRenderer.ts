@@ -73,8 +73,9 @@ export function createLabelTextRenderer(
     documentFontSize = size
     // 改的是**同一份对象**：引擎 TextUtil 持引用，改值即影响后续 measureText / 换行
     defaultStyle.fontSize = size
-    // 外部标签（文本注释 / 连线标签）沿用引擎「比正文小 1」的口径
-    externalStyle.fontSize = Math.max(1, size - 1)
+    // 外部标签（事件 / 文本注释 / 连线标签）与正文同一个字号：
+    // 保留引擎的「小 1」会让同一份文档出现两种字号，e2e 验收口径是「其它标签 18」
+    externalStyle.fontSize = size
   }
 
   const withOverride = (options?: LabelTextOptions): LabelTextOptions | undefined => {
