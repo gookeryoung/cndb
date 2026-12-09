@@ -478,3 +478,74 @@ class TestNumberingTolerance:
 
         model = parse_docx(out.getvalue())
         assert any(isinstance(b, Paragraph) for b in model.blocks)
+
+
+class TestSectionGeometry:
+    """页面尺寸 / 四边页边距 / 页眉页脚（ADR 0249 P1：打印版式依赖这些值）."""
+
+    def _docx_with(self, **kwargs) -> bytes:
+        from docx import Document
+
+        document = Document()
+        document.add_paragraph("正文")
+        section = document.sections[0]
+        for key, value in kwargs.items():
+            setattr(section, key, value)
+        buffer = io.BytesIO()
+        document.save(buffer)
+        return buffer.getvalue()
+
+    def test_custom_page_size_and_margins(self) -> None:
+        from docx.shared import Pt
+
+        data = self._docx_with(top_margin=Pt(50), right_margin=Pt(40), bottom_margin=Pt(30), left_margin=Pt(20))
+        model = parse_docx(data)
+        assert model.page_margins[0] == pytest.approx(50, abs=0.5)
+        assert model.page_margins[1] == pytest.approx(40, abs=0.5)
+        assert model.page_margins[2] == pytest.approx(30, abs=0.5)
+        assert model.page_margins[3] == pytest.approx(20, abs=0.5)
+        assert model.page_size[0] > 0 and model.page_size[1] > 0
+
+    def test_header_and_footer_text_are_extracted(self) -> None:
+        from docx import Document
+
+        document = Document()
+        document.add_paragraph("正文")
+        section = document.sections[0]
+        section.header.paragraphs[0].text = "页眉文字"
+        section.footer.paragraphs[0].text = "页脚文字"
+        buffer = io.BytesIO()
+        document.save(buffer)
+
+        model = parse_docx(buffer.getvalue())
+        assert "页眉文字" in model.header
+        assert "页脚文字" in model.footer
+
+    def test_vertical_merge_marks_continuation(self) -> None:
+        from docx import Document
+
+        document = Document()
+        table = document.add_table(rows=2, cols=2)
+        table.cell(0, 0).text = "纵向合并"
+        table.cell(0, 0).merge(table.cell(1, 0))
+        table.cell(0, 1).text = "右上"
+        table.cell(1, 1).text = "右下"
+        buffer = io.BytesIO()
+        document.save(buffer)
+
+        parsed = next(b for b in parse_docx(buffer.getvalue()).blocks if isinstance(b, Table))
+        # 起始格声明 rowspan，续行格标记为 continuation（渲染端据此不重复输出内容）
+        first_cell = parsed.rows[0].cells[0]
+        assert first_cell.rowspan >= 2
+        assert any(cell.merged_continuation for row in parsed.rows for cell in row.cells)
+
+    def test_run_level_tab_and_explicit_page_break(self) -> None:
+        data = _inject(
+            lambda xml: xml.replace(
+                "<w:r><w:t>正文段落</w:t></w:r>",
+                '<w:r><w:t>前</w:t><w:tab/><w:t>后</w:t><w:br w:type="page"/><w:t>下一页</w:t></w:r>',
+            )
+        )
+        paragraph = next(b for b in parse_docx(data).blocks if isinstance(b, Paragraph))
+        assert "\t" in paragraph.text
+        assert any(run.page_break for run in paragraph.runs), "run 内显式分页符必须被记录"

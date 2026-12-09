@@ -13,6 +13,7 @@
 
 from __future__ import annotations
 
+import urllib.error
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -253,3 +254,113 @@ class TestPersistenceBoundaries:
         names = {c.name for c in WechatBinding.__table__.constraints if c.name}
         assert "uq_auth_wechat_binding_user" in names
         assert "uq_auth_wechat_binding_openid" in names
+
+
+class _FakeResponse:
+    """最小 `urlopen` 响应替身（只提供 read / context manager）."""
+
+    def __init__(self, payload: bytes) -> None:
+        self._payload = payload
+
+    def read(self) -> bytes:
+        return self._payload
+
+    def __enter__(self) -> _FakeResponse:
+        return self
+
+    def __exit__(self, *exc_info) -> None:
+        return None
+
+
+class TestExchangeCodeHttp:
+    """换码链路的 HTTP 分支（C3 / D7）：不改外网，全部替身 ``urlopen``.
+
+    安全口径：微信原始 ``errcode`` / ``errmsg`` **不得**透给前端，也不得写进日志
+    （可能含 openid）；失败一律收敛成固定文案 + 400/502。
+    """
+
+    def _patch(self, monkeypatch: pytest.MonkeyPatch, *payloads) -> None:
+        queue = list(payloads)
+
+        def fake_urlopen(url, timeout=None):
+            item = queue.pop(0)
+            if isinstance(item, Exception):
+                raise item
+            return _FakeResponse(item)
+
+        monkeypatch.setattr(wechat.urllib.request, "urlopen", fake_urlopen)
+
+    def test_success_returns_profile_from_userinfo(self, configured, monkeypatch) -> None:
+        self._patch(
+            monkeypatch,
+            b'{"openid":"oid-1","access_token":"at-1","unionid":"u-token"}',
+            '{"nickname":"小明","headimgurl":"https://x/y.png","unionid":"u-profile"}'.encode(),
+        )
+        profile = wechat.exchange_code("code-1")
+        assert profile.openid == "oid-1"
+        assert profile.nickname == "小明"
+        assert profile.avatar_url == "https://x/y.png"
+        assert profile.unionid == "u-profile", "资料里的 unionid 优先于 token 里的"
+
+    def test_without_access_token_skips_userinfo(self, configured, monkeypatch) -> None:
+        self._patch(monkeypatch, b'{"openid":"oid-2","unionid":"u-token"}')
+        profile = wechat.exchange_code("code-2")
+        assert profile.openid == "oid-2"
+        assert profile.nickname is None
+        assert profile.unionid == "u-token"
+
+    def test_userinfo_failure_does_not_block_login(self, configured, monkeypatch) -> None:
+        # 资料接口挂掉只丢昵称 / 头像，登录必须继续（D7）
+        self._patch(
+            monkeypatch,
+            b'{"openid":"oid-3","access_token":"at-3"}',
+            urllib.error.URLError("boom"),
+        )
+        profile = wechat.exchange_code("code-3")
+        assert profile.openid == "oid-3"
+        assert profile.nickname is None
+
+    def test_userinfo_errcode_is_ignored(self, configured, monkeypatch) -> None:
+        self._patch(
+            monkeypatch,
+            b'{"openid":"oid-4","access_token":"at-4"}',
+            b'{"errcode":40001,"errmsg":"invalid token"}',
+        )
+        profile = wechat.exchange_code("code-4")
+        assert profile.openid == "oid-4"
+        assert profile.nickname is None
+
+    @pytest.mark.parametrize(
+        ("payload", "expected_status"),
+        [
+            (b'{"errcode":40029,"errmsg":"invalid code"}', 400),
+            (b'{"openid":""}', 400),
+            (b"not-json", 502),
+            (b"[1,2,3]", 502),
+        ],
+    )
+    def test_failures_map_to_fixed_messages(
+        self, configured, monkeypatch, payload: bytes, expected_status: int
+    ) -> None:
+        self._patch(monkeypatch, payload)
+        with pytest.raises(wechat.WechatError) as exc:
+            wechat.exchange_code("bad-code")
+        assert exc.value.status_code == expected_status
+        # 前端只看到收敛后的文案，不含微信原始 errcode / errmsg
+        assert "40029" not in str(exc.value)
+        assert "invalid code" not in str(exc.value)
+
+    def test_network_error_maps_to_502(self, configured, monkeypatch) -> None:
+        self._patch(monkeypatch, urllib.error.URLError("dns"))
+        with pytest.raises(wechat.WechatError) as exc:
+            wechat.exchange_code("code-x")
+        assert exc.value.status_code == 502
+
+    def test_empty_code_is_rejected_before_any_http(self, configured, monkeypatch) -> None:
+        def explode(url, timeout=None):
+            raise AssertionError("空 code 不得发起请求")
+
+        monkeypatch.setattr(wechat.urllib.request, "urlopen", explode)
+        with pytest.raises(wechat.WechatError) as exc:
+            wechat.exchange_code("")
+        assert exc.value.status_code == 400
