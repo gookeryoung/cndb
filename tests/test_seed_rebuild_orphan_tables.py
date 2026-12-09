@@ -1,7 +1,7 @@
 """seed 重建库对残留表/悬空外键的健壮性回归测试.
 
 背景（线上 bug）：seed 的 drop_all 只删 ORM metadata 内的表，历史遗留表
-（迁移建的 wechat_accounts、旧版本残留表、动态物理表 table_*/link_*）
+（迁移建过但模型已下线的表、旧版本残留表、动态物理表 table_*/link_*）
 不在 metadata 内而残留；在 PRAGMA foreign_keys=ON 下 DROP TABLE 触发
 隐式 DELETE，级联到带"指向已删表外键"的残留表时 SQLite 报
 "no such table: main.tables_datatable"（DROP TABLE accounts_user 时炸）。
@@ -28,7 +28,7 @@ def legacy_db_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     库状态（复刻线上触发条件）：
     - 标准 metadata 表 + 业务数据行（users / workspace / table 有数据，
       使 DROP TABLE accounts_user 的隐式 DELETE 触发外键级联代码）
-    - wechat_accounts 孤儿表：迁移 c7e8f9a0b1c2 建过、模型已下线，
+    - legacy_accounts 孤儿表：迁移建过但模型已下线，
       带 FK → accounts_user ON DELETE CASCADE 且有行
     - legacy_share 残留表：旧版本遗留，同时带
       FK → accounts_user（CASCADE，有行引用）与 FK → tables_datatable，
@@ -65,15 +65,15 @@ def legacy_db_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         session.add(tbl)
         session.commit()
 
-    # 孤儿表 wechat_accounts（迁移建过、模型已删除）
+    # 孤儿表 legacy_accounts（迁移建过、模型已删除）
     with engine.begin() as conn:
         conn.execute(
             text(
-                "CREATE TABLE wechat_accounts (id INTEGER PRIMARY KEY, openid TEXT NOT NULL, "
+                "CREATE TABLE legacy_accounts (id INTEGER PRIMARY KEY, openid TEXT NOT NULL, "
                 "user_id INTEGER NOT NULL REFERENCES accounts_user(id) ON DELETE CASCADE)"
             )
         )
-        conn.execute(text("INSERT INTO wechat_accounts VALUES (1, 'openid-x', 1)"))
+        conn.execute(text("INSERT INTO legacy_accounts VALUES (1, 'openid-x', 1)"))
 
     # 旧版本残留表：同时引用 accounts_user（CASCADE）与 tables_datatable
     with engine.begin() as conn:
@@ -118,7 +118,7 @@ class TestSeedRebuildOrphanTables:
     """seed 重建库必须扛住残留表与悬空外键，并顺带清理它们."""
 
     def test_seed_survives_and_cleans_orphan_fk_tables(self, legacy_db_env: Path):
-        """带 wechat_accounts/legacy_share 残留表的库上跑 seed：不炸、残留表被清、演示数据就绪."""
+        """带 legacy_accounts/legacy_share 残留表的库上跑 seed：不炸、残留表被清、演示数据就绪."""
         from cndb.cli.seed import seed
 
         # 修复前：drop_all 在 DROP TABLE accounts_user 处抛
@@ -128,14 +128,14 @@ class TestSeedRebuildOrphanTables:
 
         tables = _table_names(legacy_db_env)
         # 残留表已被清理（seed 语义是清空重建演示库）
-        assert "wechat_accounts" not in tables
+        assert "legacy_accounts" not in tables
         assert "legacy_share" not in tables
         # 标准表重建
         assert "accounts_user" in tables
         assert "tables_datatable" in tables
-        # ADR 0216：微信绑定 / state 是**现行**模型表，必须随 seed 重建（旧 wechat_accounts 才是残留）
-        assert "auth_wechat_binding" in tables
-        assert "auth_wechat_state" in tables
+        # ADR 0262 删表后两条第三方登录表不再是模型表，seed 重建后不应存在
+        assert "auth_wechat_binding" not in tables
+        assert "auth_wechat_state" not in tables
         assert "alembic_version" in tables
 
         con = sqlite3.connect(legacy_db_env)

@@ -58,6 +58,9 @@ _DROPPED_TABLES = {
     # ADR 0261：LLM / AI 能力移除，两张个人表由 drop 迁移删除
     "llm_run",
     "llm_user_config",
+    # ADR 0262：微信登录取消，绑定 / state 两张表由 drop 迁移删除
+    "auth_wechat_binding",
+    "auth_wechat_state",
 }
 pytestmark = pytest.mark.skipif(not _ARCHIVES, reason="examples/backups 下无历史备份归档")
 

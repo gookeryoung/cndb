@@ -26,7 +26,7 @@
 | # | 需求句（原文片段） | 可实施约束 | 涉及模块 | 验收方式 |
 |---|---|---|---|---|
 | C1 | 「多 worker」实测 5.4x | 允许 `CNDB_WORKERS > 1` 作为**受支持**形态（当前是「显式授权后带病运行」的告警态） | `core/runtime_mode.py`、`cli/main.py` | `/api/health/ready` 的 `singleton_state` 变为 `ok` 而非 `forced` |
-| C2 | 安全机制不得退化 | **限流必须跨进程共享**：`ratelimit` 的滑窗计数不得每 worker 各一份（否则实际阈值 × N，防爆破失效） | `core/ratelimit.py`、`plugins/accounts/routers/auth.py`、`wechat.py` | 单测：两个 limiter 实例（模拟两 worker）共享计数，超限必拒 |
+| C2 | 安全机制不得退化 | **限流必须跨进程共享**：`ratelimit` 的滑窗计数不得每 worker 各一份（否则实际阈值 × N，防爆破失效） | `core/ratelimit.py`、`plugins/accounts/routers/auth.py` | 单测：两个 limiter 实例（模拟两 worker）共享计数，超限必拒 |
 | C3 | 幂等性不得退化 | **同表导入写闸必须跨进程互斥**：`table_write_gate` 不得每 worker 各一把锁（否则同表并发导入不再互斥） | `plugins/tables/services/importing/import_tasks.py` | 单测：两个「进程」抢同一表锁，第二个必被拒 |
 | C4 | 后台线程不得重复 | 三个定时 refresher（`storage_refresher` / `fts_refresher` / `help_figure_refresher`）与 `background_threads` 须**跨进程去重**或明确「只由主 worker 执行」 | `core/storage_refresh.py`、`core/fts_refresh.py`、`plugins/help/services/figures/store.py`、`core/task_runner.py` | 单测：多实例启动后同一轮刷新只执行一次 |
 | C5 | 可观测性不得失真 | `slow_query_registry` 与缓存**允许**每 worker 一份（只影响观测精度与命中率，不影响正确性），但必须在 `/api/health/ready` 与启动日志里**如实标注** | `core/slow_query.py`、`core/cache.py` | 文档 + 端点字段一致性 |
@@ -40,7 +40,7 @@
 |---|---|---|---|---|
 | 1 | `LoginRateLimiter` 用进程内 `TTLCache[str, deque[float]]` | `core/ratelimit.py:33` | 每 worker 独立计数 → 实际阈值 × N | 🔴 高 |
 | 2 | `_login_limiter` 模块级单例 | `plugins/accounts/routers/auth.py:54` | 同上 | 🔴 高 |
-| 3 | `_exchange_limiter` 模块级单例（微信） | `plugins/accounts/routers/wechat.py:47` | 同上 | 🔴 高 |
+| 3 | `_exchange_limiter` 模块级单例（微信；已随 ADR 0262 随端点一并删除） | ~~`plugins/accounts/routers/wechat.py:47`~~ | 同上 | 🔴 高 |
 | 4 | `_write_guard_lock = threading.Lock()` + `_write_guard_owner: dict` | `importing/import_tasks.py:85-86` | 跨进程失效 → 同表并发导入 | 🔴 高 |
 | 5 | `_exclusive_table_write` 两处调用均已有 `db_session` 在手 | `import_tasks.py:392,422` | 改成 DB 级互斥**无阻碍** | — |
 | 6 | `login` 端点已有 `db: Session = Depends(get_db)` | `routers/auth.py:207` | 改成 DB 计数**无阻碍** | — |

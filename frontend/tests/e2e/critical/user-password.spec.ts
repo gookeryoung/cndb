@@ -100,13 +100,10 @@ test.describe("密码管理", () => {
     });
 });
 
-// ── ADR 0216：微信登录 / 绑定的入口可见性（真实扫码需要微信开放平台，e2e 只验降级与入口）──
+// ── ADR 0262：微信登录取消后的入口回归（登录页无扫码入口、设置无「账号安全」页签）──
 
-test("未配置微信时登录页不出现扫码入口，设置页「账号安全」给出未启用说明", async ({ browser }) => {
-    // 默认 e2e 环境不配置 WECHAT_*：功能整体关闭（C7）
-    // 本文件其它用例都带配置好的 storageState（已登录），登录页需要独立的未登录上下文
-    // 显式传 baseURL 与空 storageState：newContext 不继承 config 的 baseURL，
-    // 且必须真的无登录态（不能靠清 localStorage 模拟）
+test("登录页无扫码入口，设置页没有「账号安全」页签（改密仍在用户资料内）", async ({ browser }) => {
+    // 登录页需要独立的未登录上下文：显式传 baseURL 与空 storageState
     const anon = await browser.newContext({
         baseURL: test.info().project.use.baseURL,
         storageState: { cookies: [], origins: [] },
@@ -114,23 +111,18 @@ test("未配置微信时登录页不出现扫码入口，设置页「账号安�
     const anonPage = await anon.newPage();
     await anonPage.goto("/login");
     await expect(anonPage.getByPlaceholder("用户名或邮箱")).toBeVisible({ timeout: 30_000 });
-    // 模式探测落地后仍不应出现按钮（未配置 = 整块不渲染）
-    await anonPage.waitForTimeout(1_000);
     await expect(anonPage.getByTestId("wechat-login-btn")).toHaveCount(0);
     await anon.close();
 
-    // 已登录用户：设置页「账号安全」显示未启用说明与运维提示，且没有绑定按钮
+    // 已登录用户：设置页只剩「用户资料」（内含改密），没有独立的「账号安全」页签
     const admin = await sessionAs(browser, "admin", "admin1234");
     await admin.page.goto("/home");
     await admin.page.getByTestId("user-menu-trigger").click();
     await admin.page.getByRole("menuitem", { name: /个人设置/ }).click();
-    // SettingsModal 是懒加载 chunk：必须先等弹窗挂载，再点 tab。
-    // 直接点 tab 会在机器慢时打在还不存在的元素上（2026-12-06 CI shard 3 实测 flaky）。
     await expect(admin.page.getByRole("dialog")).toBeVisible({ timeout: 20_000 });
-    const securityTab = admin.page.getByRole("tab", { name: /账号安全/ });
-    await expect(securityTab).toBeVisible({ timeout: 20_000 });
-    await securityTab.click();
-    await expect(admin.page.getByTestId("wechat-disabled")).toBeVisible({ timeout: 20_000 });
-    await expect(admin.page.getByTestId("wechat-bind")).toHaveCount(0);
+    await expect(admin.page.getByRole("tab", { name: /账号安全/ })).toHaveCount(0);
+    await expect(admin.page.getByRole("tab", { name: /用户资料/ })).toBeVisible({ timeout: 20_000 });
+    // 改密表单仍可达（用户资料页签默认激活）
+    await expect(admin.page.getByTestId("password-fields")).toBeVisible({ timeout: 20_000 });
     await admin.close();
 });

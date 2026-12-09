@@ -5,7 +5,7 @@ import { useNavigate } from 'react-router-dom'
 import { Modal, Button, Radio, Typography, Tabs, Select, Switch, Form, Input, App } from 'antd'
 import {
   UserOutlined, BgColorsOutlined, TableOutlined, FileTextOutlined, CodeOutlined,
-  AppstoreOutlined, ArrowUpOutlined, ArrowDownOutlined, SafetyOutlined,
+  AppstoreOutlined, ArrowUpOutlined, ArrowDownOutlined,
 } from '@ant-design/icons'
 import { useTheme } from '@/theme/ThemeProvider'
 import {
@@ -23,7 +23,6 @@ import { useResponsive } from '@/hooks/useResponsive'
 // 编辑器字体只在设置面板 / 编辑器 chunk 中加载（大体积等宽字体不进首屏入口）
 import '@/theme/editorFontAssets'
 import type { Density, NewRowPosition } from '@/theme/tableSettings'
-import WechatPanel from './WechatPanel'
 import SectionHeader from './SectionHeader'
 import { WEIGHT } from '@/theme/tokens'
 import { useLandingOrder, useSetLandingOrder } from '@/hooks/useLandingOrder'
@@ -791,12 +790,6 @@ export default function SettingsModal({ open, onClose, initialTab }: Props) {
             key: 'profile',
             label: <span><UserOutlined aria-hidden />用户资料</span>,
             children: <ProfilePanel onClose={onClose} />,
-          },
-          // 账号安全（ADR 0216）：微信绑定 / 解绑；紧跟「用户资料」，属同一类「我的身份」
-          {
-            key: 'security',
-            label: <span><SafetyOutlined aria-hidden />账号安全</span>,
-            children: <WechatPanel />,
           },
           { key: 'theme', label: <span><BgColorsOutlined aria-hidden />主题</span>, children: <ThemePanel /> },
           // 默认页排在「主题」之后：同属「我的视图习惯」，与配色 / 字体相邻（需求 0161）

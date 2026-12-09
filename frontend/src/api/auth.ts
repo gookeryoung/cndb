@@ -11,7 +11,6 @@ import type {
     BatchUserActionRequest, BatchUserActionResponse,
     UserAuditLogPage, UserAuditLogQuery,
     UserImportResponse,
-    WechatAuthorizeUrl, WechatBinding, WechatMode,
 } from './types'
 
 export const authApi = {
@@ -45,28 +44,6 @@ export const authApi = {
     /** 管理员创建用户（需超级管理员 token） */
     adminRegister: (data: AdminRegisterRequest) =>
         api.post<UserResponse>('/v1/accounts/auth/admin-register', data).then(r => r.data),
-    // ── 微信登录 / 绑定（ADR 0216）─────────────────────────────
-    /** 功能探测：未配置时前端整块不渲染微信入口 */
-    wechatMode: () =>
-        api.get<WechatMode>('/v1/accounts/auth/wechat/mode').then(r => r.data),
-    /** 登录用途授权 URL（未登录也可取） */
-    wechatAuthorizeUrl: () =>
-        api.get<WechatAuthorizeUrl>('/v1/accounts/auth/wechat/authorize-url').then(r => r.data),
-    /** 绑定用途授权 URL（需登录态；state 绑定当前用户） */
-    wechatBindAuthorizeUrl: () =>
-        api.post<WechatAuthorizeUrl>('/v1/accounts/auth/wechat/bind/authorize-url').then(r => r.data),
-    /** 登录回调：前端回调页用 code/state 换取令牌（ADR 0216 / 需求 0217 C1） */
-    wechatCallback: (code: string, state: string) =>
-        api.get<TokenResponse>('/v1/accounts/auth/wechat/callback', { params: { code, state } }).then(r => r.data),
-    /** 绑定回调：同整页回跳，axios 拦截器自动带 Bearer（需求 0217 C3） */
-    wechatBindCallback: (code: string, state: string) =>
-        api.get<WechatBinding>('/v1/accounts/auth/wechat/bind/callback', { params: { code, state } }).then(r => r.data),
-    /** 当前用户的绑定状态 */
-    wechatBinding: () =>
-        api.get<WechatBinding>('/v1/accounts/auth/wechat/binding').then(r => r.data),
-    /** 解绑（无可用密码时后端拒绝：last_credential） */
-    wechatUnbind: () =>
-        api.delete<WechatBinding>('/v1/accounts/auth/wechat/binding').then(r => r.data),
     // ── 用户管理（/v1/accounts/users/*，需超级管理员；日志查询审计管理员亦可） ──
     /** 用户分页列表（关键词/角色/状态筛选） */
     listUsers: (params: UserListQuery = {}) =>

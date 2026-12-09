@@ -2,7 +2,7 @@
 
 Status: Implemented
 Date: 2026-12-07
-Related: `src/cndb/core/runtime_mode.py`、`src/cndb/core/ratelimit.py`、`src/cndb/plugins/accounts/routers/auth.py`、`src/cndb/plugins/accounts/routers/wechat.py`、`src/cndb/plugins/tables/services/importing/import_tasks.py`、`src/cndb/core/storage_refresh.py`、`src/cndb/core/fts_refresh.py`、`src/cndb/plugins/help/services/figures/store.py`、`src/cndb/core/task_runner.py`
+Related: `src/cndb/core/runtime_mode.py`、`src/cndb/core/ratelimit.py`、`src/cndb/plugins/accounts/routers/auth.py`、`src/cndb/plugins/tables/services/importing/import_tasks.py`、`src/cndb/core/storage_refresh.py`、`src/cndb/core/fts_refresh.py`、`src/cndb/plugins/help/services/figures/store.py`、`src/cndb/core/task_runner.py`
 需求卡片: `docs/requirements/0227-multi-worker.md`（需求原文与约束编号的唯一副本）
 
 ## 口径（需求 → 设计落点）
@@ -26,7 +26,7 @@ Related: `src/cndb/core/runtime_mode.py`、`src/cndb/core/ratelimit.py`、`src/c
 |---|---|---|---|---|
 | 1 | `LoginRateLimiter._hits: TTLCache[str, deque[float]]` | `core/ratelimit.py:33` | 每 worker 独立计数 → **实际阈值 × N** | 🔴 |
 | 2 | `_login_limiter` 模块级单例 | `routers/auth.py:54` | 同上 | 🔴 |
-| 3 | `_exchange_limiter` 模块级单例 | `routers/wechat.py:47` | 同上 | 🔴 |
+| 3 | `_exchange_limiter` 模块级单例（已随 ADR 0262 随端点一并删除） | ~~`routers/wechat.py:47`~~ | 同上 | 🔴 |
 | 4 | `_write_guard_lock` + `_write_guard_owner` | `importing/import_tasks.py:85-86` | 跨进程失效 → 同表并发导入 | 🔴 |
 | 5 | 三处 refresher 为模块级定时线程 | `core/storage_refresh.py`、`core/fts_refresh.py`、`plugins/help/services/figures/store.py` | N 份重复统计/重建 | 🟠 |
 | 6 | `slow_query_registry` 进程内 | `core/slow_query.py` | 管理台只看部分 | 🟡 |
@@ -98,7 +98,7 @@ COMMIT
 **已实测**：4 进程各试 50 次、`limit=30` → 实际通过**恰好 30**，跨进程精确。
 单次开销 **2.61 ms**（登录路径 bcrypt 约 170 ms 的 1.5%，可忽略）。
 
-**约束**：只能在「本来就要查库的端点」调用（登录 / 微信换码），**不得放进全局中间件**
+**约束**：只能在「本来就要查库的端点」调用（登录），**不得放进全局中间件**
 （每请求 +2.6 ms 会让读吞吐从 ~358/s 掉到 ~280/s）。
 
 保留内存实现作为**降级路径**：SQLite 不可用（只读文件系统等）时回落到 `TTLCache`，

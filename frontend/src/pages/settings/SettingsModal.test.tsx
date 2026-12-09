@@ -62,13 +62,13 @@ describe('SettingsModal 个人设置', () => {
     useTableSettingsStore.setState({ ...rest, ...DEFAULT_TABLE_SETTINGS })
   })
 
-  it('渲染八个 Tab 与全部主题卡片（10 张），主题页含配色与字体、编辑器独立成页', () => {
+  it('渲染六个 Tab 与全部主题卡片（10 张），主题页含配色与字体、编辑器独立成页', () => {
     renderProviders(<SettingsModal open onClose={() => { }} />)
 
-    // 页签顺序：修改密码并入用户资料；「账号安全」（微信绑定，ADR 0216）紧跟资料；
+    // 页签顺序：修改密码并入用户资料（无独立「账号安全」页签，ADR 0262）；
     // 「默认页」紧跟「主题」（需求 0161）
     expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual([
-      '用户资料', '账号安全', '主题', '默认页', '表格', '文档', '编辑器',
+      '用户资料', '主题', '默认页', '表格', '文档', '编辑器',
     ])
     // GitHub 风格布局：桌面端左侧竖向列表 + 右侧内容区（独立滚动由样式承担）
     const tabs = document.querySelector('.settings-modal-tabs')

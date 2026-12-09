@@ -40,7 +40,7 @@ def _drop_all_tables_sqlite(engine: Any) -> None:
     """SQLite 全量清库：按 sqlite_master 逐表 DROP，含 ORM metadata 外的残留表.
 
     背景（线上 bug）：Base.metadata.drop_all 只删 ORM 注册表，历史遗留表
-    （迁移建过、模型已下线的 wechat_accounts，旧版本残留表）不在 metadata 内
+    （迁移建过、模型已下线的表，旧版本残留表）不在 metadata 内
     而存活。在全局 PRAGMA foreign_keys=ON 下，DROP TABLE 会先对被删表做隐式
     DELETE，级联传播到带"指向已删表外键"的残留表时，SQLite 解析悬空外键报
     "no such table: main.xxx"（如 DROP TABLE accounts_user 时炸）。

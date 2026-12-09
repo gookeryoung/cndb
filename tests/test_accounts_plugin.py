@@ -334,3 +334,53 @@ class TestAdminRegister:
             headers={"Authorization": f"Bearer {token}"},
         )
         assert r.status_code == 403
+
+
+class TestWechatLoginRemoved:
+    """ADR 0262：微信登录 / 绑定取消后，全部端点不存在，密码通道不受影响."""
+
+    @pytest.mark.parametrize(
+        "method,path",
+        [
+            ("get", "/api/v1/accounts/auth/wechat/mode"),
+            ("get", "/api/v1/accounts/auth/wechat/authorize-url"),
+            ("get", "/api/v1/accounts/auth/wechat/callback"),
+            ("post", "/api/v1/accounts/auth/wechat/bind/authorize-url"),
+            ("get", "/api/v1/accounts/auth/wechat/bind/callback"),
+            ("get", "/api/v1/accounts/auth/wechat/binding"),
+            ("delete", "/api/v1/accounts/auth/wechat/binding"),
+        ],
+    )
+    def test_wechat_endpoints_gone(self, client, method, path):
+        r = getattr(client, method)(path)
+        assert r.status_code == 404
+
+    def test_change_password_still_works(self, client):
+        """改密不再写 password_set：令牌代次 +1、旧刷新令牌全部失效."""
+        client.post(
+            "/api/v1/accounts/auth/register",
+            json={"username": "pw_user", "password": "pw1234"},
+        )
+        login = client.post(
+            "/api/v1/accounts/auth/login",
+            json={"login": "pw_user", "password": "pw1234"},
+        ).json()
+        headers = {"Authorization": f"Bearer {login['access_token']}"}
+
+        r = client.post(
+            "/api/v1/accounts/auth/password",
+            json={"current_password": "pw1234", "new_password": "pw5678"},
+            headers=headers,
+        )
+        assert r.status_code == 200, r.text
+        assert r.json()["revoked_sessions"] >= 1
+        # 旧 access token 因令牌代次失效
+        assert client.get("/api/v1/accounts/auth/me", headers=headers).status_code == 401
+        # 新密码可登录
+        assert (
+            client.post(
+                "/api/v1/accounts/auth/login",
+                json={"login": "pw_user", "password": "pw5678"},
+            ).status_code
+            == 200
+        )

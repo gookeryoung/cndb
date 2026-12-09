@@ -185,35 +185,6 @@ vim .env   # 改 CNDB_IMAGE 和 CORS_ORIGINS
 > pydantic-settings 对复杂类型环境变量按 JSON 解析，写成逗号分隔字符串会
 > 抛 `SettingsError` 让容器启动即崩。
 
-### 微信扫码登录（可选，ADR 0216）
-
-需要**微信开放平台「网站应用」**（不是公众号 / 小程序）：在开放平台创建网站应用并通过审核，
-拿到 `AppID` / `AppSecret`，把授权回调域登记为你的域名，然后在 `.env` 里填：
-
-```bash
-WECHAT_APP_ID=wx...
-WECHAT_APP_SECRET=...
-# 必须指向前端回调页，且与开放平台后台登记的回调地址**完全一致**（含协议与路径），否则换码 401。
-# ⚠️ 不要填后端 /api/.../callback：整页跳回只会显示 JSON，令牌不会落地（需求 0217 C1）。
-WECHAT_REDIRECT_URI=https://cndb.example.com/wechat/callback
-# 未绑定的微信是否允许自动建号；默认 false（只允许「先密码登录 → 设置里绑定」）
-WECHAT_AUTO_REGISTER=false
-```
-
-回调链路（需求 0217）：微信扫码后整页跳回 `/wechat/callback?code=...&state=...`，
-前端页据此调后端回调端点：登录场景落地令牌并跳首页；绑定场景由 axios 自动带 `Bearer`
-通过 header 校验，成功后回到首页并打开「个人设置 → 账号安全」。场景标记走 `sessionStorage`，
-关闭标签页即失效。`docker-compose.prod.yml` 已透传全部 `WECHAT_*`，填完 `.env` 后
-`docker compose up -d` 重建容器即可生效。
-
-口径（ADR 0216）：
-
-- 三项任一留空 = 功能整体关闭：`/auth/wechat/*` 返回 501，登录页与设置页**不渲染**任何微信入口；
-- 默认**不自动建号**：未绑定的微信扫码会得到 409 与「请先密码登录后在设置里绑定」的引导；
-- 已有账号在「个人设置 → 账号安全」里绑定 / 解绑；**解绑要求账号有可用密码**（微信自动建号的账号需先设密码）；
-- 微信扫码登录签发的令牌与密码登录完全同一套（刷新轮换 / 改密全下线均生效）；
-- 单机模式（`CNDB_LOCAL_MODE=1`）下微信登录一律 403。
-
 >
 > 改镜像地址时注意：服务器 `.env` 的 `CNDB_IMAGE` 必须与流水线拼出的地址一致，
 > 不一致会导致部署时拉不到镜像。仓库名改动需同步 3 处：`deploy/.env.prod.example`、
@@ -375,7 +346,6 @@ docker run --rm --network cndb_default \
 
 > 早期做法是把应用端口发布到 `0.0.0.0`、再从容器经 `172.18.0.1`（docker 网桥网关）回连宿主。
 > 那样端口一直挂在公网上（靠防火墙兜底），且网段一变就断。现已统一改为「只绑回环 + 容器名回源」。
-
 
 > **`CNDB_SERVER_NAME` 该填什么**：`ssl.conf` 的 `80` 跳转块里也写了 `server_name <域名>`，
 > 而 `templates/default.conf.template` 的 `80` server 用的是 `CNDB_SERVER_NAME`。

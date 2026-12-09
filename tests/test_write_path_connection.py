@@ -107,7 +107,6 @@ def env(tmp_path, monkeypatch: pytest.MonkeyPatch):
         is_superuser=True,
         role="admin",
         token_version=0,
-        password_set=True,
     )
     db.add(user)
     db.commit()
