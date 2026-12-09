@@ -289,8 +289,6 @@ class PreviewResponse(BaseModel):
     rows: list[dict[str, Any]] = Field(default_factory=list)
     failures: list[dict[str, Any]] = Field(default_factory=list)
     normalize_failures: list[dict[str, Any]] = Field(default_factory=list)
-    # 预览时自动识别的幂等键（ADR 0019）；空列表表示未识别出唯一键
-    suggested_match_keys: list[str] = Field(default_factory=list)
 
 
 __all__ = [

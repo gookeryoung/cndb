@@ -245,7 +245,7 @@ def _run_group(
     result = _GroupResult()
     for plan in group:
         limiter.wait()
-        # ADR 0020：plan 级抓取器优先（LLM 请求走平台客户端）；显式注入的 fetch 最高优先
+        # plan 级抓取器优先；显式注入的 fetch 最高优先
         plan_fetcher: FetchFn = fetch or plan.fetcher or default_fetch
         try:
             rows = plan_fetcher(plan.config)

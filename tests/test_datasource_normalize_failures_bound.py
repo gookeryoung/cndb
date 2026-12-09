@@ -89,8 +89,6 @@ class TestFinalizeDetailUnchanged:
             "normalize_failures",
             "dropped_fields",
             "response_metadata",
-            "auto_fields",
-            "auto_match_keys",
         }
         assert len(run.detail["normalize_failures"]) == 100
         assert "归一失败 150 条" in caplog.text

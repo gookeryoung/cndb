@@ -248,14 +248,6 @@ class Settings(BaseSettings):
     FILTER_INDEX_MIN_ROWS: int = 5000
     FILTER_INDEX_LIMIT: int = 4
 
-    # ── 大模型能力平台（ADR 0020 P0）─────────────────────────
-    # 单用户每分钟调用上限（进程内滑窗；多副本部署时按副本独立限流）
-    LLM_CALLS_PER_MINUTE: int = 20
-    # SSRF 白名单：显式放行的主机名（内网 / 本机模型网关），默认空 = 严格拦截；
-    # 仅作用于大模型客户端，不影响数据源 / 导入的 SSRF 语义
-    LLM_PRIVATE_HOST_ALLOWLIST: list[str] = []
-    # llm_run 调用记录保留天数（`cndb llm prune` 使用；本期不自动清理）
-    LLM_RUN_RETENTION_DAYS: int = 90
     # 行回收站保留天数（ADR 0139 C5）：到期行由 `cndb tables purge-trash` 物理清理；
     # 0 = 永不自动清理（保留期任务关闭），负值同 0
     TRASH_RETENTION_DAYS: int = 30

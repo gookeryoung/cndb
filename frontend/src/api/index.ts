@@ -85,16 +85,13 @@ export type {
   SyncFieldMapping,
   SyncJob,
   SyncJobPayload,
-  SyncLlmConfig,
   SyncPreviewResult,
-  SyncPromptConfig,
   SyncRequestSpec,
   SyncRun,
   SyncRunStatus,
   SyncScheduleConfig,
   SyncScheduleMode,
 } from './datasource'
-export { llmApi } from './llm'
 export { contentTemplateApi } from './contentTemplates'
 export type {
   BuiltinContentCategory,
@@ -132,17 +129,6 @@ export type {
   TemplateTable,
   TemplateTableStyle,
 } from './exportTemplates'
-export { useLlmConfigured } from './useLlmConfigured'
-export type {
-  LlmAction,
-  LlmConfig,
-  LlmConfigPayload,
-  LlmConnectionTestPayload,
-  LlmConnectionTestResult,
-  LlmRun,
-  LlmRunPage,
-  LlmRunQuery,
-} from './llm'
 export { governanceApi } from './governance'
 export type { DetectReport, MergeReport, CleanReport, GovernanceReport } from './governance'
 export { pipelinesApi } from './pipelines'

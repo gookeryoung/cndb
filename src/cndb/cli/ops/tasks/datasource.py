@@ -86,7 +86,6 @@ def repair_datasource_run(ctx: TaskContext) -> dict[str, Any]:
                     "total": preview.total,
                     "columns": preview.columns,
                     "failures": preview.failures,
-                    "suggested_match_keys": preview.suggested_match_keys,
                 }
             )
             continue

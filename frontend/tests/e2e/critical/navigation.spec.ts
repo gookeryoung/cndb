@@ -79,14 +79,14 @@ test.describe("MainLayout Header 导航按钮", () => {
       const left = document.querySelector(".cn-header-left")
       const right = document.querySelector(".cn-header-right")
       const search = right?.querySelector(".cn-header-search")
-      const llm = right?.querySelector('[data-testid="llm-settings-btn"]')
-      if (!left || !right || !search || !llm) return null
+      const help = right?.querySelector('[data-testid="help-btn"]')
+      if (!left || !right || !search || !help) return null
       const before = (a: Element, b: Element) =>
         (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
       return {
         leftBeforeRight: before(left, right),
         searchInRight: !left.querySelector(".cn-header-search"),
-        searchBeforeActions: before(search, llm),
+        searchBeforeActions: before(search, help),
       }
     })
     expect(order).toEqual({ leftBeforeRight: true, searchInRight: true, searchBeforeActions: true })

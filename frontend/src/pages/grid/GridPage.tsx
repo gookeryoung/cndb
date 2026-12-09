@@ -29,7 +29,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTable, useTableViews, useUpdateRowOptimistic, useDeleteRowsOptimistic } from '@/api/hooks'
 import { arrayMove } from '@dnd-kit/sortable'
 import type { DragEndEvent } from '@dnd-kit/core'
-import { tableApi, recordApi, viewApi, auditApi, isChangeRequestResponse, useLlmConfigured } from '@/api'
+import { tableApi, recordApi, viewApi, auditApi, isChangeRequestResponse } from '@/api'
 import type { ID, RowValues, Field, RowResponse, View, ViewCreate } from '@/api'
 import type { FilterRule, SortRule } from './view-config/ViewConfigDialog'
 import MoveTableForm from './layout/MoveTableForm'
@@ -69,8 +69,6 @@ import { useUnsavedGuard } from './useUnsavedGuard'
 // 走 lazy 后其代码移出 GridPage，仅在首次打开时下载独立 chunk。
 const ViewConfigDialog = lazy(() => import('./view-config/ViewConfigDialog'))
 const RowDetailDrawer = lazy(() => import('./layout/RowDetailDrawer'))
-// AI 字段填充抽屉：入口在列头，点击后才下载（不进 GridPage chunk，见 bundle-budget 注释）
-const AiFillFieldDrawer = lazy(() => import('./aiFillField/AiFillFieldDrawer'))
 // 非 grid 视图按 mode 懒加载：默认表格视图不下载看板/甘特/日历等代码
 const KanbanView = lazy(() => import('./views/KanbanView'))
 const GalleryView = lazy(() => import('./views/GalleryView'))
@@ -194,8 +192,6 @@ export default function GridPage() {
   const setMode = useGridViewStore(s => s.setMode)
   // 窄屏：网格需要横向滚动，固定首列（含选择列）才能在滚动中保持行标识
   const { isMobile } = useResponsive()
-  // 未配置大模型时不传回调：列头 AI 填充入口整体不渲染（需求 0069）
-  const llmConfigured = useLlmConfigured()
   const storeActiveViewId = useGridViewStore(s => s.activeViewId)
   const setActiveViewId = useGridViewStore(s => s.setActiveViewId)
   const storeViewFilters = useGridViewStore(s => s.viewFilters)
@@ -329,8 +325,6 @@ export default function GridPage() {
   /** 新建行 drawer 预填值（非 grid 视图下新增卡片时把分组字段预填好） */
   const [createInitialValues, setCreateInitialValues] = useState<RowValues | undefined>(undefined)
   const [fieldMgrOpen, setFieldMgrOpen] = useState(false)
-  /** 列头「AI 填充本列」当前目标字段（null = 抽屉关闭）；RowDetailDrawer 同款按需 lazy 挂载 */
-  const [aiFillField, setAiFillField] = useState<Field | null>(null)
   // 更新（导入）与导出是两个独立对话框：各自维护开关，互不共享 Tab 状态
   const [updateOpen, setUpdateOpen] = useState(false)
   const [exportOpen, setExportOpen] = useState(false)
@@ -1208,10 +1202,8 @@ export default function GridPage() {
       rowIndexBase: offset,
       rowIndexTotal: rowList.total ?? 0,
       newRowKey: NEW_ROW_KEY,
-      // 列头 AI 填充入口：只对当前可见字段（隐藏字段不参与 buildColumns）渲染
-      onAiFillField: llmConfigured ? setAiFillField : undefined,
     },
-  ), [table?.fields, wid, viewSortings, viewFilters, _onFilterApply, _onFilterReset, _onCellSave, inlineOps, columnWidths, fieldOrder, hiddenFieldIds, isMobile, offset, rowList.total, tid, llmConfigured])
+  ), [table?.fields, wid, viewSortings, viewFilters, _onFilterApply, _onFilterReset, _onCellSave, inlineOps, columnWidths, fieldOrder, hiddenFieldIds, isMobile, offset, rowList.total, tid])
 
   // 选中行聚合：过滤与计算收敛到同一个 useMemo。
   // 旧实现的 numericFields / selectedRows 每次渲染都是新数组，使本 memo 依赖恒变、缓存完全失效。
@@ -1551,20 +1543,6 @@ export default function GridPage() {
             setCreateInitialValues(undefined)
           }}
         />
-        </Suspense>
-      )}
-      {/* AI 字段填充：只生成建议；应用时逐行走既有更新接口（202 修改申请沿用既有提示） */}
-      {aiFillField && (
-        <Suspense fallback={<ModalFallback />}>
-          <AiFillFieldDrawer
-            open
-            wid={wid!}
-            tid={tid!}
-            field={aiFillField}
-            rows={(rowList.items || []).filter(r => !isPendingRowId(r.id))}
-            rowIndexBase={offset}
-            onClose={() => setAiFillField(null)}
-          />
         </Suspense>
       )}
       <Suspense fallback={<ModalFallback />}>

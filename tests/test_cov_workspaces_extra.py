@@ -91,7 +91,10 @@ class TestStorageHelpers:
         (root / "sub" / "g.txt").write_text("de", encoding="utf-8")
         target = tmp_path / "target.txt"
         target.write_text("zzzz", encoding="utf-8")
-        (root / "link.txt").symlink_to(target)
+        try:
+            (root / "link.txt").symlink_to(target)
+        except OSError:
+            pytest.skip("当前环境不允许创建符号链接")
 
         # 3 + 2 = 5：符号链接与目录条目本身不计入
         assert _dir_size(root) == 5

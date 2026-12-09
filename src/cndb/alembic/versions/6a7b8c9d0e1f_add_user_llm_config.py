@@ -1,4 +1,4 @@
-"""add_user_llm_config — 大模型连接改为个人配置（ADR 0019）.
+"""add_user_llm_config — 大模型连接改为个人配置.
 
 Revision ID: 6a7b8c9d0e1f
 Revises: 5e6f7a8b9c01

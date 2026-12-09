@@ -1,12 +1,10 @@
 /**
- * SettingsModal 组件测试 —— 个人设置（用户资料 + 主题/字体 + 表格 + 大模型）.
+ * SettingsModal 组件测试 —— 个人设置（用户资料 + 主题/字体 + 表格）.
  *
  * 覆盖：Tab 结构与 initialTab 定位 / 用户资料紧凑表单（用户名只读）保存 /
- * 大模型页签入口 / 主题卡片选择持久化 / 字体设置（字号/加粗）持久化 /
+ * 主题卡片选择持久化 / 字体设置（字号/加粗）持久化 /
  * 表格页签：显示模式（间距/每页）即时生效写 store /
  * 操作风格（新增行位置）写入 store / 恢复默认。
- *
- * 「大模型」页签的表单与接口细节见 `LlmConfigPanel.test.tsx`。
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -70,7 +68,7 @@ describe('SettingsModal 个人设置', () => {
     // 页签顺序：修改密码并入用户资料；「账号安全」（微信绑定，ADR 0216）紧跟资料；
     // 「默认页」紧跟「主题」（需求 0161）
     expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual([
-      '用户资料', '账号安全', '主题', '默认页', '表格', '文档', '编辑器', '大模型',
+      '用户资料', '账号安全', '主题', '默认页', '表格', '文档', '编辑器',
     ])
     // GitHub 风格布局：桌面端左侧竖向列表 + 右侧内容区（独立滚动由样式承担）
     const tabs = document.querySelector('.settings-modal-tabs')

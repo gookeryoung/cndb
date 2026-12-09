@@ -1,6 +1,6 @@
 """datasource 插件 ORM 模型：同步任务定义 + 运行记录 + 凭证会话.
 
-三张表（见 ADR 0006「数据模型」；个人大模型连接已迁到 llm 插件的 ``llm_user_config``，ADR 0020）：
+三张表（见 ADR 0006「数据模型」）：
 
 - ``datasource_session``   凭证会话：请求头 + 加密密钥（读接口只回显键名）
 - ``datasource_sync_job``  任务定义：Provider 引用 + 目标表 + 标的集合 + 幂等键 + 游标 + 调度 + 租约

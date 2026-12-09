@@ -24,8 +24,7 @@ v9 在 v8 顶层结构（workspace/tables/document_tags/documents/sync_jobs/char
   随归档携带，backup.json 内以相对路径引用。
 
 明确排除（D6/D7）：tables_auditlog、tables_governancetask、datasource_sync_run、
-documents_issueevent、core_event、llm_user_config、llm_run、pipeline_run、
-pipeline_finding。
+documents_issueevent、core_event、pipeline_run、pipeline_finding。
 
 用户 id 类字段（created_by/user_id 等）不导出：跨部署恢复时无法映射，
 导入端统一归当前操作用户（ADR 0075 边界口径）。

@@ -11,7 +11,7 @@
  * - 计算模板：多行公式编辑器（字段/函数快捷插入、示例片段、Ctrl/Cmd+Enter 运行、实时校验）
  * - 可视化：图表类型 + 维度聚合方式 + 维度/指标/系列
  * - 分组汇总：分组字段 + 指标（字段/公式 × 聚合）+ 排序 + Top N
- * - AI：一句话生成分析模板（填编辑态不落库）+ 结果 AI 解读（只读抽屉）
+ * - 推荐：按数据特征推荐公式 / 图表 / 汇总
  *
  * 公式语法（后端受限引擎，非 eval）：`[字段名]` 引用字段、`+ - * / ( )`、后缀 `%`、
  * round/abs/sqrt/pow/ceil/floor、整列聚合 sum/avg/count/min/max。
@@ -29,32 +29,26 @@ import {
   UnorderedListOutlined, DatabaseOutlined, GroupOutlined, FunctionOutlined,
 } from '@ant-design/icons'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { linksApi, tableApi, useLlmConfigured } from '@/api'
+import { linksApi, tableApi } from '@/api'
 import type { Field, LinkField } from '@/api'
 import { analyticsApi } from '@/api/analytics'
 import type {
-  AnalyticsAiExplainPayload,
-  AnalyticsAiSuggestTemplatePayload,
-  AnalyticsAiTemplateSuggestion,
   AnalyticsChart, AnalyticsComputeResponse, AnalyticsFilter, AnalyticsFormula,
   AnalyticsRecommendationExample, AnalyticsSource, AnalyticsSummary, AnalyticsTemplate,
   AnalyticsTemplateCreate, AnalyticsTemplateUpdate,
 } from '@/api/analytics'
-import { useLlmAction } from '@/hooks/useLlmAction'
 import { useAuthStore } from '@/store/auth'
 import PageHead from '@/components/PageHead'
 import SectionBox from '@/components/SectionBox'
 import {
   DEFAULT_ANALYTICS_BLOCKS, useAnalyticsBlocksStore, type AnalyticsBlockKey,
 } from '@/store/analyticsBlocks'
-import { AnalyticsAiPanel } from './AnalyticsAiPanel'
 import { FormulaPanel } from './FormulaPanel'
 import { ChartPanel } from './ChartPanel'
 import { SummaryPanel } from './SummaryPanel'
 
 import { RecommendationPanel } from './RecommendationPanel'
 
-import { applySuggestionConfig, buildExplainPayload, suggestionName } from './analyticsAi'
 import {
   DEFAULT_CHART,
   EMPTY_SUMMARY,
@@ -78,8 +72,6 @@ import {
 
 const { Text } = Typography
 
-/** AI 解读抽屉只在点击「AI 解读」后才需要，lazy 挂载避免进入分析页首屏 chunk */
-const AnalyticsAiExplainDrawer = lazy(() => import('./AnalyticsAiExplainDrawer'))
 /** 复合数据源 Modal 同理：只有点开「组合数据源」才需要，lazy 挂载避免进分析页首屏 chunk */
 const CompositeSourceModal = lazy(
   () => import('./CompositeSourceModal').then(m => ({ default: m.CompositeSourceModal })),
@@ -122,8 +114,6 @@ export default function AnalyticsPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   /** 深链模板 id（URL ?template=<id>）：改写走 setSearchParams，读取提前到状态区供按钮禁用判定 */
   const templateParam = searchParams.get('template')
-  // 未配置大模型时隐藏 AI 生成分析面板与 AI 解读按钮（需求 0069）
-  const llmConfigured = useLlmConfigured()
 
   // ── 区块启用开关（可视化 / 分组汇总 / 计算模板；按用户 + 本机记忆，默认仅启用可视化） ──
   const authUserId = useAuthStore(s => s.user?.id)
@@ -572,24 +562,7 @@ export default function AnalyticsPage() {
     message.success(`已应用典型示例「${example.name}」`)
   }, [message])
 
-  // ── AI：用一句话生成分析模板 / 结论解读（ADR 0020 P3）──
-  // 生成结果只填编辑态，不自动保存；解读只读，不写模板与数据。
-  const [aiAppliedName, setAiAppliedName] = useState<string | null>(null)
-
-  const suggestAi = useLlmAction(
-    (payload: AnalyticsAiSuggestTemplatePayload) => analyticsApi.aiSuggestTemplate(wid!, payload),
-    { fallbackError: 'AI 生成分析失败，请稍后重试' },
-  )
-  const explainAi = useLlmAction(
-    (payload: AnalyticsAiExplainPayload) => analyticsApi.aiExplain(wid!, payload),
-    { fallbackError: 'AI 解读失败，请稍后重试' },
-  )
-  const suggestRun = suggestAi.run
-  const suggestReset = suggestAi.reset
-  const explainRun = explainAi.run
-  const explainReset = explainAi.reset
-
-  /** 应用复合数据源（union / join）：切换后旧结果 / 旧范围 / AI 建议都不再对应当前配置 */
+  /** 应用复合数据源（union / join）：切换后旧结果 / 旧范围都不再对应当前配置 */
   const applyCompositeSource = useCallback((next: AnalyticsSource) => {
     setCompositeSource(next)
     setLinkId(null)
@@ -598,96 +571,10 @@ export default function AnalyticsPage() {
     setTableMissing(false)
     setResult(null)
     setServerErrors({})
-    setAiAppliedName(null)
-    suggestReset()
-    explainReset()
     setScopeField(null)
     setScopeFrom('')
     setScopeTo('')
-  }, [suggestReset, explainReset])
-
-  /** 覆盖风险：已保存模板的未保存修改，或（无模板时）编辑区已有用户配置 */
-  const aiOverwriteRisk = useMemo(() => {
-    if (activeTemplateId != null) return dirty
-    return (
-      formulas.some(f => f.expr.trim() !== '')
-      || !!chart.x
-      || !!chart.y
-      || summary.metrics.length > 0
-      || templateName.trim() !== ''
-    )
-  }, [activeTemplateId, dirty, formulas, chart.x, chart.y, summary.metrics.length, templateName])
-
-  /** 把 AI 生成的配置填入编辑态（不落库；保存仍由用户点「保存 / 保存为模板」） */
-  const applyAiSuggestion = useCallback((suggestion: AnalyticsAiTemplateSuggestion) => {
-    const next = applySuggestionConfig(suggestion.config)
-    const name = suggestionName(suggestion, DEFAULT_TEMPLATE_NAME)
-    setFormulas(next.formulas)
-    setChart(next.chart)
-    setSummary(next.summary)
-    setTemplateName(name)
-    setTemplateDesc(suggestion.description ?? '')
-    setServerErrors({})
-    setTableMissing(false)
-    setAiAppliedName(name)
-    message.success(`已填入 AI 生成的分析「${name}」，尚未保存，确认后点保存`)
-  }, [message])
-
-  const generateAnalysis = useCallback(async (question: string) => {
-    if (!wid || tableId == null) {
-      message.warning('请先选择分析表')
-      return
-    }
-    setAiAppliedName(null)
-    const data = await suggestRun({ table_id: tableId, question })
-    if (!data) return
-    const apply = () => applyAiSuggestion(data.result)
-    if (!aiOverwriteRisk) {
-      apply()
-      return
-    }
-    modal.confirm({
-      title: '覆盖当前编辑中的分析配置？',
-      content: dirty
-        ? '当前模板有未保存的修改，AI 生成结果将替换公式 / 图表 / 分组汇总；保存仍需你手动确认。'
-        : 'AI 生成结果将替换当前编辑中的公式 / 图表 / 分组汇总；保存仍需你手动确认。',
-      okText: '覆盖并填入',
-      cancelText: '保留当前配置',
-      onOk: apply,
-    })
-  }, [wid, tableId, suggestRun, aiOverwriteRisk, dirty, applyAiSuggestion, message, modal])
-
-  /** 解读当前结果：有分组汇总用汇总行，否则退回派生数据行（后端再截断 50 行） */
-  const requestExplain = useCallback(() => {
-    if (!result) {
-      message.warning('请先运行分析，再让 AI 解读结果')
-      return
-    }
-    const payload = buildExplainPayload({ result, chartType: chart.type, templateId: activeTemplateId })
-    if (payload.summary_rows.length === 0) {
-      message.warning('当前没有可解读的结果行')
-      return
-    }
-    void explainRun(payload)
-  }, [result, chart.type, activeTemplateId, explainRun, message])
-
-  const explainOpen = explainAi.loading || explainAi.error != null || explainAi.data != null
-  const explainMeta = explainAi.data
-    ? [
-      explainAi.data.model ? `模型 ${explainAi.data.model}` : '',
-      typeof explainAi.data.usage?.total_tokens === 'number'
-        ? `${explainAi.data.usage.total_tokens} tokens`
-        : '',
-      `留痕 #${explainAi.data.run_id}`,
-    ].filter(Boolean).join(' · ')
-    : undefined
-  const explainBasis = result
-    ? `解读依据：${
-      result.summary
-        ? `分组汇总 ${Math.min(result.summary.rows.length, 50)} 行`
-        : `派生数据 ${Math.min(result.rows.length, 50)} 行`
-    } · 图表 ${chart.type}`
-    : undefined
+  }, [])
 
   // ── 深链：?template=<id> 刷新/分享后自动载入 ──
   // 注意：URL 更新走 React Router 的 transition，可能晚于模板列表刷新一个渲染；
@@ -839,7 +726,6 @@ export default function AnalyticsPage() {
     onSuccess: data => {
       setResult(data)
       // 结果已刷新：旧解读不再对应当前数据，关闭解读抽屉
-      explainReset()
     },
     onError: (error: unknown) => {
       const detail = (error as { response?: { data?: { detail?: string } } })?.response?.data?.detail
@@ -1189,10 +1075,6 @@ export default function AnalyticsPage() {
                   setTableMissing(false)
                   setResult(null)
                   setServerErrors({})
-                  // 换数据源后 AI 生成结果 / 解读都不再对应当前数据，清空避免误用
-                  setAiAppliedName(null)
-                  suggestReset()
-                  explainReset()
                   // 范围字段属于旧数据源，换源后必须清空，否则会带着不存在的字段去过滤
                   setScopeField(null)
                   setScopeFrom('')
@@ -1320,8 +1202,6 @@ export default function AnalyticsPage() {
                   chart={chart}
                   fields={syntheticFields}
                   title={resultTitle}
-                  onAiExplain={llmConfigured ? requestExplain : undefined}
-                  aiExplainLoading={explainAi.loading}
                 />
               </Suspense>
             ) : (
@@ -1391,17 +1271,6 @@ export default function AnalyticsPage() {
         )}
       </div>
 
-      {llmConfigured && (
-        <AnalyticsAiPanel
-          tableReady={tableId != null || linkId != null}
-          loading={suggestAi.loading}
-          error={suggestAi.error}
-          suggestion={suggestAi.data?.result ?? null}
-          appliedName={aiAppliedName}
-          onGenerate={question => { void generateAnalysis(question) }}
-        />
-      )}
-
       {/* ── 另存为 / 重命名 ── */}
       <Modal
         title={saveMode === 'rename' ? '重命名分析模板' : '另存为分析模板'}
@@ -1429,23 +1298,6 @@ export default function AnalyticsPage() {
           </Text>
         </Space>
       </Modal>
-
-      {/* ── AI 结论解读抽屉：只读，只展示结论 + 口径提醒（lazy 挂载） ── */}
-      {explainOpen && (
-        <Suspense fallback={null}>
-          <AnalyticsAiExplainDrawer
-            open
-            onClose={explainReset}
-            loading={explainAi.loading}
-            error={explainAi.error}
-            result={explainAi.data?.result ?? null}
-            meta={explainMeta}
-            basis={explainBasis}
-            onRegenerate={requestExplain}
-            testId="analytics-ai-explain-drawer"
-          />
-        </Suspense>
-      )}
 
       {/* ── 复合数据源配置：多链接汇总 / 跨工作区关联（ADR 0159 P2） ── */}
       <Suspense fallback={null}>

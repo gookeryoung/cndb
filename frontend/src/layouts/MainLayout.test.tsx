@@ -25,8 +25,8 @@ vi.mock('@/hooks/useResponsive', async () => {
     return { ...actual, useResponsive: () => responsiveState }
 })
 
-// 个人设置弹窗桩：真实面板会请求 llm 接口且依赖内部状态；
-// 桩只暴露 open 与 initialTab，用于验证入口直达「大模型」页签
+// 个人设置弹窗桩：真实面板会请求接口且依赖内部状态；
+// 桩只暴露 open 与 initialTab，用于验证入口直达指定页签
 vi.mock('@/pages/settings/SettingsModal', () => ({
     default: ({ open, initialTab }: { open: boolean; initialTab?: string }) =>
         open ? <div data-testid="settings-modal-stub">{initialTab ?? 'profile'}</div> : null,
@@ -216,10 +216,10 @@ describe('MainLayout 顶部导航', () => {
         const search = right!.querySelector('.cn-header-search')
         expect(search).not.toBeNull()
         expect(left!.querySelector('.cn-header-search')).toBeNull()
-        expect(search!.compareDocumentPosition(screen.getByTestId('llm-settings-btn'))
+        expect(search!.compareDocumentPosition(screen.getByTestId('help-btn'))
             & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 
-        // 右区操作按钮 DOM 顺序不变：大模型 → 帮助 → 管理台 → 用户头像（C2）
+        // 右区操作按钮 DOM 顺序不变：帮助 → 管理台 → 用户头像（C2）
         const adminBtn = screen.getByRole('button', { name: /管理台/ })
         const userTrigger = screen.getByTestId('user-menu-trigger')
         expect(adminBtn.compareDocumentPosition(userTrigger) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
@@ -544,27 +544,6 @@ describe('MainLayout 顶栏导航重构（需求 0081）', () => {
     })
 })
 
-describe('MainLayout 大模型入口', () => {
-    it('桌面端顶栏在「帮助文档」左侧提供大模型图标入口，点击直达个人设置「大模型」页签', async () => {
-        renderLayout(mockUser)
-
-        await waitFor(() => {
-            expect(screen.getByRole('button', { name: /测试工作区/ })).toBeVisible()
-        })
-
-        const llmBtn = screen.getByTestId('llm-settings-btn')
-        // DOM 顺序：大模型 → 帮助文档（位于帮助左侧）
-        expect(
-            llmBtn.compareDocumentPosition(screen.getByTestId('help-btn'))
-            & Node.DOCUMENT_POSITION_FOLLOWING,
-        ).toBeTruthy()
-
-        fireEvent.click(llmBtn)
-        await waitFor(() => {
-            expect(screen.getByTestId('settings-modal-stub')).toHaveTextContent('llm')
-        })
-    })
-
     it('桌面端点击「帮助文档」进入整页 /help，不再弹出抽屉', async () => {
         renderLayout(mockUser)
 
@@ -580,7 +559,7 @@ describe('MainLayout 大模型入口', () => {
         })
     })
 
-    it('移动端顶栏不常驻，入口收进用户菜单「大模型设置」并直达页签', async () => {
+    it('移动端顶栏不常驻，帮助入口收进用户菜单', async () => {
         responsiveState = {
             deviceType: 'mobile', isMobile: true, isTablet: false, isDesktop: false,
             width: 375, height: 667,
@@ -591,17 +570,12 @@ describe('MainLayout 大模型入口', () => {
             expect(screen.getByTestId('mobile-nav-btn')).toBeVisible()
         })
         // 顶栏不放常驻按钮，避免挤压本就紧张的移动端空间
-        expect(screen.queryByTestId('llm-settings-btn')).toBeNull()
         expect(screen.queryByTestId('help-btn')).toBeNull()
 
         // 移动端右上角不显示昵称文字，经头像容器触发下拉
         fireEvent.mouseEnter(screen.getByTestId('user-menu-trigger'))
-        fireEvent.click(await screen.findByText('大模型设置'))
-        await waitFor(() => {
-            expect(screen.getByTestId('settings-modal-stub')).toHaveTextContent('llm')
-        })
-        // 帮助文档同样收进用户菜单，避免顶栏第二个图标
-        expect(screen.getByText('帮助文档')).toBeInTheDocument()
+        // 帮助文档收进用户菜单，避免顶栏第二个图标
+        expect(await screen.findByText('帮助文档')).toBeInTheDocument()
 
         responsiveState = {
             deviceType: 'desktop', isMobile: false, isTablet: false, isDesktop: true,
@@ -627,7 +601,6 @@ describe('MainLayout 大模型入口', () => {
             width: 1280, height: 800,
         }
     })
-})
 
 describe('MainLayout 表级导航（2026-11-03 取消）', () => {
     it('选中单个数据表时不再渲染表名 / 数据表设置入口 / 分隔符', async () => {
@@ -1882,7 +1855,7 @@ describe('MainLayout 团队层级（需求 0157 C4）', () => {
 })
 
 describe('MainLayout 顶栏紧凑档（宽度不足）', () => {
-    it('宽度 <1280：收起品牌字 / 导航文字 / 大模型与帮助按钮，顶栏不横向溢出', async () => {
+    it('宽度 <1280：收起品牌字 / 导航文字 / 帮助按钮，顶栏不横向溢出', async () => {
         responsiveState = {
             deviceType: 'desktop', isMobile: false, isTablet: false, isDesktop: true,
             width: 1100, height: 800,
@@ -1909,9 +1882,8 @@ describe('MainLayout 顶栏紧凑档（宽度不足）', () => {
             expect(tablesNav).toHaveAttribute('title', '数据表')
 
             // 次要操作同样保留在 DOM（收进 CSS），入口不丢
-            expect(screen.queryByTestId('llm-settings-btn')).not.toBeNull()
             expect(screen.queryByTestId('help-btn')).not.toBeNull()
-            expect(screen.queryByTestId('llm-settings-btn')).toHaveClass('cn-header-tool')
+            expect(screen.queryByTestId('help-btn')).toHaveClass('cn-header-tool')
         } finally {
             responsiveState = {
                 deviceType: 'desktop', isMobile: false, isTablet: false, isDesktop: true,

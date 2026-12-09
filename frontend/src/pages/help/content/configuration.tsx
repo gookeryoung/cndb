@@ -106,8 +106,8 @@ const workspace: HelpTopic = {
 
 const personal: HelpTopic = {
     key: 'personal',
-    label: '个人设置与大模型',
-    intro: <P>本页你能学到什么：账号资料、界面主题、表格偏好与大模型连接在哪里改，以及哪些设置只影响自己。适合谁：所有成员。</P>,
+    label: '个人设置',
+    intro: <P>本页你能学到什么：账号资料、界面主题、表格偏好在哪里改，以及哪些设置只影响自己。适合谁：所有成员。</P>,
     subsections: [
         {
             key: 'account',
@@ -123,36 +123,6 @@ const personal: HelpTopic = {
                     默认字号与字重口径是全站统一的，界面里的表格密度可在「表格」页签单独调整。
                 </P>
             ),
-        },
-        {
-            key: 'llm',
-            label: '大模型连接',
-            body: (
-                <P>
-                    「大模型」页签配置 base_url、模型与 API Key；配置为个人级、任务之间共用，
-                    密钥加密保存且不回显。API Key 可选：本地部署（如 Ollama / vLLM）可留空，
-                    云端服务需填写（缺 Key 时连通测试会返回 401）。
-                    连接可先「测试连通」，再用于同步任务、数据填充与分析。
-                </P>
-            ),
-        },
-        {
-            key: 'llm-private-host',
-            label: '内网 / 自建模型地址连不上',
-            body: (
-                <P>
-                    平台默认拦截私网、保留网段与 localhost（SSRF 防护），内网网关的 base_url 会提示
-                    「禁止访问保留 IP」——此时请求还没发出去，与网络是否互通无关。
-                    放行由运维在部署的 <code>.env</code> 中写 <code>LLM_PRIVATE_HOST_ALLOWLIST</code>
-                    （JSON 数组，只填主机名，如 <code>[&quot;192.168.3.53&quot;]</code>），重启后生效；
-                    该白名单只作用于大模型，数据源抓取 / 文档导入仍按原口径拦截内网。
-                </P>
-            ),
-        },
-        {
-            key: 'usage',
-            label: '调用记录',
-            body: <P>同一页签可查看本人的调用记录（动作、模型、耗时、token 用量与状态）；记录不保存提示词与输出全文。</P>,
         },
         {
             key: 'preference',
@@ -197,28 +167,13 @@ const datasource: HelpTopic = {
         {
             key: 'provider',
             label: 'Provider 与字段映射',
-            items: [
-                {
-                    key: 'http-json',
-                    label: 'http_json（声明式 HTTP）',
-                    body: (
-                        <P>
-                            最多用的一类：声明 URL、请求头、参数与响应取值路径，再把源字段映射到目标表字段（可缩放、可丢弃）。
-                            支持分页、并发、全局限速与行级常量填充，领域无关 —— 新接口通常只需改配置，不需要新 Provider。
-                        </P>
-                    ),
-                },
-                {
-                    key: 'llm-prompt',
-                    label: 'llm_prompt（大模型提示词）',
-                    body: (
-                        <P>
-                            用自然语言提示词让模型产出结构化数据（如情报摘要、政策台账），配合推荐提示词开箱可用。
-                            需要个人大模型连接；输出必须能解析成约定的 JSON 结构，解析失败会在运行记录中报出。
-                        </P>
-                    ),
-                },
-            ],
+            body: (
+                <P>
+                    内置 `http_json`（声明式 HTTP）：声明 URL、请求头、参数与响应取值路径，再把源字段映射到目标表字段（可缩放、可丢弃）。
+                    支持分页、并发、全局限速与行级常量填充，领域无关 —— 新接口通常只需改配置，不需要新 Provider。
+                    手工列映射在导入预览里调整，不依赖模型。
+                </P>
+            ),
         },
         {
             key: 'credential',

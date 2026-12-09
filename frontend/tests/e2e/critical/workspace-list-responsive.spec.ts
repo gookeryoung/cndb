@@ -83,7 +83,6 @@ test.describe("顶栏与外部链接入口的响应式", () => {
         // 断言的是「不可见」而非「不存在」。这是判据迁移而非放宽：可见性仍被硬断言。
         await expect(page.locator(".cn-brand-word")).not.toBeVisible()
         await expect(page.getByTestId("ws-nav-tables").locator(".cn-header-nav-label")).not.toBeVisible()
-        await expect(page.getByTestId("llm-settings-btn")).not.toBeVisible()
         await expect(page.getByTestId("help-btn")).not.toBeVisible()
         // 可访问名不受收起影响（窄屏只剩图标，仍能被读屏与 title 识别）
         await expect(page.getByTestId("ws-nav-tables")).toHaveAttribute("aria-label", "数据表")
@@ -91,7 +90,7 @@ test.describe("顶栏与外部链接入口的响应式", () => {
       } else {
         await expect(page.locator(".cn-brand-word")).toBeVisible()
         await expect(page.getByTestId("ws-nav-tables").locator(".cn-header-nav-label")).toBeVisible()
-        await expect(page.getByTestId("llm-settings-btn")).toBeVisible()
+        await expect(page.getByTestId("help-btn")).toBeVisible()
       }
     }
   })

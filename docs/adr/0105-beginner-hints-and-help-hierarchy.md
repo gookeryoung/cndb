@@ -2,7 +2,7 @@
 
 Status: Implemented
 Date: 2026-11-05
-Related: `frontend/src/pages/help/helpNav.tsx`、`frontend/src/pages/help/HelpDocsPage.tsx`、`frontend/src/pages/help/content/*.tsx`、`frontend/src/layouts/MainLayout.tsx`、`frontend/src/components/GlobalSearch.tsx`、`frontend/src/pages/datasource/DatasourcePage.tsx`、`frontend/src/pages/import-export/FileImportPreview.tsx`、`frontend/src/pages/settings/LlmConfigPanel.tsx`、`docs/adr/0036-help-docs-hierarchy.md`、`docs/adr/0047-permission-denied-message.md`
+Related: `frontend/src/pages/help/helpNav.tsx`、`frontend/src/pages/help/HelpDocsPage.tsx`、`frontend/src/pages/help/content/*.tsx`、`frontend/src/layouts/MainLayout.tsx`、`frontend/src/components/GlobalSearch.tsx`、`frontend/src/pages/datasource/DatasourcePage.tsx`、`frontend/src/pages/import-export/FileImportPreview.tsx`、`frontend/src/pages/settings/SettingsModal.tsx`、`docs/adr/0036-help-docs-hierarchy.md`、`docs/adr/0047-permission-denied-message.md`
 需求卡片: `docs/requirements/0105-beginner-hints-and-help-hierarchy.md`（需求原文与约束编号的唯一副本）
 
 ## 口径（需求 → 设计落点）
@@ -89,7 +89,7 @@ Related: `frontend/src/pages/help/helpNav.tsx`、`frontend/src/pages/help/HelpDo
 | P0 | 全局搜索 | `components/GlobalSearch.tsx` | placeholder 按 R1；空态给「换个关键词 / 调整范围」指引（R3）+ 帮助链接（R5） |
 | P0 | 文件导入预览 | `pages/import-export/*`（6 个组件） | 表头识别置信度提示、冲突处理文案按 R2/R3 改写 |
 | P0 | 数据同步 | `pages/datasource/DatasourcePage.tsx` | 术语直出重灾区（Context #2）：幂等键 / 数据路径 / 会话 / 请求模板等术语就地解释（R2），示例值保留（R4） |
-| P0 | 大模型配置 | `pages/settings/LlmConfigPanel.tsx` | 连接配置提示按 R1/R2 改写，配帮助链接 |
+| P0 | 大模型配置 | `pages/settings/SettingsModal.tsx` | 连接配置提示按 R1/R2 改写，配帮助链接 |
 | P0 | 主布局入口 | `layouts/MainLayout.tsx` | 顶栏各图标 Tooltip 统一「名词 + 一句干什么」（R1） |
 | P1 | 文档域 | `pages/documents`（14）、`components/Document`（3） | 编辑 / 分享 / 导入提示 |
 | P1 | 表格域 | `pages/grid/**`（views 9 + dashboard 5 + cells 5 + view-config 4 + kanban 3 + layout 3 + grid 5）、`pages/fields/FieldManager`（5） | 视图 / 字段 / 单元格编辑提示 |
@@ -217,7 +217,7 @@ Related: `frontend/src/pages/help/helpNav.tsx`、`frontend/src/pages/help/HelpDo
 
 | 期 | 状态 | 代码落点 | 测试 | 提交 |
 |---|---|---|---|---|
-| P0 | 已落地 | `frontend/src/pages/auth/LoginPage.tsx`、`frontend/src/pages/auth/RegisterPage.tsx`、`frontend/src/components/GlobalSearch.tsx`、`frontend/src/pages/import-export/FileImportPreview.tsx`、`frontend/src/pages/datasource/DatasourcePage.tsx`、`frontend/src/pages/settings/LlmConfigPanel.tsx`、`frontend/src/layouts/MainLayout.tsx`、`frontend/src/index.css` | `frontend/src/pages/auth/LoginPage.test.tsx`、`frontend/src/pages/auth/RegisterPage.test.tsx`、`frontend/src/components/GlobalSearch.test.tsx`、`frontend/src/pages/import-export/FileImportPreview.test.tsx`、`frontend/src/pages/datasource/DatasourcePage.test.tsx` | `03fda834` |
+| P0 | 已落地 | `frontend/src/pages/auth/LoginPage.tsx`、`frontend/src/pages/auth/RegisterPage.tsx`、`frontend/src/components/GlobalSearch.tsx`、`frontend/src/pages/import-export/FileImportPreview.tsx`、`frontend/src/pages/datasource/DatasourcePage.tsx`、`frontend/src/pages/settings/SettingsModal.tsx`、`frontend/src/layouts/MainLayout.tsx`、`frontend/src/index.css` | `frontend/src/pages/auth/LoginPage.test.tsx`、`frontend/src/pages/auth/RegisterPage.test.tsx`、`frontend/src/components/GlobalSearch.test.tsx`、`frontend/src/pages/import-export/FileImportPreview.test.tsx`、`frontend/src/pages/datasource/DatasourcePage.test.tsx` | `03fda834` |
 | P1 | 已落地 | `frontend/src/pages/analytics/AnalyticsPage.tsx`、`frontend/src/pages/grid/layout/RowDetailDrawer.tsx`（其余目录巡检判定不改，留痕见交接） | `frontend/src/pages/analytics/AnalyticsPage.test.tsx`、`frontend/src/pages/grid/layout/RowDetailDrawer.test.tsx` | `03fda834` |
 | P2 | 已落地 | `frontend/src/pages/help/helpNav.tsx`、`frontend/src/pages/help/content/*.tsx` | `frontend/src/pages/help/helpNav.test.tsx`、`frontend/src/pages/help/HelpDocsPage.test.tsx` | `03fda834` |
 | P3 | 已落地 | `frontend/src/pages/help/HelpDocsPage.tsx`、`frontend/src/index.css` | `frontend/src/pages/help/HelpDocsPage.test.tsx`、`frontend/tests/e2e/critical/help-docs.spec.ts` | `03fda834` |

@@ -400,7 +400,7 @@ def import_table_confirm(
     if cleaning_actions is not None:
         task.cleaning_actions = _normalize_cleaning_actions(cleaning_actions)
 
-    # V6（ADR 0020）：列映射 —— 源列名 → 目标字段名（AI 建议 / 用户编辑后确认）
+    # V6：列映射 —— 源列名 → 目标字段名（用户编辑后确认）
     if column_mapping is not None:
         parsed_mapping = _parse_column_mapping(column_mapping)
         task.column_mapping = parsed_mapping or {}

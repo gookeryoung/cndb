@@ -427,24 +427,6 @@ class TestRepairFilesHashBranches:
 # ══════════════════════════════════════════════════════════════
 
 
-class TestCheckLlmRunsDays:
-    def test_zero_days_rejected(self, branch_db) -> None:
-        from cndb.cli.ops.tasks.check import check_llm_runs
-
-        with pytest.raises(SystemExit, match="--days"):
-            check_llm_runs(_ctx(branch_db, stage="check", write=False, days=0))
-
-    def test_explicit_days_used(self, branch_db) -> None:
-        from cndb.cli.ops.tasks.check import check_llm_runs
-
-        assert check_llm_runs(_ctx(branch_db, stage="check", write=False, days=7))["days"] == 7
-
-
-# ══════════════════════════════════════════════════════════════
-# tasks/tick：pipeline
-# ══════════════════════════════════════════════════════════════
-
-
 class TestTickPipeline:
     def test_tick_reports_counts(self, branch_db, monkeypatch) -> None:
         from cndb.cli.ops.tasks.tick import tick_pipeline
@@ -517,32 +499,6 @@ class TestRepairLookupScope:
         narrowed = repair_tables_lookup(_ctx(branch_db, stage="repair", write=False, workspace="范围B", table="B表"))
         assert narrowed["processed_tables"] == 1
         assert narrowed["tables"][0]["table_id"] == tables["B表"].id
-
-
-class TestLlmUserResolution:
-    def test_single_user_resolved_without_flag(self, branch_db, monkeypatch) -> None:
-        from cndb.cli.ops.tasks.llm import check_llm_connection
-        from cndb.plugins.accounts.models import User
-
-        user = User(username="solo", nickname="solo")
-        user.set_password("passw0rd")
-        branch_db.add(user)
-        branch_db.commit()
-
-        from cndb.plugins.llm.services import client as llm_client
-        from cndb.plugins.llm.services.connection import LlmConnection
-
-        monkeypatch.setattr(
-            "cndb.plugins.llm.services.connection.load_connection",
-            lambda *_a, **_kw: LlmConnection(base_url="https://x", model="m", api_key="k", system_prompt=""),
-        )
-        monkeypatch.setattr(
-            llm_client,
-            "test_connection",
-            lambda _c: llm_client.LlmConnectionResult(ok=True, latency_ms=1, model="m", message="ok"),
-        )
-        payload = check_llm_connection(_ctx(branch_db, stage="check", write=False, user=None))
-        assert payload["user"] == "solo"
 
 
 class TestOrphanMemberFilter:

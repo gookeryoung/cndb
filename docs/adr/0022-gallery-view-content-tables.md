@@ -162,7 +162,7 @@ Related: `docs/requirements/0022-gallery-view-content-tables.md`、`docs/adr/000
 | D3 | 大数据量渲染 | 每批 48 张 +「加载更多」 | 非 grid 上限 2000，一并挂载会明显卡顿；分批实现简单、可测、无额外依赖 | 全量渲染（2000 卡片 DOM 过重）；行虚拟化（画廊为栅格，需自算列数，成本高于收益） | `views/GalleryView.tsx` |
 | D4 | 示例表默认视图 | 两表默认均为 gallery | 需求场景是「查看 / 分享资讯」；进入即阅读态，grid 一键可达 | 默认 grid（首屏仍是表格，新能力不可见） | `examples/datasets/工作区-数据源示例/views.json` |
 | D5 | 分享范围 | 工作区内共享：`ViewVisibility.TABLE` + 深链 + 收藏 | 复用 ADR 0003 三档可见性与 ADR 0021 收藏，零新增权限面 | 表 / 视图匿名公开链接（ADR 0003 D5 明确不复活，需新权限与脱敏设计） | `cli/seed/views.py`、`pages/workspace/MyViewsPanel.tsx` |
-| D6 | 示例数据来源 | 静态 CSV + 视图 + 两条 `llm_prompt` 同步任务（`schedule.mode=manual`，中文 `field_mapping` / `match_keys`） | 需求要求「典型示例数据带数据同步配置」（ADR 0019 C9）；`manual` 不自动触发，种子仍不代持个人 Key 与地址（`request_spec` 只留提示词与模型参数） | 只种静态 CSV + 视图（同步配置缺失，用户无从参考）；种 `daily` / `cron` 任务（无 Key 时每天产生失败运行记录） | `examples/datasets/工作区-数据源示例/` |
+| D6 | 示例数据来源 | 静态 CSV + 视图（示例不再内置数据同步任务） | 需求要求「典型示例数据带数据同步配置」，数据同步能力仍保留，用户可自行声明 `http_json` 任务 | 只种静态 CSV + 视图（同步配置缺失，用户无从参考）；种定时任务（无 Key 时每天产生失败运行记录） | `examples/datasets/工作区-数据源示例/` |
 | D7 | CSV 首列 `id` | 种入前删除 | 会建出名为 `id` 的业务字段；`_row_to_dict` 用物理行 ID 覆盖同名字段，数据不可读 | 保留并改名 `source_id`（语义变成抓取侧 ID，与本需求无关） | `examples/datasets/工作区-数据源示例/*.csv` |
 | D8 | 列表型 option 校验 | `tag_fields` / `meta_fields` 逐项校验，非字符串 400 | 现有 `opt_val not in valid_fields` 对 list 抛 TypeError → 500；逐项校验报错可定位 | 不校验（脏引用到渲染期才静默丢字段）；只校验首项（漏检） | `routers/views.py`、`cli/seed/views.py` |
 
@@ -195,7 +195,7 @@ Related: `docs/requirements/0022-gallery-view-content-tables.md`、`docs/adr/000
 ## 交接（会话结束更新）
 
 - 当前阶段：P0-P1 已落地（gallery 类型 + 组件 + 配置 schema + 注册清单 + 后端/seed 校验；两表 CSV + 12 个 seed 视图）
-- 追加（2026-10-23，ADR 0019 C9）：两表字段随 ADR 0019 C9 中文化（`日期,地区,来源,摘要,标题,主题,趋势判断,链接` / `日期,发文机构,政策类型,标题,摘要,合规要求,适用部门,风险等级,落实状态,生效日期,链接`；后者由 ADR 0032（已删除）替换原生活类示例而来），`views.json` 的 12 个视图字段引用、`fields.json` 必填设置、`datasource.json` 新增的两条 `llm_prompt` 任务（中文映射 / 幂等键，`manual` 调度）同轮改完；e2e 只按卡片数与文案断言，不依赖字段名
+- 追加（2026-10-23）：两表字段按中文字段口径（`日期,地区,来源,摘要,标题,主题,趋势判断,链接` / `日期,发文机构,政策类型,标题,摘要,合规要求,适用部门,风险等级,落实状态,生效日期,链接`；后者由 ADR 0032（已删除）替换原生活类示例而来），`views.json` 的 12 个视图字段引用、`fields.json` 必填设置同轮改完；e2e 只按卡片数与文案断言，不依赖字段名
 - 已完成：前端 `172` 个测试文件 / `2115` 例全绿；后端 `make test` 通过；`make check-fast` 全绿；`GalleryView.test.tsx` 全绿；`bundle:budget` 全绿
 - 下一步：合并后由人确认 `Status`；如需超 2000 行全量画廊另立行虚拟化 ADR；观察默认画廊视图下「新增行」入口的发现性反馈
 - 已知坑：① 手工构造 / 旧版导出的 CSV 若首列是 `id` 必须先删（数据表导出已不带 `id`；带 `id` 建表会生成同名业务字段，`_row_to_dict` 又用物理 id 覆盖同名字段，数据不可读）；② 列表型 option 直接 `in set` 会 TypeError → 500，必须逐项校验；③ 非 grid 上限 2000，画廊每批 48 +「加载更多」；④ 默认画廊会让「新增行」不在首屏（切「全部情报 / 全部政策」一键可达，有意取舍）；⑤ e2e 不能等 grid 专属的「新增行」按钮作就绪信号，画廊默认视图下不存在；⑥ **视图状态是单例 store，离开表页不清理**：`reset()` 与「视图匹配」effect 在同一 commit 内先后执行，匹配逻辑必须读 `useGridViewStore.getState()` 的实时值（用渲染闭包会误判「目标已就位」跳过 `loadView`，返回表页时默认画廊退化成空表格）；跨表首帧由 `store.tableKey` 归属校验兜住脏 `filters` / `sortings`。回归用例：`GridPage.landingView.test.tsx`、`GalleryView.test.tsx`

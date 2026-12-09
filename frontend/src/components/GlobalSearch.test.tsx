@@ -178,7 +178,7 @@ describe('GlobalSearch 命令模式（0067）', () => {
     fireEvent.change(input, { target: { value: '>设置' } })
     await screen.findByTestId('global-search-command-open-settings')
 
-    // '>设置' 命中：打开个人设置 / 大模型设置（首项=个人设置）；↓ 移到下一项后 Enter
+    // '>设置' 命中：打开个人设置（首项=个人设置）；↓ 移到下一项后 Enter
     fireEvent.keyDown(input, { key: 'ArrowDown' })
     fireEvent.keyDown(input, { key: 'Enter' })
     await waitFor(() => {

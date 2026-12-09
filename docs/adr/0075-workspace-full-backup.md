@@ -33,7 +33,6 @@ Related: `src/cndb/plugins/workspaces/routers/workspaces.py`、`src/cndb/plugins
 | 7 | 数据源会话仅按名称引用、密钥不导出；entrant cursor 不导出 | `workspaces.py:529-566`、`plugins/datasource/models.py:60,181` | 恢复后须重配密钥、增量水位丢失 | 确认 |
 | 8 | 同步运行历史（`datasource_sync_run`）不导出 | `plugins/datasource/models.py:139` | 流水类 | 确认（按 Q3 排除） |
 | 9 | 工作区 JSON 备份不含 uploads 附件，文档外存内容仅解出明文正文 | `workspaces.py:494-495`、`cli/backup.py:20` | 附件引用（图片等）恢复后断链 | 确认 |
-| 10 | LLM 个人配置与运行记录不随工作区备份 | `plugins/llm/models.py:31,54`、ADR 0019 | 按既定口径排除 | 确认（排除） |
 | 11 | 备份为单 JSON，`version` 白名单 1-8 | `services/backup_io.py:78-84` | 无法承载二进制 | 确认 |
 | 12 | 导入入口固定为「创建新工作区」，无覆盖恢复 | `workspaces.py:588-640`、`backup_io.py:61` | 无法原地灾备恢复 | 确认 |
 | 13 | 系统级 CLI 备份（SQLite 全库 + uploads tar.gz + manifest）已存在 | `cli/backup.py:1-21`、`cli/restore/__init__.py:10-20` | 全库快照非单工作区可移植，两者定位互补 | 确认（保留，不合并） |
@@ -71,7 +70,6 @@ Related: `src/cndb/plugins/workspaces/routers/workspaces.py`、`src/cndb/plugins
   - 新增 `document_versions[]`（全版本：内容、commit message、created_at/author）、`drafts[]`（含 diff）、`doc_change_requests[]`；
   - `tables[]` 增加 `members[]`；`views[]` 补 `visibility` 规则；
   - 新增 `datasource_sessions[]`（全字段；`include_secrets=false` 时密钥字段置 null 并在 manifest 声明）、`entrant_cursors[]`；
-  - 明确**排除**：`tables_auditlog`、`tables_governancetask`、`datasource_sync_run`、`documents_issueevent`、`core_event`、`llm_user_config`、`llm_run`。
 - 二进制引用方式：backup.json 内存确定性相对路径（如 `files/uploads/<sha256前缀>/<文件名>`），内容与元数据解耦，避免 base64 膨胀。
 
 ### 2. 判定算法（唯一入口）
@@ -143,7 +141,6 @@ Related: `src/cndb/plugins/workspaces/routers/workspaces.py`、`src/cndb/plugins
 | D4 | 覆盖恢复保留边界 | 保留 `workspaces_workspace` 行、`workspaces_workspacemember`；meta 字段按备份还原 | 成员是部署级资产，不属工作区内容 | 连成员一起还原（会把部署里的用户体系改乱） | `clear_workspace_content` |
 | D5 | 密钥口径 | 会话密钥纳入 v9，导出参数 `include_secrets` 开关（默认 true），manifest 声明；导入端密钥 null 即解绑 | Q2 确认；敏感信息显式化优于暗处理 | 永不导出（Q2 已否决：恢复后须手动重填不符合「完全恢复」）；明文硬编码导出无开关（泄露面不可控） | v9 `datasource_sessions`、manifest 选项 |
 | D6 | 流水类数据 | 审计日志、同步运行历史、议题事件流、core_event 不备份 | Q3 确认；流水无恢复价值且体积大 | 可选开关（需求方明确选「不备份」，不加开关避免口径复杂化） | v9 明确排除清单 |
-| D7 | 个人级 LLM 数据 | `llm_user_config`、`llm_run` 不随工作区备份 | ADR 0019 既定口径；卡片 Q5 | 随工作区导出（越出工作区边界） | — |
 | D8 | 表行数据载体（v16，2026-11-10） | 表行外置为按表 NDJSON 分块 `payload/tables/<序号>.ndjson`，`backup.json` 的 `tables[i]` 只留 `rows_file` 引用；构建器逐行产出（流式），恢复端按表逐块读取；≤v15 内联 `rows` 归档继续支持，版本白名单扩至 16 | 大工作区导出原先要同时持有行对象 + `json.dumps` 字符串 + tar 缓冲，峰值内存约 O(总行数 × 2)；恢复端也只能整体 `json.loads` | 保持单文件 `backup.json`（内存峰值不降）；把行拆成多个 JSON 数组文件（仍需整体 `json.loads`，不如 NDJSON 逐行解析） | `src/cndb/plugins/workspaces/services/workspace_backup.py`、`src/cndb/plugins/workspaces/services/backup_io.py`、`src/cndb/plugins/workspaces/routers/workspaces.py` |
 
 ## Consequences
@@ -158,7 +155,6 @@ Related: `src/cndb/plugins/workspaces/routers/workspaces.py`、`src/cndb/plugins
 |---|---|---|---|
 | 系统级全库备份 | `cli/backup.py`（SQLite + uploads tar.gz） | 保持不动，与工作区归档备份并存，kind 字段区分 | ADR 0075 |
 | 行级权限规则随表备份 | `backup_io.py`（v4+） | v9 沿用，不改变结构 | ADR 0004 |
-| LLM 连接为个人配置 | `plugins/llm/` | 不入工作区备份 | ADR 0019 / 0075 D7 |
 | 数据源会话/任务 | `plugins/datasource/` | 会话全量+密钥（可关）与 cursor 纳入 v9 | ADR 0006 / 0075 |
 | 文档图表 | `documents_chart` | v8 口径沿用，随 v9 导出 | ADR 0048 |
 

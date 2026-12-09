@@ -99,12 +99,6 @@ export function buildCommands(ctx: CommandContext): Command[] {
       run: c => c.openSettings(),
     },
     {
-      key: 'open-llm-settings',
-      title: '打开大模型设置',
-      keywords: 'llm ai 大模型 设置',
-      run: c => c.openSettings('llm'),
-    },
-    {
       key: 'open-help',
       title: '打开帮助文档',
       keywords: 'help 帮助 文档',

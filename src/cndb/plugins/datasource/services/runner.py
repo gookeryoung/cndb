@@ -10,7 +10,7 @@
 
 ADR 0034 扩展（大规模任务形态）：
 
-- **流式落表**（D1）：非 ``llm_prompt`` 任务逐批落库（批 10000 行），中途失败
+- **流式落表**（D1）：所有任务逐批落库（批 10000 行），中途失败
   已落批次保留（幂等 upsert 重跑安全）；
 - **批间租约续期**（D10）：``lease`` 句柄由调度器传入，每批续期防 TTL 误抢占。
 """
@@ -43,12 +43,6 @@ from cndb.plugins.datasource.providers.base import (
     RequestSpec,
     SyncJobSpec,
     TimeWindowSpec,
-)
-from cndb.plugins.datasource.services.auto_table import (
-    candidate_names,
-    ensure_job_table,
-    infer_match_keys,
-    is_table_empty,
 )
 from cndb.plugins.datasource.services.cursor import (
     CursorConfig,
@@ -105,8 +99,6 @@ class PreviewResult:
     normalize_failures: list[dict[str, Any]] = field(default_factory=list)
     cursor_from: str = ""
     cursor_to: str = ""
-    # 建议的幂等键（ADR 0019；仅 llm_prompt 计算，供前端向导回填 match_keys）
-    suggested_match_keys: list[str] = field(default_factory=list)
 
 
 def execute_job(
@@ -224,45 +216,19 @@ def execute_job(
             today=today,
             session=session,
             db=db,
-            llm_user_id=getattr(user, "id", None) or job.created_by,
         )
 
-        # llm_prompt 保持全量路径（auto landing 依赖整批行）；其余 provider 流式分批落表（D1）
-        auto_landing = job.provider == "llm_prompt"
-        if auto_landing:
-            outcome = run_pipeline(
-                spec,
-                fetch=fetch,
-                rate_limit_ms=max(0, job.rate_limit_ms or 0),
-                progress=progress,
-            )
-            if outcome.rows and job.table_id is None:
-                ensure_job_table(db, job)
-            write_outcome = _persist_rows(
-                db,
-                job,
-                outcome.rows,
-                user=user,
-                auto_add_fields=True,
-                auto_match_keys=True,
-            )
-            # 推断出幂等键时回填并持久化，后续运行沿用同一组键（重复运行只更新）
-            if not [key for key in (job.match_keys or []) if key] and write_outcome.match_keys:
-                job.match_keys = list(write_outcome.match_keys)
-                db.add(job)
-            cursor_to = advance(cursor_config, outcome.rows) or ""
-        else:
-            state = _StreamingState(db, job, cursor_config, user=user, lease=lease, run=run, progress=progress)
-            outcome = run_pipeline(
-                spec,
-                fetch=fetch,
-                rate_limit_ms=max(0, job.rate_limit_ms or 0),
-                on_batch=state.on_batch,
-                batch_size=DEFAULT_BATCH_SIZE,
-                progress=progress,
-            )
-            write_outcome = state.write
-            cursor_to = state.cursor_to
+        state = _StreamingState(db, job, cursor_config, user=user, lease=lease, run=run, progress=progress)
+        outcome = run_pipeline(
+            spec,
+            fetch=fetch,
+            rate_limit_ms=max(0, job.rate_limit_ms or 0),
+            on_batch=state.on_batch,
+            batch_size=DEFAULT_BATCH_SIZE,
+            progress=progress,
+        )
+        write_outcome = state.write
+        cursor_to = state.cursor_to
 
         _finalize(
             run,
@@ -272,21 +238,11 @@ def execute_job(
             cursor_to=cursor_to,
             started_clock=started_clock,
             now=started,
-            auto_fields=write_outcome.auto_fields if auto_landing else [],
-            auto_match_keys=write_outcome.match_keys if auto_landing else [],
             progress=progress,
         )
         _update_job_state(db, job, status=run.status, run_at=started, cursor=cursor_config, cursor_to=cursor_to)
         _record_event(db, job, run, user=user)
         _dispatch_sync_finished(db, job, run)
-        _record_llm_run(
-            db,
-            job,
-            user=user,
-            status=run.status,
-            metadata=outcome.metadata,
-            latency_ms=run.duration_ms,
-        )
         _checkpoint_wal(db)
         return JobExecution(run=run, outcome=outcome, write=write_outcome, cursor_from=cursor_from, cursor_to=cursor_to)
     except Exception as exc:  # 运行失败不抛给调度器，落记录后继续
@@ -303,14 +259,6 @@ def execute_job(
         _update_job_state(db, job, status=RunStatus.FAILED.value, run_at=started, cursor=cursor_config, cursor_to="")
         _record_event(db, job, run, user=user)
         _dispatch_sync_finished(db, job, run)
-        _record_llm_run(
-            db,
-            job,
-            user=user,
-            status=RunStatus.FAILED.value,
-            latency_ms=run.duration_ms,
-            error=run.error_message,
-        )
         _checkpoint_wal(db)
         return JobExecution(run=run, cursor_from=cursor_from)
 
@@ -430,13 +378,10 @@ def preview_job(
     limit: int = PREVIEW_LIMIT,
     session: DatasourceSession | None = None,
     db: Session | None = None,
-    user: Any = None,
 ) -> PreviewResult:
     """抓一次做预览：不落库、不推进游标、不写运行记录.
 
-    ``db`` 用于读取已有目标表的字段名（推断建议幂等键的候选）与补充 llm_prompt
-    个人连接默认值；``user`` 用于解析个人连接（无则回退 ``job.created_by``）。
-    缺省时按行 key 推断，其它预览行为与旧接口一致。
+    ``db`` 仅用于解析 ``entrant_source`` 动态标的；缺省时只用静态 ``entrant_keys``。
     """
     current = now or dt.datetime.now(dt.UTC)
     today = _as_utc(current).date().isoformat()
@@ -449,7 +394,6 @@ def preview_job(
         today=today,
         session=session,
         db=db,
-        llm_user_id=getattr(user, "id", None) or job.created_by,
     )
     outcome = run_pipeline(spec, fetch=fetch, rate_limit_ms=max(0, int(job.rate_limit_ms or 0)))
     normalized = outcome.normalize
@@ -474,7 +418,6 @@ def preview_job(
         ),
         cursor_from=cursor_from,
         cursor_to=advance(cursor_config, outcome.rows) or "",
-        suggested_match_keys=_suggested_match_keys(job, outcome.rows, db),
     )
 
 
@@ -488,17 +431,11 @@ def build_job_spec(
     today: str,
     session: DatasourceSession | None = None,
     db: Session | None = None,
-    llm_user_id: int | None = None,
 ) -> SyncJobSpec:
     """把 DB 里的 JSON 声明还原成 ``SyncJobSpec``，注入时间窗口与会话凭证.
 
     会话（M5）贡献两部分：``headers`` 作为请求头**铺底**（job 自己的同名头优先），
     ``secrets`` 作为模板变量（请求模板里写 ``{api_key}`` 即可）。
-
-    llm_prompt（ADR 0019）额外从**个人**大模型连接补默认值：会话 secrets 的
-    ``api_key`` 优先，其次该用户个人连接配置的 Key；``request_spec`` 缺 ``url_template`` /
-    ``llm.model`` 时用连接默认值补齐；连接的系统提示词作为
-    ``extra_variables["system_prompt_default"]`` 交给 provider 使用。
 
     标的集合（ADR 0034 D3）：``entrant_source`` 声明动态来源时（需 ``db``），
     运行时查同工作区数据表目标字段 distinct 值与静态 ``entrant_keys`` 并集。
@@ -512,11 +449,6 @@ def build_job_spec(
         # 密钥列在库里是密文（core.crypto）；解密失败直接抛 SecretDecryptError，
         # 由外层 try 落成 failed 运行记录 —— 静默降级成空密钥只会变成难查的 401
         extra_variables = decrypt_secrets(session.secrets)
-    if job.provider == "llm_prompt":
-        user_id = llm_user_id if llm_user_id is not None else job.created_by
-        connection = _load_llm_connection(db, user_id)
-        if connection is not None:
-            _apply_llm_connection(payload, extra_variables, connection)
     # 内置提示词变量（ADR 0014）：today 由本次运行时钟统一给出，保证重放一致
     extra_variables["today"] = today
     request = request_spec_from_payload(payload, cursor_from=cursor_from, today=today)
@@ -533,60 +465,6 @@ def build_job_spec(
         parser=job.parser,
         extra_variables=extra_variables,
     )
-
-
-def _load_llm_connection(db: Session | None, user_id: int | None) -> Any:
-    """读取**个人**大模型连接配置（ADR 0019）；未注入 db（旧调用方）时返回 None."""
-    if db is None:
-        return None
-    from cndb.plugins.llm.services.connection import load_llm_connection
-
-    if user_id is None:
-        return None
-    return load_llm_connection(db, user_id)
-
-
-def _apply_llm_connection(
-    payload: dict[str, Any],
-    extra_variables: dict[str, Any],
-    connection: Any,
-) -> None:
-    """用个人连接配置补齐 llm_prompt 的请求声明与模板变量（原地修改）."""
-    api_key = str(getattr(connection, "api_key", "") or "").strip()
-    if api_key and not str(extra_variables.get("api_key") or "").strip():
-        # 会话 secrets 优先；没有会话 Key 时回退到连接配置
-        extra_variables["api_key"] = api_key
-    system_prompt = str(getattr(connection, "system_prompt", "") or "").strip()
-    if system_prompt:
-        extra_variables["system_prompt_default"] = system_prompt
-    if not str(payload.get("url_template") or "").strip():
-        base_url = str(getattr(connection, "base_url", "") or "").strip()
-        if base_url:
-            payload["url_template"] = base_url
-    llm = dict(payload.get("llm") or {})
-    if not str(llm.get("model") or "").strip():
-        model = str(getattr(connection, "model", "") or "").strip()
-        if model:
-            llm["model"] = model
-            payload["llm"] = llm
-
-
-def _suggested_match_keys(
-    job: DatasourceSyncJob,
-    rows: list[dict[str, Any]],
-    db: Session | None,
-) -> list[str]:
-    """预览阶段建议幂等键（ADR 0019）：仅 llm_prompt 计算，其它 provider 恒为空."""
-    if job.provider != "llm_prompt" or not rows:
-        return []
-    field_names: list[str] = []
-    if db is not None and job.table_id is not None:
-        from cndb.plugins.tables.models import DataTable
-
-        table = db.get(DataTable, job.table_id)
-        if table is not None:
-            field_names = [item.name for item in table.active_fields()]
-    return infer_match_keys(rows, candidate_names(rows, field_names))
 
 
 def request_spec_from_payload(
@@ -625,8 +503,6 @@ def request_spec_from_payload(
         timeout=float(data.get("timeout") or 15.0),
         paging=PagingSpec(**dict(data.get("paging") or {})),
         time_window=TimeWindowSpec(**time_window),
-        prompt=dict(data.get("prompt") or {}),
-        llm=dict(data.get("llm") or {}),
     )
 
 
@@ -768,13 +644,8 @@ def _persist_rows(
     rows: list[dict[str, Any]],
     *,
     user: Any,
-    auto_add_fields: bool = False,
-    auto_match_keys: bool = False,
 ) -> WriteOutcome:
     """写入目标表；未绑定表时跳过（只留抓取结果）.
-
-    ``auto_add_fields`` / ``auto_match_keys`` 仅 llm_prompt 打开（ADR 0019）：
-    前者只在目标表为空时生效（空表才允许补字段）。
 
     落表走轻量模式（ADR 0035 D2）：同步任务每批都付列画像 / 参考列推荐 /
     全表选项同步的固定开销，而报表产物无人消费；校验与幂等匹配不变。
@@ -786,7 +657,6 @@ def _persist_rows(
     table = db.get(DataTable, job.table_id)
     if table is None:
         raise ValueError(f"目标表不存在: table_id={job.table_id}")
-    empty = is_table_empty(db, table) if auto_add_fields else False
     return upsert_rows(
         db.get_bind(),
         db,
@@ -794,8 +664,6 @@ def _persist_rows(
         rows,
         match_keys=job.match_keys or (),
         user=user,
-        auto_add_fields=empty,
-        auto_match_keys=auto_match_keys,
         light=True,
     )
 
@@ -809,8 +677,6 @@ def _finalize(
     cursor_to: str,
     started_clock: float,
     now: dt.datetime,
-    auto_fields: list[str] | None = None,
-    auto_match_keys: list[str] | None = None,
     progress: RequestProgress | None = None,
 ) -> None:
     normalized = outcome.normalize
@@ -842,9 +708,6 @@ def _finalize(
         ),
         "dropped_fields": normalized.dropped if normalized is not None else 0,
         "response_metadata": outcome.metadata[:50],
-        # ADR 0019 留痕：自动补字段与自动推断出的幂等键（非 llm_prompt 恒为空）
-        "auto_fields": list(auto_fields or []),
-        "auto_match_keys": list(auto_match_keys or []),
     }
     if outcome.status == RunStatus.FAILED.value and outcome.failures:
         run.error_message = "; ".join(f"{item.label}: {item.error}" for item in outcome.failures[:3])[:1000]
@@ -939,58 +802,6 @@ def _dispatch_sync_finished(db: Session, job: DatasourceSyncJob, run: Datasource
         )
     except Exception:
         logger.warning("同步完成事件分发失败，跳过", exc_info=True)
-
-
-def _record_llm_run(
-    db: Session,
-    job: DatasourceSyncJob,
-    *,
-    user: Any,
-    status: str,
-    metadata: Sequence[dict[str, Any]] = (),
-    latency_ms: int = 0,
-    error: str = "",
-) -> None:
-    """llm_prompt 运行写一条 ``llm_run`` 留痕（ADR 0020 C7；仅元数据，不存正文）.
-
-    一次任务运行可能包含多组 entrant 请求，这里按运行汇总 token 用量；逐请求留痕随平台动作
-    在 P1 起补（届时数据源 provider 也可改为直接经 gateway 执行）。
-    """
-    if job.provider != "llm_prompt":
-        return
-    user_id = getattr(user, "id", None) or job.created_by
-    if user_id is None:
-        return
-    usage = {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}
-    model = ""
-    for item in metadata or ():
-        if not isinstance(item, Mapping):
-            continue
-        if not model and item.get("model"):
-            model = str(item.get("model"))
-        raw_usage = item.get("usage")
-        if isinstance(raw_usage, Mapping):
-            for key in usage:
-                value = raw_usage.get(key)
-                if isinstance(value, int):
-                    usage[key] += value
-    try:
-        from cndb.plugins.llm.services.gateway import record_run
-
-        record_run(
-            db,
-            user_id=int(user_id),
-            action="datasource.llm_prompt",
-            workspace_id=job.workspace_id,
-            model=model,
-            status="failed" if status == RunStatus.FAILED.value else "success",
-            latency_ms=latency_ms,
-            usage=usage,
-            error=error,
-            detail={"job_id": job.id, "status": status},
-        )
-    except Exception:  # pragma: no cover - 留痕失败不影响同步结果
-        logger.debug("写入 llm_run 失败 job=%s", job.id, exc_info=True)
 
 
 def _failure_dict(item: Any) -> dict[str, Any]:

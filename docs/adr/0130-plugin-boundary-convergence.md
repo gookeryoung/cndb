@@ -2,7 +2,7 @@
 
 Status: Implemented（2026-11-28 人工评审确认全期落地）
 
-Related: `src/cndb/core/plugin_registry.py`、`src/cndb/core/http.py`、`src/cndb/plugins/files/__init__.py`、`docs/adr/0020-llm-platform-capability.md`、`CHANGELOG.md`
+Related: `src/cndb/core/plugin_registry.py`、`src/cndb/core/http.py`、`src/cndb/plugins/files/__init__.py`、`CHANGELOG.md`
 
 ## 背景
 

@@ -773,7 +773,7 @@ body {
 }
 
 /* 顶栏控件（搜索框 / 图标按钮）统一线条：1px + 小圆角 + 中性描边。
- * 顶栏右侧的大模型 / 帮助 / 管理台 / 用户头像统一使用 `cn-header-btn-outlined`，
+ * 顶栏右侧的帮助 / 管理台 / 用户头像统一使用 `cn-header-btn-outlined`，
  * 边框、圆角与尺寸对齐，避免同排按钮一半有线一半无线。 */
 .cn-app-header .ant-btn {
   box-shadow: none;

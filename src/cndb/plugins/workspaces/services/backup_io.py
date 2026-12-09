@@ -657,8 +657,8 @@ def import_backup_into_workspace(
         )
         errors.extend(v9_errors)
 
-        # v7（ADR 0019）：大模型连接是个人配置，不随工作区备份导出；
-        # 旧 v6 备份里可能残留的 ``llm_config`` 键按未知键忽略。
+        # v7：个人连接类配置不随工作区备份导出；
+        # 旧 v6 备份里可能残留的未知键按未知键忽略。
     except HTTPException:
         db.rollback()
         raise

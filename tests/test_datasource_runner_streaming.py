@@ -241,25 +241,3 @@ def test_persist_rows_uses_light_mode(db_engine, db, monkeypatch):
     runner._persist_rows(db, job, [{"日期": "2026-10-24", "收盘": 1.0}], user=None)
     assert captured["light"] is True
     assert captured["match_keys"] == ["代码", "日期"]
-
-
-def test_streaming_state_not_leaked_into_llm_path(db_engine, db, monkeypatch):
-    """llm_prompt 仍走全量路径：不注入 on_batch（回归保护）."""
-    table = _make_sync_table(db, db_engine)
-    job = _make_job(
-        db,
-        table,
-        provider="llm_prompt",
-        request_spec={"url_template": "https://api.example.com/w", "prompt": {"user_template": "x"}},
-        cursor={"strategy": "none"},
-    )
-    seen: dict[str, object] = {}
-
-    def fake_pipeline(_spec, **kwargs):
-        seen["on_batch"] = kwargs.get("on_batch")
-        return runner.PipelineOutcome(rows=[], plans=1, succeeded=1)
-
-    monkeypatch.setattr(runner, "run_pipeline", fake_pipeline)
-    execution = execute_job(db, job, now=NOW)
-    assert execution.run.status == "success"
-    assert seen["on_batch"] is None

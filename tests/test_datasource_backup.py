@@ -2,13 +2,10 @@
 
 from __future__ import annotations
 
-import json
-
 import pytest
 
 from cndb.plugins.accounts.models import User
 from cndb.plugins.datasource.models import DatasourceSyncJob
-from cndb.plugins.llm.models import LlmUserConfig as UserLlmConfig
 from cndb.plugins.tables.models import DataField, DataTable
 from cndb.plugins.workspaces.models import Workspace, WorkspaceMember, WorkspaceRole
 
@@ -126,31 +123,16 @@ class TestBackupV5:
 
 
 class TestBackupV7:
-    """ADR 0019：备份 v7 不再携带大模型连接（已改为个人配置，不属于工作区）."""
+    """备份不携带个人连接类配置（不属于工作区）."""
 
-    def test_export_is_v7_and_has_no_llm_config(self, client, db, owner_env):
+    def test_export_is_v8_and_has_no_llm_config(self, client, owner_env):
         wid, _table_id, headers = owner_env
-        user = db.query(User).filter(User.username == "backup_user").one()
-        db.add(
-            UserLlmConfig(
-                user_id=user.id,
-                base_url="https://llm.example.com/v1",
-                model="model-a",
-                api_key="enc:v1:secret",
-                system_prompt="你是天气数据助手",
-            )
-        )
-        db.commit()
-
         backup = client.get(f"/api/v1/workspaces/{wid}/export", headers=headers).json()
 
         assert backup["version"] == "8"
         assert "llm_config" not in backup
-        # 个人连接（含密文）绝不随工作区备份导出
-        assert "llm.example.com/v1" not in json.dumps(backup)
-        assert "system_prompt" not in json.dumps(backup)
 
-    def test_import_ignores_legacy_llm_config_key(self, client, db, owner_env):
+    def test_import_ignores_legacy_llm_config_key(self, client, owner_env):
         """旧 v6 备份里的 ``llm_config`` 键按未知键忽略，不还原工作区级连接."""
         wid, _table_id, headers = owner_env
         legacy = {
@@ -162,7 +144,6 @@ class TestBackupV7:
         }
         response = client.post(f"/api/v1/workspaces/{wid}/import", json={"json_data": legacy}, headers=headers)
         assert response.status_code == 200
-        assert db.query(UserLlmConfig).count() == 0
 
     def test_export_carries_sync_jobs_without_llm_config(self, client, owner_env):
         wid, _table_id, headers = owner_env

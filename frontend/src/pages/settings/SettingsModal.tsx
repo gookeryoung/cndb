@@ -1,10 +1,10 @@
-/** 用户设置面板 — 用户资料（含修改密码）+ 主题（配色/字体）+ 表格（显示/操作）+ 大模型（个人连接配置）. */
+/** 用户设置面板 — 用户资料（含修改密码）+ 主题（配色/字体）+ 表格（显示/操作）. */
 
 import { useEffect, useState, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Modal, Button, Radio, Typography, Tabs, Select, Switch, Form, Input, App } from 'antd'
 import {
-  UserOutlined, BgColorsOutlined, TableOutlined, FileTextOutlined, RobotOutlined, CodeOutlined,
+  UserOutlined, BgColorsOutlined, TableOutlined, FileTextOutlined, CodeOutlined,
   AppstoreOutlined, ArrowUpOutlined, ArrowDownOutlined, SafetyOutlined,
 } from '@ant-design/icons'
 import { useTheme } from '@/theme/ThemeProvider'
@@ -23,7 +23,6 @@ import { useResponsive } from '@/hooks/useResponsive'
 // 编辑器字体只在设置面板 / 编辑器 chunk 中加载（大体积等宽字体不进首屏入口）
 import '@/theme/editorFontAssets'
 import type { Density, NewRowPosition } from '@/theme/tableSettings'
-import LlmConfigPanel from './LlmConfigPanel'
 import WechatPanel from './WechatPanel'
 import SectionHeader from './SectionHeader'
 import { WEIGHT } from '@/theme/tokens'
@@ -811,8 +810,6 @@ export default function SettingsModal({ open, onClose, initialTab }: Props) {
           { key: 'doc', label: <span><FileTextOutlined aria-hidden />文档</span>, children: <DocPanel /> },
           // 编辑器外观独立成页签，排在「文档」之后，避免与全站配色 / 字体相互牵连
           { key: 'editor', label: <span><CodeOutlined aria-hidden />编辑器</span>, children: <EditorPanel /> },
-          // 大模型入口已在顶栏常驻（桌面图标 / 移动端用户菜单），设置内排在末位，避免与高频的资料 / 主题争前排
-          { key: 'llm', label: <span><RobotOutlined aria-hidden />大模型</span>, children: <LlmConfigPanel /> },
         ]}
       />
     </Modal>

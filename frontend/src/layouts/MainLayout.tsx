@@ -12,7 +12,7 @@ import {
   FolderOutlined, FolderOpenOutlined,
   PullRequestOutlined, BarChartOutlined, CloudDownloadOutlined,
   SafetyCertificateOutlined,
-  RobotOutlined, SnippetsOutlined, FolderFilled, FileTextOutlined, SortAscendingOutlined, PaperClipOutlined,
+  SnippetsOutlined, FolderFilled, FileTextOutlined, SortAscendingOutlined, PaperClipOutlined,
   MenuUnfoldOutlined, MenuFoldOutlined, FileAddOutlined,
   LockOutlined, ApartmentOutlined, HolderOutlined, HomeOutlined,
 } from '@ant-design/icons'
@@ -726,10 +726,9 @@ export default function MainLayout() {
     { key: 'user', icon: <UserOutlined />, label: user?.username || '用户', disabled: true },
     { type: 'divider' },
     { key: 'settings', icon: <SettingOutlined />, label: '个人设置', onClick: () => openSettings() },
-    // 大模型设置 / 帮助：桌面端顶栏有常驻图标入口；移动端或顶栏紧凑档放不下，收进用户菜单
+    // 帮助：桌面端顶栏有常驻图标入口；移动端或顶栏紧凑档放不下，收进用户菜单
     ...(isMobile || compactHeader
       ? [
-        { key: 'llm', icon: <RobotOutlined />, label: '大模型设置', onClick: () => openSettings('llm') },
         { key: 'help', icon: <QuestionCircleOutlined />, label: '帮助文档', onClick: () => navigate('/help') },
       ]
       : []),
@@ -1403,20 +1402,6 @@ export default function MainLayout() {
             文字说明收进 Tooltip，降低顶栏视觉密度。 */}
         <div className="cn-header-right">
           {isMobile ? searchNode : <div className="cn-header-search">{searchNode}</div>}
-          {/* 大模型设置入口 —— 个人级连接与调用记录；桌面端常驻图标（帮助左侧）。
-              顶栏工具按钮与「管理台 / 用户头像」统一 1px 描边。 */}
-          {!isMobile && (
-            <Tooltip title="大模型设置：配置连接、查看调用记录">
-              <Button
-                type="text"
-                className="cn-header-btn-outlined cn-header-tool"
-                icon={<RobotOutlined />}
-                aria-label="大模型设置"
-                data-testid="llm-settings-btn"
-                onClick={() => openSettings('llm')}
-              />
-            </Tooltip>
-          )}
           {/* 帮助文档入口（ADR 0029）—— 桌面端常驻图标，整页路由；移动端收进用户菜单 */}
           {!isMobile && (
             <Tooltip title="帮助文档：使用说明与操作教程">

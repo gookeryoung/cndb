@@ -28,6 +28,11 @@ LLM_CONFIG_DOWN = "2c3d4e5f6a70"
 LLM_CONFIG_TABLE = "datasource_llm_config"
 USER_LLM_REVISION = "6a7b8c9d0e1f"
 USER_LLM_TABLE = "datasource_user_llm_config"
+# ADR 0261：移除 LLM 与 AI 能力（删两张表）
+REMOVE_LLM_REVISION = "2c9f4d8a7b61"
+REMOVE_LLM_DOWN = "b1643a751237"
+LLM_RUN_TABLE = "llm_run"
+LLM_USER_TABLE = "llm_user_config"
 
 
 def _upgrade(url: str, revision: str = REVISION) -> None:
@@ -180,198 +185,6 @@ class TestSessionMigration:
         assert SESSION_TABLE in _tables(db_path)
 
 
-class TestLlmConfigMigration:
-    """历史迁移 5e6f7a8b9c01：工作区级连接表（已由个人配置迁移取代，但升级链仍要能重放）."""
-
-    def test_upgrade_creates_table_and_indexes(self, tmp_path: Path):
-        db_path = tmp_path / "mig_llm.db"
-        url = f"sqlite:///{db_path}"
-        _upgrade(url, LLM_CONFIG_REVISION)
-
-        assert LLM_CONFIG_TABLE in _tables(db_path)
-        indexes = _indexes(db_path, LLM_CONFIG_TABLE)
-        assert f"ix_{LLM_CONFIG_TABLE}_workspace_id" in indexes
-        assert f"ix_{LLM_CONFIG_TABLE}_created_by" in indexes
-
-    def test_schema_matches_historical_columns(self, tmp_path: Path):
-        db_path = tmp_path / "mig_llm_model.db"
-        _upgrade(f"sqlite:///{db_path}", LLM_CONFIG_REVISION)
-        assert _columns(db_path, LLM_CONFIG_TABLE) == {
-            "id",
-            "created_at",
-            "updated_at",
-            "workspace_id",
-            "created_by",
-            "base_url",
-            "model",
-            "api_key",
-            "system_prompt",
-        }
-
-    def test_downgrade_removes_table(self, tmp_path: Path):
-        db_path = tmp_path / "mig_llm_down.db"
-        url = f"sqlite:///{db_path}"
-        _upgrade(url, LLM_CONFIG_REVISION)
-        _downgrade(url, LLM_CONFIG_DOWN)
-        assert LLM_CONFIG_TABLE not in _tables(db_path)
-
-    def test_reupgrade_after_downgrade(self, tmp_path: Path):
-        db_path = tmp_path / "mig_llm_round.db"
-        url = f"sqlite:///{db_path}"
-        _upgrade(url, LLM_CONFIG_REVISION)
-        _downgrade(url, LLM_CONFIG_DOWN)
-        _upgrade(url, LLM_CONFIG_REVISION)
-        assert LLM_CONFIG_TABLE in _tables(db_path)
-
-    def test_upgrade_idempotent_after_create_all(self, tmp_path: Path):
-        """create_all 时代已建过表的库：stamp 到上一版再 upgrade，迁移跳过建表不报错."""
-        from sqlalchemy import create_engine
-
-        import cndb.core.events
-        import cndb.plugins.accounts.models
-        import cndb.plugins.datasource.models
-        import cndb.plugins.tables.models
-        import cndb.plugins.workspaces.models  # noqa: F401
-        from cndb.models.base import Base
-
-        db_path = tmp_path / "mig_llm_idempotent.db"
-        url = f"sqlite:///{db_path}"
-        engine = create_engine(url)
-        Base.metadata.create_all(engine)
-        engine.dispose()
-
-        command.stamp(_build_config(url), LLM_CONFIG_DOWN)
-        _upgrade(url, LLM_CONFIG_REVISION)
-        assert LLM_CONFIG_TABLE in _tables(db_path)
-
-
-class TestUserLlmConfigMigration:
-    """ADR 0019：大模型连接从工作区级改为个人级（建表 / 数据搬迁 / downgrade / 幂等）."""
-
-    def _insert_old_row(
-        self,
-        db_path: Path,
-        *,
-        workspace_id: int,
-        created_by: int | None,
-        base_url: str,
-        model: str,
-        api_key: str = "",
-        system_prompt: str = "",
-    ) -> None:
-        conn = sqlite3.connect(str(db_path))
-        try:
-            conn.execute(
-                "INSERT INTO datasource_llm_config "
-                "(workspace_id, created_by, base_url, model, api_key, system_prompt) VALUES (?, ?, ?, ?, ?, ?)",
-                (workspace_id, created_by, base_url, model, api_key, system_prompt),
-            )
-            conn.commit()
-        finally:
-            conn.close()
-
-    def test_upgrade_creates_table_with_unique_user_index(self, tmp_path: Path):
-        db_path = tmp_path / "mig_user_llm.db"
-        url = f"sqlite:///{db_path}"
-        _upgrade(url, USER_LLM_REVISION)
-
-        assert USER_LLM_TABLE in _tables(db_path)
-        assert LLM_CONFIG_TABLE not in _tables(db_path)
-        indexes = _unique_indexes(db_path, USER_LLM_TABLE)
-        assert indexes.get(f"ix_{USER_LLM_TABLE}_user_id") == 1
-
-    def test_schema_matches_models(self, tmp_path: Path):
-        from cndb.plugins.llm.models import LlmUserConfig as UserLlmConfig
-
-        db_path = tmp_path / "mig_user_llm_model.db"
-        _upgrade(f"sqlite:///{db_path}", USER_LLM_REVISION)
-        assert _columns(db_path, USER_LLM_TABLE) == {column.name for column in UserLlmConfig.__table__.columns}
-
-    def test_migrates_old_rows_by_created_by(self, tmp_path: Path):
-        """旧表按 created_by 搬到新表；同一用户多行取 id 最小一条，created_by 为空丢弃."""
-        db_path = tmp_path / "mig_user_llm_data.db"
-        url = f"sqlite:///{db_path}"
-        _upgrade(url, LLM_CONFIG_REVISION)
-        # 用户 7 有两条旧连接（第二条应被忽略）、用户 8 一条、无归属一条
-        self._insert_old_row(db_path, workspace_id=1, created_by=7, base_url="https://a", model="model-a")
-        self._insert_old_row(
-            db_path,
-            workspace_id=2,
-            created_by=7,
-            base_url="https://b",
-            model="model-b",
-            api_key="enc:v1:keep",
-            system_prompt="自定义",
-        )
-        self._insert_old_row(db_path, workspace_id=3, created_by=8, base_url="https://c", model="model-c")
-        self._insert_old_row(db_path, workspace_id=4, created_by=None, base_url="https://orphan", model="model-x")
-
-        _upgrade(url, USER_LLM_REVISION)
-
-        conn = sqlite3.connect(str(db_path))
-        try:
-            rows = conn.execute(
-                "SELECT user_id, base_url, model, api_key, system_prompt FROM datasource_user_llm_config ORDER BY user_id"
-            ).fetchall()
-        finally:
-            conn.close()
-        assert rows == [
-            (7, "https://a", "model-a", "", ""),
-            (8, "https://c", "model-c", "", ""),
-        ]
-        assert LLM_CONFIG_TABLE not in _tables(db_path)
-
-    def test_downgrade_recreates_old_table(self, tmp_path: Path):
-        db_path = tmp_path / "mig_user_llm_down.db"
-        url = f"sqlite:///{db_path}"
-        _upgrade(url, USER_LLM_REVISION)
-        _downgrade(url, LLM_CONFIG_REVISION)
-
-        assert USER_LLM_TABLE not in _tables(db_path)
-        assert LLM_CONFIG_TABLE in _tables(db_path)
-        indexes = _unique_indexes(db_path, LLM_CONFIG_TABLE)
-        assert indexes.get(f"ix_{LLM_CONFIG_TABLE}_workspace_id") == 1
-        # 数据不可逆：downgrade 后旧表为空（注释已说明）
-        assert _columns(db_path, LLM_CONFIG_TABLE) >= {
-            "workspace_id",
-            "created_by",
-            "base_url",
-            "model",
-            "api_key",
-            "system_prompt",
-        }
-
-    def test_reupgrade_after_downgrade(self, tmp_path: Path):
-        db_path = tmp_path / "mig_user_llm_round.db"
-        url = f"sqlite:///{db_path}"
-        _upgrade(url, USER_LLM_REVISION)
-        _downgrade(url, LLM_CONFIG_REVISION)
-        _upgrade(url, USER_LLM_REVISION)
-        assert USER_LLM_TABLE in _tables(db_path)
-        assert LLM_CONFIG_TABLE not in _tables(db_path)
-
-    def test_upgrade_idempotent_after_create_all(self, tmp_path: Path):
-        """create_all 时代已建过新表的库：stamp 到上一版再 upgrade，迁移跳过建表不报错."""
-        from sqlalchemy import create_engine
-
-        import cndb.core.events
-        import cndb.plugins.accounts.models
-        import cndb.plugins.datasource.models
-        import cndb.plugins.tables.models
-        import cndb.plugins.workspaces.models  # noqa: F401
-        from cndb.models.base import Base
-
-        db_path = tmp_path / "mig_user_llm_idempotent.db"
-        url = f"sqlite:///{db_path}"
-        engine = create_engine(url)
-        Base.metadata.create_all(engine)
-        engine.dispose()
-
-        command.stamp(_build_config(url), LLM_CONFIG_REVISION)
-        _upgrade(url, USER_LLM_REVISION)
-        assert USER_LLM_TABLE in _tables(db_path)
-
-
 class TestEntrantCursorDropMigration:
     """ADR 0104：``datasource_entrant_cursor`` 随回补能力一并 drop（drop / 重建 / 幂等）."""
 
@@ -483,3 +296,25 @@ class TestRunProgressMigration:
         command.stamp(_build_config(url), RUN_PROGRESS_DOWN)
         _upgrade(url, RUN_PROGRESS_REVISION)
         assert _columns(db_path, RUN_TABLE) >= RUN_PROGRESS_COLUMNS
+
+
+class TestRemoveLlmMigration:
+    """ADR 0261：upgrade 删两张 LLM 表；downgrade 重建空表."""
+
+    def test_upgrade_drops_llm_tables(self, tmp_path: Path):
+        db_path = tmp_path / "rm_llm.db"
+        _upgrade(f"sqlite:///{db_path}", REMOVE_LLM_REVISION)
+        tables = _tables(db_path)
+        assert LLM_RUN_TABLE not in tables
+        assert LLM_USER_TABLE not in tables
+
+    def test_downgrade_recreates_empty_tables(self, tmp_path: Path):
+        db_path = tmp_path / "rm_llm_down.db"
+        url = f"sqlite:///{db_path}"
+        _upgrade(url, REMOVE_LLM_REVISION)
+        command.downgrade(_build_config(url), REMOVE_LLM_DOWN)
+        tables = _tables(db_path)
+        assert LLM_RUN_TABLE in tables
+        assert LLM_USER_TABLE in tables
+        assert "api_key" in _columns(db_path, LLM_USER_TABLE)
+        assert "prompt_tokens" in _columns(db_path, LLM_RUN_TABLE)

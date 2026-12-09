@@ -5,7 +5,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { Route, Routes } from 'react-router-dom'
 import DatasourcePage from './DatasourcePage'
-import { LLM_PROMPT_PRESETS } from './llmPromptPresets'
+
 import { act } from 'react'
 import { renderProviders } from '@/test/render-providers'
 import { server } from '@/test/msw'
@@ -20,22 +20,6 @@ const PROVIDERS = [
     params_schema: { fields: [], placeholders: ['entrant', 'start', 'end'] },
     default_cursor: 'date',
     supports_paging: true,
-  },
-  {
-    name: 'llm_prompt',
-    label: '大模型提示词',
-    params_schema: {
-      fields: [
-        { name: 'url_template', type: 'text', required: true, label: 'API 地址' },
-        { name: 'model', type: 'text', required: true, label: '模型' },
-        { name: 'temperature', type: 'number', default: 0.2 },
-        { name: 'max_tokens', type: 'number', default: 4096 },
-        { name: 'json_mode', type: 'boolean', default: true },
-      ],
-      placeholders: ['entrant', 'start', 'end', 'today'],
-    },
-    default_cursor: 'none',
-    supports_paging: false,
   },
 ]
 
@@ -700,133 +684,12 @@ describe('DatasourcePage · 凭证会话与领域模板', () => {
   })
 })
 
-function makeLlmJob(overrides: Partial<SyncJob> = {}): SyncJob {
-  return makeJob({
-    name: '模型日报',
-    provider: 'llm_prompt',
-    request_spec: {
-      url_template: 'https://api.deepseek.com',
-      prompt: { system: '你是数据抽取助手', user_template: '请生成 {today} 的天气摘要，地区：{entrant}' },
-      llm: { model: 'deepseek-chat', temperature: 0.2, max_tokens: 4096, json_mode: true },
-      time_window: { mode: 'none' },
-    },
-    entrant_param: null,
-    entrant_keys: [],
-    cursor: { strategy: 'none' },
-    match_keys: ['day'],
-    ...overrides,
-  })
-}
-
-describe('DatasourcePage · 大模型提示词', () => {
-  it('极简表单只保留提示词相关项，系统提示词收进高级设置', async () => {
-    setupHandlers([makeLlmJob()])
-    renderPage()
-    fireEvent.click(await screen.findByRole('button', { name: '编辑 模型日报' }))
-
-    const userInput = await screen.findByTestId('datasource-llm-user')
-    const drawer = userInput.closest('.ant-drawer-section') as HTMLElement
-    expect(userInput).toHaveValue('请生成 {today} 的天气摘要，地区：{entrant}')
-    expect(within(drawer).getByText('用户提示词')).toBeInTheDocument()
-    expect(within(drawer).getByText('目标表（留空则按任务名自动建表）')).toBeInTheDocument()
-    // 连接配置改由「个人设置 → 大模型」提供，表单内只做提示
-    expect(within(drawer).getByTestId('datasource-llm-personal-hint')).toHaveTextContent(
-      '使用「个人设置 → 大模型」中的连接配置；未配置请先到个人设置填写 API Key',
-    )
-    expect(within(drawer).queryByText('API 地址')).not.toBeInTheDocument()
-    expect(within(drawer).queryByTestId('datasource-llm-model')).not.toBeInTheDocument()
-    expect(within(drawer).queryByText('响应数组路径')).not.toBeInTheDocument()
-    // 高级设置默认收起：系统提示词输入框未挂载
-    expect(within(drawer).getByText(/高级设置/)).toBeInTheDocument()
-    expect(within(drawer).queryByTestId('datasource-llm-system')).not.toBeInTheDocument()
-  })
-
-  it('高级设置展开后可覆盖系统提示词', async () => {
-    setupHandlers([makeLlmJob()])
-    renderPage()
-    fireEvent.click(await screen.findByRole('button', { name: '编辑 模型日报' }))
-    fireEvent.click(await screen.findByText(/高级设置/))
-    expect(await screen.findByTestId('datasource-llm-system')).toHaveValue('你是数据抽取助手')
-  })
-
-  it('推荐提示词默认收起，展开后显示详情并可一键填入', async () => {
-    setupHandlers([makeLlmJob()])
-    renderPage()
-    fireEvent.click(await screen.findByRole('button', { name: '编辑 模型日报' }))
-    fireEvent.click(await screen.findByTestId('datasource-llm-presets-btn'))
-
-    const first = await screen.findByTestId('datasource-llm-preset-daily_news')
-    const modal = first.closest('.ant-modal-container') as HTMLElement
-    expect(within(modal).getAllByTestId(/^datasource-llm-preset-/)).toHaveLength(LLM_PROMPT_PRESETS.length)
-    for (const preset of LLM_PROMPT_PRESETS) {
-      expect(within(modal).getByText(preset.name)).toBeInTheDocument()
-    }
-    // 默认收起：详情（适用场景 / 建议字段 / 建议幂等键）不渲染
-    expect(within(modal).queryByText(LLM_PROMPT_PRESETS[0].description)).not.toBeInTheDocument()
-    expect(within(modal).queryByText(/建议字段：/)).not.toBeInTheDocument()
-
-    // 点击场景名展开详情
-    fireEvent.click(first)
-    expect(await within(modal).findByText(LLM_PROMPT_PRESETS[0].description)).toBeInTheDocument()
-    expect(within(modal).getByText(`建议字段：${LLM_PROMPT_PRESETS[0].target_fields.join(', ')}`)).toBeInTheDocument()
-    expect(within(modal).getByText(`建议幂等键：${LLM_PROMPT_PRESETS[0].match_keys.join(', ')}`)).toBeInTheDocument()
-
-    fireEvent.click(within(modal).getByTestId('llm-preset-use-daily_news'))
-    expect(await screen.findByTestId('datasource-llm-user')).toHaveValue(LLM_PROMPT_PRESETS[0].prompt)
-    expect(await screen.findByTestId('datasource-llm-preset-hint')).toHaveTextContent(
-      `建议幂等键：${LLM_PROMPT_PRESETS[0].match_keys.join('、')}`,
-    )
-  })
-
-  it('保存时 request_spec 不带 url_template / model，只提交提示词', async () => {
-    const calls = setupHandlers([makeLlmJob()])
-    renderPage()
-    fireEvent.click(await screen.findByRole('button', { name: '编辑 模型日报' }))
-    fireEvent.change(await screen.findByTestId('datasource-llm-user'), {
-      target: { value: '请生成 {today} 的行业政策摘要，只输出 JSON 对象数组' },
-    })
-    fireEvent.click(screen.getByTestId('datasource-save-btn'))
-
-    await waitFor(() => expect(calls).toContain('update-job'))
-    const spec = jobBodies[0].request_spec as Record<string, unknown>
-    expect(spec.prompt).toMatchObject({
-      user_template: '请生成 {today} 的行业政策摘要，只输出 JSON 对象数组',
-      system: '你是数据抽取助手',
-    })
-    expect(spec).not.toHaveProperty('url_template')
-    expect(spec).not.toHaveProperty('llm')
-    expect(spec).not.toHaveProperty('paging')
-    expect(spec).not.toHaveProperty('data_path')
-  })
-
-  it('保存并预览展示后端自动识别的幂等键', async () => {
-    const calls = setupHandlers([makeLlmJob()])
-    renderPage()
-    fireEvent.click(await screen.findByRole('button', { name: '编辑 模型日报' }))
-    fireEvent.click(await screen.findByTestId('datasource-save-preview-btn'))
-
-    await waitFor(() => expect(calls).toContain('preview'))
-    expect(await screen.findByText('自动识别幂等键：date, city')).toBeInTheDocument()
-    // 预览时抽屉保持打开（便于对照建议幂等键）
-    expect(screen.getByTestId('datasource-llm-user')).toBeInTheDocument()
-  })
-
-  it('cron 调度时高级设置提示确认自动识别的幂等键', async () => {
-    setupHandlers([makeLlmJob({ schedule: { mode: 'cron', expr: '0 7 * * *' } })])
-    renderPage()
-    fireEvent.click(await screen.findByRole('button', { name: '编辑 模型日报' }))
-    fireEvent.click(await screen.findByText(/高级设置/))
-    expect(await screen.findByText(/cron 任务建议预览后确认自动识别的幂等键/)).toBeInTheDocument()
-  })
-
-  it('非 llm_prompt 任务回归：显示 URL 模板与响应数组路径，不渲染提示词字段', async () => {
+  it('普通 HTTP/JSON 任务：显示 URL 模板与响应数组路径', async () => {
     setupHandlers([makeJob()])
     renderPage()
     fireEvent.click(await screen.findByRole('button', { name: '编辑 北京天气日报' }))
     expect(await screen.findByText('响应数组路径')).toBeInTheDocument()
     expect(screen.getByTestId('datasource-url-template')).toBeInTheDocument()
-    expect(screen.queryByTestId('datasource-llm-user')).not.toBeInTheDocument()
-    expect(screen.queryByTestId('datasource-llm-model')).not.toBeInTheDocument()
   })
 
   it('编辑 http 任务不保留已删除声明（ADR 0104），保留 record_layout / entrant_source / rate_limit_ms', async () => {
@@ -870,34 +733,4 @@ describe('DatasourcePage · 大模型提示词', () => {
     // backfill_date 游标已删除，保存时回落到按日增量
     expect((body.cursor as Record<string, unknown>).strategy).toBe('date')
   })
-})
 
-describe('DatasourcePage 未配置大模型时隐藏 llm_prompt 提供方（需求 0069）', () => {
-    /** 打开新建抽屉并展开提供方（适配器）下拉 */
-    async function openProviderDropdown() {
-        setupHandlers([])
-        renderPage()
-        fireEvent.click(await screen.findByRole('button', { name: /新建同步任务/ }))
-        await screen.findByText('新建同步任务', { selector: '.ant-drawer-title' })
-        const selects = screen.getAllByRole('combobox')
-        fireEvent.mouseDown(selects[0]!)
-    }
-
-    it('未配置大模型：提供方选项不含「大模型提示词」，其余选项保留', async () => {
-        server.use(
-            http.get('/api/v1/llm/config', () => HttpResponse.json({
-                configured: false, base_url: '', model: '', has_api_key: false,
-                system_prompt: '', default_system_prompt: '',
-            })),
-        )
-        await openProviderDropdown()
-        // 先等选项真实渲染（避免查询未返回时的假通过），再断言 llm_prompt 不在列
-        expect((await screen.findAllByText('通用 HTTP/JSON')).length).toBeGreaterThan(0)
-        await waitFor(() => expect(screen.queryByText('大模型提示词')).toBeNull())
-    })
-
-    it('已配置大模型：提供方选项包含「大模型提示词」', async () => {
-        await openProviderDropdown()
-        expect(await screen.findByText('大模型提示词')).toBeInTheDocument()
-    })
-})

@@ -3,9 +3,6 @@
  * - providers：可用适配器 + 参数表单描述（Provider 驱动的新建向导）
  * - sync-jobs：任务 CRUD / 立即运行 / 抓取预览 / 运行历史
  *
- * 个人级「大模型」配置（`/api/v1/llm/config`）见 `api/llm.ts`（ADR 0020 P0 迁移）；
- * 工作区级连接端点已删除，本文件不再提供 getLlmConfig / updateLlmConfig / testConnection。
- *
  * 类型内联在本文件（与 analytics 同口径），不再拆 types 子目录。
  */
 
@@ -44,25 +41,8 @@ export interface DatasourceProviderInfo {
   supports_paging: boolean
 }
 
-/** 大模型提示词配置（`llm_prompt` provider） */
-export interface SyncPromptConfig {
-  /** 系统提示词；留空时后端补「只输出 JSON」约束 */
-  system?: string
-  /** 用户提示词，可含 {entrant} / {start} / {end} / {today} */
-  user_template?: string
-}
-
-/** 模型参数（OpenAI 兼容） */
-export interface SyncLlmConfig {
-  model?: string
-  temperature?: number
-  max_tokens?: number
-  json_mode?: boolean
-}
-
 /** 请求声明（与后端 RequestSpec 对齐） */
 export interface SyncRequestSpec {
-  /** `llm_prompt` 可省略：后端按当前用户的「个人设置 → 大模型」配置补齐 */
   url_template?: string
   method?: string
   headers_template?: Record<string, string>
@@ -90,10 +70,6 @@ export interface SyncRequestSpec {
     date_format?: string
     chunk_days?: number
   }
-  /** `llm_prompt`：提示词 */
-  prompt?: SyncPromptConfig
-  /** `llm_prompt`：模型参数 */
-  llm?: SyncLlmConfig
 }
 
 export interface SyncCursorConfig {
@@ -256,8 +232,6 @@ export interface SyncPreviewResult {
   rows: Array<Record<string, unknown>>
   failures: Array<{ label: string; entrant?: string | null; page?: number | null; error: string }>
   normalize_failures: Array<{ row_index: number; field: string; reason: string }>
-  /** `llm_prompt`：后端从结果行自动识别的幂等键（用于提示，不落库） */
-  suggested_match_keys?: string[]
 }
 
 const base = (wid: number | string) => `/v1/workspaces/${wid}/datasource`

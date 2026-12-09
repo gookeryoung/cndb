@@ -4,7 +4,7 @@
  * - 列表列：名称 / 适配器 / 目标表 / 调度 / 上次运行 / 操作
  * - 编辑抽屉：Provider 选择 → 请求模板 → 游标 → 调度 →（保存后）抓取预览
  * - 历史抽屉：每次运行的状态 / 游标区间 / 新增·更新 / 失败原因
- * - 大模型连接是个人级配置（「个人设置 → 大模型」），本页不再提供工作区级连接入口
+ * - 本页只提供工作区级同步任务配置与运行，不提供模型连接入口
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -18,24 +18,17 @@ import {
 } from '@ant-design/icons'
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router-dom'
-import { datasourceApi, tableApi, useLlmConfigured } from '@/api'
+import { datasourceApi, tableApi } from '@/api'
 import { analyticsApi } from '@/api/analytics'
 import { helpLink, subsectionAnchor } from '@/pages/help/helpNav'
 import { materializeDomainTemplate } from './domainTemplate'
-import { LLM_PROMPT_PRESETS, type LlmPromptPreset } from './llmPromptPresets'
 import { RUNNING_ROWS_LIMIT, formatElapsed, formatRate, visibleRunningJobs } from './syncProgress'
 import type {
   DatasourceProviderInfo, DatasourceSession, DomainTemplate, SyncJob, SyncJobPayload, SyncPreviewResult,
   SyncRequestSpec, SyncRun, SyncScheduleConfig,
 } from '@/api'
 
-const { Title, Text, Paragraph } = Typography
-
-/** llm_prompt 任务高级参数的默认值（与后端 llm_prompt provider 对齐；长提示词输出默认 4096） */
-const LLM_DEFAULTS = { temperature: 0.2, maxTokens: 4096 }
-
-/** 个人级大模型连接入口（工作区级连接已删除） */
-const LLM_PERSONAL_HINT = '使用「个人设置 → 大模型」中的连接配置；未配置请先到个人设置填写 API Key'
+const { Title, Text } = Typography
 
 const STATUS_META: Record<string, { color: string; label: string }> = {
   success: { color: 'green', label: '成功' },
@@ -186,15 +179,6 @@ export default function DatasourcePage() {
   })
 
   const providers = useMemo(() => providersQuery.data ?? [], [providersQuery.data])
-  // 未配置大模型时，新建任务不提供 llm_prompt 提供方（选了也必然不可用）；
-  // 编辑存量 llm_prompt 任务时保留原选项，避免表单回填与保存口径被破坏（需求 0069 C5）
-  const llmConfigured = useLlmConfigured()
-  const drawerProviders = useMemo(
-    () => (llmConfigured || editing?.provider === 'llm_prompt'
-      ? providers
-      : providers.filter(p => p.name !== 'llm_prompt')),
-    [providers, llmConfigured, editing],
-  )
   const jobs = useMemo(() => jobsQuery.data?.jobs ?? [], [jobsQuery.data])
   const tables = useMemo(() => tablesQuery.data ?? [], [tablesQuery.data])
   const sessions = useMemo(() => sessionsQuery.data ?? [], [sessionsQuery.data])
@@ -575,7 +559,7 @@ export default function DatasourcePage() {
         wid={wid}
         open={drawerOpen}
         job={editing}
-        providers={drawerProviders}
+        providers={providers}
         tables={tables}
         sessions={sessions}
         onManageSessions={() => setSessionModalOpen(true)}
@@ -639,8 +623,6 @@ function JobDrawer({
   const [previewing, setPreviewing] = useState(false)
   const [preview, setPreview] = useState<SyncPreviewResult | null>(null)
   const [savedJob, setSavedJob] = useState<SyncJob | null>(null)
-  const [presetOpen, setPresetOpen] = useState(false)
-  const [appliedPreset, setAppliedPreset] = useState<LlmPromptPreset | null>(null)
 
   // 保存并预览后抽屉保持打开（不关闭），此时任务已落库；后续保存必须走更新而不是再建一条
   const activeJob = job ?? savedJob
@@ -673,8 +655,6 @@ function JobDrawer({
     initializedRef.current = true
     setPreview(null)
     setSavedJob(null)
-    setAppliedPreset(null)
-    setPresetOpen(false)
     if (job) {
       form.setFieldsValue({
         name: job.name,
@@ -693,12 +673,6 @@ function JobDrawer({
         table_id: job.table_id ?? undefined,
         url_template: job.request_spec?.url_template,
         data_path: job.request_spec?.data_path ?? undefined,
-        model: job.request_spec?.llm?.model ?? undefined,
-        temperature: job.request_spec?.llm?.temperature ?? LLM_DEFAULTS.temperature,
-        max_tokens: job.request_spec?.llm?.max_tokens ?? LLM_DEFAULTS.maxTokens,
-        json_mode: job.request_spec?.llm?.json_mode ?? true,
-        system_prompt: job.request_spec?.prompt?.system ?? undefined,
-        user_template: job.request_spec?.prompt?.user_template ?? undefined,
         entrant_param: job.entrant_param ?? undefined,
         entrant_keys: job.entrant_keys ?? [],
         match_keys: job.match_keys ?? [],
@@ -740,9 +714,6 @@ function JobDrawer({
         time_window_mode: 'none',
         page_size: 50,
         chunk_days: 0,
-        temperature: LLM_DEFAULTS.temperature,
-        max_tokens: LLM_DEFAULTS.maxTokens,
-        json_mode: true,
         entrant_keys: [],
         match_keys: [],
         enabled: true,
@@ -784,28 +755,6 @@ function JobDrawer({
       const timeWindow = values.time_window_mode === 'none'
         ? { mode: 'none' as const }
         : { mode: 'range' as const, chunk_days: Number(values.chunk_days) || 0 }
-      if (values.provider === 'llm_prompt') {
-        // 极简口径（ADR 0019）：API 地址 / 模型 / Key 由当前用户的「个人设置 → 大模型」
-        // 连接配置提供，request_spec 只带提示词与可选的模型参数覆盖；分页与响应路径不适用。
-        const prompt: SyncRequestSpec['prompt'] = {
-          user_template: String(values.user_template ?? '').trim(),
-        }
-        const system = String(values.system_prompt ?? '').trim()
-        if (system) prompt.system = system
-        const spec: SyncRequestSpec = { prompt, time_window: timeWindow }
-        const temperature = Number(values.temperature ?? LLM_DEFAULTS.temperature)
-        const maxTokens = Number(values.max_tokens ?? LLM_DEFAULTS.maxTokens)
-        const jsonMode = values.json_mode == null ? true : Boolean(values.json_mode)
-        // 仅在用户动过高级参数时显式覆盖，默认交给工作区连接 / 后端默认值
-        if (
-          temperature !== LLM_DEFAULTS.temperature
-          || maxTokens !== LLM_DEFAULTS.maxTokens
-          || jsonMode !== true
-        ) {
-          spec.llm = { temperature, max_tokens: maxTokens, json_mode: jsonMode }
-        }
-        return spec
-      }
       const paging = values.paging_mode === 'none'
         ? { mode: 'none' as const }
         : { mode: values.paging_mode as 'page' | 'offset', page_size: Number(values.page_size) || 50, max_pages: 100 }
@@ -862,20 +811,13 @@ function JobDrawer({
         rate_limit_ms: 0,
       }
     }
-    // LLM 的主表单极简，调度 / 幂等键 / 模型参数都在收起的「高级设置」里，
-    // 未挂载字段不会出现在 validateFields 结果里，需要用 store 值兜底；
-    // 非 LLM 任务保持原有口径（只用已挂载字段），避免默认 provider 行为变化。
-    const values = form.getFieldValue('provider') === 'llm_prompt'
-      ? { ...(form.getFieldsValue(true) as Record<string, unknown>), ...validated }
-      : validated
+    const values = validated
     // 表单只覆盖它管理的键；编辑既有任务时以原 request_spec 铺底，
     // 保留表单未挂载的声明（record_mode / record_layout 等，ADR 0008/0034），
     // 避免一保存就静默丢配置。ADR 0104 已删除的键（url_hosts / row_defaults /
     // row_filter / workers / rows_array / data_path 候选）不再回传，由抽屉提示后清理。
-    // llm_prompt 例外：极简口径（ADR 0019）须剥离 url_template 等抓取声明，不铺底。
     const builtSpec = buildRequestSpec(values)
-    const mergeBase = job?.request_spec && values.provider !== 'llm_prompt' ? job.request_spec : undefined
-    const requestSpec = mergeBase ? mergeRequestSpec(mergeBase, builtSpec) : builtSpec
+    const requestSpec = job?.request_spec ? mergeRequestSpec(job.request_spec, builtSpec) : builtSpec
     return {
       name: String(values.name).trim(),
       direction: 'pull',
@@ -904,7 +846,6 @@ function JobDrawer({
     }
   }, [form, buildRequestSpec, job])
 
-  /** llm_prompt 依赖当前用户的个人大模型连接；未配置时由后端返回 400 detail（已在保存错误里 toast） */
   const handleSave = async (thenPreview: boolean) => {
     setSaving(true)
     try {
@@ -941,7 +882,6 @@ function JobDrawer({
   const providerOptions = providers.map(p => ({ value: p.name, label: p.label }))
   const activeProvider = Form.useWatch('provider', form) as string | undefined
   const providerInfo = providers.find(p => p.name === activeProvider)
-  const isLlm = activeProvider === 'llm_prompt'
   const isPush = (Form.useWatch('direction', form) as string | undefined) === 'push'
   // 折叠面板未展开时对应 Form.Item 尚未挂载，watch 拿不到值，回退到任务本身
   const scheduleMode = (Form.useWatch('schedule_mode', form) as string | undefined) ?? activeJob?.schedule?.mode
@@ -956,20 +896,10 @@ function JobDrawer({
     const fields = info.params_schema?.fields ?? []
     const urlDefault = fields.find(f => f.name === 'url_template')?.default
     if (typeof urlDefault === 'string' && urlDefault) form.setFieldValue('url_template', urlDefault)
-    // 例如 llm_prompt 的 temperature / max_tokens / json_mode 默认值
     const defaults = Object.fromEntries(
       fields.filter(f => f.default !== undefined && f.name !== 'url_template').map(f => [f.name, f.default]),
     )
     if (Object.keys(defaults).length > 0) form.setFieldsValue(defaults)
-    if (value === 'llm_prompt' && !form.getFieldValue('json_mode')) form.setFieldValue('json_mode', true)
-    if (value !== 'llm_prompt') setAppliedPreset(null)
-  }
-
-  const applyPreset = (preset: LlmPromptPreset) => {
-    form.setFieldValue('user_template', preset.prompt)
-    setAppliedPreset(preset)
-    setPresetOpen(false)
-    message.success(`已填入「${preset.name}」提示词，可按需修改`)
   }
 
   return (
@@ -1145,228 +1075,6 @@ function JobDrawer({
                   </Form.Item>
                 )}
               </div>
-            </>
-          ) : isLlm ? (
-            <>
-              <Alert
-                data-testid="datasource-llm-personal-hint"
-                type="info"
-                showIcon
-                style={{ marginBottom: 12 }}
-                title={LLM_PERSONAL_HINT}
-                description="API 地址 / 模型 / API Key 在个人设置里配置一次即可，所有提示词任务共用你的个人配置。"
-              />
-
-              <Form.Item name="table_id" label="目标表（留空则按任务名自动建表）" style={{ flex: 1 }}>
-                <Select
-                  allowClear
-                  showSearch
-                  optionFilterProp="label"
-                  placeholder="留空自动建表"
-                  options={tables.map(t => ({ value: Number(t.id), label: t.name }))}
-                />
-              </Form.Item>
-
-              <Form.Item
-                name="user_template"
-                label="用户提示词"
-                rules={[{ required: true, message: '请输入用户提示词' }]}
-                extra="描述要抓取的数据，并强制模型只输出 JSON（对象数组或 rows 包裹）；可用 {today} 占位符，JSON 花括号可直接书写。"
-              >
-                <Input.TextArea
-                  data-testid="datasource-llm-user"
-                  rows={5}
-                  placeholder={'例如：请汇总 {today} 的每日新闻摘要，只输出 JSON 对象数组，字段用英文 snake_case。'}
-                />
-              </Form.Item>
-
-              <Space size={8} style={{ marginBottom: 12 }} wrap>
-                <Button
-                  icon={<ExperimentOutlined />}
-                  data-testid="datasource-llm-presets-btn"
-                  onClick={() => setPresetOpen(true)}
-                >
-                  推荐提示词（{LLM_PROMPT_PRESETS.length} 组）
-                </Button>
-                <Text type="secondary" style={{ fontSize: 'var(--cn-text-xs)' }}>
-                  选择典型场景一键填入，再按需修改；每组含建议目标表字段与幂等键
-                </Text>
-              </Space>
-
-              {appliedPreset && (
-                <Alert
-                  data-testid="datasource-llm-preset-hint"
-                  type="info"
-                  showIcon
-                  closable
-                  style={{ marginBottom: 16 }}
-                  onClose={() => setAppliedPreset(null)}
-                  title={`已套用推荐场景：${appliedPreset.name}`}
-                  description={`建议目标表字段：${appliedPreset.target_fields.join('、')}；建议幂等键：${appliedPreset.match_keys.join('、')}`}
-                />
-              )}
-
-              <Collapse
-                size="small"
-                ghost
-                items={[
-                  {
-                    key: 'advanced',
-                    label: '高级设置（系统提示词 / 幂等键 / 调度 / 时间区间 / 凭证会话 / 模型参数）',
-                    children: (
-                      <>
-                        <Form.Item
-                          name="system_prompt"
-                          label="系统提示词覆盖"
-                          extra="留空使用内置默认；内置默认全文可在「个人设置 → 大模型」里查看"
-                        >
-                          <Input.TextArea
-                            data-testid="datasource-llm-system"
-                            rows={2}
-                            placeholder="留空即为内置默认（强制只输出 JSON）"
-                          />
-                        </Form.Item>
-
-                        <Form.Item
-                          name="match_keys"
-                          label="幂等键（留空自动识别）"
-                          extra={
-                            scheduleMode === 'cron'
-                              ? '留空由后端自动识别；cron 任务建议预览后确认自动识别的幂等键，避免每轮重复插入'
-                              : '留空由后端按返回字段自动识别；配置后按目标表字段去重'
-                          }
-                        >
-                          <Select mode="tags" tokenSeparators={[',', ' ']} placeholder="如 date, city" />
-                        </Form.Item>
-
-                        <div className="cn-datasource-form-row">
-                          <Form.Item name="entrant_param" label="标的占位符名" style={{ width: 160 }}>
-                            <Input placeholder="city / symbol" />
-                          </Form.Item>
-                          <Form.Item
-                            name="entrant_keys"
-                            label="标的取值"
-                            style={{ flex: 1 }}
-                            extra="每个取值各抓一次；留空表示只抓一次"
-                          >
-                            <Select mode="tags" tokenSeparators={[',', ' ']} placeholder="输入后回车，如 北京" />
-                          </Form.Item>
-                        </div>
-
-                        <div className="cn-datasource-form-row">
-                          <Form.Item name="schedule_mode" label="调度" style={{ width: 150 }}>
-                            <Select
-                              options={[
-                                { value: 'manual', label: '手动' },
-                                { value: 'daily', label: '每天定时' },
-                                { value: 'interval', label: '固定间隔' },
-                                { value: 'cron', label: 'cron' },
-                              ]}
-                            />
-                          </Form.Item>
-                          {scheduleMode === 'daily' && (
-                            <Form.Item name="schedule_at" label="时刻（HH:MM）" style={{ width: 150 }}>
-                              <Input placeholder="17:10" />
-                            </Form.Item>
-                          )}
-                          {scheduleMode === 'interval' && (
-                            <Form.Item name="schedule_seconds" label="间隔（秒）" style={{ width: 150 }}>
-                              <InputNumber min={1} style={{ width: '100%' }} />
-                            </Form.Item>
-                          )}
-                          {scheduleMode === 'cron' && (
-                            <Form.Item name="schedule_expr" label="cron 表达式" style={{ flex: 1 }}>
-                              <Input placeholder="0 7 * * *" />
-                            </Form.Item>
-                          )}
-                        </div>
-
-                        <div className="cn-datasource-form-row">
-                          <Form.Item name="cursor_strategy" label="增量策略" style={{ width: 180 }}>
-                            <Select options={Object.entries(CURSOR_LABEL).map(([value, label]) => ({ value, label }))} />
-                          </Form.Item>
-                          <Form.Item name="cursor_field" label="增量字段" style={{ flex: 1 }}>
-                            <Input
-                              disabled={cursorStrategy === 'none' || cursorStrategy === 'key_set'}
-                              placeholder="day / published_at"
-                            />
-                          </Form.Item>
-                          <Form.Item name="backfill_start" label="回填起点" style={{ width: 150 }}>
-                            <Input
-                              disabled={cursorStrategy === 'none' || cursorStrategy === 'key_set'}
-                              placeholder="2024-01-01"
-                            />
-                          </Form.Item>
-                        </div>
-
-                        <div className="cn-datasource-form-row">
-                          <Form.Item name="time_window_mode" label="时间区间" style={{ width: 150 }}>
-                            <Select
-                              options={[
-                                { value: 'none', label: '不注入' },
-                                { value: 'range', label: '按游标区间' },
-                              ]}
-                            />
-                          </Form.Item>
-                          {timeWindowMode === 'range' && (
-                            <Form.Item name="chunk_days" label="切片天数（0=不切）" style={{ width: 160 }}>
-                              <InputNumber min={0} max={3650} style={{ width: '100%' }} />
-                            </Form.Item>
-                          )}
-                        </div>
-
-                        <div className="cn-datasource-form-row">
-                          <Form.Item
-                            name="session_id"
-                            label={
-                              <Space size={4}>
-                                凭证会话（可选覆盖）
-                                <Button
-                                  type="link"
-                                  size="small"
-                                  data-testid="datasource-session-create"
-                                  icon={<KeyOutlined />}
-                                  onClick={onManageSessions}
-                                >
-                                  新建
-                                </Button>
-                              </Space>
-                            }
-                            style={{ flex: 1 }}
-                            extra="默认使用你在「个人设置 → 大模型」中配置的 Key；留空即可"
-                          >
-                            <Select
-                              allowClear
-                              placeholder="默认使用个人设置中的大模型配置"
-                              options={sessions.map(item => ({
-                                value: item.id,
-                                label: item.secret_keys.length
-                                  ? `${item.name}（密钥: ${item.secret_keys.join(', ')}）`
-                                  : item.name,
-                              }))}
-                            />
-                          </Form.Item>
-                          <Form.Item name="rate_limit_ms" label="请求间隔（毫秒）" style={{ width: 190 }}>
-                            <InputNumber min={0} max={60000} step={100} style={{ width: '100%' }} />
-                          </Form.Item>
-                        </div>
-
-                        <div className="cn-datasource-form-row">
-                          <Form.Item name="temperature" label="temperature" style={{ width: 140 }}>
-                            <InputNumber min={0} max={2} step={0.1} style={{ width: '100%' }} />
-                          </Form.Item>
-                          <Form.Item name="max_tokens" label="max_tokens" style={{ width: 140 }}>
-                            <InputNumber min={1} max={32768} style={{ width: '100%' }} />
-                          </Form.Item>
-                          <Form.Item name="json_mode" label="JSON 模式" valuePropName="checked" style={{ width: 110 }}>
-                            <Switch />
-                          </Form.Item>
-                        </div>
-                      </>
-                    ),
-                  },
-                ]}
-              />
             </>
           ) : (
             <>
@@ -1596,7 +1304,6 @@ function JobDrawer({
         )}
       </Drawer>
 
-      <LlmPresetModal open={presetOpen} onClose={() => setPresetOpen(false)} onUse={applyPreset} />
     </>
   )
 }
@@ -1635,16 +1342,6 @@ function PreviewPanel({
           </Button>
         )}
       </Space>
-      {preview.suggested_match_keys && preview.suggested_match_keys.length > 0 && (
-        <Alert
-          data-testid="datasource-preview-match-keys"
-          type="success"
-          showIcon
-          style={{ marginBottom: 8 }}
-          title={`自动识别幂等键：${preview.suggested_match_keys.join(', ')}`}
-          description="可在「高级设置 → 幂等键」里采用，或直接保存由后端按此去重。"
-        />
-      )}
       {preview.failures.length > 0 && (
         <Alert
           type="warning"
@@ -1996,74 +1693,6 @@ function SessionFormModal({
           <Input.TextArea data-testid="datasource-session-secrets" rows={2} />
         </Form.Item>
       </Form>
-    </Modal>
-  )
-}
-
-/** 推荐提示词弹窗：各组典型场景默认收起（手风琴，一次只展开一组详情），
- *  点「使用」把 prompt 填入用户提示词（ADR 0019 P2）。
- *  详情（适用场景 / 建议字段 / 建议幂等键）随展开挂载，避免全部铺开把弹窗撑高。 */
-function LlmPresetModal({
-  open,
-  onClose,
-  onUse,
-}: {
-  open: boolean
-  onClose: () => void
-  onUse: (preset: LlmPromptPreset) => void
-}) {
-  return (
-    <Modal
-      title="推荐提示词"
-      open={open}
-      width={760}
-      onCancel={onClose}
-      destroyOnHidden
-      footer={<Button onClick={onClose}>关闭</Button>}
-      styles={{ body: { maxHeight: 'min(60vh, 480px)', overflowY: 'auto' } }}
-    >
-      <Space orientation="vertical" size={12} style={{ width: '100%' }}>
-        <Text type="secondary" style={{ fontSize: 'var(--cn-text-xs)' }}>
-          选一个典型场景一键填入用户提示词，再按需修改；点击场景名可展开适用场景与建议字段 / 幂等键。
-          提示词里的 {'{{ }}'} 是 JSON 花括号的模板转义，运行时会还原为 {'{ }'}。
-        </Text>
-        <Collapse
-          accordion
-          size="small"
-          destroyOnHidden
-          items={LLM_PROMPT_PRESETS.map(preset => ({
-            key: preset.id,
-            label: (
-              <Text strong data-testid={`datasource-llm-preset-${preset.id}`}>
-                {preset.name}
-              </Text>
-            ),
-            extra: (
-              <Button
-                size="small"
-                type="primary"
-                data-testid={`llm-preset-use-${preset.id}`}
-                onClick={event => {
-                  // 按钮在折叠头内部，阻止冒泡避免顺带展开 / 收起
-                  event.stopPropagation()
-                  onUse(preset)
-                }}
-              >
-                使用
-              </Button>
-            ),
-            children: (
-              <Space orientation="vertical" size={4} style={{ width: '100%' }}>
-                <Paragraph type="secondary" style={{ margin: 0, fontSize: 'var(--cn-text-xs)' }}>
-                  {preset.description}
-                </Paragraph>
-                <Text style={{ fontSize: 'var(--cn-text-xs)' }}>建议字段：{preset.target_fields.join(', ')}</Text>
-                <Text style={{ fontSize: 'var(--cn-text-xs)' }}>建议幂等键：{preset.match_keys.join(', ')}</Text>
-              </Space>
-            ),
-          }))}
-        />
-      </Space>
     </Modal>
   )
 }

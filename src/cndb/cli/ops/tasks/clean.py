@@ -70,41 +70,8 @@ def clean_tables_audit(ctx: TaskContext) -> dict[str, Any]:
     return payload
 
 
-@register("llm.runs", "clean", "清理过期大模型调用记录", destructive=True)
-def clean_llm_runs(ctx: TaskContext) -> dict[str, Any]:
-    import datetime as dt
-
-    from sqlalchemy import delete, func, select
-
-    from cndb.core.config import settings
-    from cndb.plugins.llm.models import LlmRun
-
-    # ``days=0`` 是「非法」而不是「取缺省」：必须按 None 判定，不能用 or
-    days = int(settings.LLM_RUN_RETENTION_DAYS if ctx.option("days") is None else ctx.option("days"))
-    if days < 1:
-        raise SystemExit("[error] --days 必须 >= 1")
-    cutoff = dt.datetime.now(dt.UTC) - dt.timedelta(days=days)
-    stale = select(LlmRun.id).where(LlmRun.created_at < cutoff)
-    matched = int(ctx.db.execute(select(func.count()).select_from(stale.subquery())).scalar_one())
-    deleted = 0
-    if ctx.write and matched:
-        ctx.db.execute(delete(LlmRun).where(LlmRun.created_at < cutoff))
-        ctx.db.commit()
-        deleted = matched
-    return {
-        "dry_run": not ctx.write,
-        "days": days,
-        "cutoff": cutoff.isoformat(),
-        "matched": matched,
-        "deleted": deleted,
-        "summary": f"保留 {days} 天，命中 {matched} 条，"
-        + ("dry-run，未删除" if not ctx.write else f"已删除 {deleted} 条"),
-    }
-
-
 __all__ = [
     "clean_documents_storage",
-    "clean_llm_runs",
     "clean_tables_audit",
     "clean_tables_trash",
 ]

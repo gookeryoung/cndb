@@ -24,7 +24,7 @@ from typing import Any
 
 from cndb.plugins.tables.models import DataField
 
-#: 命名规范：不含空白与标点，长度 1..64（与 ADR 0019 的中文字段口径一致：中文短名与 snake_case 都可）
+#: 命名规范：不含空白与标点，长度 1..64（中文字段口径：中文短名与 snake_case 都可）
 _NAME_PATTERN = re.compile(r"^[^\s\W]{1,64}$", re.UNICODE)
 #: 允许出现在字段名里的分隔符（snake_case / kebab 都算合规）
 _NAME_ALLOWED_EXTRA = re.compile(r"^[\w\-]{1,64}$", re.UNICODE)

@@ -21,7 +21,6 @@ from cndb.core.database import get_db
 from cndb.plugins.accounts.models import User
 from cndb.plugins.datasource.models import DatasourceSession, DatasourceSyncJob, DatasourceSyncRun, RunTrigger
 from cndb.plugins.datasource.providers.base import ProviderError
-from cndb.plugins.datasource.providers.llm_prompt import validate_llm_request_spec
 from cndb.plugins.datasource.providers.registry import get_provider
 from cndb.plugins.datasource.schemas import (
     PreviewRequest,
@@ -33,10 +32,6 @@ from cndb.plugins.datasource.schemas import (
     SyncJobUpdate,
     SyncRunListResponse,
     SyncRunOut,
-)
-from cndb.plugins.datasource.services.connection import (
-    load_llm_connection,
-    resolve_request_spec_defaults,
 )
 from cndb.plugins.datasource.services.cursor import CursorConfig
 from cndb.plugins.datasource.services.push import validate_push_spec
@@ -78,23 +73,17 @@ def _validate_job_config(
     db: Session,
     workspace_id: int,
     *,
-    user: User,
     provider: str,
     request_spec: dict[str, Any],
     table_id: int | None,
     cursor: dict[str, Any],
     schedule: dict[str, Any],
     match_keys: list[str],
-    entrant_param: str | None = None,
     session_id: int | None = None,
     direction: str = "pull",
     push_spec: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """创建 / 更新时逐项校验，返回补齐连接默认值后的 ``request_spec``.
-
-    ADR 0019：``llm_prompt`` 任务的地址 / 模型从当前用户的「个人大模型连接」继承，
-    因此先补默认值再走既有 RequestSpec / LLM 校验；API Key 允许来自会话或该用户的个人连接。
-    """
+    """创建 / 更新时逐项校验，原样返回 ``request_spec``（不写连接默认值）."""
     session: DatasourceSession | None = None
     if session_id is not None:
         session = db.get(DatasourceSession, session_id)
@@ -110,23 +99,12 @@ def _validate_job_config(
         return dict(request_spec or {})
 
     filled = dict(request_spec or {})
-    connection = None
-    if provider == "llm_prompt":
-        connection = load_llm_connection(db, user.id)
-        filled = resolve_request_spec_defaults(filled, connection)
 
     try:
         get_provider(provider)
         validate_request_spec(filled)
         CursorConfig.from_dict(cursor)
         ScheduleConfig.from_dict(schedule)
-        if provider == "llm_prompt":
-            validate_llm_request_spec(
-                filled,
-                entrant_param=entrant_param,
-                schedule=schedule,
-                match_keys=match_keys,
-            )
     except (ProviderError, ValueError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -175,14 +153,12 @@ def create_sync_job(
     _validate_job_config(
         db,
         workspace_id,
-        user=current_user,
         provider=payload.provider,
         request_spec=payload.request_spec,
         table_id=payload.table_id,
         cursor=payload.cursor,
         schedule=payload.schedule,
         match_keys=payload.match_keys,
-        entrant_param=payload.entrant_param,
         session_id=payload.session_id,
         direction=payload.direction,
         push_spec=payload.push_spec,
@@ -194,7 +170,7 @@ def create_sync_job(
         direction=payload.direction,
         provider=payload.provider,
         table_id=payload.table_id,
-        # ADR 0020 P0：只持久化任务自身配置，不写连接默认值
+        # 只持久化任务自身配置，不写连接默认值
         request_spec=dict(payload.request_spec or {}),
         push_spec=dict(payload.push_spec or {}),
         parser=payload.parser,
@@ -248,20 +224,17 @@ def update_sync_job(
     cursor = payload.cursor if payload.cursor is not None else (job.cursor or {})
     schedule = payload.schedule if payload.schedule is not None else (job.schedule or {})
     match_keys = payload.match_keys if payload.match_keys is not None else (job.match_keys or [])
-    entrant_param = payload.entrant_param if payload.entrant_param is not None else job.entrant_param
     table_id = payload.table_id if payload.table_id is not None else job.table_id
     session_id = payload.session_id if payload.session_id is not None else job.session_id
     _validate_job_config(
         db,
         workspace_id,
-        user=current_user,
         provider=provider,
         request_spec=request_spec,
         table_id=table_id,
         cursor=cursor,
         schedule=schedule,
         match_keys=match_keys,
-        entrant_param=entrant_param,
         session_id=session_id,
         direction=direction,
         push_spec=push_spec,
@@ -286,7 +259,7 @@ def update_sync_job(
         value = getattr(payload, field_name)
         if value is not None:
             setattr(job, field_name, value)
-    # ADR 0020 P0：只持久化任务自身配置；连接默认值运行期解析，不随备份导出
+    # 只持久化任务自身配置；连接默认值运行期解析，不随备份导出
     if payload.request_spec is not None:
         job.request_spec = dict(payload.request_spec or {})
     if payload.push_spec is not None:
@@ -356,7 +329,7 @@ def preview_sync_job(
     check_workspace_permission(db, workspace_id, current_user, WorkspaceRole.VIEWER)
     job = _job_or_404(db, workspace_id, job_id)
     session = db.get(DatasourceSession, job.session_id) if job.session_id else None
-    result = preview_job(job, limit=payload.limit, session=session, db=db, user=current_user)
+    result = preview_job(job, limit=payload.limit, session=session, db=db)
     return PreviewResponse(
         status=result.status,
         total=result.total,
@@ -368,7 +341,6 @@ def preview_sync_job(
         rows=result.rows,
         failures=result.failures,
         normalize_failures=result.normalize_failures,
-        suggested_match_keys=result.suggested_match_keys,
     )
 
 

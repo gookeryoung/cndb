@@ -86,32 +86,6 @@ def check_tables_trash(ctx: TaskContext) -> dict[str, Any]:
     }
 
 
-@register("llm.runs", "check", "大模型调用记录过期条数（不删除）")
-def check_llm_runs(ctx: TaskContext) -> dict[str, Any]:
-    import datetime as dt
-
-    from sqlalchemy import func, select
-
-    from cndb.core.config import settings
-    from cndb.plugins.llm.models import LlmRun
-
-    # ``days=0`` 是「非法」而不是「取缺省」：必须按 None 判定，不能用 or
-    days = int(settings.LLM_RUN_RETENTION_DAYS if ctx.option("days") is None else ctx.option("days"))
-    if days < 1:
-        raise SystemExit("[error] --days 必须 >= 1")
-    cutoff = dt.datetime.now(dt.UTC) - dt.timedelta(days=days)
-    stale = select(LlmRun.id).where(LlmRun.created_at < cutoff)
-    matched = int(ctx.db.execute(select(func.count()).select_from(stale.subquery())).scalar_one())
-    total = int(ctx.db.execute(select(func.count()).select_from(LlmRun)).scalar_one())
-    return {
-        "days": days,
-        "cutoff": cutoff.isoformat(),
-        "total": total,
-        "matched": matched,
-        "summary": f"保留 {days} 天，共 {total} 条，过期 {matched} 条",
-    }
-
-
 def _fts_ready(db: Any) -> bool:
     """FTS 主表是否已存在（虚拟表不在 ORM metadata 里）."""
     from sqlalchemy import inspect
@@ -122,7 +96,6 @@ def _fts_ready(db: Any) -> bool:
 __all__ = [
     "check_documents_fts",
     "check_documents_storage",
-    "check_llm_runs",
     "check_tables_doctor",
     "check_tables_trash",
 ]

@@ -1,6 +1,6 @@
-"""通用 HTTP 传输层（自 ``tables/services/importing/api_fetch.py`` 上移，ADR 0020 P0）.
+"""通用 HTTP 传输层（自 ``tables/services/importing/api_fetch.py`` 上移）.
 
-平台级调用（大模型 / 数据同步 / 导入）共用同一份 SSRF 防护、超时、响应体上限与重试退避；
+平台级调用（数据同步 / 导入）共用同一份 SSRF 防护、超时、响应体上限与重试退避；
 ``api_fetch`` 保留 re-export shim，历史 import 不变。
 
 核心职责：
@@ -218,8 +218,8 @@ class FetchConfig:
     max_retries: int = MAX_RETRIES  # GET 默认重试；非幂等方法需显式配置 retry_on_status
     max_bytes: int = MAX_BODY_BYTES
     max_redirects: int = MAX_REDIRECTS
-    # 可重试的 HTTP 状态码（ADR 0020 P0）：默认空 = 保持「仅 GET 重试」语义；
-    # 大模型客户端传 (429, 500, 502, 503, 504) 让 POST 也具备有限重试
+    # 可重试的 HTTP 状态码：默认空 = 保持「仅 GET 重试」语义；
+    # 调用方可传 (429, 500, 502, 503, 504) 让 POST 也具备有限重试
     retry_on_status: tuple[int, ...] = ()
     # SSRF 白名单：显式放行的主机名（内网 / 本机网关等），默认空 = 严格拦截
     allow_hosts: tuple[str, ...] = ()

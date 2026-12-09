@@ -84,7 +84,7 @@ class HttpJsonProvider:
         return plans
 
     def response_handler_for(self, job: SyncJobSpec) -> ResponseHandler | None:
-        """返回响应处理器：专用 provider（llm_prompt）用自己的 ``parse`` 处理原始文本.
+        """返回响应处理器：自定义 provider 用自己的 ``parse`` 处理原始文本.
 
         通用 ``fetch_json`` 的数组探测会把嵌套结构解析成错误的一行。
         """

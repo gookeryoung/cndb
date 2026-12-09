@@ -320,7 +320,6 @@ const guide: HelpTopic = {
                     body: (
                         <P>
                             依次检查：任务是否启用、cron 是否正确、凭证会话中的密钥是否有效、目标表字段映射是否与响应一致。
-                            大模型类任务还需确认个人「大模型」配置已完成。
                         </P>
                     ),
                 },
@@ -333,27 +332,6 @@ const guide: HelpTopic = {
                     key: 'backfill-stuck',
                     label: '历史回补看着不动',
                     body: <P>回补按标的水位逐轮前推，每轮只补一个区间；在任务详情看水位日期是否在变小，未变则看是否被限流中断。</P>,
-                },
-            ],
-        },
-        {
-            key: 'llm',
-            label: '大模型调用',
-            items: [
-                {
-                    key: 'not-configured',
-                    label: '大模型连通失败 / 提示未配置',
-                    body: <P>大模型连接是个人级的：在「个人设置 → 大模型」填 base_url 与模型，先测试连通再运行任务。API Key 可选——本地部署（如 Ollama / vLLM）可留空；云端服务缺 Key 时上游返回 401，需补填 Key。</P>,
-                },
-                {
-                    key: 'reserved-ip',
-                    label: '报「禁止访问保留 IP」/ 内网网关连不上',
-                    body: <P>这是服务端的 SSRF 防护，不是网络故障：私网、保留网段与 localhost 默认全部拦截，请求根本没发出去（在宿主机用 curl / Invoke-RestMethod 能通也改变不了这一点）。需运维在部署的 .env 里把主机名加进 LLM_PRIVATE_HOST_ALLOWLIST（JSON 数组、只填主机名如 [&quot;192.168.3.53&quot;]、不支持网段与通配），重启容器后重测连通。白名单只作用于大模型客户端，其它通道仍拦内网。</P>,
-                },
-                {
-                    key: 'truncated',
-                    label: '模型输出被截断 / JSON 不合法',
-                    body: <P>提高 max_tokens 或精简提示词的输出要求；截断与普通语法错误在运行记录里给出的提示不同，按提示调参。</P>,
                 },
             ],
         },

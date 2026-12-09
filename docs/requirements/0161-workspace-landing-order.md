@@ -20,7 +20,7 @@
 
 | # | 需求句（原文片段） | 可实施约束 | 涉及模块 | 验收方式 |
 |---|---|---|---|---|
-| C1 | 「每个用户」 | 偏好按用户隔离，存 `accounts_user.preferences.landing_order`（JSON，**零迁移**）；读写只作用于当前用户，A 的设置不影响 B；**不进工作区备份**（与 ADR 0020 个人配置同口径） | `accounts/services/preferences.py`、`accounts/routers/preferences.py` | 接口测试：跨用户不可见 |
+| C1 | 「每个用户」 | 偏好按用户隔离，存 `accounts_user.preferences.landing_order`（JSON，**零迁移**）；读写只作用于当前用户，A 的设置不影响 B；**不进工作区备份**（与个人偏好类数据同口径） | `accounts/services/preferences.py`、`accounts/routers/preferences.py` | 接口测试：跨用户不可见 |
 | C2 | 「默认页面排序」 | `landing_order` 恒为三模块**完整排列**：去重、丢未知项、缺失项按 `tables → documents → design` 补到尾部；渲染顺序即优先级 | 同上 | 单测：归一化矩阵（缺项 / 未知项 / 重复 / 非数组 / 空数组） |
 | C3 | 「数据表先还是文档先」 | 落地段判定改为「按偏好顺序取**该工作区已启用**的第一个模块」；偏好首位模块未启用时顺延，不 404、不空白 | `frontend/src/utils/workspaceModules.ts` | 前端单测：模块组合 × 偏好顺序矩阵 |
 | C4 | （存量兼容） | 未设置 / 值非法 / 老用户 = 默认 `tables → documents → design`，与升级前逐条一致（I2） | 前后端默认值 | 既有用例全绿 + 新增默认值用例 |

@@ -58,17 +58,6 @@ const topic: HelpTopic = {
             ),
         },
         {
-            key: 'ai',
-            label: '大模型辅助',
-            body: (
-                <P>
-                    可以用一句话生成分析配置，或让模型解读当前结论。生成结果只填进编辑态，不会自动保存；
-                    模型读到的仍是你的权限范围内的数据。使用前需先完成
-                    <HelpLink section="configuration" topic="personal" anchor="llm"> 个人设置 · 大模型连接 </HelpLink>。
-                </P>
-            ),
-        },
-        {
             key: 'reuse',
             label: '保存与复用',
             body: (

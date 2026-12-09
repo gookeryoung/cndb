@@ -35,7 +35,7 @@ class AccountsPlugin(PluginBase):
 
     @override
     def register_routes(self, router: APIRouter) -> None:
-        """注册 auth / wechat / preferences / users 路由（大模型配置已迁到 llm 插件，ADR 0020）."""
+        """注册 auth / wechat / preferences / users 路由."""
         router.include_router(auth_router)
         # 微信登录 / 绑定（ADR 0216）：前缀 /auth/wechat，与 auth 并列
         router.include_router(wechat_router)

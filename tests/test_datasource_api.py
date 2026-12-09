@@ -8,17 +8,14 @@ from typing import Any
 import pytest
 from sqlalchemy import MetaData, func, select
 
-from cndb.core.crypto import encrypt_secret, encrypt_secrets
 from cndb.plugins.accounts.models import User
 from cndb.plugins.datasource.models import (
-    DatasourceSession,
     DatasourceSyncRun,
 )
 from cndb.plugins.datasource.services import runner
 from cndb.plugins.datasource.services.normalize import NormalizeResult
 from cndb.plugins.datasource.services.pipeline import FetchFailure, PipelineOutcome
 from cndb.plugins.datasource.services.scheduler import acquire_lease
-from cndb.plugins.llm.models import LlmUserConfig as UserLlmConfig
 from cndb.plugins.tables.models import DataField, DataTable
 from cndb.plugins.tables.services.core import ddl
 from cndb.plugins.workspaces.models import Workspace, WorkspaceMember, WorkspaceRole
@@ -96,23 +93,6 @@ def table_with_fields(db, db_engine, workspace_with_auth) -> DataTable:
     db.refresh(table)
     ddl.create_table(db_engine, table)
     return table
-
-
-@pytest.fixture
-def llm_connection_config(db, workspace_with_auth):
-    """当前登录用户的**个人**大模型连接（已配置 Key），供 llm_prompt 任务创建校验用."""
-    user = db.query(User).filter(User.username == "ds_user").one()
-    config = UserLlmConfig(
-        user_id=user.id,
-        base_url="https://llm.example.com",
-        model="model-a",
-        api_key=encrypt_secret("sk-conn"),
-        system_prompt="",
-    )
-    db.add(config)
-    db.commit()
-    db.refresh(config)
-    return config
 
 
 def _payload(**overrides: Any) -> dict[str, Any]:
@@ -374,126 +354,3 @@ class TestRunPreview:
         assert response.status_code == 200
         assert response.json()["status"] == "partial"
         assert response.json()["failures"][0]["label"] == "city=上海"
-
-
-def _llm_payload(**overrides: Any) -> dict[str, Any]:
-    payload = _payload(
-        provider="llm_prompt",
-        request_spec={
-            "url_template": "https://llm.example.com",
-            "prompt": {"system": "你是数据助手", "user_template": "生成 {today} 的摘要"},
-            "llm": {"model": "model-a", "temperature": 0.2},
-        },
-        entrant_param=None,
-        entrant_keys=[],
-        match_keys=["day"],
-        schedule={"mode": "cron", "expr": "0 7 * * *"},
-    )
-    payload.update(overrides)
-    return payload
-
-
-class TestLlmPrompt:
-    def test_provider_is_listed_with_schema(self, client, workspace_with_auth):
-        wid, headers = workspace_with_auth
-        response = client.get(f"/api/v1/workspaces/{wid}/datasource/providers", headers=headers)
-        provider = next(item for item in response.json()["providers"] if item["name"] == "llm_prompt")
-        assert provider["supports_paging"] is False
-        assert provider["default_cursor"] == "none"
-        assert "user_template" in [field["name"] for field in provider["params_schema"]["fields"]]
-
-    def test_create_ok(self, client, workspace_with_auth, llm_connection_config):
-        wid, headers = workspace_with_auth
-        response = client.post(f"/api/v1/workspaces/{wid}/datasource/sync-jobs", json=_llm_payload(), headers=headers)
-        assert response.status_code == 201
-        body = response.json()
-        assert body["provider"] == "llm_prompt"
-        assert body["request_spec"]["llm"]["model"] == "model-a"
-
-    def test_create_prompt_only_uses_connection_defaults(self, client, db, workspace_with_auth, llm_connection_config):
-        """ADR 0020 P0：任务只填用户提示词，保存成功但个人地址 / 模型**不落库**（运行期解析）."""
-        wid, headers = workspace_with_auth
-        payload = _llm_payload(
-            request_spec={"prompt": {"user_template": "生成 {today} 的市场摘要"}},
-            match_keys=[],
-            schedule={"mode": "manual"},
-        )
-        response = client.post(f"/api/v1/workspaces/{wid}/datasource/sync-jobs", json=payload, headers=headers)
-        assert response.status_code == 201
-        spec = response.json()["request_spec"]
-        # 连接默认值不写回任务配置（C10：不随备份外泄、改个人配置对存量任务生效）
-        assert "url_template" not in spec
-        assert "model" not in (spec.get("llm") or {})
-        assert "api_key" not in spec
-        # 运行期仍能继承个人连接
-        from cndb.plugins.datasource.models import DatasourceSyncJob
-        from cndb.plugins.datasource.services.runner import build_job_spec
-
-        job = db.get(DatasourceSyncJob, response.json()["id"])
-        spec_built = build_job_spec(job, cursor_from="", today="2026-10-22", db=db, llm_user_id=job.created_by)
-        assert spec_built.request.url_template == llm_connection_config.base_url
-        assert spec_built.request.llm["model"] == llm_connection_config.model
-
-    def test_create_without_api_key_allowed(self, client, workspace_with_auth):
-        """API Key 可选：本地部署无 Key 也能保存任务（运行期不带 Authorization）."""
-        wid, headers = workspace_with_auth
-        response = client.post(
-            f"/api/v1/workspaces/{wid}/datasource/sync-jobs",
-            json=_llm_payload(match_keys=[], schedule={"mode": "manual"}),
-            headers=headers,
-        )
-        assert response.status_code == 201
-
-    def test_create_accepts_cron_without_match_keys(self, client, workspace_with_auth, llm_connection_config):
-        """ADR 0019：幂等键由运行期自动识别，cron 不再强制手填."""
-        wid, headers = workspace_with_auth
-        response = client.post(
-            f"/api/v1/workspaces/{wid}/datasource/sync-jobs",
-            json=_llm_payload(match_keys=[]),
-            headers=headers,
-        )
-        assert response.status_code == 201
-        assert response.json()["match_keys"] == []
-
-    def test_create_accepts_session_api_key(self, client, db, workspace_with_auth):
-        """存量任务口径：会话里带 api_key 时无需个人连接也能保存."""
-        wid, headers = workspace_with_auth
-        session = DatasourceSession(
-            workspace_id=wid,
-            name="LLM",
-            headers={},
-            secrets=encrypt_secrets({"api_key": "sk-test"}),
-        )
-        db.add(session)
-        db.commit()
-        response = client.post(
-            f"/api/v1/workspaces/{wid}/datasource/sync-jobs",
-            json=_llm_payload(session_id=session.id),
-            headers=headers,
-        )
-        assert response.status_code == 201
-
-    def test_rejects_empty_user_template(self, client, workspace_with_auth, llm_connection_config):
-        wid, headers = workspace_with_auth
-        spec = _llm_payload()["request_spec"]
-        spec["prompt"] = {"system": "", "user_template": ""}
-        response = client.post(
-            f"/api/v1/workspaces/{wid}/datasource/sync-jobs",
-            json=_llm_payload(request_spec=spec),
-            headers=headers,
-        )
-        assert response.status_code == 400
-        assert "user_template" in response.json()["detail"]
-
-    def test_accepts_json_example_in_user_prompt(self, client, workspace_with_auth, llm_connection_config):
-        """ADR 0019：用户提示词直接写 JSON 示例（裸花括号）也能保存."""
-        wid, headers = workspace_with_auth
-        user_template = '请按 {"rows": [{"city": "北京", "date": "{today}"}]} 的格式输出数据'
-        payload = _llm_payload(
-            request_spec={"prompt": {"user_template": user_template}},
-            match_keys=[],
-            schedule={"mode": "manual"},
-        )
-        response = client.post(f"/api/v1/workspaces/{wid}/datasource/sync-jobs", json=payload, headers=headers)
-        assert response.status_code == 201
-        assert response.json()["request_spec"]["prompt"]["user_template"] == user_template

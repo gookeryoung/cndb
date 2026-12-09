@@ -1,7 +1,7 @@
 /** 分析结果视图 —— 按分析环节拆分的四个结果盒（图表 / 分组汇总 / 描述统计 / 派生数据）.
  *
  * 页面采用「配置 + 对应结果」的三段带状布局，本文件只提供各环节的结果盒：
- * - ChartResultBox：可视化结果（图表，可导出 PNG、AI 解读）
+ * - ChartResultBox：可视化结果（图表，可导出 PNG）
  * - SummaryResultBox：分组汇总表（可导出 CSV）
  * - StatsResultBox：描述统计（可导出 CSV）
  * - RowsResultBox：派生数据预览（分页 / 排序 / CSV）
@@ -9,7 +9,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { App as AntApp, Button, Empty, Space, Table, Tag, Tooltip } from 'antd'
-import { DownloadOutlined, LineChartOutlined, PictureOutlined, RobotOutlined, TableOutlined } from '@ant-design/icons'
+import { DownloadOutlined, LineChartOutlined, PictureOutlined, TableOutlined } from '@ant-design/icons'
 import * as echarts from 'echarts/core'
 import type { Field } from '@/api'
 import type { AnalyticsChart, AnalyticsComputeResponse } from '@/api/analytics'
@@ -53,24 +53,18 @@ function textSorter(key: string) {
     String(a[key] ?? '').localeCompare(String(b[key] ?? ''), 'zh-Hans-CN')
 }
 
-/** 可视化结果盒：图表 + 导出 PNG + AI 解读入口 */
+/** 可视化结果盒：图表 + 导出 PNG */
 export function ChartResultBox({
   result,
   chart,
   fields,
   title,
-  onAiExplain,
-  aiExplainLoading = false,
 }: {
   result: AnalyticsComputeResponse
   chart: AnalyticsChart
   fields: Field[]
   /** 模板名或图表标题，用于导出文件名 */
   title: string
-  /** AI 结论解读入口：不传时不渲染按钮（解读只读，由页面用 useLlmAction 发起） */
-  onAiExplain?: () => void
-  /** AI 解读请求中（按钮 loading） */
-  aiExplainLoading?: boolean
 }) {
   const { message } = AntApp.useApp()
 
@@ -107,20 +101,6 @@ export function ChartResultBox({
               导出图表
             </Button>
           </Tooltip>
-          {onAiExplain && (
-            <Tooltip title="根据当前汇总 / 统计结果生成文字解读（只读，不修改模板与数据）">
-              <Button
-                size="small"
-                icon={<RobotOutlined />}
-                loading={aiExplainLoading}
-                disabled={aiExplainLoading}
-                data-testid="analytics-ai-explain"
-                onClick={onAiExplain}
-              >
-                AI 解读
-              </Button>
-            </Tooltip>
-          )}
         </>
       }
     >

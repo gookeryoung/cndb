@@ -8,7 +8,7 @@
 - service            Windows 开机自启后台服务管理（enable/disable/status/stop/run）
 - ops                运维统一入口（check / repair / clean / tick / all）：
                       文档外存 / FTS、附件内容指纹、孤儿视图、回收站 / 审计、
-                      大模型调用记录、同步 / 流水线 / 链接调度
+                      同步 / 流水线 / 链接调度
 
 实现策略：argparse 标准库（避免引入 typer/click），子命令通过函数分发。
 """

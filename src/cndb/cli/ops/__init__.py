@@ -1,7 +1,7 @@
 """``cndb ops`` —— 运维命令的统一入口（需求 0205 / S1）.
 
 **为什么合并**：此前 10 个顶层命令承载 14 项运维能力（``docs`` / ``files`` / ``views`` /
-``tables`` / ``lookup`` / ``llm`` / ``link`` / ``pipeline`` / ``refactor`` / ``sync``），
+``tables`` / ``lookup`` / ``link`` / ``pipeline`` / ``refactor`` / ``sync``），
 各写一套 argparse、一套 ``_get_session``、一套 ``--apply`` vs ``--dry-run`` vs ``--fix``
 口径，加一项能力就要动入口 + 文档 + cron。现在收敛为**动词做阶段、域做任务**：
 
@@ -24,7 +24,6 @@ from typing import Any
 from cndb.cli.ops.tasks import check as _check  # noqa: F401
 from cndb.cli.ops.tasks import clean as _clean  # noqa: F401
 from cndb.cli.ops.tasks import datasource as _datasource  # noqa: F401
-from cndb.cli.ops.tasks import llm as _llm  # noqa: F401
 from cndb.cli.ops.tasks import repair as _repair  # noqa: F401
 from cndb.cli.ops.tasks import tick as _tick  # noqa: F401
 from cndb.cli.ops.tasks import views as _views  # noqa: F401
@@ -65,9 +64,6 @@ def _add_common(p: argparse.ArgumentParser) -> None:
         "--workspace-id", dest="workspace_id", type=int, default=None, help="tick / 同步任务：只处理指定工作区 id"
     )
     p.add_argument("--job-id", dest="job_id", type=int, default=None, help="同步任务：只执行指定任务 id")
-    p.add_argument("--user", default=None, help="大模型任务：指定用户名（多用户时必填）")
-    p.add_argument("--action", default=None, help="大模型任务：按动作过滤（如 document.polish）")
-    p.add_argument("--status", default=None, choices=["success", "failed"], help="大模型任务：按状态过滤")
     p.add_argument("--fix", action="store_true", help="同 --apply（旧 tables doctor 的写法，保留以兼容习惯）")
 
 

@@ -54,7 +54,6 @@ DOMAIN_RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
             "scan scope",
             "画廊",
             "统计",
-            "llm_prompt",
             "datasource",
             "推荐",
             "画廊",

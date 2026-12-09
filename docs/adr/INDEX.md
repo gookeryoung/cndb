@@ -13,12 +13,9 @@
 | [0008](0008-offline-docker-image-export.md) | 离线部署镜像导出 | Implemented | 0008-offline-docker-image-export.md | docs/DEPLOY_TENCENT.md, README.md |
 | [0010](0010-document-file-import.md) | 文档通用文件导入（md / docx / html / 纯文本族，单文件与压缩包模式） | Implemented | 0010-document-file-import.md | plugins/documents/routers/vault.py, plugins/documents/services/obsidian.py |
 | [0012](0012-workspace-global-search.md) | 工作区顶栏统一搜索（文档 + 数据表，默认按激活视图收敛） | Implemented |  | src/cndb/plugins/workspaces/routers/search.py, src/cndb/plugins/workspaces/services/search.py |
-| [0014](0014-llm-prompt-datasource-sync.md) | 数据同步接入大模型（llm_prompt Provider + 提示词 + cron + 连通测试） | Implemented | 0014-llm-prompt-datasource-sync.md | src/cndb/plugins/datasource/providers/base.py, src/cndb/plugins/datasource/providers/http_json.py |
 | [0016](0016-auth-background-animation.md) | 认证页静态晶格背景（JS 一次生成，固定深色舞台，青紫渐变） | Implemented | 0016-auth-background-animation.md | frontend/src/components/auth-background/lattice.ts, frontend/src/components/auth-background/engine.ts |
 | [0017](0017-guest-document-share.md) | 文档游客级只读分享（匿名分享链接） | Implemented | 0017-guest-document-share.md | src/cndb/plugins/documents/routers/public.py, src/cndb/plugins/documents/routers/share.py |
 | [0018](0018-import-header-row-detection.md) | 导入表头行自动识别（顶部合并行兼容 + 概率提示 + 人工改选） | Implemented | 0018-import-header-row-detection.md | plugins/tables/services/transfer/header_detect.py, plugins/tables/services/transfer/spreadsheet.py |
-| [0019](0019-llm-prompt-config-simplify.md) | 大模型提示词配置简化（个人级连接 + 内置系统提示词 + 空表自动落表 + 提示词可靠性） | Implemented | 0019-llm-prompt-config-simplify.md | src/cndb/plugins/llm/models.py, src/cndb/plugins/llm/plugin.py |
-| [0020](0020-llm-platform-capability.md) | 大模型能力平台化（LLM Gateway + 能力目录 + 应用地图） | Implemented | 0020-llm-platform-capability.md | src/cndb/plugins/llm/models.py, src/cndb/plugins/llm/services/connection.py |
 | [0021](0021-home-favorite-views-panel.md) | 主页「我的视图」收藏面板与工作区 / 收藏视图自定义排序 | Implemented | 0021-home-favorite-views-panel.md | frontend/src/pages/workspace/WorkspaceList.tsx, frontend/src/pages/grid/gridViewBar.tsx |
 | [0022](0022-gallery-view-content-tables.md) | 卡片画廊视图（gallery）与 LLM 抓取资讯示例 | Implemented | 0022-gallery-view-content-tables.md | docs/requirements/0022-gallery-view-content-tables.md, docs/adr/0003-view-visibility-permission-model.md |
 | [0023](0023-configurable-view-dashboard.md) | 可配置复杂视图模板（dashboard 画布） | Implemented | 无卡片（需求直接立项，原句逐字见 | frontend/src/pages/grid/views/ChartView.tsx, frontend/src/pages/grid/views/chartBoard.ts |
@@ -127,3 +124,4 @@
 | [0256](0256-mindmap-layouts.md) | 思维导图多类别渲染（结构类型 7 类 · 数据唯一画法可换 · 导出出图） | Implemented | 0256-mindmap-layouts.md | frontend/src/components/Document/mindmapTree.ts, frontend/src/components/Document/MindmapPanel.tsx |
 | [0258](0258-mindmap-themes.md) | 思维导图渲染样式（8 套主题 · 与结构类型正交 · 预览与导出同色板） | Implemented | 0258-mindmap-themes.md | frontend/src/components/Document/mindmapLayout.ts, frontend/src/components/Document/mindmapTree.ts |
 | [0259](0259-mindmap-line-shapes.md) | 思维导图连线线形（主题自带线形 · 渲染期重塑 · 布局零改动） | Implemented | 0259-mindmap-line-shapes.md | frontend/src/components/Document/mindmapTheme.ts, frontend/src/components/Document/mindmapLayout.ts |
+| [0261](0261-remove-llm-ai.md) | 移除 LLM 与 AI 能力（回到纯确定性数据平台） | Implemented | 0261-remove-llm-ai.md | src/cndb/plugins/datasource/providers/registry.py, src/cndb/plugins/datasource/services/runner.py |

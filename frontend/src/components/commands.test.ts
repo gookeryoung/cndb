@@ -26,7 +26,7 @@ describe('命令注册表 buildCommands', () => {
     expect(keys).toEqual(expect.arrayContaining([
       'new-table', 'new-document', 'new-workspace',
       'theme-light', 'theme-dark', 'theme-system',
-      'open-settings', 'open-llm-settings', 'open-help', 'open-workspaces',
+      'open-settings', 'open-help', 'open-workspaces',
     ]))
     for (const c of cmds) {
       expect(c.title.trim().length).toBeGreaterThan(0)
@@ -61,8 +61,6 @@ describe('命令注册表 buildCommands', () => {
     const cmds = Object.fromEntries(buildCommands(ctx).map(c => [c.key, c]))
     cmds['open-settings'].run(ctx)
     expect(ctx.openSettings).toHaveBeenCalledWith()
-    cmds['open-llm-settings'].run(ctx)
-    expect(ctx.openSettings).toHaveBeenLastCalledWith('llm')
     cmds['open-help'].run(ctx)
     expect(ctx.navigate).toHaveBeenLastCalledWith('/help')
     cmds['open-workspaces'].run(ctx)

@@ -7,7 +7,6 @@ from __future__ import annotations
 from cndb.plugins import documents as _documents_pkg
 
 from . import (
-    ai,
     bpmn,
     bpmn_builtins,
     bpmn_templates,
@@ -42,7 +41,6 @@ from . import (
 kinds = _documents_pkg.kinds
 
 __all__ = [
-    "ai",
     "bpmn",
     "bpmn_builtins",
     "bpmn_templates",

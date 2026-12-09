@@ -2,7 +2,7 @@
 
 Status: Implemented（2026-11-02 人工确认）
 Date: 2026-10-31
-Related: `src/cndb/plugins/tables/services/governance/detect.py`、`src/cndb/plugins/documents/services/charts/inline.py`、`src/cndb/core/events.py`、`docs/adr/0004-row-level-permission-rules.md`、`docs/adr/0020-llm-platform-capability.md`、`docs/adr/0075-workspace-full-backup.md`
+Related: `src/cndb/plugins/tables/services/governance/detect.py`、`src/cndb/plugins/documents/services/charts/inline.py`、`src/cndb/core/events.py`、`docs/adr/0004-row-level-permission-rules.md`、`docs/adr/0075-workspace-full-backup.md`
 需求卡片: `docs/requirements/0076-pipeline-check-dsl.md`（需求原文与约束编号的唯一副本）
 
 ## 口径（需求 → 设计落点）
@@ -148,7 +148,7 @@ jobs:
 
 ### 3. 检查动作注册表（扩展点，I5）
 
-`pipeline/checks/`，对标图表模板注册表（`charts/registry.py`）与 LLM 动作目录（ADR 0020）：
+`pipeline/checks/`，对标图表模板注册表（`charts/registry.py`）：
 
 - `base.py`：`CheckSpec`（`name`（`域/动作`）/ `title` / `category` / 输入 schema（声明式 dict，同 `viewOptionSchema` 思路）/ 默认 `severity` / 目标类型）+ `register_check` / `iter_checks`；
 - `table/`：`null-rate`（空值率）、`duplicates`（复用 `normalize_match_value`）、`value-range`（数值 / 日期区间，经 `default_registry` 类型语义）、`stale`（时间字段距今最大天数）；
@@ -227,7 +227,7 @@ jobs:
 | D1 | 整体方案选型 | GitHub Actions 形态：声明式 YAML 流水线 + 注册表检查动作 + DAG 执行器 + 结构化 finding | 需求点名参考 GitHub；仓库已有注册表 / 后台任务 / 事件流三块地基可复用 | Great Expectations / pandera（新重量级依赖、面向 DataFrame 生命周期而非工作区内容物）；SQL 规则视图（无编排、无严重度模型）；纯代码检查（用户不可配置） | `src/cndb/plugins/pipeline/` |
 | D2 | DSL 载体 | YAML 文本入 `content` 列，保存期编译 IR 入 `compiled` 列，运行读 IR | 可读性 / 注释 / 与 GitHub 形态一致；IR 快照保证运行期零语法错误（I2） | 结构化表单存储（表达力受限，无法承载 DAG + 表达式）；运行时重解析 YAML（运行结果受定义中途修改影响，不可复现） | `pipeline/models.py`、`pipeline/services/dsl/parse.py` |
 | D3 | 表达式语言 | `${{ }}` 白名单子集，递归下降求值 | 覆盖 `if:` / 参数引用需求即可；沙箱安全 | Python `eval`（任意代码执行风险）；Jinja2（新依赖，模板注入面更大） | `pipeline/services/dsl/expressions.py` |
-| D4 | 检查扩展机制 | `uses:` 命名空间注册表（`域/动作`）+ 声明式输入 schema，目录端点只读 | 对标既有图表模板注册表与 LLM 动作目录（ADR 0020）两处范式，团队心智一致 | DSL 内嵌检查逻辑（等于引入可编程执行，违背 I1/I5）；每格式一个硬编码页面（回到散落现状） | `pipeline/checks/registry.py` |
+| D4 | 检查扩展机制 | `uses:` 命名空间注册表（`域/动作`）+ 声明式输入 schema，目录端点只读 | 对标既有图表模板注册表范式，团队心智一致 | DSL 内嵌检查逻辑（等于引入可编程执行，违背 I1/I5）；每格式一个硬编码页面（回到散落现状） | `pipeline/checks/registry.py` |
 | D5 | 触发模型 | P0 手动；P1 事件分发点（三个既有写路径末尾）+ `core_event` 留痕；P2 cron tick | 手动先闭环价值，事件点改动可控；tick 复用 `cndb ops tick --task datasource.sync` + cron 部署范式 | 轮询 `core_event` 表作触发源（延迟高、全表扫描）；P0 直接做全量触发（写路径侵入面过大，先验证引擎） | `pipeline/services/runner.py`、`pipeline/services/triggers.py` |
 | D6 | 结果模型 | `pipeline_run` 快照 + `pipeline_finding` 结构化行 + `run.stats` 汇总 | finding 需按严重度 / 目标 / 动作过滤与分页，纯 JSON 报告做不到（治理任务 `report` 列的局限）；快照汇总让列表页免聚合查询 | 纯 JSON 报告（同 GovernanceTask，不可过滤）；全量 finding 进 `core_event`（事件表语义污染，粒度不匹配） | `pipeline/models.py` |
 | D7 | 只读保障与侧信道 | 检查上下文无写 API；finding 不携带字段值 / 单元格内容，仅字段名 / 行 ID / 计数 / 阈值；`document/sensitive` 例外：`detail` 带命中行的有界上下文片段（≤240 字符）与文档标题，列表接口按文档可见性裁剪（他人草稿 / 归档对普通成员标 `redacted`） | I1；对齐 ADR 0004 行级权限的侧信道保护口径；敏感内容检查需要「GitHub 注解式」定位（需求 0102），文档正文本身受文档可见性约束 | 检查携带样例值（对 viewer 泄露隐藏字段内容）；对不可见文档直出上下文 | `pipeline/checks/base.py`（`CheckContext`）、`pipeline/routers/workflows.py` |
@@ -267,7 +267,7 @@ jobs:
 | 轴 | 载体 | 决定 | 由谁 |
 |---|---|---|---|
 | 行级权限边界 | 检查读取视角 | 工作区视角运行 + finding 值级脱敏，不改判定入口 | ADR 0076（依赖 ADR 0004 的侧信道口径） |
-| 动作注册表范式 | 检查动作目录 | 复用 ADR 0020 的「注册表 + 只读目录端点」形态，不引入可编程执行端点 | ADR 0076 |
+| 动作注册表范式 | 检查动作目录 | 复用图表模板注册表的「注册表 + 只读目录端点」形态，不引入可编程执行端点 | ADR 0076 |
 | 备份排除清单 | backup v10 | workflow 进备份，run / finding 按流水排除 | ADR 0075（排除口径）+ ADR 0076（P2） |
 | 调度范式 | cron tick | `cndb ops tick --task pipeline.tick` 对齐 `cndb ops tick --task datasource.sync` | ADR 0006（范式）+ ADR 0076（P2） |
 

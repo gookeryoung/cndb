@@ -1,4 +1,4 @@
-"""add_import_column_mapping — ImportTask 增加列映射（ADR 0020 P2/P3）.
+"""add_import_column_mapping — ImportTask 增加列映射.
 
 Revision ID: 9d0e1f2a3b4c
 Revises: 7b8c9d0e1f2a

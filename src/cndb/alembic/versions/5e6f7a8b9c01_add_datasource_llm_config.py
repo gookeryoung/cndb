@@ -1,4 +1,4 @@
-"""add_datasource_llm_config — 工作区级大模型连接（ADR 0019）.
+"""add_datasource_llm_config — 工作区级大模型连接.
 
 Revision ID: 5e6f7a8b9c01
 Revises: 2c3d4e5f6a70

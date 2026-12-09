@@ -1,4 +1,4 @@
-"""add_llm_plugin — 大模型能力平台化（ADR 0020 P0）.
+"""add_llm_plugin — 大模型能力平台化.
 
 Revision ID: 7b8c9d0e1f2a
 Revises: 6a7b8c9d0e1f
