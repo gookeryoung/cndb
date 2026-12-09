@@ -921,37 +921,26 @@ export default function TablesList() {
                 style={{ display: 'none' }}
               />
             </Upload>
-            <Dropdown
-              trigger={['click']}
-              menu={{
-                items: [
-                  {
-                    key: 'file',
-                    icon: <UploadOutlined />,
-                    label: '从文件导入（CSV / Excel / JSON）',
-                    disabled: analyzingFile,
-                    onClick: () => importFileBtnRef.current?.click(),
-                  },
-                  {
-                    key: 'api',
-                    icon: <ApiOutlined />,
-                    label: 'API 抓取 · 自动建表',
-                    onClick: () => setApiImportOpen(true),
-                  },
-                ],
-              }}
-            >
-              <Button icon={<UploadOutlined />} loading={analyzingFile} data-testid="tables-import-entry">
+            {/* 导入：点击直接唤起文件选择器，不再经下拉菜单中转 */}
+            <Tooltip title="从文件导入（CSV / Excel / JSON），先预览再建表">
+              <Button
+                icon={<UploadOutlined />}
+                loading={analyzingFile}
+                onClick={() => importFileBtnRef.current?.click()}
+                data-testid="tables-import-entry"
+              >
                 导入
               </Button>
-            </Dropdown>
+            </Tooltip>
+            {/* 与「导入」并列的独立入口：API 抓取 + 自动建表 */}
             <Tooltip title="用 API 抓取数据并自动建表">
               <Button
                 icon={<ApiOutlined />}
-                aria-label="API 建表"
                 onClick={() => setApiImportOpen(true)}
                 data-testid="api-import-entry"
-              />
+              >
+                API 抓取 · 自动建表
+              </Button>
             </Tooltip>
             <Badge count={linkBadge} size="small" offset={[-2, 2]}>
               <Tooltip title="外部链接（只读引用）：查看已链接的表、申请或审批">

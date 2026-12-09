@@ -621,10 +621,32 @@ describe('TablesList 其他入口', () => {
     renderPage()
 
     const user = userEvent.setup()
-    await user.click(await screen.findByTestId('api-import-entry'))
+    const apiEntry = await screen.findByTestId('api-import-entry')
+    // 与「导入」并列的独立文字入口，不再是下拉菜单项
+    expect(apiEntry).toHaveTextContent('API 抓取 · 自动建表')
+    await user.click(apiEntry)
 
     // ApiImportDialog 为懒加载组件，弹窗标题出现即视为打开
-    expect(await screen.findByText('API 抓取 · 自动建表', {}, { timeout: 3000 })).toBeInTheDocument()
+    await waitFor(
+      () => expect(document.querySelector('.ant-modal-title')).toHaveTextContent('API 抓取 · 自动建表'),
+      { timeout: 3000 },
+    )
+  })
+
+  it('导入不弹下拉框：点击直接唤起文件选择器', async () => {
+    setupWorkspace()
+    const { container } = renderPage()
+
+    const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement
+    expect(fileInput).not.toBeNull()
+    const clickSpy = vi.spyOn(fileInput, 'click').mockImplementation(() => {})
+
+    const user = userEvent.setup()
+    await user.click(await screen.findByTestId('tables-import-entry'))
+
+    expect(clickSpy).toHaveBeenCalledTimes(1)
+    // 下拉菜单项文案不再出现
+    expect(screen.queryByText('从文件导入（CSV / Excel / JSON）')).not.toBeInTheDocument()
   })
 })
 

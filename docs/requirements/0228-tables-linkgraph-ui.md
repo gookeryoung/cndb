@@ -50,7 +50,7 @@
 │ [▦] 数据表                                        [+ 新建表]  ← 唯一主操作
 │     XX 工作区 · 管理当前工作区的所有数据表
 ├ .cn-list-panel ───────────────────────────────────────────────────┤
-│ [搜索表名/描述____]            [导入 ▾] [外部链接 ③] [分组显示 ⚙]
+│ [搜索表名/描述____]      [导入] [API 抓取 · 自动建表] [外部链接 ③] [分组显示 ⚙]
 │ (全部 12) (我拥有 5) (可编辑 8) (可读 12)        共 12 / 12 张表
 ├───────────────────────────────────────────────────────────────────┤
 │ ⠿ ▦ 表名        描述       拥有者(我)   访问   结构           更新   ⋯ │
@@ -85,7 +85,7 @@
 |---|---|---|---|---|
 | C1 | 「数据表，针对 UI 和布局的优化」 | 数据表目录页根改 `className="cn-page"`，主体包一层 `.cn-list-panel`（与 `WorkspaceList.tsx:288` / `TeamListPage.tsx:212` 同一把尺），删除内联 `padding`；纵向节奏交给 `.cn-page` 的 `gap` | `frontend/src/pages/workspace/TablesList.tsx`、`frontend/src/index.css` | 单测：根节点含 `cn-page` 且存在 `.cn-list-panel`；根节点无内联 `padding` |
 | C2 | 「数据表，针对 UI 和布局的优化」 | 手写页头换公共 `PageHead`（`icon=<TableOutlined/>` + 标题 + 副标题＝工作区名 / 描述）；`actions` **只**放主操作「新建表」 | `TablesList.tsx` | 单测：`.cn-page-head` 存在且其内按钮数 = 1 |
-| C3 | 「数据表，针对 UI 和布局的优化」 | 其余 4 个动作下沉到面板工具行：`导入数据表` + `API 建表` 合成一个「导入 ▾」`Dropdown`；`外部链接` 保留为图标按钮 + `Badge` 角标；`分组管理` 收进「分组显示」开关旁的 `⋯`（无真实分组时禁用 + `Tooltip` 说明）。**全部 testid 保留原值**：`api-import-entry` / `workspace-links-entry` / `table-groups-manage-btn` / `tables-group-toggle` | 同上 | 单测：既有 4 个 testid 仍可点，且不再位于 `.cn-page-head` 内 |
+| C3 | 「数据表，针对 UI 和布局的优化」 | 其余动作下沉到面板工具行：`导入` 为独立按钮、点击直接唤起文件选择器（**不弹下拉框**）；`API 抓取 · 自动建表` 与它**并列**为独立文字按钮；`外部链接` 保留为图标按钮 + `Badge` 角标；`分组管理` 收进「分组显示」开关旁的 `⋯`（无真实分组时禁用 + `Tooltip` 说明）。**全部 testid 保留原值**：`api-import-entry` / `workspace-links-entry` / `table-groups-manage-btn` / `tables-group-toggle`（2026-12-09 修订：原「导入 ▾」Dropdown 合并方案作废） | 同上 | 单测：既有 testid 仍可点且不在 `.cn-page-head` 内；点击 `tables-import-entry` 不出现菜单、直接触发文件选择 |
 | C4 | 「数据表，针对 UI 和布局的优化」 | 访问级别筛选由 `Segmented` 改 `.cn-ws-team-chip` 系 chips（带计数 + `aria-pressed`，与「全部工作区 / 全部团队」同款）；右侧保留「共 X / Y 张表」读数；切换档位回到第 1 页的既有行为不变 | 同上 | 单测：chips 计数正确、互斥、点击后列表收窄；分页回落到第 1 页 |
 | C5 | 「结合其余页面的设计风格」 | 新增搜索框（表名 + 描述，不区分大小写），与既有 `filter` 同一条 `filteredTables` 链；零命中显示 `Empty` + 「清除筛选」 | 同上 | 单测：搜索命中名与描述、清除筛选恢复全量 |
 | C6 | 「数据表，针对 UI 和布局的优化」 | 平铺 / 分组 / 窄屏卡片三套视图收敛为**同一套行与卡片渲染**：分组视图的 `<section>` 补与表格同宽的外壳（`.cn-list-panel` 内分节，或 `SectionBox flush`），移动端卡片与桌面行共用同一份 meta 渲染函数；不新增第二套字段口径 | `TablesList.tsx`、`index.css:9835-9870` | 单测：分组态与平铺态的行内容字段一致；分组节有外壳容器 |
