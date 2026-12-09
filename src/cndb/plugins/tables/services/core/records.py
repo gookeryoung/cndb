@@ -476,7 +476,7 @@ def create_row(
     """创建一行，返回完整行数据（含自增 id 和默认值字段）；link 字段同步写关联表.
 
     ``user`` 为操作人（需求 0126）：写入 ``tables_auditlog.actor_id`` 供贡献统计归属；
-    批量导入 / 数据同步等无用户上下文时保持 ``None``。
+    批量导入等无用户上下文时保持 ``None``。
     """
     # 行版本列懒补（ADR 0140）：旧库首次写入即补齐，行载荷随之带 `_etag`
     ensure_row_version_column(engine, table)
@@ -1390,7 +1390,7 @@ def bulk_create(
 ) -> list[int]:
     """批量创建，返回新行 id 列表；行内 link 字段同步写关联表.
 
-    ``skip_invalid=True``（数据同步等「一批里个别源数据不合法」的场景）：
+    ``skip_invalid=True``（批量导入等「一批里个别源数据不合法」的场景）：
     逐行校验失败只丢弃该行并记日志，不中断整批；默认 ``False`` 保持人工导入的
     「有一行不合法就整体报错」语义。
     """
@@ -1799,7 +1799,7 @@ def bulk_update_rows(
 
     ``reuse_normalized=True``（ADR 0037 / 原 0040 D5）：``updates`` 条目可带 ``normalized``
     （校验阶段产出的 db_column → 已校验值），命中时跳过二次逐格校验；未命中的
-    字段仍按原语义校验。仅数据同步等已校验链路打开，导入默认路径不变。
+    字段仍按原语义校验。仅批量导入等已校验链路打开，导入默认路径不变。
     """
     if not updates:
         return 0
@@ -1915,7 +1915,7 @@ def bulk_update_rows(
 def _invalidate_search_cache(table: Any) -> None:
     """批量写不逐行记 audit，主动失效该工作区的读缓存（best-effort）.
 
-    单行 CRUD 走 ``log_action → record_event`` 已自动失效；批量导入 / 数据同步
+    单行 CRUD 走 ``log_action → record_event`` 已自动失效；批量导入
     不写 audit，需要在这里补一次（ADR 0012 / 原 0015）。ADR 0046 起记录列表 / 计数 /
     工作区统计缓存也挂在同一前缀下，一并失效，避免翻页读到旧行数。
     """

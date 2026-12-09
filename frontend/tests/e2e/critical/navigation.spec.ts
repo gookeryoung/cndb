@@ -2,7 +2,7 @@
  *
  * 覆盖（需求 0081 后的导航形态）：
  * 顶栏一级导航顺序（数据表 → 文档 → 统计 → 工作区设置）+ 三区划分、
- * 二级页签（数据列表 / 数据分析 / 数据同步 / 质量检查 / 修改申请 / 问题清单）维持在内容区上方、
+ * 二级页签（数据列表 / 关联图 / 数据分析 / 质量检查 / 修改申请 / 问题清单）维持在内容区上方、
  * 文档模块的质量检查由文档区胶囊页签承载（/documents/pipelines，不跳数据表段）、
  * Header 导航按钮可达性 — 文档、数据分析。
  * 以及表列表 owner 列展示 + 筛选器.
@@ -51,9 +51,9 @@ test.describe("MainLayout Header 导航按钮", () => {
     expect(idx("设计")).toBe(-1)
 
     // 二级页签顺序（需求 0209 C1 起：关联图前移到数据分析之前）：
-    // 数据列表 → 关联图 → 数据分析 → 数据同步 → 质量检查 → 修改申请 → 问题清单
+    // 数据列表 → 关联图 → 数据分析 → 质量检查 → 修改申请 → 问题清单（ADR 0264 移除「数据同步」）
     const tabs = page.getByRole("tablist").first().getByRole("tab")
-    const expectedOrder = ["数据列表", "关联图", "数据分析", "数据同步", "质量检查", "修改申请", "问题清单"]
+    const expectedOrder = ["数据列表", "关联图", "数据分析", "质量检查", "修改申请", "问题清单"]
     for (const label of expectedOrder) {
       await expect(tabs.filter({ hasText: label })).toHaveCount(1)
     }
@@ -106,16 +106,15 @@ test.describe("MainLayout Header 导航按钮", () => {
     await expect(page.getByTestId("documents-layout")).toBeVisible({ timeout: 5000 })
   })
 
-  test("切到文档模块：数据分析/数据同步/质量检查页签隐藏", async ({ page }) => {
+  test("切到文档模块：数据分析/质量检查页签隐藏", async ({ page }) => {
     test.skip(ANON.includes(test.info().project.name), "anon 项目跳过")
 
     await page.goto(`/w/${WID}/documents`)
     await page.waitForURL(/\/documents$/)
     await expect(page.getByTestId("documents-layout")).toBeVisible({ timeout: 5000 })
-    // 数据分析 / 数据同步为数据表派生二级功能，仅数据表模块上下文显示
+    // 数据分析为数据表派生二级功能，仅数据表模块上下文显示
     const tabs = page.getByRole("tablist").first().getByRole("tab")
     await expect(tabs.filter({ hasText: "数据分析" })).toHaveCount(0)
-    await expect(tabs.filter({ hasText: "数据同步" })).toHaveCount(0)
     // 文档上下文由文档区胶囊页签承载质量检查（避免同名页签重复，页签行隐藏）
     await expect(tabs.filter({ hasText: "质量检查" })).toHaveCount(0)
     await expect(page.getByTestId("document-tab-pipelines")).toBeVisible()

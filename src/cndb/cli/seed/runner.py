@@ -11,7 +11,6 @@ from typing import Any
 from cndb.cli.seed import (
     analytics,
     datasets,
-    datasource,
     documents,
     fields,
     paths,
@@ -175,11 +174,7 @@ def seed(args: argparse.Namespace) -> None:
         #     analytics.json 见 examples/datasets/<工作区>/）
         analytics_count = analytics._seed_analytics(db, owner, ws_map, tables_map, datasets_dir)
 
-        # 3e) 数据同步任务种子（依赖工作区 + 表已就绪：字段映射引用真实中文列名；
-        #     datasource.json 见 examples/datasets/<工作区>/，只注入配置不触发抓取）
-        datasource_count = datasource._seed_datasource(db, owner, ws_map, tables_map, datasets_dir)
-
-        # 3f) 质量检查流水线种子（依赖工作区 + 表已就绪：pipelines/*.yaml，
+        # 3e) 质量检查流水线种子（依赖工作区 + 表已就绪：pipelines/*.yaml，
         #     保存期全量编译校验，表引用解析到当前工作区真实表）
         pipeline_count = pipelines._seed_pipelines(db, owner, ws_map, tables_map, datasets_dir)
 
@@ -207,7 +202,6 @@ def seed(args: argparse.Namespace) -> None:
             f"[seed] 完成！共 {total} 张数据表、{view_count} 个视图、"
             f"{doc_count} 篇示例文档（{folder_count} 个文档文件夹）、"
             f"{analytics_count} 个分析模板、"
-            f"{datasource_count} 个数据同步任务、"
             f"{pipeline_count} 条质量检查流水线、"
             f"{review_stats['issues']} 条问题、"
             f"{review_stats['open'] + review_stats['doc_open']} 条待审申请"

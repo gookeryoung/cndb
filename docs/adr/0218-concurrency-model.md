@@ -2,7 +2,7 @@
 
 Status: Implemented
 Date: 2026-12-05
-Related: `src/cndb/cli/main.py`、`src/cndb/app.py`、`src/cndb/core/config.py`、`src/cndb/core/cache.py`、`src/cndb/core/ratelimit.py`、`src/cndb/core/task_runner.py`、`src/cndb/core/slow_query.py`、`src/cndb/core/database.py`、`deploy/Dockerfile.pdf-worker`、`docker-compose.prod.yml`、`docs/adr/0129-pptx-async-pdf-preview.md`、`docs/adr/0043-datasource-write-path-overhead.md`
+Related: `src/cndb/cli/main.py`、`src/cndb/app.py`、`src/cndb/core/config.py`、`src/cndb/core/cache.py`、`src/cndb/core/ratelimit.py`、`src/cndb/core/task_runner.py`、`src/cndb/core/slow_query.py`、`src/cndb/core/database.py`、`deploy/Dockerfile.pdf-worker`、`docker-compose.prod.yml`、`docs/adr/0129-pptx-async-pdf-preview.md`、`docs/adr/0227-multi-worker.md`
 需求卡片: `docs/requirements/0218-concurrency-model.md`（需求原文与约束编号的唯一副本）
 
 > 需求变更时**先改本 ADR 再改代码**：删去失效的口径行 / 现状条目 / 决策 D 行 / 测试与分期，不留「历史方案」「以后备用」段落；整节不适用写「无」。ADR 被新方案替代或需求作废时**直接删除本文件**，同步删除 `docs/adr/README.md` 索引行与代码 / 文档中的引用（git 历史可追溯），不在仓库保留 `Superseded` / `Deprecated` 文档；编号不复用。
@@ -156,7 +156,7 @@ Related: `src/cndb/cli/main.py`、`src/cndb/app.py`、`src/cndb/core/config.py`�
 |---|---|---|---|
 | 长任务外置形态 | `pdf-worker` 容器 + token 鉴权 + 仅内网 | 复用同一形态，不另造 | ADR 0129 |
 | 并发写幂等 | `_rev` / `If-Match` / 幂等键 | 多 worker 下写冲突依赖既有乐观锁，不新增机制 | ADR 0140 |
-| 同步单飞 | DB 租约（`lease_owner` / `lease_until`） | 已在多实例下安全，不进单例清单 | ADR 0034 / 0043 |
+| 导入任务单飞 | DB 租约（`lease_owner` / `lease_until`） | 已在多实例下安全，不进单例清单 | ADR 0227 |
 | 慢查询观测 | `core/slow_query.py` + 管理台面板 | 锁冲突并入该聚合 | 需求 0207（2026-12-05 落地） |
 
 ## 落地状态（随实现更新）

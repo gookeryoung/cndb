@@ -2,7 +2,7 @@
 
 Status: Implemented
 Date: 2026-11-05
-Related: `frontend/src/pages/help/helpNav.tsx`、`frontend/src/pages/help/HelpDocsPage.tsx`、`frontend/src/pages/help/content/*.tsx`、`frontend/src/layouts/MainLayout.tsx`、`frontend/src/components/GlobalSearch.tsx`、`frontend/src/pages/datasource/DatasourcePage.tsx`、`frontend/src/pages/import-export/FileImportPreview.tsx`、`frontend/src/pages/settings/SettingsModal.tsx`、`docs/adr/0036-help-docs-hierarchy.md`、`docs/adr/0047-permission-denied-message.md`
+Related: `frontend/src/pages/help/helpNav.tsx`、`frontend/src/pages/help/HelpDocsPage.tsx`、`frontend/src/pages/help/content/*.tsx`、`frontend/src/layouts/MainLayout.tsx`、`frontend/src/components/GlobalSearch.tsx`、`frontend/src/pages/import-export/FileImportPreview.tsx`、`frontend/src/pages/settings/SettingsModal.tsx`、`docs/adr/0036-help-docs-hierarchy.md`、`docs/adr/0047-permission-denied-message.md`
 需求卡片: `docs/requirements/0105-beginner-hints-and-help-hierarchy.md`（需求原文与约束编号的唯一副本）
 
 ## 口径（需求 → 设计落点）
@@ -27,7 +27,7 @@ Related: `frontend/src/pages/help/helpNav.tsx`、`frontend/src/pages/help/HelpDo
 | # | 现状 | 位置 | 影响 | 与卡片的关系 |
 |---|---|---|---|---|
 | 1 | placeholder 文案约 260 处散落各组件（含 placeholder / Tooltip / Empty 的组件分布：documents 14、grid 系 25+、settings 8、analytics 8+5、import-export 6、design 4、workspace 3、changeRequests 3、admin 3、auth 2、templates 2、pipelines 2、issues 2 等，共 25+ 目录），无统一文案层与写法口径 | `frontend/src/**/*.tsx`（grep `placeholder=` 计 260 处） | 同一控件提示风格不一，初级用户面对的是「27 种口音」的界面 | 确认（C1/C2） |
-| 2 | 技术术语直出的提示：如「updated_at / day；留空每次全量」「不使用会话（凭据内联在请求模板里）」「data.items（留空自动探测 data / items / results）」 | `frontend/src/pages/datasource/DatasourcePage.tsx:1035`、`:1345`、`:1381` | 初级用户看不懂字段含义，也无从求证 | 确认（C1/C2） |
+| 2 | 技术术语直出的提示：如「updated_at / day；留空每次全量」「不使用列映射（源字段同名直接落表）」「data.items（留空自动探测 data / items / results）」 | `frontend/src/pages/datasource/DatasourcePage.tsx:1035`、`:1345`、`:1381` | 初级用户看不懂字段含义，也无从求证 | 确认（C1/C2） |
 | 3 | 帮助导航侧栏只到 L2：`menuItems` 仅「L1 部分 → L2 主题」两层 | `frontend/src/pages/help/HelpDocsPage.tsx:93-98` | 进入页面前无法预知主题内部覆盖维度；L3 仅页内目录可达（`:123-162`） | 确认（C4） |
 | 4 | 帮助内容对新功能零覆盖：grep「工作区模板 / 数据流程 / 派生字段 / 推送」在 content 目录无命中 | `frontend/src/pages/help/content/*.tsx` | ADR 0099 / 0100（ADR 0094 / 0095 / 0097 已删除） 的功能在帮助里查不到 | 确认（C3） |
 | 5 | 既有主题 intro 面向已入门读者，直接讲机制（如导入主题首句「导入不是『上传即入库』：表头识别、类型推断与预览确认都会影响落表结果…」），无「本页你能学到什么 / 适合谁」的导引 | `frontend/src/pages/help/content/tutorials.tsx:209`、`:343` | 初级用户无法快速判断「这篇是不是写给我看的」 | 新增（C1/C3） |
@@ -88,7 +88,6 @@ Related: `frontend/src/pages/help/helpNav.tsx`、`frontend/src/pages/help/HelpDo
 | P0 | 登录 / 注册 | `pages/auth/*` | placeholder 与错误提示按 R1/R3 改写 |
 | P0 | 全局搜索 | `components/GlobalSearch.tsx` | placeholder 按 R1；空态给「换个关键词 / 调整范围」指引（R3）+ 帮助链接（R5） |
 | P0 | 文件导入预览 | `pages/import-export/*`（6 个组件） | 表头识别置信度提示、冲突处理文案按 R2/R3 改写 |
-| P0 | 数据同步 | `pages/datasource/DatasourcePage.tsx` | 术语直出重灾区（Context #2）：幂等键 / 数据路径 / 会话 / 请求模板等术语就地解释（R2），示例值保留（R4） |
 | P0 | 大模型配置 | `pages/settings/SettingsModal.tsx` | 连接配置提示按 R1/R2 改写，配帮助链接 |
 | P0 | 主布局入口 | `layouts/MainLayout.tsx` | 顶栏各图标 Tooltip 统一「名词 + 一句干什么」（R1） |
 | P1 | 文档域 | `pages/documents`（14）、`components/Document`（3） | 编辑 / 分享 / 导入提示 |
@@ -109,7 +108,6 @@ Related: `frontend/src/pages/help/helpNav.tsx`、`frontend/src/pages/help/HelpDo
 | 新增 L2 | `tutorials/templates` 工作区模板 | L3：① 模板是什么、从模板建工作区；② 模板配置（字段与文档规则）；③ 生命周期与阶段门禁 | 0094 全流程：模板建区、配置项逐条解释、状态流转；与普通工作区的差异表 |
 | 新增 L2 | `tutorials/data-flow` 数据流程 | L3：① 流程卡片与步骤视图；② 表单式填报与写路径权限；③ 多端到端流程的组织 | 0095/0097：步骤门禁、修改申请兜底、多流程切换 |
 | 补全 L4 | `tutorials/field-types` | L4「派生字段（公式）」挂入对应 L3 | 0100：公式语法、函数清单、实时计算口径、与普通字段差异 |
-| 补全 L3/L4 | `configuration/datasource` | L3「对外推送」+ 若干 L4 | 0099：push 方向任务配置、目标接口要求、失败重试 |
 | 补全导语 | `quick-start/workflow` | 开头补「初级用户路径」段 | 按工作区 → 数据表 → 视图的路径，三条链接直达对应主题 |
 
 > 2026-11-09：工作区模板、数据流程与生命周期功能已移除（需求 0094/0095/0097/0121/0122 作废），上表两个 L2 主题及对应导航已下线；其余主题不受影响。
@@ -217,7 +215,7 @@ Related: `frontend/src/pages/help/helpNav.tsx`、`frontend/src/pages/help/HelpDo
 
 | 期 | 状态 | 代码落点 | 测试 | 提交 |
 |---|---|---|---|---|
-| P0 | 已落地 | `frontend/src/pages/auth/LoginPage.tsx`、`frontend/src/pages/auth/RegisterPage.tsx`、`frontend/src/components/GlobalSearch.tsx`、`frontend/src/pages/import-export/FileImportPreview.tsx`、`frontend/src/pages/datasource/DatasourcePage.tsx`、`frontend/src/pages/settings/SettingsModal.tsx`、`frontend/src/layouts/MainLayout.tsx`、`frontend/src/index.css` | `frontend/src/pages/auth/LoginPage.test.tsx`、`frontend/src/pages/auth/RegisterPage.test.tsx`、`frontend/src/components/GlobalSearch.test.tsx`、`frontend/src/pages/import-export/FileImportPreview.test.tsx`、`frontend/src/pages/datasource/DatasourcePage.test.tsx` | `03fda834` |
+| P0 | 已落地 | `frontend/src/pages/auth/LoginPage.tsx`、`frontend/src/pages/auth/RegisterPage.tsx`、`frontend/src/components/GlobalSearch.tsx`、`frontend/src/pages/import-export/FileImportPreview.tsx`、`frontend/src/pages/settings/SettingsModal.tsx`、`frontend/src/layouts/MainLayout.tsx`、`frontend/src/index.css` | `frontend/src/pages/auth/LoginPage.test.tsx`、`frontend/src/pages/auth/RegisterPage.test.tsx`、`frontend/src/components/GlobalSearch.test.tsx`、`frontend/src/pages/import-export/FileImportPreview.test.tsx` | `03fda834` |
 | P1 | 已落地 | `frontend/src/pages/analytics/AnalyticsPage.tsx`、`frontend/src/pages/grid/layout/RowDetailDrawer.tsx`（其余目录巡检判定不改，留痕见交接） | `frontend/src/pages/analytics/AnalyticsPage.test.tsx`、`frontend/src/pages/grid/layout/RowDetailDrawer.test.tsx` | `03fda834` |
 | P2 | 已落地 | `frontend/src/pages/help/helpNav.tsx`、`frontend/src/pages/help/content/*.tsx` | `frontend/src/pages/help/helpNav.test.tsx`、`frontend/src/pages/help/HelpDocsPage.test.tsx` | `03fda834` |
 | P3 | 已落地 | `frontend/src/pages/help/HelpDocsPage.tsx`、`frontend/src/index.css` | `frontend/src/pages/help/HelpDocsPage.test.tsx`、`frontend/tests/e2e/critical/help-docs.spec.ts` | `03fda834` |

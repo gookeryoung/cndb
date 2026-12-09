@@ -56,15 +56,6 @@ def _get_workspace_analytics_configs(datasets_dir: Path) -> dict[str, dict[str, 
     return _scan_workspace_json(datasets_dir, "analytics.json", "seed-分析")
 
 
-def _get_workspace_datasource_configs(datasets_dir: Path) -> dict[str, dict[str, Any]]:
-    """扫描每个工作区文件夹下的 datasource.json（数据同步任务种子）.
-
-    Returns:
-        工作区显示名 -> 同步任务配置（``{"jobs": [...]}``）的映射.
-    """
-    return _scan_workspace_json(datasets_dir, "datasource.json", "seed-数据源")
-
-
 def _get_workspace_pipeline_yamls(datasets_dir: Path) -> dict[str, list[Path]]:
     """扫描每个工作区文件夹下的 pipelines/*.yaml（质量检查流水线种子）.
 

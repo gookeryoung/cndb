@@ -3,7 +3,7 @@
  *
  * 覆盖用户拍板的验收链路：
  * 1) 仅勾「文档」的工作区：落地 /documents，顶栏一级导航不含数据表，
- *    二级页签不含数据分析 / 数据同步，文档质量检查在文档区胶囊页签；
+ *    二级页签不含数据分析 / 数据同步（后者随 ADR 0264 下线），文档质量检查在文档区胶囊页签；
  * 2) 未开放段（/tables、/analytics）自动重定向到落地段；
  * 3) 设置页取消「文档」后仅剩数据表 → 访问 /documents 自动重定向到 /tables；
  * 4) 已移除的设计模块：`modules` 含 `design` 的写请求返回 422（ADR 0211 D6）。
@@ -58,7 +58,6 @@ test.describe("工作区模块勾选与导航门控", () => {
     await expect(page).toHaveURL(new RegExp(`/w/${wid}/documents`));
     await expect(page.getByTestId("document-tab-pipelines")).toBeVisible();
     await expect(page.getByRole("tab", { name: /数据分析/ })).toHaveCount(0);
-    await expect(page.getByRole("tab", { name: /数据同步/ })).toHaveCount(0);
   });
 
   test("仅勾文档的工作区：/tables 自动重定向到 /documents", async ({ page, request }) => {

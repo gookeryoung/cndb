@@ -33,7 +33,7 @@ Related: `src/cndb/plugins/tables/services/governance/detect.py`、`src/cndb/plu
 | 3 | 导入期校验报告只在导入时刻生成一次 | `src/cndb/plugins/tables/services/importing/importer.py:172` `analyze` | 无法回答"现在这张表合不合格" | 排除：时点不同，不作为运行期检查的执行载体，仅口径参考 |
 | 4 | 统一事件流 `core_event` 提供"域.动作"留痕与查询 | `src/cndb/core/events.py:139` `record_event` | 触发留痕有现成载体 | 新增：新增 `pipeline.run` 动作常量；每次运行留一条事件 |
 | 5 | 行级权限有唯一判定入口，规则引用隐藏字段会被静默剔除（侧信道保护） | `src/cndb/plugins/tables/services/core/row_access.py` | 检查若按个人视角运行，结果随触发人权限漂移，质量口径不稳定 | 新增：检查按工作区视角运行（D13），finding 不携带字段值 |
-| 6 | 数据同步用 DB 租约保证同任务单飞（409） | `src/cndb/plugins/datasource/services/runner.py:125` | 并发单飞有范式可循 | 新增：workflow 级单飞沿用同一语义（P0 简化为状态检查 + 行锁，D8） |
+| 6 | 数据同步用 DB 租约保证同任务单飞（409） | `src/cndb/plugins/tables/services/importing/import_tasks.py` | 并发单飞有范式可循 | 新增：workflow 级单飞沿用同一语义（P0 简化为状态检查 + 行锁，D8） |
 | 7 | 工作区全量备份明确排除流水类数据（审计 / 同步运行历史等） | `docs/adr/0075-workspace-full-backup.md` | workflow 属工作区配置还是流水需定口径 | 新增：workflow 进备份（P2，backup v10），run / finding 不进（D12） |
 | 8 | 工作区级功能页签（数据分析 / 数据同步 / 文档等）由前端布局挂载 | `frontend/src/layouts/MainLayout.tsx` | 新页签有现成挂载点 | 新增：「质量检查」页签 |
 | 9 | 注册表 + 目录端点范式已有两处先例（图表模板、LLM 动作） | `src/cndb/plugins/documents/services/charts/registry.py`、`src/cndb/plugins/llm/`（`GET /api/v1/llm/actions`） | 检查动作注册表可直接对标 | 新增：DSL 的 `uses:` 与目录端点复用该范式 |
@@ -269,14 +269,14 @@ jobs:
 | 行级权限边界 | 检查读取视角 | 工作区视角运行 + finding 值级脱敏，不改判定入口 | ADR 0076（依赖 ADR 0004 的侧信道口径） |
 | 动作注册表范式 | 检查动作目录 | 复用图表模板注册表的「注册表 + 只读目录端点」形态，不引入可编程执行端点 | ADR 0076 |
 | 备份排除清单 | backup v10 | workflow 进备份，run / finding 按流水排除 | ADR 0075（排除口径）+ ADR 0076（P2） |
-| 调度范式 | cron tick | `cndb ops tick --task pipeline.tick` 对齐 `cndb ops tick --task datasource.sync` | ADR 0006（范式）+ ADR 0076（P2） |
+| 调度范式 | cron tick | `cndb ops tick --task pipeline.tick` 与其他 tick 任务同形 | ADR 0076（P2） |
 
 ## 落地状态（随实现更新）
 
 | 期 | 状态 | 代码落点 | 测试 | 提交 |
 |---|---|---|---|---|
 | P0 | 已落地 | `src/cndb/plugins/pipeline/`（模型 / DSL 编译 / 检查注册表 / table 与 document 检查 / 执行器 / 路由）、`src/cndb/alembic/versions/y3z4a5b6c7d8_add_pipeline_plugin.py` | `tests/test_pipeline_dsl.py`、`tests/test_pipeline_checks.py`、`tests/test_pipeline_runner.py`、`tests/test_pipeline_api.py`、`tests/test_pipeline_migration.py` | ef8dff78 |
-| P1 | 已落地 | `frontend/src/pages/pipelines/`（列表 / YAML 编辑抽屉 / 运行详情 / 检查目录）、`frontend/src/api/pipelines.ts`、`frontend/src/layouts/MainLayout.tsx`、`src/cndb/plugins/pipeline/services/triggers.py`、`src/cndb/plugins/tables/routers/bulk_crud.py`、`src/cndb/plugins/documents/routers/documents.py`、`src/cndb/plugins/datasource/services/runner.py` | `tests/test_pipeline_triggers.py`、`frontend/src/pages/pipelines/PipelinesPage.test.tsx`、`frontend/src/pages/pipelines/PipelineRunDetail.test.tsx`、`frontend/src/pages/pipelines/checkCatalog.test.ts`、`frontend/tests/e2e/critical/pipelines.spec.ts` | 25f08294 |
+| P1 | 已落地 | `frontend/src/pages/pipelines/`（列表 / YAML 编辑抽屉 / 运行详情 / 检查目录）、`frontend/src/api/pipelines.ts`、`frontend/src/layouts/MainLayout.tsx`、`src/cndb/plugins/pipeline/services/triggers.py`、`src/cndb/plugins/tables/routers/bulk_crud.py`、`src/cndb/plugins/documents/routers/documents.py`、`src/cndb/plugins/pipeline/services/runner.py` | `tests/test_pipeline_triggers.py`、`frontend/src/pages/pipelines/PipelinesPage.test.tsx`、`frontend/src/pages/pipelines/PipelineRunDetail.test.tsx`、`frontend/src/pages/pipelines/checkCatalog.test.ts`、`frontend/tests/e2e/critical/pipelines.spec.ts` | 25f08294 |
 | P2 | 已落地 | `src/cndb/plugins/pipeline/services/scheduler.py`、`src/cndb/cli/ops/tasks/tick.py`、`deploy/ops.sh`、`src/cndb/plugins/pipeline/services/issue_bridge.py`、`src/cndb/plugins/workspaces/services/workspace_backup.py`、`src/cndb/plugins/workspaces/services/backup_io.py`、`src/cndb/plugins/workspaces/services/workspace_restore.py`、`frontend/src/pages/pipelines/PipelineRunDetail.tsx`、`frontend/src/api/pipelines.ts` | `tests/test_pipeline_scheduler.py`、`tests/test_pipeline_issue_bridge.py`、`tests/test_pipeline_api.py`、`tests/test_workspace_backup_v9.py`、`frontend/src/pages/pipelines/PipelineRunDetail.test.tsx` | 9b836245 |
 
 > 状态只取「未开始 / 进行中 / 已落地」。标「已落地」的期必须有代码落点与测试文件；全期落地后由人确认 `Status` 是否改 `Accepted` / `Implemented`。`make adr-check` 会校验本表与代码、测试、CHANGELOG 的对应关系。

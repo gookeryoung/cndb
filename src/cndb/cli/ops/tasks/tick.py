@@ -13,31 +13,6 @@ from cndb.cli.ops.registry import TaskContext, register
 
 
 @register(
-    "datasource.sync",
-    "tick",
-    "数据同步到期扫描（cron 每分钟；DB 租约保证单飞）",
-    scope=("workspace",),
-    notes="deploy/ops.sh tick datasource.sync",
-)
-def tick_datasource_sync(ctx: TaskContext) -> dict[str, Any]:
-    from cndb.plugins.datasource.services.scheduler import tick
-
-    report = tick(
-        ctx.db,
-        now=dt.datetime.now(dt.UTC),
-        limit=int(ctx.option("limit") or 20),
-        workspace_id=_optional_int(ctx.option("workspace_id")),
-    )
-    payload = report.to_dict()
-    payload["summary"] = (
-        f"到期 {payload['examined']}，执行 {payload['executed']}"
-        f"（成功 {payload['succeeded']} / 失败 {payload['failed']}），"
-        f"租约占用跳过 {payload['skipped_leased']}"
-    )
-    return payload
-
-
-@register(
     "pipeline.tick",
     "tick",
     "流水线定时触发扫描（cron 每分钟；分钟槽水位去重）",
@@ -107,7 +82,6 @@ def _optional_int(value: Any) -> int | None:
 
 
 __all__ = [
-    "tick_datasource_sync",
     "tick_inbox_overdue",
     "tick_pipeline",
     "tick_workspace_links",

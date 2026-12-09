@@ -265,11 +265,6 @@ class Settings(BaseSettings):
     JWT_EXPIRE_MINUTES: int = 60 * 24  # 默认 24 小时
     AUTH_ENABLED: bool = True  # 默认开启，生产环境必须认证
 
-    # 字段级加密密钥（凭证会话的 secrets 列，见 core/crypto.py）：
-    # 留空则回退到 JWT_SECRET 派生 —— 单独配置可让「换 JWT 密钥」不等于「全部密文失效」。
-    # 注意：一旦有密文入库，**改这个值会让已有密文无法解密**，需重新保存会话密钥。
-    DATASOURCE_SECRET_KEY: str = ""
-
     # 单机模式（仅本地单机使用）：免登录自动映射内置本地用户；
     # 强制仅回环绑定（127.0.0.1/localhost/::1，各启动入口校验）；
     # 模式内禁用注册/登录/公开分享。

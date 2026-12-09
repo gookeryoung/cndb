@@ -24,7 +24,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-#: 种子文件名（与 views.json / fields.json / datasource.json 同级）
+#: 种子文件名（与 views.json / fields.json 同级）
 SEED_FILENAME = "review-seeds.json"
 
 #: 允许的额度：避免一份种子把演示环境塞满（超过 20 条就不再是演示而是噪音）

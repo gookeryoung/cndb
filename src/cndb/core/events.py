@@ -45,8 +45,6 @@ ACTION_AUTH_TOKEN_REUSE = "auth.token_reuse_detected"
 ACTION_AUTH_SESSION_REVOKED = "auth.session_revoked"
 ACTION_AUTH_REGISTER = "auth.register"
 
-# 数据同步（datasource 插件）：每次同步运行留一条事件，便于跨插件事后追溯
-ACTION_DATASOURCE_SYNC = "datasource.sync"
 # 修改申请的六个动作（ADR 0229 I3：提交 / 指派 / 改派 / merge / close / reopen 各留一条）
 ACTION_CHANGE_REQUEST_CREATE = "change_request.create"
 ACTION_CHANGE_REQUEST_ASSIGN = "change_request.assign"
@@ -67,7 +65,6 @@ TARGET_SESSION = "session"
 TARGET_DOCUMENT = "document"
 TARGET_TABLE = "table"
 TARGET_RECORD = "record"
-TARGET_DATASOURCE = "datasource"
 # 修改申请（表侧 / 文档侧共用，ADR 0229 I3）：审批留痕统一走 core_event
 TARGET_CHANGE_REQUEST = "change_request"
 TARGET_DOCUMENT_CHANGE_REQUEST = "document_change_request"
@@ -227,11 +224,11 @@ def invalidate_for_event(action: str, workspace_id: int | None) -> int:
             cleared += search_cache.clear(cache_key("team-search"))
         if workspace_id is None:
             return cleared
-        if action.startswith(("record.", "row_rule.", "datasource.")):
+        if action.startswith(("record.", "row_rule.")):
             cleared += list_cache.clear(cache_key("records", workspace_id))
-            # dashboard 批量取数结果随行/规则/数据源变更失效（ADR 0023 §4）
+            # dashboard 批量取数结果随行/规则变更失效（ADR 0023 §4）
             cleared += dashboard_cache.clear(cache_key("dashboard", workspace_id))
-        if action.startswith(("table.", "record.", "row_rule.", "datasource.")):
+        if action.startswith(("table.", "record.", "row_rule.")):
             cleared += list_cache.clear(cache_key("tables", workspace_id))
             # 工作区统计（行数 / 表数）随这些写路径变化（ADR 0046 D5）
             cleared += list_cache.clear(cache_key("workspace-stats", workspace_id))
@@ -240,7 +237,7 @@ def invalidate_for_event(action: str, workspace_id: int | None) -> int:
         if action.startswith("document."):
             cleared += list_cache.clear(cache_key("doc-tree", workspace_id))
         # 顶栏搜索会同时索引文档与数据表：任一侧变更都失效该工作区的搜索结果
-        if action.startswith(("record.", "table.", "row_rule.", "datasource.", "document.")):
+        if action.startswith(("record.", "table.", "row_rule.", "document.")):
             cleared += search_cache.clear(cache_key("search", workspace_id))
         return cleared
     except Exception:

@@ -30,8 +30,8 @@ Related: `src/cndb/plugins/workspaces/routers/workspaces.py`、`src/cndb/plugins
 | 4 | 置顶、分享、文档变更请求不在导出范围 | `plugins/documents/models.py:322,202,270` | 恢复后置顶/分享断 | 确认 |
 | 5 | 文档议题/评论/事件不在导出范围 | `plugins/documents/models.py:339-419` | 议题丢失 | 确认（事件流按卡片 Q3 排除，议题本体+评论纳入） |
 | 6 | 表成员、视图可见性规则、导入/治理任务不导出（仅导表级+行级权限） | `plugins/tables/models.py:452-602`、`workspaces.py:448-459` | 协作与任务口径丢失；审计/治理任务按 Q3 排除 | 确认（tablemember、view visibility 纳入） |
-| 7 | 数据源会话仅按名称引用、密钥不导出；entrant cursor 不导出 | `workspaces.py:529-566`、`plugins/datasource/models.py:60,181` | 恢复后须重配密钥、增量水位丢失 | 确认 |
-| 8 | 同步运行历史（`datasource_sync_run`）不导出 | `plugins/datasource/models.py:139` | 流水类 | 确认（按 Q3 排除） |
+| 7 | 会话类凭证仅按名称引用、密钥不导出 | `workspaces.py:529-566` | 恢复后须重新保存密钥 | 确认（按 Q3 排除） |
+| 8 | 运行类留痕（`tables_importtask` 等）不导出 | `plugins/tables/models.py` | 流水类 | 确认（按 Q3 排除） |
 | 9 | 工作区 JSON 备份不含 uploads 附件，文档外存内容仅解出明文正文 | `workspaces.py:494-495`、`cli/backup.py:20` | 附件引用（图片等）恢复后断链 | 确认 |
 | 11 | 备份为单 JSON，`version` 白名单 1-8 | `services/backup_io.py:78-84` | 无法承载二进制 | 确认 |
 | 12 | 导入入口固定为「创建新工作区」，无覆盖恢复 | `workspaces.py:588-640`、`backup_io.py:61` | 无法原地灾备恢复 | 确认 |
@@ -155,7 +155,7 @@ Related: `src/cndb/plugins/workspaces/routers/workspaces.py`、`src/cndb/plugins
 |---|---|---|---|
 | 系统级全库备份 | `cli/backup.py`（SQLite + uploads tar.gz） | 保持不动，与工作区归档备份并存，kind 字段区分 | ADR 0075 |
 | 行级权限规则随表备份 | `backup_io.py`（v4+） | v9 沿用，不改变结构 | ADR 0004 |
-| 数据源会话/任务 | `plugins/datasource/` | 会话全量+密钥（可关）与 cursor 纳入 v9 | ADR 0006 / 0075 |
+| 导入任务 | `plugins/tables/services/importing/` | 任务元数据与结果 ids 随表还原 | ADR 0075 |
 | 文档图表 | `documents_chart` | v8 口径沿用，随 v9 导出 | ADR 0048 |
 
 ## 落地状态（随实现更新）

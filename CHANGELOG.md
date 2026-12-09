@@ -4,6 +4,7 @@
 
 ## [未发布]
 ### 变更
+- 移除数据同步功能：删后端 datasource 插件（3 表 / 14 端点 / 4 455 行）、前端整页与「数据同步」页签、种子与两个 CLI 任务、备份两键、`sync.finished` 事件与字段级加密模块；人工导入（CSV/Excel）与 pipeline 定时触发行为不变 (ADR 0264 P0-P2)
 - **【账号】取消微信扫码登录与账号绑定（S2，用户要求）**：删除 `/api/v1/accounts/auth/wechat/*` 七个端点、`services/wechat.py` 与 `auth_wechat_binding` / `auth_wechat_state` 两张表，并删掉只为「解绑须保留至少一种登录方式」而存在的 `accounts_user.password_set` 列（迁移 `5e2b7c9d1a34`，up / down 往返幂等、downgrade 重建空表）；`WECHAT_*` 六个配置、三条 `auth.wechat_*` 审计动作、compose 透传与部署文档微信段一并删除。前端：设置页「账号安全」页签（`WechatPanel`）、登录页扫码按钮与 `?wechat=not_bound` 引导、`/wechat/callback` 回跳路由与回调页、`useWechatMode` / `wechatScene` / 六个 API 方法全部移除；「用户资料」内的改密小节仍在（它是密码通道唯一入口；「账号安全」出现两次，只删页签）。(ADR 0262 P0–P2)
 - **【数据表】页头只留「新建表」「导入建表」，API 抓取与外部链接入口移除（S0，用户要求）**：数据表目录页头固定为「新建表（主按钮）→ 导入建表（次按钮）」两个动作，导入点击直接唤起文件选择器、不再弹下拉框；**API 抓取建表与外部链接两个入口及其功能整体移除**（`ApiImportDialog` 建表模式入口、`WorkspaceLinksPanel` 链接面板与抽屉、`api-import-entry` / `workspace-links-entry` testid 与相关样式一并删除，链接只读页 `/w/:wid/links/:linkId` 与设置页团队授权保留）。面板控制行仍是一条：搜索框 → 分组显示 → 访问级别 chips → 计数。`make go` 全绿（`TablesList.test.tsx` 54 例、工作区目录 123 例）。(需求 0228 C3 修订)
 

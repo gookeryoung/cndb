@@ -629,7 +629,7 @@ class RecordRevision(TimestampMixin, Base):
     - ``diff`` 只存**变化字段**的 ``{字段名: {"old": .., "new": ..}}``，不存整行快照
       （避免大字段重复落库）；隐藏字段的变更也记不了值（写入方已按可见字段裁剪）。
     - ``version`` 从 1 起严格递增（同 ``row_id`` 唯一），撤销 = 生成新的下一版，不改历史。
-    - 导入 / 数据同步等批量链路默认不写历史（``history=False``），避免写放大。
+    - 导入等批量链路默认不写历史（``history=False``），避免写放大。
     """
 
     __tablename__ = "tables_recordrevision"

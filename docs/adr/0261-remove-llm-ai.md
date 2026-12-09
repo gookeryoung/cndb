@@ -2,7 +2,7 @@
 
 Status: Implemented（P0–P2 已落地，待发布）
 Date: 2026-12-09
-Related: `src/cndb/plugins/datasource/providers/registry.py`、`src/cndb/plugins/datasource/services/runner.py`、`src/cndb/plugins/datasource/services/write.py`、`src/cndb/plugins/datasource/schemas.py`、`src/cndb/plugins/datasource/routers/sync_jobs.py`、`src/cndb/core/config.py`、`src/cndb/alembic/versions/2c9f4d8a7b61_remove_llm_ai.py`、`frontend/src/pages/settings/SettingsModal.tsx`、`frontend/src/layouts/MainLayout.tsx`、`docs/adr/0006-periodic-datasource-sync.md`、`docs/requirements/0261-remove-llm-ai.md`
+Related: `src/cndb/core/config.py`、`src/cndb/alembic/versions/2c9f4d8a7b61_remove_llm_ai.py`、`frontend/src/pages/settings/SettingsModal.tsx`、`frontend/src/layouts/MainLayout.tsx`、`docs/requirements/0261-remove-llm-ai.md`
 需求卡片: `docs/requirements/0261-remove-llm-ai.md`（需求原文与约束编号的唯一副本）
 
 > 本 ADR 取代 ADR 0014 / 0019 / 0020；评审通过并落地后按 H8 删除这三份 ADR、需求卡片与全仓引用，本 ADR 成为唯一记录。
@@ -40,9 +40,9 @@ Related: `src/cndb/plugins/datasource/providers/registry.py`、`src/cndb/plugins
 | 6 | 个人级连接一人一条；设置页 + 顶栏常驻入口；Key 密文只写不回显 | `frontend/src/pages/settings/SettingsModal.tsx:815`、`layouts/MainLayout.tsx:732/1406`、`pages/settings/LlmConfigPanel.tsx` | 无 LLM 时全部入口靠 `useLlmConfigured` 隐藏，属死配置面 | 确认 C6 |
 | 7 | `llm_run` 不进工作区备份，但有 CLI、清理任务、`check` 段与三个配置项 | `cli/ops/tasks/llm.py`、`clean.py:73`、`check.py`、`core/config.py:253-258`、`workspace_backup.py:27`、`backup_io.py:661` | 运维面随插件删除一起收口 | 确认 C7 |
 | 8 | 前端 30+ 文件：`components/Ai/**`、`useLlmAction`、`aiFillField`、`AnalyticsAiPanel/ExplainDrawer`、`ImportPanel` AI 映射、`llmPromptPresets`、`index.css` AI 样式、`pure-tests.json`、e2e | `frontend/src/**`、`frontend/tests/e2e/critical/ai-entrypoints.spec.ts` | 删除时须同步清 CSS / 测试清单，避免悬挂引用 | 确认 C2–C6、C12 |
-| 9 | 8 个专属测试 + 混合用例（导入 / 数据源 / 配置 / CLI / 备份）带 AI 分支 | `tests/test_llm_platform.py` 等 8 个文件、`test_ops_tasks.py`、`test_import_pipeline.py` 等 | 删除代码后测试会大面积红，须同轮清理 | 确认 C12 |
+| 9 | 8 个专属测试 + 混合用例（导入 / 数据源 / 配置 / CLI / 备份）带 AI 分支 | `tests/test_cli_ops.py` 等 8 个文件、`test_ops_tasks.py`、`test_import_pipeline.py` 等 | 删除代码后测试会大面积红，须同轮清理 | 确认 C12 |
 | 10 | 文档：3 个 ADR + 3 张卡 + CONTEXT 5 条 + README + 部署注释；全仓 214 处 ADR 引用 | `docs/adr/{0014,0019,0020}`、`CONTEXT.md:86-93`、`docker-compose.prod.yml:51-54` | H8 要求随作废删除，不保留 Superseded | 确认 C11 |
-| 11 | `core/http.py`（http_json / api_fetch 共用）、`core/crypto.py`（数据源会话密钥共用）、`ImportTask.column_mapping`、`analytics/recommend.py`、选项智能配色 | `core/http.py`、`core/crypto.py`、`tables/models.py`、`analytics/services/recommend.py` | 不是 LLM 专用，删除会伤及无关能力 | 排除 C9 / C10 |
+| 11 | `core/http.py`（导入抓取共用）、`ImportTask.column_mapping`、`analytics/recommend.py`、选项智能配色 | `core/http.py`、`core/crypto.py`、`tables/models.py`、`analytics/services/recommend.py` | 不是 LLM 专用，删除会伤及无关能力 | 排除 C9 / C10 |
 
 **核心缺陷（需求要补的）**：在没有 LLM 使用场景时，平台仍维持一整套跨插件 AI 基础设施（连接、网关、动作目录、留痕、provider、前端组件、迁移与文档），而唯一实际写业务的 `llm_prompt` 又把不可复核的模型输出直接落表；维护成本与数据可信度都不划算。
 
@@ -123,7 +123,7 @@ Related: `src/cndb/plugins/datasource/providers/registry.py`、`src/cndb/plugins
 | 表格 | `pages/grid/GridPage.tsx`、`aiFillField/**`、`cells/buildColumns*` | 删 `onAiFillField` 入口与抽屉；`buildColumns.aiFill.test` 删除 |
 | 导入 | `pages/import-export/ImportExportDialog/ImportPanel.tsx`、`api/importExport.ts` | 删 AI 映射状态 / 按钮 / `aiMappingSuggestion` |
 | 分析 | `pages/analytics/{AnalyticsPage,AnalyticsResultView,AnalyticsAiPanel,AnalyticsAiExplainDrawer,analyticsAi}.tsx/ts`、`api/analytics.ts` | 删 AI 面板 / 抽屉 / 类型；保留 recommendations 类型 |
-| 数据源 | `pages/datasource/DatasourcePage.tsx`、`llmPromptPresets.ts`、`api/datasource.ts` | 删 `llm_prompt` 选项、prompt / llm 字段与预设 |
+| 数据导入 | `pages/grid/`（导入抽屉） | 删 `llm_prompt` 选项与 llm 字段 |
 | 样式 | `frontend/src/index.css` | 删 AI 专属样式块与选择器 |
 | 清单 | `frontend/src/test/pure-tests.json` | 删 `llmPromptPresets` / `llmProviders` / `analyticsAi` 等条目 |
 | e2e | `frontend/tests/e2e/critical/ai-entrypoints.spec.ts` | 删除 |
@@ -158,7 +158,7 @@ Related: `src/cndb/plugins/datasource/providers/registry.py`、`src/cndb/plugins
 | D2 | 端点处理 | 直接删除路由，返回 404 | 无外部 API 消费者承诺；410 需长期保留占位代码 | 410 / 空实现兼容（维护成本高于收益） | 各 `routers/*.py` |
 | D3 | 存量表 | 迁移删 `llm_user_config` / `llm_run` | 用户选择「迁移删表删列」；两表不进备份 | 保留表只停用（留下无主结构） | 新迁移 |
 | D4 | 存量 `llm_prompt` 任务 | 保留行与 `request_spec`，置 `enabled=false`，运行 / 预览 400 | 审计可追溯；避免自动改写产生错误数据 | 删除任务（丢失审计）、自动转 `http_json`（提示词语义无法等价映射） | 迁移 + `sync_jobs` |
-| D5 | 共用设施 | 保留 `core/http.py`、`core/crypto.py`、`column_mapping`、`recommendations`、智能配色 | 被非 LLM 路径复用 | 一并删除（会破坏 `http_json`、会话密钥、手工映射、推荐） | `core/*`、`tables/*`、`analytics/*` |
+| D5 | 共用设施 | 保留 `core/http.py`、`column_mapping`、`recommendations`、智能配色 | 被非 LLM 路径复用 | 一并删除（会破坏 `http_json`、会话密钥、手工映射、推荐） | `core/*`、`tables/*`、`analytics/*` |
 | D6 | 文档处理 | 按 H8 删除 3 ADR + 3 卡 + 索引 + 214 处引用 | 项目约定：作废即删，不保留 Superseded | 保留历史 ADR 并标 Deprecated（违反 H8） | `docs/**` |
 | D7 | 发布方式 | 后端与前端同轮、单次发布 | 前后端同仓；旧前端 404 只影响已删功能 | 双版本过渡（无必要，功能整体消失） | 发布流程 |
 
@@ -174,9 +174,9 @@ Related: `src/cndb/plugins/datasource/providers/registry.py`、`src/cndb/plugins
 
 | 期 | 状态 | 代码落点 | 测试 | 提交 |
 |---|---|---|---|---|
-| P0 | 已落地 | `src/cndb/alembic/versions/2c9f4d8a7b61_remove_llm_ai.py`、`src/cndb/plugins/datasource/providers/registry.py`、`src/cndb/plugins/datasource/services/runner.py` | `tests/test_datasource_*`、`tests/test_datasource_migration.py` | 工作区（未发布） |
-| P1 | 已落地 | `frontend/src/pages/settings/SettingsModal.tsx`、`frontend/src/layouts/MainLayout.tsx`、`frontend/src/api/datasource.ts` | `frontend/src/**/*.test.*`、`frontend/tests/e2e/critical/` | 工作区（未发布） |
-| P2 | 已落地 | `docs/**`、`CONTEXT.md`、`README.md`、`deploy/**` | `tests/test_datasource_migration.py` | 工作区（未发布） |
+| P0 | 已落地 | `src/cndb/alembic/versions/2c9f4d8a7b61_remove_llm_ai.py`、`src/cndb/core/config.py`、`src/cndb/core/events.py` | `tests/test_cli_ops.py` | 工作区（未发布） |
+| P1 | 已落地 | `frontend/src/pages/settings/SettingsModal.tsx`、`frontend/src/layouts/MainLayout.tsx`、`frontend/src/api/index.ts` | `frontend/src/**/*.test.*`、`frontend/tests/e2e/critical/` | 工作区（未发布） |
+| P2 | 已落地 | `docs/**`、`CONTEXT.md`、`README.md`、`deploy/**` | `tests/test_cli_ops.py` | 工作区（未发布） |
 
 ## 交接（会话结束更新）
 

@@ -95,7 +95,6 @@ def _static_spec(key: str, title: str, caption: str, section: str, build: Callab
 
 
 def _build_specs() -> list[FigureSpec]:
-    from cndb.plugins.datasource.models import ScheduleMode
     from cndb.plugins.tables.models import ViewVisibility
     from cndb.plugins.workspaces.models import WorkspaceRole
 
@@ -136,14 +135,6 @@ def _build_specs() -> list[FigureSpec]:
             "导入不是「上传即入库」：表头识别、类型推断与预览确认都会影响落表结果。",
             "tutorials",
             builders.build_import_flow,
-        ),
-        FigureSpec(
-            key="datasource-sync",
-            title="数据同步链路",
-            caption="四种调度模式与从抓取到落表的执行链路，取自数据源模块的实际枚举。",
-            section="configuration",
-            build=builders.build_datasource_sync,
-            data_digest=lambda: _enum_digest(ScheduleMode),
         ),
     ]
 

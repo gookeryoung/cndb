@@ -6,13 +6,13 @@
 # 统一为 `cndb ops tick --task <name>`。
 #
 # 安装（宿主机 crontab -e）：
-#   * * * * *     /opt/cndb/deploy/ops.sh tick --task datasource.sync,pipeline.tick
+#   * * * * *     /opt/cndb/deploy/ops.sh tick --task pipeline.tick
 #   */5 * * * *   /opt/cndb/deploy/ops.sh tick --task workspaces.links
 #   17 3 * * *    /opt/cndb/deploy/ops.sh all --apply --yes     # 每日维护（会真删，先 dry-run 观察一周）
 #
 # 手动执行：
 #   ./deploy/ops.sh tick                    # 全部 tick 任务
-#   ./deploy/ops.sh tick datasource.sync    # 只跑一个
+#   ./deploy/ops.sh tick pipeline.tick    # 只跑一个
 #   ./deploy/ops.sh all                     # 一键维护（clean 保持 dry-run）
 #   ./deploy/ops.sh check --fail-on issues  # 只体检，发现问题非 0 退出（适合告警）
 #

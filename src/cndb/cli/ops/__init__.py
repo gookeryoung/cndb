@@ -23,7 +23,6 @@ from typing import Any
 # 注册任务：import 即注册（顺序 = 阶段执行顺序）
 from cndb.cli.ops.tasks import check as _check  # noqa: F401
 from cndb.cli.ops.tasks import clean as _clean  # noqa: F401
-from cndb.cli.ops.tasks import datasource as _datasource  # noqa: F401
 from cndb.cli.ops.tasks import repair as _repair  # noqa: F401
 from cndb.cli.ops.tasks import tick as _tick  # noqa: F401
 from cndb.cli.ops.tasks import views as _views  # noqa: F401

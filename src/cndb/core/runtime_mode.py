@@ -24,7 +24,7 @@
 
 明确**不算**单实例的组件（区分「真单例」与「伪单例」的样例）：
 
-- 数据源同步的 DB 租约（``datasource/services/scheduler.py``）—— 行级原子 UPDATE，
+- 导入任务的 DB 租约（``tables/services/importing/import_tasks.py``）—— 行级原子 UPDATE，
   本来就跨进程安全；
 - 定时调度（``deploy/ops.sh`` cron → ``cndb ops tick``）—— 在 web 进程之外。
 """

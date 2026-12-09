@@ -119,7 +119,6 @@ export const HELP_SECTIONS: HelpSectionMeta[] = [
         topics: [
             { key: 'workspace', label: '工作区设置' },
             { key: 'personal', label: '个人设置' },
-            { key: 'datasource', label: '数据同步' },
             { key: 'admin', label: '管理台' },
             { key: 'storage', label: '存储、备份与部署' },
         ],

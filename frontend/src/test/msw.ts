@@ -208,7 +208,6 @@ const HELP_FIGURE_KEYS = [
   'field-types',
   'permission-model',
   'import-flow',
-  'datasource-sync',
   ...['sales', 'research'].flatMap((scenario) =>
     [1, 2, 3, 4].map((index) => `example-${scenario}-table-${index}`)),
 ]

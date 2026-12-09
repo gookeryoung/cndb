@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import contextlib
 import logging
-import time
 from typing import Any
 
 from sqlalchemy import delete, text
@@ -24,35 +23,7 @@ from cndb.plugins.workspaces.schemas import WorkspaceImportResponse
 
 logger = logging.getLogger(__name__)
 
-# 覆盖恢复前等待运行中同步任务退出的超时（秒，ADR 0075 边界 1）
-SYNC_IDLE_TIMEOUT_SECONDS = 30.0
-
-__all__ = ["clear_workspace_content", "restore_workspace_from_backup", "wait_sync_jobs_idle"]
-
-
-def wait_sync_jobs_idle(db: Session, workspace_id: int, timeout: float = SYNC_IDLE_TIMEOUT_SECONDS) -> None:
-    """等待该工作区运行中的同步任务退出，超时抛 409（不强行打断）."""
-    from cndb.plugins.datasource.models import DatasourceSyncJob, DatasourceSyncRun, RunStatus
-
-    deadline = time.monotonic() + timeout
-    while True:
-        running = (
-            db.query(DatasourceSyncRun.id)
-            .join(DatasourceSyncJob, DatasourceSyncJob.id == DatasourceSyncRun.job_id)
-            .filter(
-                DatasourceSyncJob.workspace_id == workspace_id,
-                DatasourceSyncRun.status == RunStatus.RUNNING.value,
-            )
-            .first()
-        )
-        if running is None:
-            return
-        if time.monotonic() >= deadline:
-            raise ConflictError(
-                "该工作区仍有运行中的同步任务，请等待其完成（或手动停止）后再执行覆盖恢复",
-                code="restore_sync_running",
-            )
-        time.sleep(0.5)
+__all__ = ["clear_workspace_content", "restore_workspace_from_backup"]
 
 
 def clear_workspace_content(workspace_id: int, db: Session) -> None:
@@ -60,7 +31,6 @@ def clear_workspace_content(workspace_id: int, db: Session) -> None:
 
     DDL drop 前先 commit 释放 SQLite RESERVED 锁（与 backup_io 导入同款先例）。
     """
-    from cndb.plugins.datasource.models import DatasourceSession, DatasourceSyncJob, DatasourceSyncRun
     from cndb.plugins.documents.models import (
         ContentTemplate,
         Document,
@@ -113,9 +83,6 @@ def clear_workspace_content(workspace_id: int, db: Session) -> None:
     for model in (DocumentIssue, DocumentChart, Document, Tag, ContentTemplate, SlidesTemplate):
         db.execute(delete(model).where(model.workspace_id == workspace_id))
 
-    for model in (DatasourceSyncRun, DatasourceSyncJob, DatasourceSession):
-        _delete_by_workspace_cascade(db, model, workspace_id)
-
     db.execute(delete(FileOwner).where(FileOwner.workspace_id == workspace_id))
 
     # 流水线：版本 → 发现物 → run → workflow（定义与版本随备份重建）
@@ -161,20 +128,6 @@ def clear_workspace_content(workspace_id: int, db: Session) -> None:
     db.commit()
 
 
-def _delete_by_workspace_cascade(db: Session, model: Any, workspace_id: int) -> None:
-    """按 workspace_id 删除（模型无 workspace_id 列时经 job/workspaces 关联）."""
-    from cndb.plugins.datasource.models import DatasourceSyncJob
-
-    if hasattr(model, "workspace_id"):
-        db.execute(delete(model).where(model.workspace_id == workspace_id))
-        return
-    job_ids = [
-        row[0] for row in db.query(DatasourceSyncJob.id).filter(DatasourceSyncJob.workspace_id == workspace_id).all()
-    ]
-    if job_ids:
-        db.execute(delete(model).where(model.job_id.in_(job_ids)))
-
-
 def restore_workspace_from_backup(
     workspace_id: int,
     backup: dict[str, Any],
@@ -190,7 +143,6 @@ def restore_workspace_from_backup(
     if ws is None:
         raise ConflictError("工作区不存在")
 
-    wait_sync_jobs_idle(db, workspace_id)
     clear_workspace_content(workspace_id, db)
 
     # workspace meta 按备份还原（成员关系不动，D4）

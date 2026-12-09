@@ -1,4 +1,4 @@
-"""流水线事件触发测试：命中判定 / 单飞跳过 / 失败静默 / 三个分发点（ADR 0076 P1）."""
+"""流水线事件触发测试：命中判定 / 单飞跳过 / 失败静默 / 两个分发点（ADR 0076 P1 / 0264）."""
 
 from __future__ import annotations
 
@@ -8,8 +8,6 @@ from typing import Any
 import pytest
 from sqlalchemy import select
 
-from cndb.plugins.datasource.models import DatasourceSyncJob
-from cndb.plugins.datasource.services.runner import execute_job
 from cndb.plugins.documents.services import change_requests
 from cndb.plugins.pipeline.models import (
     TRIGGER_EVENT,
@@ -280,49 +278,15 @@ class TestDocumentSavedDispatch:
         assert len(calls) == 1
 
 
-class TestSyncFinishedDispatch:
-    def test_sync_success_triggers(self, db, ws):
-        weather = make_table(db, ws, "天气日表", [("city", "text"), ("day", "date"), ("temp", "float")])
-        workflow = _make_workflow(db, ws, [triggers.EVENT_SYNC_FINISHED], name="同步巡检")
-        job = _make_job(db, ws, weather)
-        execution = execute_job(
-            db,
-            job,
-            fetch=lambda _config: [{"city": "北京", "day": "2024-06-30", "temp": "31.5"}],
-            now=NOW,
-        )
-        assert execution.run.status == "success"
-        run = _runs(db, workflow)[0]
-        assert run.trigger == TRIGGER_EVENT
-        assert run.trigger_payload["job_id"] == job.id
-        assert run.trigger_payload["status"] == "success"
+class TestSupportedEventsAfterDatasourceRemoval:
+    """ADR 0264：数据同步下线后事件集合收窄为两项，残留定义不触发也不报错."""
 
+    def test_supported_events_are_two(self):
+        assert triggers.SUPPORTED_EVENTS == (triggers.EVENT_RECORD_UPDATED, triggers.EVENT_DOCUMENT_SAVED)
+        assert not hasattr(triggers, "EVENT_SYNC_FINISHED")
 
-def _make_job(db, ws, table) -> DatasourceSyncJob:
-    payload: dict[str, Any] = {
-        "workspace_id": ws.id,
-        "name": "天气同步",
-        "provider": "http_json",
-        "table_id": table.id,
-        "request_spec": {
-            "url_template": "https://api.example.com/w?city={city}&from={from}&to={to}",
-            "time_window": {"mode": "range", "start_param": "from", "end_param": "to"},
-        },
-        "parser": "json",
-        "entrant_param": "city",
-        "entrant_keys": ["北京"],
-        "match_keys": ["city", "day"],
-        "field_mapping": {
-            "day": {"name": "day", "field_type": "date"},
-            "temp": {"name": "temp", "field_type": "float"},
-        },
-        "cursor": {"strategy": "date", "field": "day", "backfill_start": "2024-01-01"},
-        "schedule": {"mode": "manual"},
-        "enabled": True,
-        "last_status": "",
-    }
-    job = DatasourceSyncJob(**payload)  # type: ignore[arg-type]
-    db.add(job)
-    db.commit()
-    db.refresh(job)
-    return job
+    def test_legacy_sync_event_is_ignored(self, db, ws, caplog):
+        """存量定义若仍订阅 ``sync.finished``：分发时不命中、不抛错、不建运行."""
+        workflow = _make_workflow(db, ws, ["sync.finished"], name="旧同步巡检")
+        assert triggers.dispatch_event(db, "sync.finished", workspace_id=ws.id, payload={}) == []
+        assert _runs(db, workflow) == []

@@ -61,6 +61,10 @@ _DROPPED_TABLES = {
     # ADR 0262：微信登录取消，绑定 / state 两张表由 drop 迁移删除
     "auth_wechat_binding",
     "auth_wechat_state",
+    # ADR 0264：数据同步功能移除，三张表由 drop 迁移删除
+    "datasource_session",
+    "datasource_sync_job",
+    "datasource_sync_run",
 }
 pytestmark = pytest.mark.skipif(not _ARCHIVES, reason="examples/backups 下无历史备份归档")
 

@@ -48,21 +48,18 @@ class TestResolveFeatures:
                 "tables": True,
                 "documents": True,
                 "analytics": True,
-                "datasource": True,
                 "quality": True,
             },
             ("tables",): {
                 "tables": True,
                 "documents": False,
                 "analytics": True,
-                "datasource": True,
                 "quality": True,
             },
             ("documents",): {
                 "tables": False,
                 "documents": True,
                 "analytics": False,
-                "datasource": False,
                 "quality": True,
             },
         }

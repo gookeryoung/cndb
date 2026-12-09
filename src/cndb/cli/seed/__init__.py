@@ -7,8 +7,7 @@
    关联（link）+ 引用（lookup）示例字段
 4. 硬编码业务表 — 部门表 + 员工表 + 报告模板，绑定到 datasets 创建的"某企业销售管理"工作区
 5. `examples/datasets/<工作区名>/documents/` — 典型文档种子目录树
-6. `examples/datasets/<工作区名>/datasource.json` — 数据同步任务种子（Provider + 标的 + 幂等键 + 字段映射），只注入配置不触发抓取
-7. `examples/datasets/<工作区名>/pipelines/*.yaml` — 质量检查流水线种子（ADR 0076），一份 YAML 一条定义，保存期全量编译校验
+6. `examples/datasets/<工作区名>/pipelines/*.yaml` — 质量检查流水线种子（ADR 0076），一份 YAML 一条定义，保存期全量编译校验
 
 模块划分（原 `cli/seed.py` 单文件 2700 行，按职责拆分）：
 
@@ -20,7 +19,6 @@
 | `fields`   | 字段设置（fields.json）、字段引入规则与数据回填 |
 | `documents`| documents/ 目录树解析与入库 |
 | `views`    | views.json 视图种子 + demo 个人视图 |
-| `datasource` | datasource.json 数据同步任务种子 |
 | `pipelines` | pipelines/*.yaml 质量检查流水线种子（编译校验 + 表引用解析） |
 | `templates`| 部门/员工业务表与报告模板种子 |
 | `samples`  | 示例报告模板定义与落盘生成 |
@@ -34,7 +32,6 @@
 from __future__ import annotations
 
 from cndb.cli.seed.datasets import _seed_datasets, _seed_xlsx_table
-from cndb.cli.seed.datasource import _seed_datasource
 from cndb.cli.seed.documents import (
     _DOC_FRONT_MATTER_RE,
     _DOC_ORDER_PREFIX_RE,
@@ -63,7 +60,6 @@ from cndb.cli.seed.fields import (
 )
 from cndb.cli.seed.paths import (
     _get_datasets_dir,
-    _get_workspace_datasource_configs,
     _get_workspace_pipeline_yamls,
     _get_workspace_view_configs,
     _workspace_display_name,
@@ -97,7 +93,6 @@ __all__ = [
     "_drop_all_tables_sqlite",
     "_get_datasets_dir",
     "_get_sa_table_by_name",
-    "_get_workspace_datasource_configs",
     "_get_workspace_document_dirs",
     "_get_workspace_pipeline_yamls",
     "_get_workspace_view_configs",
@@ -107,7 +102,6 @@ __all__ = [
     "_remove_seed_sqlite_pragmas",
     "_resolve_document_table_refs",
     "_seed_datasets",
-    "_seed_datasource",
     "_seed_demo_personal_views",
     "_seed_documents",
     "_seed_pipelines",

@@ -21,16 +21,15 @@ describe('workspaceModules 工作区功能模块元数据', () => {
   // 3 种非空组合矩阵 —— 与后端 tests/test_workspace_modules.py 逐项对齐（I3）
   it('3 种非空组合的功能开放矩阵与后端一致', () => {
     const cases: Array<[WorkspaceModule[], Record<string, boolean>]> = [
-      [['tables'], { tables: true, documents: false, analytics: true, datasource: true }],
-      [['documents'], { tables: false, documents: true, analytics: false, datasource: false }],
-      [['tables', 'documents'], { tables: true, documents: true, analytics: true, datasource: true }],
+      [['tables'], { tables: true, documents: false, analytics: true }],
+      [['documents'], { tables: false, documents: true, analytics: false }],
+      [['tables', 'documents'], { tables: true, documents: true, analytics: true }],
     ]
     for (const [modules, expectPartial] of cases) {
       const feat = workspaceModulesFeatures(modules)
       expect(feat.tables).toBe(expectPartial.tables)
       expect(feat.documents).toBe(expectPartial.documents)
       expect(feat.analytics).toBe(expectPartial.analytics)
-      expect(feat.datasource).toBe(expectPartial.datasource)
       // 质量检查恒开放（D4）
       expect(feat.quality).toBe(true)
     }

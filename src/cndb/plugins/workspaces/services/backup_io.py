@@ -198,7 +198,6 @@ def import_backup_into_workspace(
     imported_rows = 0
     imported_views = 0
     imported_documents = 0
-    imported_sync_jobs = 0
     imported_charts = 0
     imported_templates = 0
     imported_content_templates = 0
@@ -600,11 +599,6 @@ def import_backup_into_workspace(
         imported_documents += doc_imported
         errors.extend(doc_errors)
 
-        # ── v5：外部数据同步任务（旧备份无该键时按空处理） ──
-        job_imported, job_errors = _import_sync_jobs(workspace_id, json_data, current_user, db)
-        imported_sync_jobs += job_imported
-        errors.extend(job_errors)
-
         # ── v8（ADR 0048）：文档图表实例（旧备份无该键时按空处理） ──
         chart_imported, chart_errors = _import_charts(workspace_id, json_data, current_user, db)
         imported_charts += chart_imported
@@ -671,7 +665,6 @@ def import_backup_into_workspace(
         imported_rows=imported_rows,
         imported_views=imported_views,
         imported_documents=imported_documents,
-        imported_sync_jobs=imported_sync_jobs,
         imported_charts=imported_charts,
         imported_templates=imported_templates,
         imported_content_templates=imported_content_templates,
@@ -873,87 +866,6 @@ def _import_documents(
     return imported, errors, doc_id_map
 
 
-def _import_sync_jobs(
-    workspace_id: int,
-    json_data: dict[str, Any],
-    current_user: User,
-    db: Session,
-) -> tuple[int, list[str]]:
-    """还原外部数据同步任务（v5 起），返回 (成功数, 错误明细).
-
-    - 同名任务已存在则跳过（与表/文档的幂等口径一致）；
-    - 备份里的 ``table_name`` 按同名表映射为新表 id，找不到则任务不绑定表；
-    - 游标 / 调度配置在导入时校验，非法配置跳过并记错误（不阻断整体导入）。
-    """
-    from cndb.plugins.datasource.models import DatasourceSession, DatasourceSyncJob
-    from cndb.plugins.datasource.services.cursor import CursorConfig
-    from cndb.plugins.datasource.services.schedule import ScheduleConfig
-    from cndb.plugins.tables.models import DataTable
-
-    items = json_data.get("sync_jobs") or []
-    if not items:
-        return 0, []
-
-    errors: list[str] = []
-    table_ids = {
-        row[0]: row[1]
-        for row in db.query(DataTable.name, DataTable.id)
-        .filter(DataTable.workspace_id == workspace_id, DataTable.trashed_at.is_(None))
-        .all()
-    }
-    session_ids = {
-        row[0]: row[1]
-        for row in db.query(DatasourceSession.name, DatasourceSession.id)
-        .filter(DatasourceSession.workspace_id == workspace_id)
-        .all()
-    }
-    imported = 0
-    for item in items:
-        name = (item.get("name") or "").strip()
-        if not name:
-            continue
-        exists = (
-            db.query(DatasourceSyncJob)
-            .filter(DatasourceSyncJob.workspace_id == workspace_id, DatasourceSyncJob.name == name)
-            .first()
-        )
-        if exists is not None:
-            continue
-        try:
-            CursorConfig.from_dict(item.get("cursor"))
-            ScheduleConfig.from_dict(item.get("schedule"))
-        except Exception as exc:
-            errors.append(f"同步任务 {name} 跳过（配置非法）: {exc}")
-            continue
-        table_name = item.get("table_name")
-        job = DatasourceSyncJob(
-            workspace_id=workspace_id,
-            created_by=current_user.id,
-            name=name,
-            direction=item.get("direction") or "pull",
-            provider=item.get("provider") or "http_json",
-            table_id=table_ids.get(table_name) if table_name else None,
-            request_spec=item.get("request_spec") or {},
-            push_spec=item.get("push_spec") or {},
-            parser=item.get("parser") or "json",
-            entrant_param=item.get("entrant_param"),
-            entrant_keys=item.get("entrant_keys") or [],
-            match_keys=item.get("match_keys") or [],
-            field_mapping=item.get("field_mapping") or {},
-            cursor=item.get("cursor") or {},
-            schedule=item.get("schedule") or {},
-            enabled=bool(item.get("enabled", True)),
-            # 会话按同名绑定（密钥不导出）；找不到同名会话时解绑，任务仍可运行（可能缺鉴权）
-            session_id=session_ids.get(item.get("session_name") or ""),
-            rate_limit_ms=int(item.get("rate_limit_ms") or 0),
-        )
-        db.add(job)
-        imported += 1
-    if imported:
-        db.commit()
-    return imported, errors
-
-
 def _import_v9_extras(
     workspace_id: int,
     json_data: dict[str, Any],
@@ -967,12 +879,12 @@ def _import_v9_extras(
 ) -> list[str]:
     """还原 v9（ADR 0075）新增的备份数据，返回错误明细（不阻断整体导入）.
 
-    覆盖：文档版本历史、草稿、置顶、分享、议题+评论、修改申请、数据源会话
-    （含密钥）、附件文件与归属记录。旧版备份无对应键时按空处理。
+    覆盖：文档版本历史、草稿、置顶、分享、议题+评论、修改申请、附件文件与
+    归属记录。旧版备份无对应键时按空处理；数据同步相关键（``sync_jobs`` /
+    ``datasource_sessions``）随 ADR 0264 移除，导入时按未知键忽略。
     """
     import datetime as _dt
 
-    from cndb.plugins.datasource.models import DatasourceSession
     from cndb.plugins.documents.models import (
         DocumentChangeRequest,
         DocumentDraft,
@@ -1215,29 +1127,6 @@ def _import_v9_extras(
         except Exception as exc:
             db.rollback()
             errors.append(f"文档 {doc_id} 修改申请还原失败: {exc}")
-
-    # ── 7) 数据源会话（按名称幂等 upsert；secrets=null 表示无密钥） ──
-    for sd in json_data.get("datasource_sessions", []) or []:
-        if not isinstance(sd, dict):
-            continue
-        name = (sd.get("name") or "").strip()
-        if not name:
-            continue
-        try:
-            session = (
-                db.query(DatasourceSession)
-                .filter(DatasourceSession.workspace_id == workspace_id, DatasourceSession.name == name)
-                .first()
-            )
-            if session is None:
-                session = DatasourceSession(workspace_id=workspace_id, created_by=current_user.id, name=name)
-                db.add(session)
-            session.headers = sd.get("headers") or {}
-            session.secrets = sd.get("secrets") or {}
-            db.commit()
-        except Exception as exc:
-            db.rollback()
-            errors.append(f"数据源会话 {name} 还原失败: {exc}")
 
     # ── 8) 附件：文件落盘 + 归属记录（table/row id 重映射） ──
     for fo in json_data.get("file_owners", []) or []:
@@ -1633,6 +1522,5 @@ __all__ = [
     "_design_removal_notice",
     "_import_charts",
     "_import_pipelines",
-    "_import_sync_jobs",
     "import_backup_into_workspace",
 ]

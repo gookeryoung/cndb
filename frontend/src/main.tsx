@@ -51,8 +51,6 @@ function prefetchAuthedShell(): void {
     load(() => import('@/pages/documents/DocumentsPage'))
   } else if (section === 'analytics') {
     load(() => import('@/pages/analytics/AnalyticsPage'))
-  } else if (section === 'datasource') {
-    load(() => import('@/pages/datasource/DatasourcePage'))
   }
 }
 

@@ -97,7 +97,6 @@ class TestRegistry:
         from cndb.cli.ops import registry
 
         default_names = {task.name for stage in registry.STAGE_ORDER for task in registry.tasks_for(stage)}
-        assert "datasource.run" not in default_names
         assert "llm.connection" not in default_names
         # 但显式点名可以选到
         chosen = {task.name for task in registry.select("repair", ["files.hash"])}

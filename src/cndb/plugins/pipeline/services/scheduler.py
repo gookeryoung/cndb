@@ -1,10 +1,10 @@
 """流水线定时触发：到期扫描与同步执行（ADR 0076 D5 / P2）.
 
-形态与 ``cndb sync tick`` 对齐：生产由系统 cron 每分钟调用 ``cndb pipeline tick``；
+形态与 ``cndb ops tick`` 对齐：生产由系统 cron 每分钟调用 ``cndb pipeline tick``；
 到期判定在 DB 层完成（读定义 ``compiled.on.schedule`` 的 5 段 cron），不做进程内
 状态。tick 内**同步执行**运行，避免 CLI 退出时守护线程被杀导致运行卡在 pending。
 
-时间口径：cron 按 UTC+8 解释（与数据源调度 ``DEFAULT_TZ_OFFSET_MINUTES`` 一致），
+时间口径：cron 按 UTC+8 解释，
 落库时间一律 aware UTC。同一分钟只触发一次（以最近一条 ``schedule`` 运行的
 ``created_at`` 分钟槽为水位）；同一定义已有活跃运行时静默跳过（I6 / D8）。
 """
@@ -19,8 +19,6 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from cndb.plugins.datasource.providers.base import ProviderError
-from cndb.plugins.datasource.services.schedule import cron_matches
 from cndb.plugins.pipeline.models import (
     RUN_STATUS_FAILED,
     TRIGGER_SCHEDULE,
@@ -30,6 +28,7 @@ from cndb.plugins.pipeline.models import (
 from cndb.plugins.pipeline.services.dsl.parse import WorkflowIR
 from cndb.plugins.pipeline.services.errors import PipelineConflictError
 from cndb.plugins.pipeline.services.runner import create_run, execute_pipeline_run
+from cndb.plugins.pipeline.services.schedule import CronError, cron_matches
 
 logger = logging.getLogger(__name__)
 
@@ -127,7 +126,7 @@ def due_workflows(
         try:
             if is_due(expr, now=now, last_run_at=last_schedule_run_at(db, workflow.id)):
                 due.append((workflow, expr))
-        except ProviderError as exc:
+        except CronError as exc:
             # 单个定义 cron 非法不能让整轮 tick 挂掉（编译期只校验段数）
             logger.warning("流水线 %s 调度表达式非法，跳过: %s", workflow.id, exc)
         if len(due) >= limit:

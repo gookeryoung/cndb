@@ -57,15 +57,15 @@ cndb ops tick --task pipeline.tick --workflow-id 12 --json  # 只跑一条定义
 name: 库存质量巡检            # 必填（或由创建记录的名称兜底），≤120 字符，同工作区唯一
 on:                          # 触发声明
   manual: true
-  events: [record.updated, sync.finished]
+  events: [record.updated, document.saved]
   schedule: "0 9 * * *"
 vars:                        # 可复用的标量 / 表达式
   null_limit: 0.02
-  sync_only: ${{ on.event == 'sync.finished' }}
+  updated_only: ${{ on.event == 'record.updated' }}
 jobs:                        # 非空映射；键为 job ID
   空值检查:
     needs: []                # 依赖的 job（字符串或列表），可省略
-    if: ${{ vars.sync_only }} # 必须是 ${{ }} 表达式，可省略
+    if: ${{ vars.updated_only }} # 必须是 ${{ }} 表达式，可省略
     steps:                   # 非空列表
       - uses: table/null-rate
         with:
@@ -89,9 +89,8 @@ jobs:                        # 非空映射；键为 job ID
 |---|---|---|
 | `record.updated` | 数据表记录批量建行 / 改行 / 删行提交后 | `on.table_id`、`on.table_name`、`on.action`、`on.row_ids`、`on.count` |
 | `document.saved` | 文档正文保存后 | `on.document_id`、`on.title` |
-| `sync.finished` | 数据同步运行结束（成功或失败） | `on.job_id`、`on.run_id`、`on.status`、`on.table_id` |
 
-三种触发都会额外带上 `on.event`（`record.updated` / `document.saved` / `sync.finished`；定时为 `schedule`）。
+三种触发（手动 / 事件 / 定时）都会额外带上 `on.event`（`record.updated` / `document.saved`；定时为 `schedule`）。
 
 cron 为「分 时 日 月 周」，周字段取值 0–6（周日 0、周一 1 … 周六 6）。示例：
 
@@ -120,8 +119,8 @@ cron 为「分 时 日 月 周」，周字段取值 0–6（周日 0、周一 1 
 
 ```yaml
 vars:
-  is_sync: ${{ on.event == 'sync.finished' }}
-  sync_ok: ${{ on.event == 'sync.finished' && on.status == 'success' }}
+  updated_only: ${{ on.event == 'record.updated' }}
+  doc_saved: ${{ on.event == 'document.saved' }}
   has_rows: ${{ len(on.row_ids) > 0 }}
   is_price_table: ${{ startswith(on.table_name, '商品') }}
 ```
@@ -193,11 +192,11 @@ vars:
 name: 库存质量巡检
 on:
   manual: true
-  events: [record.updated, sync.finished]
+  events: [record.updated, document.saved]
   schedule: "0 9 * * *"
 vars:
   null_limit: 0.02
-  is_sync: ${{ on.event == 'sync.finished' }}
+  updated_only: ${{ on.event == 'record.updated' }}
 jobs:
   空值与时效:
     steps:
@@ -265,28 +264,19 @@ jobs:
 
 文档正文每次保存后触发；同一文档连续保存时，若上一次运行仍在执行，本轮事件触发会被单飞语义静默跳过。
 
-### 4.3 同步完成后的针对性校验
+### 4.3 文档保存后的针对性校验
 
 ```yaml
-name: 同步后数据校验
+name: 文档保存后数据校验
 on:
-  events: [sync.finished]
+  events: [document.saved]
 jobs:
-  同步表空值:
-    if: ${{ on.status == 'success' }}
+  关联表空值:
     steps:
       - uses: table/null-rate
         with:
           table: 销售明细
           fields: [订单号, 金额]
-          max_rate: 0
-  失败不检查:
-    if: ${{ on.status != 'success' }}
-    steps:
-      - uses: table/null-rate
-        with:
-          table: 销售明细
-          fields: [订单号]
           max_rate: 0
 ```
 

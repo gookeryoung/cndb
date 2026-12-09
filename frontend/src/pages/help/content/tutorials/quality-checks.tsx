@@ -42,7 +42,7 @@ const topic: HelpTopic = {
             body: (
                 <Bullets
                     items={[
-                        <><strong>meta</strong>：<code>name</code> 必填；<code>on</code> 支持手动、事件（数据同步完成 / 文档保存 / 批量变更）与定时（cron 表达式按工作区时区解释）。</>,
+                        <><strong>meta</strong>：<code>name</code> 必填；<code>on</code> 支持手动、事件（文档保存 / 批量变更）与定时（cron 表达式按工作区时区解释）。</>,
                         <><strong>jobs</strong>：<code>needs</code> 声明前置作业形成 DAG，<code>if</code> 用 <code>{'${{ }}'}</code> 白名单表达式（无 eval、无任意代码），<code>with.table</code> 引用工作区真实数据表。</>,
                         <><strong>steps</strong>：<code>uses:</code> 引用检查动作（<code>域/动作</code>，如 <code>table/null-rate</code>），<code>with:</code> 传参数，<code>severity</code> 决定命中后的严重度，<code>continue-on-error</code> 让失败不中断后续步骤。</>,
                         '保存 / 修改时整份 YAML 编译为 IR：未知动作、非法参数、非法表达式都当场 400 拒绝，运行期只会出现业务数据层面的问题，不会出现语法错误。',

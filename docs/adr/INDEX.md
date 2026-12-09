@@ -9,7 +9,6 @@
 | [0003](0003-view-visibility-permission-model.md) | 视图可见性三档模型与开放范围上限 | Implemented |  | plugins/tables/routers/views.py, plugins/tables/services/core/view_access.py |
 | [0004](0004-row-level-permission-rules.md) | 行级权限规则（特定筛选规则数据行的查看 / 编辑控制） | Implemented | 无卡片（需求直接立项，原文见「口径」） | plugins/tables/models.py, plugins/tables/services/core/access.py |
 | [0005](0005-change-request-row-merge-view.md) | 修改申请同行合并视图与冲突裁决 | Implemented | 无卡片（需求直接立项，原文见「口径」） | src/cndb/plugins/change_requests/services.py, src/cndb/plugins/change_requests/routers/change_requests.py |
-| [0006](0006-periodic-datasource-sync.md) | 周期性外部数据同步框架（Provider × SyncJob × Cursor × Normalizer） | Implemented | 0006-periodic-datasource-sync.md | src/cndb/plugins/base.py, src/cndb/plugins/tables/services/importing/api_fetch.py |
 | [0008](0008-offline-docker-image-export.md) | 离线部署镜像导出 | Implemented | 0008-offline-docker-image-export.md | docs/DEPLOY_TENCENT.md, README.md |
 | [0010](0010-document-file-import.md) | 文档通用文件导入（md / docx / html / 纯文本族，单文件与压缩包模式） | Implemented | 0010-document-file-import.md | plugins/documents/routers/vault.py, plugins/documents/services/obsidian.py |
 | [0012](0012-workspace-global-search.md) | 工作区顶栏统一搜索（文档 + 数据表，默认按激活视图收敛） | Implemented |  | src/cndb/plugins/workspaces/routers/search.py, src/cndb/plugins/workspaces/services/search.py |
@@ -27,15 +26,9 @@
 | [0029](0029-help-docs-refactor.md) | 帮助功能重构为独立「帮助文档」路由（两级导航 + 典型示例下载） | Implemented | 0029-help-docs-refactor.md | frontend/src/pages/help/HelpDocsPage.tsx, frontend/src/pages/help/helpNav.tsx |
 | [0030](0030-help-figures.md) | 帮助文档图示例（服务端生成 SVG + 后台定期重建） | Implemented | 0030-help-figures.md | src/cndb/plugins/help/routers/figures.py, src/cndb/plugins/help/schemas.py |
 | [0031](0031-font-and-css-typography.md) | 全站字体与 CSS 排版口径（默认标准字号 / 正文常规字重 / Outfit + JetBrains Mono） | Implemented | 0031-typography-defaults.md | frontend/src/theme/fonts.ts, frontend/src/theme/ThemeProvider.tsx |
-| [0034](0034-market-daily-snapshot-sync.md) | 全市场快照式增量同步（流式落表 + 动态标的 + 批间续租） | Implemented | 0034-market-daily-incremental-sync.md | src/cndb/plugins/datasource/services/pipeline.py, src/cndb/plugins/datasource/services/runner.py |
-| [0035](0035-datasource-sync-throughput.md) | 数据同步吞吐优化（选项校验缓存 + 轻量落表） | Implemented | 0035-datasource-sync-throughput.md | src/cndb/plugins/datasource/services/pipeline.py, src/cndb/plugins/datasource/services/runner.py |
 | [0036](0036-help-docs-hierarchy.md) | 帮助文档四级层级（部分 / 主题 / 小节 / 条目）与内容补全 | Implemented | 0036-help-docs-hierarchy.md | frontend/src/pages/help/helpNav.tsx, frontend/src/pages/help/HelpDocsPage.tsx |
-| [0037](0037-datasource-sync-progress-speed.md) | 数据同步拉取提速与运行进度 | Implemented | 0037-datasource-sync-progress-speed.md | src/cndb/plugins/tables/services/core/records.py, src/cndb/plugins/tables/services/importing/importer.py |
 | [0038](0038-field-ddl-atomicity.md) | 字段物理 DDL 的原子回退（新增必填字段 / 建表 / 类型切换） | Implemented | 0038-field-ddl-atomicity.md | src/cndb/plugins/tables/routers/fields.py, src/cndb/plugins/tables/routers/tables.py |
-| [0039](0039-datasource-daily-sync-reliability.md) | 数据同步落库吞吐提升（批大小 / 索引缓存 / 提交合并） | Implemented | 0039-datasource-daily-sync-reliability.md | src/cndb/plugins/datasource/services/pipeline.py, src/cndb/plugins/datasource/services/write.py |
-| [0041](0041-datasource-running-tasks-list.md) | 数据同步顶部运行中任务多行列表 | Implemented | 0041-datasource-running-tasks-list.md | frontend/src/pages/datasource/DatasourcePage.tsx, frontend/src/pages/datasource/syncProgress.ts |
 | [0042](0042-edit-toolbar-insert-entries.md) | 文档插入图片 / 插入表格引用入口收进编辑模式工具栏 | Implemented | 0042-edit-toolbar-insert-entries.md | frontend/src/components/Document/MarkdownToolbar.tsx, frontend/src/pages/documents/DocumentEditorPage.tsx |
-| [0043](0043-datasource-write-path-overhead.md) | 数据同步落库剩余开销削减（行拷贝收敛 / 幂等匹配分片 / WAL 收尾 / 失败明细有界） | Implemented | 0043-datasource-write-path-overhead.md | src/cndb/plugins/datasource/services/pipeline.py, src/cndb/plugins/datasource/services/runner.py |
 | [0044](0044-documents-mobile-toolbar-compact.md) | 文档列表页移动端布局紧凑化 | Implemented | 0044-documents-mobile-toolbar-compact.md | frontend/src/pages/documents/DocumentsPage.tsx, frontend/src/pages/documents/DocumentsPage.test.tsx |
 | [0045](0045-document-table-ref-view-and-export.md) | 文档数据表引用支持视图过滤与导出真实渲染 | Implemented | 0045-document-table-ref-view-and-export.md | frontend/src/pages/documents/InsertTableModal.tsx, frontend/src/pages/documents/DocumentEditorPage.tsx |
 | [0046](0046-web-performance-bottlenecks.md) | 网页性能瓶颈识别与读路径优化（大表页面切换卡滞） | Implemented | 0046-web-performance-bottlenecks.md | src/cndb/plugins/tables/routers/records.py, src/cndb/plugins/tables/services/core/records.py |
@@ -54,9 +47,7 @@
 | [0076](0076-pipeline-check-dsl.md) | 流水线检查系统与专用 DSL（数据表 / 文档质量检查 + 可扩展检查动作注册表） | Implemented | 0076-pipeline-check-dsl.md | src/cndb/plugins/tables/services/governance/detect.py, src/cndb/plugins/documents/services/charts/inline.py |
 | [0080](0080-workspace-module-selection.md) | 工作区类型改为可勾选功能模块与顶部导航适配 | Implemented | 0080-workspace-module-selection.md | src/cndb/plugins/workspaces/models.py, src/cndb/plugins/workspaces/schemas/models.py |
 | [0087](0087-docx-xlsx-online-preview.md) | Word（docx）/ Excel（xlsx）原件在线预览 | Implemented | 0087-docx-xlsx-online-preview.md | src/cndb/plugins/documents/models.py, src/cndb/plugins/documents/services/importers/formats.py |
-| [0099](0099-datasource-push.md) | 数据同步支持对外推送 | Implemented | 0099-datasource-push.md | src/cndb/core/http.py |
 | [0100](0100-formula-derived-fields.md) | 数据表派生字段（公式 / 函数生成） | Implemented | 0100-formula-derived-fields.md | src/cndb/plugins/tables/field_types/formula.py, src/cndb/plugins/tables/services/core/formulas.py |
-| [0104](0104-datasource-trim-stock-daily-capabilities.md) | 数据同步裁剪股市日线专用能力（删除 rows_array / row_defaults / row_filter / scale / url_hosts / backfill_date / workers） | Implemented | 0104-datasource-trim-stock-daily-capabilities.md | src/cndb/plugins/datasource/providers/base.py, src/cndb/plugins/datasource/providers/http_json.py |
 | [0105](0105-beginner-hints-and-help-hierarchy.md) | 面向初级用户的界面提示易读性与帮助文档层级下沉 | Implemented | 0105-beginner-hints-and-help-hierarchy.md | frontend/src/pages/help/helpNav.tsx, frontend/src/pages/help/HelpDocsPage.tsx |
 | [0114](0114-pipeline-rule-version-history.md) | 流水线规则版本历史（手动保存 / 恢复版本 / 两版 DIFF） | Implemented | 0114-pipeline-rule-version-history.md | src/cndb/plugins/pipeline/models.py, src/cndb/plugins/pipeline/routers/workflows.py |
 | [0116](0116-frontend-performance-program.md) | 前端性能提升专项（首屏 / 文档按需加载 / 路由预取 / 性能门禁） | Implemented | 0116-frontend-performance-program.md | frontend/src/main.tsx, frontend/src/components/ProtectedRoute.tsx |
@@ -97,7 +88,7 @@
 | [0213](0213-template-ui-primitives.md) | 文档模板页公共 UI 原语抽取（页头 / 双栏 / 分组 / 可选行） | Implemented | 无卡片（需求直接立项；后续补卡片时按模板迁回）。需求原句与 | frontend/src/pages/documents/ContentTemplatePanel.tsx, frontend/src/pages/documents/ExportTemplatePanel.tsx |
 | [0215](0215-bpmn-template-library.md) | 流程图模板改为正式 BPMN 内置库（Excalidraw 只服务白板） | Implemented | 0215-bpmn-template-library.md | src/cndb/plugins/documents/services/scene_builtins.py, src/cndb/plugins/documents/services/scene_templates.py |
 | [0218](0218-concurrency-model.md) | 并发模型（先让多 worker 变安全，再谈开不开） | Implemented | 0218-concurrency-model.md | src/cndb/cli/main.py, src/cndb/app.py |
-| [0219](0219-auto-index.md) | 动态表自动索引（把已有的两套手工索引收敛成统一策略 + 可观测） | Implemented | 0219-auto-index.md | src/cndb/plugins/tables/services/core/ddl.py, src/cndb/plugins/datasource/services/write.py |
+| [0219](0219-auto-index.md) | 动态表自动索引（把已有的两套手工索引收敛成统一策略 + 可观测） | Implemented | 0219-auto-index.md | src/cndb/plugins/tables/services/core/ddl.py, src/cndb/plugins/tables/services/core/lookup_columns.py |
 | [0220](0220-brotli.md) | Brotli 压缩（离线预压缩静态资源 + 运行时小响应按需压缩） | Implemented | 0220-brotli.md | src/cndb/app.py, src/cndb/core/config.py |
 | [0221](0221-filter-index.md) | 过滤字段自动索引（把「越用越慢」的过滤查询变成索引命中） | Implemented | 0221-filter-index.md | src/cndb/plugins/tables/services/core/index_policy.py, src/cndb/plugins/tables/services/core/ddl.py |
 | [0222](0222-inter-variable-font.md) | Inter 改用 variable 字体（一次会话少下 47 KiB）+ 首屏字体预算口径修正 | Implemented |  | frontend/src/main.tsx, frontend/src/index.css |
@@ -123,5 +114,6 @@
 | [0256](0256-mindmap-layouts.md) | 思维导图多类别渲染（结构类型 7 类 · 数据唯一画法可换 · 导出出图） | Implemented | 0256-mindmap-layouts.md | frontend/src/components/Document/mindmapTree.ts, frontend/src/components/Document/MindmapPanel.tsx |
 | [0258](0258-mindmap-themes.md) | 思维导图渲染样式（8 套主题 · 与结构类型正交 · 预览与导出同色板） | Implemented | 0258-mindmap-themes.md | frontend/src/components/Document/mindmapLayout.ts, frontend/src/components/Document/mindmapTree.ts |
 | [0259](0259-mindmap-line-shapes.md) | 思维导图连线线形（主题自带线形 · 渲染期重塑 · 布局零改动） | Implemented | 0259-mindmap-line-shapes.md | frontend/src/components/Document/mindmapTheme.ts, frontend/src/components/Document/mindmapLayout.ts |
-| [0261](0261-remove-llm-ai.md) | 移除 LLM 与 AI 能力（回到纯确定性数据平台） | Implemented | 0261-remove-llm-ai.md | src/cndb/plugins/datasource/providers/registry.py, src/cndb/plugins/datasource/services/runner.py |
+| [0261](0261-remove-llm-ai.md) | 移除 LLM 与 AI 能力（回到纯确定性数据平台） | Implemented | 0261-remove-llm-ai.md | src/cndb/core/config.py, src/cndb/alembic/versions/2c9f4d8a7b61_remove_llm_ai.py |
 | [0262](0262-remove-wechat-login.md) | 取消微信登录相关功能（含设置「账号安全」入口） | Implemented | 0262-remove-wechat-login.md | src/cndb/plugins/accounts/models.py, src/cndb/plugins/accounts/routers/auth.py |
+| [0264](0264-remove-datasource-sync.md) | 移除数据同步功能 | Implemented | 0264-remove-datasource-sync.md | src/cndb/plugins/workspaces/modules.py, src/cndb/plugins/workspaces/services/workspace_backup.py |

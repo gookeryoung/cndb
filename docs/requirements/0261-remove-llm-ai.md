@@ -49,7 +49,7 @@
 | 8 | AI 前端组件与接线 | `frontend/src/components/Ai/**`、`hooks/useLlmAction.ts`、`pages/grid/aiFillField/**`、`pages/analytics/AnalyticsAi*.tsx`、`pages/import-export/ImportPanel.tsx:267`、`pages/datasource/llmPromptPresets.ts` | 30+ 文件；含 lazy 入口与 e2e |
 | 9 | 测试 | `tests/test_llm_platform.py`、`test_documents_ai.py`、`test_tables_ai.py`、`test_analytics_ai.py`、`test_datasource_llm_{config,provider}.py`、`test_ops_datasource_llm.py`、`test_import_ai_mapping.py` | 专属 8 个文件；另有混合用例 |
 | 10 | 文档 | `docs/adr/0014,0019,0020`、`docs/requirements/0014,0019,0020`、`CONTEXT.md:86-93`、`README.md`、`deploy` 注释 | 全仓引用 214 处 |
-| 11 | 可保留的共用设施（排除） | `src/cndb/core/http.py`、`src/cndb/core/crypto.py`、`tables` 列映射列、`analytics` recommendations、字段智能配色 | 非 LLM 专用，随 C9 / C10 保留 |
+| 11 | 可保留的共用设施（排除） | `src/cndb/core/http.py`、`tables` 列映射列、`analytics` recommendations、字段智能配色 | 非 LLM 专用，随 C9 / C10 保留 |
 
 > 编号与 ADR「Context」表对齐：ADR 逐条给「确认 / 排除 / 新增」并补齐 `file:line`。本阶段只粗查，精查归 ADR。
 

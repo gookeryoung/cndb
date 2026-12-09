@@ -188,11 +188,11 @@ class Importer:
         ``header_row`` 为用户指定的表头行号（1 基）；为空时自动识别表头所在行，
         识别结果（行号 + 概率 + 候选）写入 ``report["header_detection"]``。
 
-        ``light=True`` 为数据同步等大吞吐链路（ADR 0035 D2）跳过「报告类」计算：
+        ``light=True`` 为批量导入等大吞吐链路（ADR 0035 D2）跳过「报告类」计算：
         列画像、参考列推荐、清洗建议，以及第二次报告组装；校验、upsert 匹配、
         未知列规划与一次报告构建保持不变（报告键集合与默认模式一致，值为空）。
 
-        ``preview=False``（ADR 0037 / 原 0040 D5）跳过同步链路从不消费的预览构建：旧行回查、
+        ``preview=False``（ADR 0037 / 原 0040 D5）跳过批量链路从不消费的预览构建：旧行回查、
         字段级 diff、new/update 预览条目；upsert 分类、计数与写入行不变，且 update
         行会附带校验产出的 ``normalized`` 供落库复用。人工导入保持默认 True。
         """
@@ -334,11 +334,11 @@ class Importer:
         没有它时执行阶段只能显示一个 5%，任何子步骤卡住都看不出卡在哪里
         —— 线上"卡 5% 且无报错"难排查正是这么来的。
 
-        ``sync_options=False`` 跳过末尾的全表选项同步（ADR 0035 D2，数据同步
+        ``sync_options=False`` 跳过末尾的全表选项同步（ADR 0035 D2，批量
         大吞吐链路用）：批内 prefill 已把本批新选项写回 config，全表 distinct
         对逐批落表是重复计算；人工导入保持默认 True。
 
-        ``preview=False``（ADR 0037 / 原 0040 D5）透传给 ``analyze``：跳过同步链路不消费的
+        ``preview=False``（ADR 0037 / 原 0040 D5）透传给 ``analyze``：跳过批量链路不消费的
         预览构建，人工导入保持默认 True。
         """
 

@@ -68,7 +68,6 @@
 
 | 功能 | 帮助路径 | 来源 |
 |---|---|---|
-| 数据同步与对外推送 | `/help/configuration/datasource` | 0099 |
 | 空间分配（后台快照） | `/help/configuration/admin#help-storage` | 0024 |
 | 审计留存期与清理 | `/help/configuration/admin#help-events--retention` | 0143 |
 | 系统备份与恢复 | `/help/configuration/admin#help-backup`、`#help-restore` | 0075 |

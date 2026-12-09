@@ -33,7 +33,6 @@ class ArchiveWorkspaceImportResult:
     imported_rows: int
     imported_views: int
     imported_documents: int = 0
-    imported_sync_jobs: int = 0
     imported_charts: int = 0
     imported_pipelines: int = 0
     errors: list[str] = field(default_factory=list)
@@ -101,7 +100,6 @@ def create_workspace_from_archive_file(
         imported_rows=import_result.imported_rows,
         imported_views=import_result.imported_views,
         imported_documents=import_result.imported_documents,
-        imported_sync_jobs=import_result.imported_sync_jobs,
         imported_charts=import_result.imported_charts,
         imported_pipelines=import_result.imported_pipelines,
         errors=errors,

@@ -92,8 +92,6 @@ def _minimal_backup(rows_file: str | None) -> dict:
         "document_versions": [],
         "drafts": [],
         "doc_change_requests": [],
-        "sync_jobs": [],
-        "datasource_sessions": [],
         "file_owners": [],
         "charts": [],
         "pipelines": [],

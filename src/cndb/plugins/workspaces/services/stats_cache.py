@@ -22,7 +22,7 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-#: 工作区统计缓存 TTL（秒）：行数变化由 record./table./datasource. 事件即时失效，TTL 兜底
+#: 工作区统计缓存 TTL（秒）：行数变化由 record./table. 事件即时失效，TTL 兜底
 WS_STATS_TTL_SECONDS = 30.0
 
 #: 缓存键前缀（事件 / 写路径按 ``cache_key(prefix, workspace_id)`` 前缀清理）

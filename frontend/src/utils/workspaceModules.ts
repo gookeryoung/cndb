@@ -3,7 +3,7 @@
  * 创建弹窗、工作区设置、顶部页签与侧栏门控共用，与后端
  * `workspaces/modules.py` 语义逐项一致（I2/I3）。
  * 两个模块可任意勾选组合（ADR 0211 移除 design 后由三模块收敛为两模块）；
- * 数据分析 / 数据同步强绑定数据表（派生功能，
+ * 数据分析强绑定数据表（派生功能，
  * 不出现在勾选 UI 与 API 字段）；采集策略要求「有表或文档」二者其一；
  * 质量检查恒开放（D4）。
  */
@@ -32,7 +32,7 @@ export const WORKSPACE_MODULE_BADGE: Partial<Record<WorkspaceModule, string>> = 
 
 /** 模块一句话说明（创建/设置卡片展示） */
 export const WORKSPACE_MODULE_HINT: Record<WorkspaceModule, string> = {
-  tables: '数据表、数据分析与数据同步（三者强绑定）',
+  tables: '数据表与数据分析（强绑定）',
   documents: '结构化文档协作与分享',
 }
 
@@ -64,8 +64,6 @@ export interface WorkspaceFeatures {
   documents: boolean
   /** 数据分析功能（数据表派生，强绑定） */
   analytics: boolean
-  /** 数据同步功能（数据表派生，强绑定） */
-  datasource: boolean
   /** 质量检查功能：所有工作区恒开放（ADR 0080 D4） */
   quality: boolean
 }
@@ -77,7 +75,6 @@ export function workspaceModulesFeatures(modules?: WorkspaceModule[] | null): Wo
     tables: enabled.has('tables'),
     documents: enabled.has('documents'),
     analytics: enabled.has('tables'),
-    datasource: enabled.has('tables'),
     quality: true,
   }
 }

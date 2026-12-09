@@ -45,7 +45,6 @@ const DocumentsChangeRequestsPage = lazy(() => import('@/pages/documents/Documen
 const DocumentsIssuesPage = lazy(() => import('@/pages/documents/DocumentsIssuesPage'))
 const DocumentEditorPage = lazy(() => import('@/pages/documents/DocumentEditorPage'))
 const AnalyticsPage = lazy(() => import('@/pages/analytics/AnalyticsPage'))
-const DatasourcePage = lazy(() => import('@/pages/datasource/DatasourcePage'))
 const PipelinesPage = lazy(() => import('@/pages/pipelines/PipelinesPage'))
 const PipelineRunDetail = lazy(() => import('@/pages/pipelines/PipelineRunDetail'))
 const PublicSharePage = lazy(() => import('@/pages/public/PublicSharePage'))
@@ -124,9 +123,6 @@ function AuthenticatedApp() {
           <Route path="w/:wid/links/:linkId" element={<LinkedTablePage />} />
           <Route path="w/:wid/analytics" element={
             <Suspense fallback={<PageFallback />}><AnalyticsPage /></Suspense>
-          } />
-          <Route path="w/:wid/datasource" element={
-            <Suspense fallback={<PageFallback />}><DatasourcePage /></Suspense>
           } />
           {/* 质量检查（ADR 0080 D4）：数据表域入口；文档域入口在文档布局内（/documents/pipelines） */}
           <Route path="w/:wid/pipelines" element={

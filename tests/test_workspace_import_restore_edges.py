@@ -18,8 +18,7 @@ from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
 from cndb.plugins.accounts.models import User
-from cndb.plugins.datasource.models import DatasourceSyncJob
-from cndb.plugins.workspaces.models import Workspace, WorkspaceMember, WorkspaceRole, WorkspaceVisibility
+from cndb.plugins.workspaces.models import Workspace, WorkspaceVisibility
 from cndb.plugins.workspaces.services.workspace_import import create_workspace_from_archive_file
 
 
@@ -90,35 +89,3 @@ class TestArchiveImportEdges:
         with pytest.raises(HTTPException):
             create_workspace_from_archive_file(path, user, db)
         assert db.query(Workspace).filter(Workspace.name == "回滚").first() is None
-
-
-class TestRestoreRunningSyncGuard:
-    def test_running_sync_job_blocks_restore(self, client, db: Session):
-        owner = _user(db, "restore_owner")
-        ws = Workspace(name="恢复目标", created_by_id=owner.id)
-        db.add(ws)
-        db.flush()
-        db.add(WorkspaceMember(workspace_id=ws.id, user_id=owner.id, role=WorkspaceRole.OWNER))
-        db.add(
-            DatasourceSyncJob(
-                workspace_id=ws.id,
-                name="运行中的同步",
-                last_status="running",
-                enabled=True,
-            )
-        )
-        db.commit()
-        db.refresh(ws)
-
-        auth = {
-            "Authorization": "Bearer "
-            + client.post("/api/v1/accounts/auth/login", json={"login": owner.username, "password": "passw0rd"}).json()[
-                "access_token"
-            ]
-        }
-        r = client.post(
-            f"/api/v1/workspaces/{ws.id}/restore",
-            files={"file": ("ws.tar.gz", io.BytesIO(b"not-a-real-archive"), "application/gzip")},
-            headers=auth,
-        )
-        assert r.status_code in (400, 409), r.text

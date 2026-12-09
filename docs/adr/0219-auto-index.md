@@ -2,7 +2,7 @@
 
 Status: Implemented
 Date: 2026-12-06
-Related: `src/cndb/plugins/tables/services/core/ddl.py`、`src/cndb/plugins/datasource/services/write.py`、`src/cndb/plugins/tables/services/core/lookup_columns.py`、`src/cndb/plugins/tables/services/core/lookup_sync.py`、`src/cndb/plugins/tables/services/core/table_doctor.py`、`src/cndb/cli/ops/tasks/repair.py`、`src/cndb/core/slow_query.py`、`docs/adr/0046-web-performance-bottlenecks.md`、`docs/adr/0034-market-daily-snapshot-sync.md`、`docs/adr/0131-lookup-redundant-columns.md`、`docs/adr/0039-datasource-daily-sync-reliability.md`、`docs/adr/0218-concurrency-model.md`
+Related: `src/cndb/plugins/tables/services/core/ddl.py`、`src/cndb/plugins/tables/services/core/lookup_columns.py`、`src/cndb/plugins/tables/services/core/lookup_sync.py`、`src/cndb/plugins/tables/services/core/table_doctor.py`、`src/cndb/cli/ops/tasks/repair.py`、`src/cndb/core/slow_query.py`、`docs/adr/0046-web-performance-bottlenecks.md`、`docs/adr/0219-auto-index.md`、`docs/adr/0131-lookup-redundant-columns.md`、`docs/adr/0219-auto-index.md`、`docs/adr/0218-concurrency-model.md`
 需求卡片: `docs/requirements/0219-auto-index.md`（需求原文与约束编号的唯一副本）
 
 > 需求变更时**先改本 ADR 再改代码**：删去失效的口径行 / 现状条目 / 决策 D 行 / 测试与分期，不留「历史方案」「以后备用」段落；整节不适用写「无」。ADR 被新方案替代或需求作废时**直接删除本文件**，同步删除 `docs/adr/README.md` 索引行与代码 / 文档中的引用（git 历史可追溯），不在仓库保留 `Superseded` / `Deprecated` 文档；编号不复用。
@@ -34,7 +34,7 @@ Related: `src/cndb/plugins/tables/services/core/ddl.py`、`src/cndb/plugins/data
 | 7 | 慢查询聚合（2026-12-05） | `core/slow_query.py` | 可读「哪些语句慢」，但**读不出"是否因为缺索引"** | 新增：诊断任务要能对上（C4） |
 | 8 | SQLite 索引体量不可直接查 | — | SQLite 没有 `pg_relation_size`；只能用 `dbstat` 虚表或页数估算 | 新增：诊断实现要对 SQLite 现实（D4） |
 
-**核心缺陷**：索引能力是**三次独立演进**出来的（ADR 0046 视图排序 / ADR 0034 数据源 match_keys / ADR 0131 lookup 冗余列），各自有各自的策略。调研中发现两个**可复现的正确性问题**，比「写放大」严重得多：
+**核心缺陷**：索引能力是**三次独立演进**出来的（ADR 0046 视图排序 / 幂等键 match_keys / ADR 0131 lookup 冗余列），各自有各自的策略。调研中发现两个**可复现的正确性问题**，比「写放大」严重得多：
 
 1. **match_keys 索引只有第一个生效**：索引名固定为 `ix_{table}_match`，配 `CREATE INDEX IF NOT EXISTS`。同一张表先后被两个同步任务用**不同** match_keys 写时，第二次的语句因同名而静默跳过 —— 新任务的幂等键**根本没有索引**，退化为全表扫。且因为缓存键已记录「已建」，连日志都不会有。
 2. **删除被索引的字段会直接失败**：`drop_column` 只清了 lookup 的索引，match_keys / 排序索引都没清；SQLite `ALTER TABLE DROP COLUMN` 遇到引用该列的索引会报错，用户得到 500「物理删列失败」，**字段删不掉**。
@@ -159,16 +159,16 @@ Related: `src/cndb/plugins/tables/services/core/ddl.py`、`src/cndb/plugins/data
 | 轴 | 载体 | 决定 | 由谁 |
 |---|---|---|---|
 | 视图排序索引 | `SORT_INDEX_LIMIT=3` 槽位淘汰 | 保留槽位机制，淘汰判据改为 LRU | ADR 0046 D4 |
-| 数据源 match_keys 索引 | `ensure_match_keys_index` | 本轮补上限与淘汰 | ADR 0034 D6 |
+| 幂等键 match_keys 索引 | `ensure_match_keys_index` | 本轮补上限与淘汰 | ADR 0219 |
 | lookup 冗余列索引 | 单列恒建 | 不改 | ADR 0131 |
-| 进程内已建缓存 | `_INDEXED_KEY_SETS` / `_sort_indexed` | 不改（幂等，多 worker 重复 DDL 可接受） | ADR 0039 D5 |
+| 进程内已建缓存 | `_INDEXED_KEY_SETS` / `_sort_indexed` | 不改（幂等，多 worker 重复 DDL 可接受） | ADR 0219 |
 | 单实例清单 | `core/runtime_mode.py` | 索引缓存**不进**清单（幂等，跨进程安全） | ADR 0218 |
 
 ## 落地状态（随实现更新）
 
 | 期 | 状态 | 代码落点 | 测试 | 提交 |
 |---|---|---|---|---|
-| P0 | 已落地 | `src/cndb/plugins/tables/services/core/index_policy.py`（新增）、`src/cndb/plugins/datasource/services/write.py`、`src/cndb/core/config.py` | `tests/test_index_policy.py`、`tests/test_datasource_write_throughput.py` | `8a3be1c7` |
+| P0 | 已落地 | `src/cndb/plugins/tables/services/core/index_policy.py`（新增）、`src/cndb/core/config.py` | `tests/test_index_policy.py`、`tests/test_index_policy.py` | `8a3be1c7` |
 | P1 | 已落地 | `src/cndb/cli/ops/tasks/repair.py`、`src/cndb/plugins/tables/services/core/ddl.py` | `tests/test_ops_tasks.py` | `8a3be1c7` |
 | P2 | 已落地 | `docs/DEPLOY_TENCENT.md`、本 ADR | `docs/DEPLOY_TENCENT.md`（文档本身即产物，无单测） | `8a3be1c7` |
 

@@ -125,7 +125,7 @@ export default function WorkspaceSettingsContent({
   /**
    * 回填基本信息表单 —— **只在「切到另一个工作区」时重置**，不随 detail 每次刷新重跑。
    *
-   * 曾经的坑（与 2026-12-05 数据同步抽屉的 flaky 同源）：本页有多处 `invalidate('workspace-detail')`
+   * 曾经的坑（与 2026-12-05 设置抽屉的 flaky 同源）：本页有多处 `invalidate('workspace-detail')`
    * （保存基本信息 / 切换编辑权限 / 添加成员 / 改角色…）。若这里依赖 `detail` 对象引用，任何
    * 一次 invalidate 都会让 effect 重跑并把表单**整体重置成服务端值** —— 用户正在编辑但还没
    * 保存的其它字段会被静默丢弃。
@@ -472,7 +472,7 @@ export default function WorkspaceSettingsContent({
                   <Form.Item
                     name="modules"
                     className="cn-ws-basic-modules"
-                    label={<>功能模块<HelpTip title="勾选工作区开放的功能：数据分析与数据同步随数据表一并启用，质量检查恒可用。修改后顶部页签与导航随之调整" /></>}
+                    label={<>功能模块<HelpTip title="勾选工作区开放的功能：数据分析随数据表一并启用，质量检查恒可用。修改后顶部页签与导航随之调整" /></>}
                   >
                     <ModuleCheckCards disabled={!canEditBasic} />
                   </Form.Item>

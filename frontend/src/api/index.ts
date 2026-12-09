@@ -73,25 +73,6 @@ export { systemApi } from './system'
 export type { SystemAbout } from './system'
 export { helpApi } from './help'
 export type { HelpExample, HelpExampleList, HelpExampleTable } from './help'
-export { datasourceApi } from './datasource'
-export type {
-  DatasourceProviderInfo,
-  DatasourceSession,
-  DatasourceSessionPayload,
-  DomainTemplate,
-  ProviderField,
-  SyncCursorConfig,
-  SyncCursorStrategy,
-  SyncFieldMapping,
-  SyncJob,
-  SyncJobPayload,
-  SyncPreviewResult,
-  SyncRequestSpec,
-  SyncRun,
-  SyncRunStatus,
-  SyncScheduleConfig,
-  SyncScheduleMode,
-} from './datasource'
 export { contentTemplateApi } from './contentTemplates'
 export type {
   BuiltinContentCategory,

@@ -2,7 +2,7 @@
 
 Status: Implemented（需求方已确认卡片与方案，2026-10-27 人工确认 P0-P2 全期落地）
 Date: 2026-10-27
-Related: `src/cndb/plugins/tables/routers/records.py`、`src/cndb/plugins/tables/services/core/records.py`、`src/cndb/plugins/tables/routers/tables.py`、`src/cndb/plugins/tables/routers/fields.py`、`src/cndb/plugins/workspaces/routers/workspaces.py`、`src/cndb/plugins/datasource/services/write.py`、`frontend/src/api/records.ts`、`frontend/src/pages/grid/useGridData.ts`、`frontend/src/pages/workspace/TablesList.tsx`、`frontend/src/utils/tagColors.ts`
+Related: `src/cndb/plugins/tables/routers/records.py`、`src/cndb/plugins/tables/services/core/records.py`、`src/cndb/plugins/tables/routers/tables.py`、`src/cndb/plugins/tables/routers/fields.py`、`src/cndb/plugins/workspaces/routers/workspaces.py`、`frontend/src/api/records.ts`、`frontend/src/pages/grid/useGridData.ts`、`frontend/src/pages/workspace/TablesList.tsx`、`frontend/src/utils/tagColors.ts`
 需求卡片: `docs/requirements/0046-web-performance-bottlenecks.md`（需求原文与约束编号的唯一副本）
 
 > 需求变更时**先改本 ADR 再改代码**：删去失效的口径行 / 现状条目 / 决策 D 行 / 测试与分期，不留「历史方案」「以后备用」段落；整节不适用写「无」。
@@ -59,7 +59,7 @@ Related: `src/cndb/plugins/tables/routers/records.py`、`src/cndb/plugins/tables
 
 - **排序索引入口** `ensure_sort_index(db, table, sorts)`（落 `plugins/tables/services/core/ddl.py`，与 ADR 0038 原子 DDL 同层）：
   1. `sorts` 为空或含 lookup 字段（无物理列）→ 直接返回；
-  2. 进程内按 `(物理表名, 列+方向元组)` 缓存已建结果（复用 `ensure_match_keys_index` 的 `_INDEXED_KEY_SETS` 模式，`plugins/datasource/services/write.py:163-165`）；
+  2. 进程内按 `(物理表名, 列+方向元组)` 缓存已建结果（`_INDEXED_KEY_SETS` 模式，见 ADR 0219）；
   3. 命中上限 3 时淘汰最旧；DDL 幂等（`IF NOT EXISTS`）。
   调用点（唯一两处）：`routers/views.py` 视图创建 / 更新保存 `sortings` 后；`routers/records.py` GET / POST 列表路径首查惰性建（首个请求一次性付建索引成本，4.3M 行实测 ~1.9s 一次性）。
 - **计数分离入口** `count_rows(engine, table, *, filters, filter_logic, include_trashed, db, user)`：从 `list_rows` 抽出 `records.py:527-532` 的 count 构造（含行级权限与 trashed 条件、lookup 修正由调用方处理）；`list_rows` 增加可选参数 `total: int | None`（传入即跳过内部计数）。router 层按 `cache_key("records-count", wid, tid, user_id, include_trashed, filters-sig, filter_logic)` 缓存计数（TTL 与记录缓存同 5s，同事件失效）；**offset 变化不改 filters-sig**，翻页不重算计数。
@@ -166,7 +166,7 @@ Related: `src/cndb/plugins/tables/routers/records.py`、`src/cndb/plugins/tables
 | 轴 | 载体 | 决定 | 由谁 |
 |---|---|---|---|
 | 存储用量统计 | `workspaces_storage_snapshot`（字节数快照） | 本 ADR 只缓存行数 / 计数统计，不改动快照体系 | ADR 0024 |
-| 数据源幂等索引 | `ix_{table}_match`（幂等键，全 ASC） | 保持不动，排序索引独立命名 `ix_{table}_sort_{n}` | ADR 0034 / 0035 |
+| 幂等键索引 | `ix_{table}_match`（幂等键，全 ASC） | 保持不动，排序索引独立命名 `ix_{table}_sort_{n}` | ADR 0219 |
 | 记录列表缓存 | POST `/records/list` 5s `list_cache` + 事件失效 | 机制扩到 GET 与计数 / 工作区统计，失效事件同源 | 本 ADR D2/D3/D5 |
 | select 校验允许值缓存 | `field_types/select.py`（库内全量） | options 截断只在序列化层，校验不截断 | ADR 0035 D1 |
 

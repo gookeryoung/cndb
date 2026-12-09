@@ -620,7 +620,6 @@ def create_workspace_from_backup(
         imported_rows=import_result.imported_rows,
         imported_views=import_result.imported_views,
         imported_documents=import_result.imported_documents,
-        imported_sync_jobs=import_result.imported_sync_jobs,
         imported_charts=import_result.imported_charts,
         errors=import_result.errors,
     )
@@ -838,7 +837,6 @@ def create_workspace_from_archive(
         imported_rows=result.imported_rows,
         imported_views=result.imported_views,
         imported_documents=result.imported_documents,
-        imported_sync_jobs=result.imported_sync_jobs,
         imported_charts=result.imported_charts,
         imported_pipelines=result.imported_pipelines,
         errors=result.errors,

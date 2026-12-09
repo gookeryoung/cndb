@@ -14,16 +14,15 @@ ADR 0211 移除，导出不再写这两个键、导入跳过并提示（版本�
 v10 在 v9 基础上新增顶层 ``pipelines[]``（流水线定义：name / content / enabled），
 运行与发现物属流水、不进备份（ADR 0076 D12）。
 
-v9 在 v8 顶层结构（workspace/tables/document_tags/documents/sync_jobs/charts）上扩展：
+v9 在 v8 顶层结构（workspace/tables/document_tags/documents/charts）上扩展：
 - documents[] 增加 is_deleted / pinned / shares / issue（本体+评论）/ asset_file_key；
 - 新增顶层 document_versions[] / drafts[] / doc_change_requests[]；
 - tables[] 增加 members[]，行数据附 ``__row_id``（供导入端回填附件归属）；
-- 新增 datasource_sessions[]（含密钥，include_secrets=false 时置 null）、
-  file_owners[]（附件归属元数据）；
+- 新增 file_owners[]（附件归属元数据）；
 - 二进制内容不入 JSON：附件与文档外存正文以文件条目（``payload/files/…``）
   随归档携带，backup.json 内以相对路径引用。
 
-明确排除（D6/D7）：tables_auditlog、tables_governancetask、datasource_sync_run、
+明确排除（D6/D7）：tables_auditlog、tables_governancetask、
 documents_issueevent、core_event、pipeline_run、pipeline_finding。
 
 用户 id 类字段（created_by/user_id 等）不导出：跨部署恢复时无法映射，
@@ -180,7 +179,6 @@ def _build_backup(
     """备份数据构建器（唯一实现）：``rows_dir`` 为空走内联行，否则表行外置为分块."""
     from sqlalchemy import MetaData, select
 
-    from cndb.plugins.datasource.models import DatasourceSession, DatasourceSyncJob
     from cndb.plugins.documents.models import (
         Document,
         DocumentChangeRequest,
@@ -659,54 +657,6 @@ def _build_backup(
                 }
             )
 
-    # ── 同步任务 + 会话 + 游标（v9 全量） ──
-    table_name_by_id = {tbl.id: tbl.name for tbl in tables}
-    sync_jobs = (
-        db.query(DatasourceSyncJob)
-        .filter(DatasourceSyncJob.workspace_id == workspace_id)
-        .order_by(DatasourceSyncJob.id)
-        .all()
-    )
-    sessions = (
-        db.query(DatasourceSession)
-        .filter(DatasourceSession.workspace_id == workspace_id)
-        .order_by(DatasourceSession.id)
-        .all()
-    )
-    session_name_by_id = {s.id: s.name for s in sessions}
-    sync_jobs_data: list[dict[str, Any]] = [
-        {
-            "name": job.name,
-            "direction": getattr(job, "direction", "pull") or "pull",
-            "provider": job.provider,
-            "table_name": table_name_by_id.get(job.table_id) if job.table_id else None,
-            "request_spec": job.request_spec,
-            "push_spec": getattr(job, "push_spec", None) or {},
-            "parser": job.parser,
-            "entrant_param": job.entrant_param,
-            "entrant_keys": job.entrant_keys,
-            "entrant_source": getattr(job, "entrant_source", None),
-            "match_keys": job.match_keys,
-            "field_mapping": job.field_mapping,
-            "cursor": job.cursor,
-            "schedule": job.schedule,
-            "enabled": job.enabled,
-            "session_name": session_name_by_id.get(job.session_id) if job.session_id else None,
-            "rate_limit_ms": job.rate_limit_ms,
-        }
-        for job in sync_jobs
-    ]
-
-    sessions_data = [
-        {
-            "name": s.name,
-            "headers": s.headers,
-            # D5：密钥口径显式 —— include_secrets=false 时置 null，导入端按解绑处理
-            "secrets": (s.secrets or {}) if include_secrets else None,
-        }
-        for s in sessions
-    ]
-
     # ── 附件归属（v9）：FileOwner 元数据 + 文件条目 ──
     file_owners_data = []
     for fo in db.query(FileOwner).filter(FileOwner.workspace_id == workspace_id).all():
@@ -834,8 +784,6 @@ def _build_backup(
         "doc_change_requests": dcr_data,
         # 表修改申请（ADR 0229 C12）：旧包缺该键 → 空列表
         "change_requests": cr_data,
-        "sync_jobs": sync_jobs_data,
-        "datasource_sessions": sessions_data,
         "file_owners": file_owners_data,
         "charts": charts_data,
         "templates": templates_data,
@@ -861,7 +809,6 @@ def downsample_v8(backup_v9: dict[str, Any]) -> dict[str, Any]:
         "doc_change_requests",
         # ADR 0229：表修改申请也是 v9+ 口径，v8 出口没有这个概念
         "change_requests",
-        "datasource_sessions",
         "file_owners",
         "pipelines",
         "include_secrets",
@@ -928,7 +875,6 @@ def build_manifest(
             "document_versions": len(backup.get("document_versions", [])),
             "templates": len(backup.get("templates", [])),
             "content_templates": len(backup.get("content_templates", [])),
-            "sync_jobs": len(backup.get("sync_jobs", [])),
             "pipelines": len(backup.get("pipelines", [])),
             "files": file_count,
         },

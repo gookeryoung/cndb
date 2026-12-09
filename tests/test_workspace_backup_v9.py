@@ -28,7 +28,6 @@ def _new_workspace(client: TestClient, headers: dict[str, str], name: str) -> in
 def _seed_workspace(client: TestClient, headers: dict[str, str], db, wid: int) -> None:
     """构造覆盖 v9 全部新增维度的源工作区（表/行/文档/版本/草稿/分享/议题/回收站/附件/会话）."""
     from cndb.plugins.accounts.models import User
-    from cndb.plugins.datasource.models import DatasourceSession
     from cndb.plugins.documents.models import (
         DocumentIssue,
         DocumentIssueComment,
@@ -132,12 +131,6 @@ def _seed_workspace(client: TestClient, headers: dict[str, str], db, wid: int) -
         )
     )
 
-    # 数据源会话（含密钥）
-    db.add(
-        DatasourceSession(
-            workspace_id=wid, created_by=user.id, name="源站会话", headers={"UA": "x"}, secrets={"api_key": "k-123"}
-        )
-    )
     db.commit()
 
 
@@ -177,7 +170,6 @@ class TestArchiveStructure:
                 "document_versions",
                 "drafts",
                 "doc_change_requests",
-                "datasource_sessions",
                 "file_owners",
             ):
                 assert key in backup, key
@@ -201,7 +193,6 @@ class TestArchiveStructure:
             assert backup["drafts"][0]["content"] == "草稿内容"
             assert docs["笔记"]["shares"][0]["token"] == "tok-backup-test-1"
             assert docs["笔记"]["issue"][0]["title"] == "数据有误"
-            assert backup["datasource_sessions"][0]["secrets"] == {"api_key": "k-123"}
             # 附件条目
             assert backup["file_owners"][0]["file_key"] == "backup-attach-test.txt"
             # ADR 0201 C10：内容指纹随备份往返
@@ -220,7 +211,6 @@ class TestArchiveStructure:
             "document_versions",
             "drafts",
             "doc_change_requests",
-            "datasource_sessions",
             "file_owners",
             "pipelines",
             "include_secrets",
@@ -252,7 +242,6 @@ class TestRestoreRoundtrip:
         assert body["imported_pipelines"] == 1
         assert body["errors"] == [], body["errors"]
 
-        from cndb.plugins.datasource.models import DatasourceSession
         from cndb.plugins.documents.models import (
             Document,
             DocumentDraft,
@@ -288,9 +277,6 @@ class TestRestoreRoundtrip:
         )
         assert restored_owner.content_hash == hashlib.sha256("附件内容".encode()).hexdigest()
         assert restored_owner.content_hash_algo == "sha256"
-        # 会话密钥还原
-        session = db.query(DatasourceSession).filter(DatasourceSession.workspace_id == wid).first()
-        assert session is not None and session.secrets == {"api_key": "k-123"}
         # 行数据还原
         r = client.get(f"{TABLES.format(wid=wid)}", headers=auth_headers)
         tables = r.json()["items"] if isinstance(r.json(), dict) else r.json()
@@ -318,7 +304,8 @@ class TestRestoreRoundtrip:
 
         assert db.query(Document).filter(Document.workspace_id == new_wid).count() == 2
 
-    def test_include_secrets_false_leaves_secrets_empty(self, client, auth_headers, db, tmp_path: Path):
+    def test_include_secrets_false_omits_datasource_keys(self, client, auth_headers, db, tmp_path: Path):
+        """ADR 0264：数据同步下线后导出不再产生 ``datasource_sessions`` 键（任何 include_secrets）."""
         wid = _new_workspace(client, auth_headers, "无密钥")
         _seed_workspace(client, auth_headers, db, wid)
         raw = _export_archive(client, auth_headers, wid, include_secrets=False)
@@ -328,7 +315,7 @@ class TestRestoreRoundtrip:
         archive = parse_workspace_archive(archive_file)
         try:
             assert archive.manifest["include_secrets"] is False
-            assert archive.backup["datasource_sessions"][0]["secrets"] is None
+            assert "datasource_sessions" not in archive.backup
         finally:
             archive.cleanup()
 
@@ -338,11 +325,6 @@ class TestRestoreRoundtrip:
             headers=auth_headers,
         )
         assert r.status_code == 200, r.text
-        from cndb.plugins.datasource.models import DatasourceSession
-
-        session = db.query(DatasourceSession).filter(DatasourceSession.workspace_id == wid).first()
-        assert session is not None
-        assert session.secrets == {}
 
     def test_restore_rejects_non_archive(self, client, auth_headers):
         wid = _new_workspace(client, auth_headers, "坏归档")

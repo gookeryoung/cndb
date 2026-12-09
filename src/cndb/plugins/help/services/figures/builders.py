@@ -6,7 +6,6 @@
 |---|---|
 | 字段类型一览 | `tables.field_types.default_registry` |
 | 权限与角色 | `workspaces.models.WorkspaceRole` / `ViewVisibility` |
-| 数据同步 | `datasource.models.ScheduleMode` / `RunStatus` |
 | 示例数据预览 | `examples/datasets` 下**真实 CSV** 的表头与前 4 行 |
 | 结构 / 流程类 | 本模块的编排代码（改了代码，指纹就变，图随之重建） |
 
@@ -221,48 +220,6 @@ def build_permission_model() -> str:
     return svg.render(title="权限与角色", desc="工作区三角色与视图三档可见性")
 
 
-def build_datasource_sync() -> str:
-    """数据同步：四种调度模式 + 固定执行链路（读真实枚举）."""
-    from cndb.plugins.datasource.models import ScheduleMode
-
-    svg = Svg(168)
-    svg.text(16, 20, "调度模式", size=12, weight=600, fill=MUTED)
-    modes = [mode.value for mode in ScheduleMode if mode.value in _SCHEDULE_LABELS]
-    x = 16.0
-    for mode in modes:
-        width = svg.chip(x, 30, _SCHEDULE_LABELS[mode], size=11, height=24) + 6
-        x += width
-    svg.text(
-        16,
-        74,
-        "按需手动触发用 manual；每天固定时刻用 daily；高频源用 interval；要精确到分钟用 5 段 cron。",
-        size=11,
-        fill=MUTED,
-    )
-
-    nodes = (
-        ("同步任务", "配置来源与字段映射"),
-        ("抓取数据", "分页拉取外部接口"),
-        ("去重合并", "按去重键跳过重复"),
-        ("写入数据表", "失败行单独记录"),
-        ("运行记录", "成功 / 部分成功 / 失败"),
-    )
-    node_w, gap, top = 112, 12, 92
-    total = len(nodes) * node_w + (len(nodes) - 1) * gap
-    start_x = (svg.width - total) / 2
-    for index, (title, note) in enumerate(nodes):
-        left = start_x + index * (node_w + gap)
-        svg.rect(left, top, node_w, 60)
-        svg.text(left + node_w / 2, top + 26, title, size=12, weight=600, anchor="middle")
-        svg.text(left + node_w / 2, top + 46, note, size=10, fill=MUTED, anchor="middle")
-        if index < len(nodes) - 1:
-            svg.arrow(left + node_w + 1, top + 30, left + node_w + gap - 1, top + 30, color=BORDER)
-    return svg.render(title="数据同步链路", desc="调度模式与从抓取到落表的执行链路")
-
-
-# ── 示例数据预览（真实 CSV）────────────────────────────────
-
-
 def _read_csv_sample(path: Path, *, max_rows: int = 4, max_cols: int = 5) -> tuple[list[str], list[list[str]], int]:
     """读取表头 + 前 N 行 + 总行数（`utf-8-sig` 兼容 Excel 导出的 BOM）."""
     with path.open("r", encoding="utf-8-sig", newline="") as handle:
@@ -332,7 +289,6 @@ def build_example_preview(scenario: str, filename: str) -> str:
 
 
 __all__ = [
-    "build_datasource_sync",
     "build_example_preview",
     "build_field_types",
     "build_import_flow",

@@ -305,7 +305,7 @@ def detect_options_from_field_data(
     return collected
 
 
-# ── 选项变更 → 存量数据同步 ──────────────────────────
+# ── 选项变更 → 存量数据改写 ──────────────────────────
 
 
 def _ordered_option_values(raw_options: list[Any] | None) -> list[str]:
