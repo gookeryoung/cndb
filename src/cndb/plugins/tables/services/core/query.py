@@ -582,18 +582,94 @@ def compile_filters(
     return _compile_group(table, sa_table, normalized, logic=logic)
 
 
+def _link_order_clauses(
+    sa_table: Table,
+    field: DataField,
+    direction: str,
+    engine: Any,
+    db: Any,
+) -> list[Any] | None:
+    """关联字段排序键：按目标行显示值聚合（需求 0260 C3）.
+
+    单值 / 多值统一走「MIN（asc）/ MAX（desc）」标量子查询；无关联、目标行已软删
+    一律为 NULL，配合 ``raw IS NULL`` 升序把空值排到最后。目标显示字段是自动编号
+    文本时，再叠加数字部分聚合，保证 ``PRJ-10`` 不排在 ``PRJ-2`` 前面。
+    """
+    from cndb.plugins.tables.services.core.links import _get_sa_table_by_name, _target_data_table
+    from cndb.plugins.tables.services.core.sort_keys import auto_increment_config, auto_increment_number
+
+    if engine is None or db is None:
+        return None
+    target = _target_data_table(db, field)
+    if target is None:
+        return None
+    try:
+        target_sa = _get_sa_table_by_name(engine, target.db_table_name)
+    except RuntimeError:
+        return None
+
+    display_id = (field.config or {}).get("display_field_id")
+    display = db.get(DataField, display_id) if isinstance(display_id, int) else None
+    if display is not None and (display.trashed or display.table_id != target.id):
+        display = None
+    display_cfg = auto_increment_config(display) if display is not None else None
+    if display is not None and display.db_column_name in target_sa.c:
+        display_col = target_sa.c[display.db_column_name]
+    else:
+        display_col = target_sa.c.id
+
+    link_table = sa_table_fn(
+        field.link_table_name,
+        sa_column("row_id"),
+        sa_column("target_row_id"),
+    )
+    joined = link_table.join(target_sa, link_table.c.target_row_id == target_sa.c.id)
+    conditions = [link_table.c.row_id == sa_table.c.id]
+    if hasattr(target_sa.c, "_trashed"):
+        conditions.append(target_sa.c._trashed.is_(False))
+
+    aggregate = func.max if direction == "desc" else func.min
+    raw_key = select(aggregate(display_col)).select_from(joined).where(and_(*conditions)).scalar_subquery()
+    clauses: list[Any] = [raw_key.is_(None)]
+    if display_cfg is not None:
+        number_key = (
+            select(aggregate(auto_increment_number(display_col, display_cfg.increment_prefix)))
+            .select_from(joined)
+            .where(and_(*conditions))
+            .scalar_subquery()
+        )
+        clauses.extend([number_key.is_(None), number_key.desc() if direction == "desc" else number_key.asc()])
+    clauses.append(raw_key.desc() if direction == "desc" else raw_key.asc())
+    return clauses
+
+
 def compile_sorts(
     table: DataTable,
     sa_table: Table,
     sorts: list[dict[str, str]],
+    *,
+    engine: Any = None,
+    db: Any = None,
 ) -> list[Any]:
     """编译排序条件，返回 SQLAlchemy order_by expression 列表.
+
+    排序键口径（需求 0260）：
+    - 自动编号文本 → 数字部分升 / 降序，非法值与空值的落位见 ``sort_keys``；
+    - lookup → 冗余列套用源字段的排序键（源为自动编号文本时按数字序）；
+    - link → 目标显示值聚合（需要 ``engine`` + ``db``，缺失时跳过并告警）。
 
     单个 sort 项解析失败时跳过而非让整个查询崩溃，保证分页等
     基础功能不被坏数据阻断.
     """
+    from cndb.plugins.tables.services.core.sort_keys import (
+        auto_increment_config,
+        auto_increment_order_clauses,
+        lookup_source_field,
+    )
+
     field_map: dict[str, DataField] = {f.name: f for f in table.fields}
     order_clauses: list[Any] = []
+    expression_sort = False
 
     for s in sorts or []:
         if not isinstance(s, dict):
@@ -609,6 +685,15 @@ def compile_sorts(
             logger.warning("未知排序字段 %s，跳过", field_name)
             continue
 
+        if f.field_type == "link":
+            clauses = _link_order_clauses(sa_table, f, direction, engine, db)
+            if clauses is None:
+                logger.warning("关联字段 %s 排序无法下推（缺 engine/db 或目标表不可读），跳过", field_name)
+                continue
+            order_clauses.extend(clauses)
+            expression_sort = True
+            continue
+
         if f.field_type == "lookup":
             # lookup 排序下推到冗余列：asc 取最小解析值、desc 取最大解析值，None 恒最后
             cols = _lookup_columns(sa_table, f)
@@ -616,6 +701,12 @@ def compile_sorts(
                 logger.warning("lookup 冗余列缺失，跳过排序字段 %s（请执行迁移 / 回填）", field_name)
                 continue
             sort_col = cols[2] if direction == "desc" else cols[1]
+            source = lookup_source_field(db, f)
+            source_cfg = auto_increment_config(source) if source is not None else None
+            if source_cfg is not None:
+                order_clauses.extend(auto_increment_order_clauses(sort_col, source_cfg.increment_prefix, direction))
+                expression_sort = True
+                continue
             try:
                 order_clauses.append(
                     sort_col.desc().nulls_last() if direction == "desc" else sort_col.asc().nulls_last()
@@ -629,11 +720,20 @@ def compile_sorts(
             logger.warning("排序列 %s 不存在，跳过", f.db_column_name)
             continue
 
+        cfg = auto_increment_config(f)
+        if cfg is not None:
+            order_clauses.extend(auto_increment_order_clauses(col, cfg.increment_prefix, direction))
+            expression_sort = True
+            continue
+
         try:
             order_clauses.append(col.desc() if direction == "desc" else col.asc())
         except Exception as exc:  # pragma: no cover - 防御性
             logger.warning("排序列构建失败 field=%s: %s", field_name, exc)
 
+    if expression_sort:
+        # 同键按 id 升序兜底，避免翻页时行序漂移；普通字段排序保持既有生成结果。
+        order_clauses.append(sa_table.c.id.asc())
     return order_clauses
 
 

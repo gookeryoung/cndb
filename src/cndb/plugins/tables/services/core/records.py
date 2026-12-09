@@ -900,8 +900,10 @@ def list_rows(
 
     # keyset 分页（需求 0148）：WHERE 追加「排在游标之后」的条件；与内存过滤路径不共存
     if after is not None:
-        if needs_post:
-            raise ValueError("含 lookup 字段的筛选 / 排序不支持 keyset 翻页，请补充普通字段筛选")
+        from cndb.plugins.tables.services.core.sort_keys import keyset_unsupported
+
+        if needs_post or keyset_unsupported(table, sorts):
+            raise ValueError("含 lookup / 关联字段或自动编号文本的排序不支持 keyset 翻页，请改用 offset")
         from cndb.plugins.tables.services.core.keyset import build_keyset_where
 
         query = query.where(build_keyset_where(table, sa_table, sorts, after))
@@ -919,7 +921,7 @@ def list_rows(
 
         # 排序（含 lookup 排序时改为全量查询后内存排序）
         if sorts and not lk_sorts:
-            query = query.order_by(*compile_sorts(table, sa_table, sorts))
+            query = query.order_by(*compile_sorts(table, sa_table, sorts, engine=engine, db=db))
 
         # 分页 —— limit=None 或 <=0 表示不加 LIMIT（全量查询）；
         # 有 lookup 过滤/排序时不下推分页，由内存阶段完成
@@ -957,7 +959,9 @@ def list_rows(
         result = [row for row in result if matcher(row)]
     if needs_post:
         if sorts:
-            result = sort_rows_in_memory(result, sorts)
+            from cndb.plugins.tables.services.core.sort_keys import build_sort_specs
+
+            result = sort_rows_in_memory(result, sorts, build_sort_specs(db, table))
         total = len(result)
         if limit and limit > 0:
             result = result[offset : offset + limit]

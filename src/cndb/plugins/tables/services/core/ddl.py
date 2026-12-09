@@ -705,6 +705,11 @@ def ensure_sort_index(
         ft = default_registry.get(field.field_type)
         if ft is None or not ft.has_physical_column:
             return None
+        # 自动编号文本的排序键是数字表达式（需求 0260），裸列索引用不上，不建。
+        from cndb.plugins.tables.services.core.sort_keys import is_auto_increment_text
+
+        if is_auto_increment_text(field):
+            return None
         direction = "desc" if str(item.get("direction", "asc")).lower() == "desc" else "asc"
         columns.append((str(field.db_column_name), direction))
     if not columns:

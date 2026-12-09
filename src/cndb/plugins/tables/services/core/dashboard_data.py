@@ -140,7 +140,11 @@ def _matches(row: dict[str, Any], field_name: str, op: str, expected: Any) -> bo
     return True
 
 
-def apply_widget_query(rows: list[dict[str, Any]], query: dict[str, Any]) -> list[dict[str, Any]]:
+def apply_widget_query(
+    rows: list[dict[str, Any]],
+    query: dict[str, Any],
+    specs: dict[str, Any] | None = None,
+) -> list[dict[str, Any]]:
     """执行组件级 filters / sortings / limit（不修改入参）."""
     out = rows
     filters = query.get("filters") or []
@@ -160,6 +164,12 @@ def apply_widget_query(rows: list[dict[str, Any]], query: dict[str, Any]) -> lis
         def _cmp(a: dict[str, Any], b: dict[str, Any]) -> int:
             for sorting in sortings:
                 av, bv = a.get(sorting["field_name"]), b.get(sorting["field_name"])
+                spec = (specs or {}).get(sorting["field_name"])
+                if spec is not None:
+                    c = spec.compare_rows(av, bv, sorting.get("direction") == "desc")
+                    if c:
+                        return c
+                    continue
                 if _is_blank(av) != _is_blank(bv):
                     return 1 if _is_blank(av) else -1
                 c = _compare_values(av, bv)
@@ -182,13 +192,18 @@ def apply_widget_query(rows: list[dict[str, Any]], query: dict[str, Any]) -> lis
 class _FieldInfo:
     """字段名 / 归一类型 / select 选项（用于维度键与校验）."""
 
-    def __init__(self, name: str, field_type: str, options: dict[str, str]) -> None:
+    def __init__(self, name: str, field_type: str, options: dict[str, str], sort_spec: Any = None) -> None:
         self.name = name
         self.field_type = field_type
         self.options = options
+        #: 自动编号文本 / 引用 / 关联字段的行级排序键（需求 0260）；普通字段为 None
+        self.sort_spec = sort_spec
 
 
-def _field_infos(table: DataTable) -> dict[str, _FieldInfo]:
+def _field_infos(table: DataTable, db: Any = None) -> dict[str, _FieldInfo]:
+    from cndb.plugins.tables.services.core.sort_keys import build_sort_specs
+
+    specs = build_sort_specs(db, table)
     out: dict[str, _FieldInfo] = {}
     for field in table.active_fields():
         config = field.config or {}
@@ -199,7 +214,7 @@ def _field_infos(table: DataTable) -> dict[str, _FieldInfo]:
             elif isinstance(item, dict):
                 value = str(item.get("value", item.get("label", "")))
                 options[value] = str(item.get("label", value))
-        out[field.name] = _FieldInfo(field.name, field.field_type, options)
+        out[field.name] = _FieldInfo(field.name, field.field_type, options, specs.get(field.name))
     return out
 
 
@@ -788,7 +803,8 @@ def _build_widget(
     """单 widget → (Dataset, 未应用的全局筛条件数)；text 不取数（返回空 kind）."""
     widget_type = widget.get("type")
     query, unapplied = resolve_query_globals(widget.get("query") or {}, globals_values)
-    widget_rows = apply_widget_query(rows, query)
+    specs = {name: info.sort_spec for name, info in infos.items() if info.sort_spec is not None}
+    widget_rows = apply_widget_query(rows, query, specs)
     if widget_type == "chart":
         return _chart_dataset(widget_rows, infos, widget["chart"]), unapplied
     if widget_type == "kpi":
@@ -898,7 +914,7 @@ def build_dashboard_data(
             for widget_id in group_ids:
                 errors_by_id[widget_id] = {"widget_id": widget_id, "detail": CROSS_TABLE_DENIED}
             continue
-        infos = _field_infos(target)
+        infos = _field_infos(target, db)
         if query_table_id is None:
             scan_filters = [*(view.filters or []), *_global_filters(config.get("global_filters") or [], values)]
             filter_logic = view.filter_type or "AND"

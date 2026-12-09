@@ -482,15 +482,21 @@ def _lookup_sort_rank(value: Any, is_desc: bool = False) -> Any:
     return value
 
 
-def sort_rows_in_memory(rows: list[dict[str, Any]], sorts: list[dict[str, str]]) -> list[dict[str, Any]]:
+def sort_rows_in_memory(
+    rows: list[dict[str, Any]],
+    sorts: list[dict[str, str]],
+    specs: dict[str, Any] | None = None,
+) -> list[dict[str, Any]]:
     """按 sorts 列表顺序对已解析行做内存排序（物理列与 lookup 字段通用）.
 
-    None 值恒排最后（与 asc/desc 无关）；多级排序按列表顺序依次比较；
-    类型不可直接比较时回退字符串比较，避免整个查询崩溃。
+    ``specs`` 是字段名 → 行级比较器（``sort_keys.build_sort_specs``）：自动编号
+    文本 / 引用 / 关联字段按统一排序键比较（需求 0260）；未命中的字段沿用
+    既有比较（None 恒最后、类型不可比时回退字符串）。
     """
     import functools
 
-    specs: list[tuple[str, bool]] = []
+    specs = specs or {}
+    specs_list: list[tuple[str, bool]] = []
     for s in sorts or []:
         if not isinstance(s, dict):
             continue
@@ -498,12 +504,18 @@ def sort_rows_in_memory(rows: list[dict[str, Any]], sorts: list[dict[str, str]])
         if not field_name:
             continue
         direction = (s.get("direction") or s.get("dir") or "asc").lower()
-        specs.append((field_name, direction == "desc"))
-    if not specs:
+        specs_list.append((field_name, direction == "desc"))
+    if not specs_list:
         return rows
 
     def _cmp(r1: dict[str, Any], r2: dict[str, Any]) -> int:
-        for field_name, is_desc in specs:
+        for field_name, is_desc in specs_list:
+            spec = specs.get(field_name)
+            if spec is not None:
+                c = spec.compare_rows(r1.get(field_name), r2.get(field_name), is_desc)
+                if c:
+                    return c
+                continue
             k1 = _lookup_sort_rank(r1.get(field_name), is_desc)
             k2 = _lookup_sort_rank(r2.get(field_name), is_desc)
             if k1 is None and k2 is None:

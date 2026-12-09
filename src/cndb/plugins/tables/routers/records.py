@@ -353,16 +353,22 @@ def _list_response(
             row["_trashed_by"] = actor_id
             row["_trashed_by_name"] = actor_name
 
-    # keyset 游标（需求 0148）：本页最后一行的排序键 + id 编成 next_cursor
+    # keyset 游标（需求 0148）：本页最后一行的排序键 + id 编成 next_cursor。
+    # 关联 / 引用字段与自动编号文本的排序键不是物理列原值（需求 0260），
+    # 游标无法按同一口径定位 → 不下发 next_cursor，前端按 offset 翻页。
     next_cursor: str | None = None
     if rows and limit and len(rows) >= limit:
         from cndb.plugins.tables.services.core.keyset import encode_cursor
+        from cndb.plugins.tables.services.core.sort_keys import keyset_unsupported
 
-        last = rows[-1]
-        values: list[Any] = [last.get(str(item.get("field_name") or item.get("field"))) for item in (sorts_raw or [])]
-        values.append(last.get("id"))
-        if all(value is not None for value in values[:-1]):
-            next_cursor = encode_cursor(values)
+        if not keyset_unsupported(dt, sorts_raw):
+            last = rows[-1]
+            values: list[Any] = [
+                last.get(str(item.get("field_name") or item.get("field"))) for item in (sorts_raw or [])
+            ]
+            values.append(last.get("id"))
+            if all(value is not None for value in values[:-1]):
+                next_cursor = encode_cursor(values)
 
     return {
         **RecordListResponse(rows=rows, total=total, limit=limit, offset=offset).model_dump(),
