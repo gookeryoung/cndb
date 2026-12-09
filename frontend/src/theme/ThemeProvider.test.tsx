@@ -90,7 +90,7 @@ function stubMatchMedia(initialDark: boolean) {
 }
 
 describe('ThemeProvider', () => {
-  it('默认偏好 auto：按系统浅色解析为 github-light，localStorage 持久化 auto（C1/C4/C5）', () => {
+  it('默认偏好 auto：按系统浅色解析为企业蓝，localStorage 持久化 auto（C1/C4/C5）', () => {
     stubMatchMedia(false)
     localStorage.clear()
     render(
@@ -99,9 +99,9 @@ describe('ThemeProvider', () => {
       </ThemeProvider>,
     )
 
-    expect(screen.getByTestId('mode')).toHaveTextContent('github-light')
+    expect(screen.getByTestId('mode')).toHaveTextContent('modern')
     expect(screen.getByTestId('is-dark')).toHaveTextContent('false')
-    expect(document.body).toHaveClass('theme-github-light')
+    expect(document.body).toHaveClass('theme-modern')
     expect(localStorage.getItem('cndb_theme')).toBe('auto')
   })
 
@@ -129,13 +129,13 @@ describe('ThemeProvider', () => {
       </ThemeProvider>,
     )
 
-    expect(document.body).toHaveClass('theme-github-light')
+    expect(document.body).toHaveClass('theme-modern')
     act(() => media.setDark(true))
     expect(screen.getByTestId('mode')).toHaveTextContent('github-dark')
     expect(document.body).toHaveClass('theme-github-dark')
-    expect(document.body).not.toHaveClass('theme-github-light')
+    expect(document.body).not.toHaveClass('theme-modern')
     act(() => media.setDark(false))
-    expect(document.body).toHaveClass('theme-github-light')
+    expect(document.body).toHaveClass('theme-modern')
   })
 
   it('显式选择具体主题后系统切换不再影响生效主题（C6）', () => {

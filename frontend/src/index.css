@@ -177,8 +177,10 @@ button:not([class*='ant-']) {
   --cn-weight-semibold: 600;
   --cn-weight-bold: 700;
 
-  /* 控件高度（需求 0190 C6：顶栏高度从内联 style 收进标尺） */
-  --cn-control-header: 44px;
+  /* 控件高度（需求 0265 C1：顶栏 44 → 52，头部控件统一 32） */
+  --cn-control-header: 52px;
+  --cn-control-header-item: 32px;
+  --cn-control-lg: 36px;
   /* 侧栏折叠条高度（需求 0246 C2）：覆盖 antd 由 controlHeightLG + marginXXS*2 派生的值，
    * 让折叠条高度进入同一条标尺，主题 / 字号档位变化时不再各自漂移。 */
   --cn-control-trigger: 32px;
@@ -212,10 +214,10 @@ body.theme-modern {
   /* H106：品牌色 / 表面色 / 填充色由 theme.ts::themeCssVars() 派生下发；
    * 这里只保留**首帧兜底**（ThemeProvider 的 layout effect 执行前也要有颜色），
    * 取值必须与 modern 主题的 presets + surfaceColors() 一致，theme.test.ts 逐条比对。 */
-  --cn-brand-color: #2563eb;
-  --cn-surface-sider: #e6edf9;
+  --cn-brand-color: #1d4ed8;
+  --cn-surface-sider: #ffffff;
   --cn-fill-hover: #f2f2f3;
-  --cn-fill-active: #cbdafa;
+  --cn-fill-active: #c9d5f6;
   --cn-bg-selected: #c7ddfe;
   --cn-bg-selected-strong: #aecffd;
   --cn-bg-danger-subtle: #fff2f0;
@@ -314,11 +316,11 @@ body.theme-github-light {
 }
 
 body.theme-minimal {
-  --cn-bg-page: #fafafa;
+  --cn-bg-page: #f4f4f4;
   --cn-bg-container: #ffffff;
   --cn-bg-elevated: #ffffff;
-  --cn-bg-subtle: #fafafa;
-  --cn-bg-canvas: #fafafa;
+  --cn-bg-subtle: #f4f4f4;
+  --cn-bg-canvas: #f4f4f4;
   --cn-bg-muted: #f5f5f5;
   --cn-border: #d4d4d4;
   --cn-border-soft: #d4d4d4;
@@ -358,11 +360,11 @@ body.theme-ocean {
 
 /* 森野 — 翠绿自然 */
 body.theme-forest {
-  --cn-bg-page: #f2f7f3;
+  --cn-bg-page: #f4f8f7;
   --cn-bg-container: #ffffff;
   --cn-bg-elevated: #ffffff;
   --cn-bg-subtle: #eef6ef;
-  --cn-bg-canvas: #f2f7f3;
+  --cn-bg-canvas: #f4f8f7;
   --cn-bg-muted: #f6faf7;
   --cn-border: #d1d9e0;
   --cn-border-soft: #d1d9e0;
@@ -765,8 +767,8 @@ body {
   border-bottom: 1px solid var(--cn-border);
   box-shadow: none;
   /* 桌面基准留白与控件间距；移动端在「移动端全局适配」分节统一收窄（ADR 0123 C7） */
-  gap: var(--cn-space-md);
-  padding: 0 var(--cn-space-lg);
+  gap: var(--cn-space-xl);
+  padding: 0 var(--cn-space-2xl);
   /* 中间宽度两区内容仍可能超出总宽：顶栏裁掉溢出而非把行挤变形（下拉 / 气泡都渲染在 body，不受影响） */
   min-width: 0;
   overflow: hidden;
@@ -776,6 +778,7 @@ body {
  * 顶栏右侧的帮助 / 管理台 / 用户头像统一使用 `cn-header-btn-outlined`，
  * 边框、圆角与尺寸对齐，避免同排按钮一半有线一半无线。 */
 .cn-app-header .ant-btn {
+  height: var(--cn-control-header-item);
   box-shadow: none;
 }
 
@@ -926,13 +929,13 @@ body {
   display: inline-flex;
   align-items: center;
   gap: var(--cn-space-xs);
-  height: var(--cn-space-3xl);
+  height: var(--cn-control-lg);
   padding: 0 var(--cn-space-md);
   border: 0;
   border-radius: var(--cn-radius-base);
   background: transparent;
   color: var(--cn-text-secondary);
-  font-size: var(--cn-text-sm);
+  font-size: var(--cn-text-md);
   cursor: pointer;
   transition: color 0.15s ease, background-color 0.15s ease;
   /* 受挤时标签单行省略而非竖向折行；图标不收缩避免被裁成半格 */
@@ -956,7 +959,7 @@ body {
   background: var(--cn-fill-hover);
 }
 
-/* 激活态：胶囊底 + 品牌色文字（与 .cn-table-tab-active 同一套视觉语言）。
+/* 激活态：胶囊底 + 品牌色文字（顶栏一级独有；二级 .cn-table-tab-active 已是 2px 下划线，0265 C3）。
  * 用 :not() 把 hover 排除在外，不需要再写一遍 -active:hover 覆盖。
  *
  * 填充走 `--cn-fill-active`（H105 / H106：品牌色 24% + 容器底，相对容器 1.37–1.61）。
@@ -1003,7 +1006,7 @@ body {
   display: flex;
   align-items: center;
   gap: var(--cn-space-hairline);
-  height: 28px;
+  height: var(--cn-control-header-item);
   padding-inline: var(--cn-space-xs);
   background: var(--cn-bg-container);
   border: 1px solid var(--cn-border);
@@ -1283,9 +1286,22 @@ body {
   font-weight: var(--cn-weight-semibold);
 }
 
-/* 工作区分页 Tabs：品牌色圆角墨条 + 悬停过渡 */
+/* 工作区分页 Tabs：贴在画布上，激活指示只留 2px 品牌下划线（需求 0265 C2） */
+.cn-ws-tabs {
+  background: var(--cn-bg-page);
+}
+
+.cn-ws-tabs .ant-tabs-nav {
+  margin: 0;
+  padding: 0 var(--cn-space-lg);
+}
+
+.cn-ws-tabs .ant-tabs-nav::before {
+  border-bottom: none;
+}
+
 .cn-ws-tabs .ant-tabs-ink-bar {
-  height: 3px;
+  height: 2px;
   border-radius: var(--cn-radius-pill);
   background: var(--cn-brand-color);
 }
@@ -1417,14 +1433,24 @@ body {
   background: color-mix(in srgb, var(--cn-brand-color) 6%, var(--cn-bg-container));
 }
 
-/* 激活态：悬浮胶囊底，与工作区 Tabs 的贴底墨条区分层级；
- * 文字色加深品牌混合，保障浅色主题下胶囊底上的 AA 对比度。
- * 填充与顶栏一级导航共用 `--cn-fill-active`（H105 / H106，见上方注释）。 */
+/* 激活态：2px 品牌下划线，与工作区 Tabs 同一套「贴底」语言；
+ * 文字色加深品牌混合，保障浅色主题下 AA 对比度。
+ * 不再使用悬浮胶囊底（需求 0265 C3）：二级导航不应出现第二种激活语言。 */
 .cn-table-tab-active {
   color: var(--cn-mix-brand-color-78-text-primary);
   color: color-mix(in srgb, var(--cn-brand-color) 78%, var(--cn-text-primary));
   font-weight: var(--cn-weight-medium);
-  background: var(--cn-fill-active);
+  background: transparent;
+}
+
+.cn-table-tab-active::after {
+  content: '';
+  position: absolute;
+  right: var(--cn-space-md);
+  bottom: 0;
+  left: var(--cn-space-md);
+  height: 2px;
+  background: var(--cn-brand-color);
 }
 
 /* ─────────────── 窄屏导航层级（工作区页签 vs 二级页签） ───────────────

@@ -14,7 +14,7 @@ import {
   SafetyCertificateOutlined,
   SnippetsOutlined, FolderFilled, FileTextOutlined, SortAscendingOutlined, PaperClipOutlined,
   MenuUnfoldOutlined, MenuFoldOutlined, FileAddOutlined,
-  LockOutlined, ApartmentOutlined, HolderOutlined, HomeOutlined,
+  LockOutlined, ApartmentOutlined, HolderOutlined, HomeOutlined, DownOutlined,
 } from '@ant-design/icons'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { systemApi, tableApi, tableGroupApi, teamApi, workspaceApi } from '@/api'
@@ -88,8 +88,11 @@ const TABLE_LEVEL_TAB_PATHS: Record<string, string> = {
 /** 文档区二级页定义 —— 与表级子页同形，但作用域是工作区下的全部文档（无「文档设置」）.
  * 「文档结构」在前（0082 C4）：指向既有文档总览列表页（/documents），作为文档模块的根级页签入口；
  * 「质量检查」（ADR 0080 D4）指向文档上下文的质量检查页（/documents/pipelines），
- * 只呈现 document/* 检查动作与规则，不跳到数据表段；其余子页同样导航到 /documents/<key>。 */
-const DOCUMENT_SUBPAGES = [
+ * 只呈现 document/* 检查动作与规则，不跳到数据表段；其余子页同样导航到 /documents/<key>。
+ *
+ * ADR 0265 C4：7 个子页收为 5 常驻 + 「更多」；修改申请 / 问题清单是低频治理入口，
+ * 进 Dropdown 后不再与浏览 / 创作入口同权。 */
+const DOCUMENT_PRIMARY_SUBPAGES = [
   { key: 'structure', label: '文档结构', icon: <FolderOpenOutlined />, to: '' },
   // 需求 0189 C1：称谓统一为「知识图谱」（页面标题同名），路由段仍是 graph（C2 只改称谓不改契约）
   { key: 'graph', label: '知识图谱', icon: <ApartmentOutlined />, to: 'graph' },
@@ -101,8 +104,16 @@ const DOCUMENT_SUBPAGES = [
   { key: 'templates', label: '文档模板', icon: <SnippetsOutlined />, to: 'templates' },
   // 附件（需求 0174）：工作区上传文件与孤儿回收
   { key: 'attachments', label: '附件', icon: <PaperClipOutlined />, to: 'attachments' },
+] as const
+
+const DOCUMENT_MORE_SUBPAGES = [
   { key: 'change-requests', label: '修改申请', icon: <PullRequestOutlined />, to: 'change-requests' },
   { key: 'issues', label: '问题清单', icon: <ExclamationCircleOutlined />, to: 'issues' },
+] as const
+
+const DOCUMENT_SUBPAGES = [
+  ...DOCUMENT_PRIMARY_SUBPAGES,
+  ...DOCUMENT_MORE_SUBPAGES,
 ] as const
 
 /** 文档树节点 → antd Tree 节点：文件夹/文档区分图标，原始节点挂在 docNode 供点击导航. */
@@ -611,6 +622,7 @@ export default function MainLayout() {
                   ? 'issues'
                   : ''
   const activeDocumentSubpage = DOCUMENT_SUBPAGES.find(p => p.key === activeDocumentTab)
+  const activeDocumentMore = DOCUMENT_MORE_SUBPAGES.some(p => p.key === activeDocumentTab)
 
   // ── 侧边栏形态：按当前功能段切换（需求 0065）──
   // documents → 文档侧栏（文档树）；
@@ -1512,7 +1524,7 @@ export default function MainLayout() {
               表上下文不再追加表级页签段（2026-11-03 取消表名 / 数据表设置入口 / 分隔符） */}
           {wid && (
             <div className="cn-ws-tabs" ref={wsTabsRef} style={{
-              background: 'var(--cn-bg-container)', borderBottom: '1px solid var(--cn-border)', flexShrink: 0,
+              flexShrink: 0,
               display: 'flex', alignItems: 'stretch', overflowX: 'auto',
             }}>
               {/* 文档上下文（桌面端）二级页签为空：文档区胶囊页签已承载全部入口，
@@ -1524,7 +1536,6 @@ export default function MainLayout() {
                   // 窄屏：工作区页签保持内容宽度，由整行横滑承载（否则二级页签 448px 会把
                   // 工作区页签挤成 0 宽而被裁掉，手机上看不到也切不了数据表/文档/设置）
                   style={{ flex: isMobile ? '0 0 auto' : '0 1 auto', minWidth: 0 }}
-                  tabBarStyle={{ margin: 0, padding: '0 12px' }}
                   onChange={(key) => navigate(`/w/${wid}/${TABLE_LEVEL_TAB_PATHS[key] ?? key}`)}
                 />
               )}
@@ -1532,7 +1543,7 @@ export default function MainLayout() {
                 <div className="cn-table-crumb" data-testid="documents-crumb">
                   {/* 文档区子页页签 —— 形式与表级页签一致，作用域为工作区下全部文档 */}
                   <nav className="cn-table-tabs" aria-label="文档页面切换">
-                    {DOCUMENT_SUBPAGES.map(p => {
+                    {DOCUMENT_PRIMARY_SUBPAGES.map(p => {
                       const active = activeDocumentSubpage?.key === p.key
                       return (
                         <button
@@ -1549,6 +1560,37 @@ export default function MainLayout() {
                         </button>
                       )
                     })}
+                    <Dropdown
+                      trigger={['click']}
+                      placement="bottomLeft"
+                      menu={{
+                        items: DOCUMENT_MORE_SUBPAGES.map(p => ({
+                          key: p.key,
+                          icon: p.icon,
+                          label: (
+                            <span data-testid={`document-more-item-${p.key}`}>{p.label}</span>
+                          ),
+                          onClick: () => navigate(`/w/${wid}/documents/${p.to}`),
+                        })),
+                      }}
+                    >
+                      <button
+                        type="button"
+                        data-testid="document-tab-more"
+                        aria-label={activeDocumentMore && activeDocumentSubpage ? activeDocumentSubpage.label : '更多文档子页'}
+                        aria-haspopup="menu"
+                        aria-current={activeDocumentMore ? 'page' : undefined}
+                        className={activeDocumentMore ? 'cn-table-tab cn-table-tab-active' : 'cn-table-tab'}
+                      >
+                        {activeDocumentMore && activeDocumentSubpage
+                          ? activeDocumentSubpage.icon
+                          : null}
+                        {activeDocumentMore && activeDocumentSubpage
+                          ? activeDocumentSubpage.label
+                          : '更多'}
+                        <DownOutlined />
+                      </button>
+                    </Dropdown>
                   </nav>
                 </div>
               )}

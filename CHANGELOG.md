@@ -4,6 +4,7 @@
 
 ## [未发布]
 ### 变更
+- **【导航与主题】企业级外壳 v3（S2）**：顶栏 52 / 头部控件 32 / 一级导航 36，二级页签落回画布并统一 2px 品牌下划线；文档子页收为 5 常驻 + 更多；外壳取 container、H104 观测实际 siderBg（10/10 ≥1.06），企业蓝 / 石墨 / 青瓷三套推荐与预览卡；10 个主题 ID 与偏好键不变 (ADR 0265 P0–P2)
 - 移除 6 份「清理专用」历史 ADR（0211 设计模块移除 / 0223 主题选择器清理 / 0225 放弃 Win7 兼容 / 0261 移除 LLM·AI / 0262 取消微信登录 / 0264 移除数据同步）及对应需求卡片：这些文档的长期生效部分已沉淀为 `docs/CONSTRAINTS.md` 的 H73–H75 / H78–H79（来源栏改为自包含表述，约束本身不动），其余为一次性「我删了什么」的记录，按「清理类不留档」一并移除；全仓 63 个文件的 `ADR NNNN` 引用改为约束编号或直接叙述，`README` / `PERF_BASELINE` / `pyproject` / `bundle-budget` 等同类溯源同步改写，追溯统一走 `git log -- docs/adr/<编号>-*`
 - 清理近几次功能移除（设计模块 / LLM·AI / 微信登录 / 数据同步 / API 抓取建表）留下的无效代码与文档：删 `importing/api_fetch.py` re-export shim（调用方直连 `core/http`）、股市专用的 `tencent_stock` 响应处理器、`ApiImportDialog` 已无入口的「自动建表」分支；`doc-lint` 的 `doc-ref` 规则补上 `src/` / `frontend/` / `tests/` 路径存在性校验，本轮修掉 159 处死引用（含 `backlog.md` 3 处），并把 `deploy/sync.sh`→`deploy/ops.sh`、已改名测试与目录等陈旧落点对齐到真实文件（ADR 0264 收尾）
 - 移除数据同步功能：删后端 datasource 插件（3 表 / 14 端点 / 4 455 行）、前端整页与「数据同步」页签、种子与两个 CLI 任务、备份两键、`sync.finished` 事件与字段级加密模块；人工导入（CSV/Excel）与 pipeline 定时触发行为不变 (ADR 0264 P0-P2)

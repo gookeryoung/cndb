@@ -107,6 +107,24 @@ describe('顶栏线条契约（搜索框 / 图标按钮 / 分界线）', () => {
     expect(ruleBody('.cn-gs-panel')).toContain('border: 1px solid var(--cn-border)')
   })
 
+  it('外壳尺度与二级页签（0265 C1/C2/C3）：52 / 32 / 36 / 2px，页签落回画布', () => {
+    const header = ruleBody('.ant-layout-header.cn-app-header')
+    expect(header).toContain('gap: var(--cn-space-xl)')
+    expect(header).toContain('padding: 0 var(--cn-space-2xl)')
+
+    expect(ruleBody('.cn-header-nav-item')).toContain('height: var(--cn-control-lg)')
+    expect(ruleBody('.cn-header-nav-item')).toContain('font-size: var(--cn-text-md)')
+    expect(ruleBody('.cn-gs-box')).toContain('height: var(--cn-control-header-item)')
+    expect(ruleBody('.cn-app-header .ant-btn')).toContain('height: var(--cn-control-header-item)')
+
+    expect(ruleBody('.cn-ws-tabs')).toContain('background: var(--cn-bg-page)')
+    expect(ruleBody('.cn-ws-tabs .ant-tabs-nav::before')).toContain('border-bottom: none')
+    expect(ruleBody('.cn-ws-tabs .ant-tabs-ink-bar')).toContain('height: 2px')
+
+    expect(ruleBody('.cn-table-tab-active')).toContain('background: transparent')
+    expect(ruleBody('.cn-table-tab-active::after')).toContain('height: 2px')
+  })
+
   it('聚焦态只保留一条品牌色边框，不叠加光晕与内层 outline', () => {
     const focused = ruleBody('.cn-gs-box-open, .cn-gs-box:focus-within')
     expect(focused).toContain('border-color: var(--cn-brand-color)')

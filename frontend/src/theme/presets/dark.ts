@@ -7,10 +7,11 @@ import { commonFont, switchTokens } from './common'
 /** GitHub Dark — 颜色完全对齐 Primer 深色主题 */
 export const githubDarkTheme: ThemeConfig = {
   token: {
-    colorPrimary: '#58a6ff',
+    colorPrimary: '#3b82f6',
     borderRadius: 6,
     colorBgBase: '#0d1117',
     colorTextBase: '#e6edf3',
+    colorTextLightSolid: '#0d1117',
     colorBgContainer: '#161b22',
     colorBgElevated: '#21262d',
     colorTextSecondary: '#8b949e',
@@ -43,7 +44,7 @@ export const githubDarkTheme: ThemeConfig = {
     },
     Input: {
       colorBgContainer: '#0d1117',
-      activeBorderColor: '#58a6ff',
+      activeBorderColor: '#3b82f6',
       hoverBorderColor: '#8b949e',
     },
     Select: {
@@ -51,13 +52,13 @@ export const githubDarkTheme: ThemeConfig = {
       optionSelectedBg: '#1f2937',
     },
     Layout: {
-      headerBg: '#0d1117',
-      siderBg: '#0d1117',
+      headerBg: '#161b22',
+      siderBg: '#161b22',
       // ADR 0236 D6 / H103：折叠条取主题色板，不落回 antd 默认 #002140
-      triggerBg: '#0d1117',
+      triggerBg: '#161b22',
       triggerColor: '#e6edf3',
-      bodyBg: '#010409',
-      headerHeight: 44,
+      bodyBg: '#0d1117',
+      headerHeight: 52,
     },
   },
 }
@@ -109,13 +110,13 @@ export const midnightTheme: ThemeConfig = {
       optionSelectedBg: '#332a55',
     },
     Layout: {
-      headerBg: '#15121f',
-      siderBg: '#15121f',
+      headerBg: '#1d1830',
+      siderBg: '#1d1830',
       // ADR 0236 D6 / H103：折叠条取主题色板，不落回 antd 默认 #002140
-      triggerBg: '#15121f',
+      triggerBg: '#1d1830',
       triggerColor: '#e9e4f5',
       bodyBg: '#100d1a',
-      headerHeight: 44,
+      headerHeight: 52,
     },
   },
 }
@@ -167,13 +168,13 @@ export const oledTheme: ThemeConfig = {
       optionSelectedBg: '#1f1f1f',
     },
     Layout: {
-      headerBg: '#000000',
-      siderBg: '#000000',
+      headerBg: '#0a0a0a',
+      siderBg: '#0a0a0a',
       // ADR 0236 D6 / H103：折叠条取主题色板，不落回 antd 默认 #002140
-      triggerBg: '#000000',
+      triggerBg: '#0a0a0a',
       triggerColor: '#f5f5f5',
       bodyBg: '#000000',
-      headerHeight: 44,
+      headerHeight: 52,
     },
   },
 }

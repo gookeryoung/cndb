@@ -29,9 +29,9 @@ export type ThemeMode = (typeof THEME_MODES)[number]
 export const THEME_PREFERENCES = ['auto', ...THEME_MODES] as const
 export type ThemePreference = ThemeMode | 'auto'
 
-/** auto 的浅色落点 — 与深色落点同族（github-*），避免两态观感割裂（0066 C4） */
-export const AUTO_LIGHT: ThemeMode = 'github-light'
-/** auto 的深色落点（0066 C4） */
+/** auto 的浅色落点 — 企业蓝（需求 0265 C6） */
+export const AUTO_LIGHT: ThemeMode = 'modern'
+/** auto 的深色落点 — 石墨（需求 0265 C6） */
 export const AUTO_DARK: ThemeMode = 'github-dark'
 
 export interface ThemeMeta {
@@ -46,15 +46,15 @@ export interface ThemeMeta {
 export const THEME_META: Record<ThemeMode, ThemeMeta> = {
   modern: {
     id: 'modern',
-    label: '现代',
-    description: '明亮蓝紫调，默认推荐',
+    label: '企业蓝',
+    description: '企业默认 · 深蓝可信',
     isDark: false,
     bodyClass: 'theme-modern',
   },
   'github-dark': {
     id: 'github-dark',
-    label: '深色',
-    description: '深色高对比度模式',
+    label: '石墨',
+    description: '深色默认 · 中性石墨',
     isDark: true,
     bodyClass: 'theme-github-dark',
   },
@@ -81,8 +81,8 @@ export const THEME_META: Record<ThemeMode, ThemeMeta> = {
   },
   forest: {
     id: 'forest',
-    label: '森野',
-    description: '翠绿自然，舒缓放松',
+    label: '青瓷',
+    description: '东方青绿 · 沉静克制',
     isDark: false,
     bodyClass: 'theme-forest',
   },

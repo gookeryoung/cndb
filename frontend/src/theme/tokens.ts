@@ -98,8 +98,10 @@ export const CONTROL = {
   md: 30,
   /** 36px — large 控件 */
   lg: 36,
-  /** 44px — 应用顶栏高度（需求 0190 C6：从 tsx 内联 style 收进标尺） */
-  header: 44,
+  /** 52px — 应用顶栏高度（需求 0265 C1：44 → 52，容纳 36px 导航项与 14px 标签） */
+  header: 52,
+  /** 32px — 顶栏内搜索 / 图标按钮 / 主按钮的统一高度（需求 0265 C1） */
+  headerItem: 32,
   /** 32px — 侧栏折叠条高度（需求 0246 C2：原先由 antd triggerHeight 派生，不在标尺内） */
   trigger: 32,
   /** 60px — 侧栏折叠宽度（需求 0257 C4：原先在 MainLayout 里是两处字面量，与 260 不同源） */
@@ -193,6 +195,8 @@ export const CSS_VARS: Readonly<Record<string, string>> = {
   '--cn-weight-semibold': String(WEIGHT.semibold),
   '--cn-weight-bold': String(WEIGHT.bold),
   '--cn-control-header': px(CONTROL.header),
+  '--cn-control-header-item': px(CONTROL.headerItem),
+  '--cn-control-lg': px(CONTROL.lg),
   '--cn-control-trigger': px(CONTROL.trigger),
   '--cn-control-sider-collapsed': px(CONTROL.siderCollapsed),
   '--cn-font-sans': FONT.sans,

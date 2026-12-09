@@ -7,8 +7,8 @@ import { commonFont, switchTokens } from './common'
 /** 现代（默认浅色） */
 export const modernTheme: ThemeConfig = {
   token: {
-    // ADR 0236 D2：原 #3b82f6 白字仅 3.68:1（H102 要求 ≥4.5），加深一档到 5.17
-    colorPrimary: '#2563eb',
+    // ADR 0265 D8：企业蓝加深到 #1d4ed8（白字 6.70:1）
+    colorPrimary: '#1d4ed8',
     borderRadius: 6,
     colorBgBase: '#ffffff',
     colorTextBase: '#1f2937',
@@ -18,12 +18,12 @@ export const modernTheme: ThemeConfig = {
     Switch: switchTokens,
     Layout: {
       headerBg: '#ffffff',
-      siderBg: '#fafafa',
+      siderBg: '#ffffff',
       // ADR 0236 D6 / H103：折叠条取主题色板，不落回 antd 默认 #002140
-      triggerBg: '#fafafa',
+      triggerBg: '#ffffff',
       triggerColor: '#1f2937',
       bodyBg: '#f5f7fa',
-      headerHeight: 44,
+      headerHeight: 52,
     },
   },
 }
@@ -58,12 +58,12 @@ export const githubLightTheme: ThemeConfig = {
     },
     Layout: {
       headerBg: '#ffffff',
-      siderBg: '#f6f8fa',
+      siderBg: '#ffffff',
       // ADR 0236 D6 / H103：折叠条取主题色板，不落回 antd 默认 #002140
-      triggerBg: '#f6f8fa',
+      triggerBg: '#ffffff',
       triggerColor: '#1f2328',
-      bodyBg: '#ffffff',
-      headerHeight: 44,
+      bodyBg: '#f6f8fa',
+      headerHeight: 52,
     },
   },
 }
@@ -101,12 +101,12 @@ export const minimalTheme: ThemeConfig = {
     },
     Layout: {
       headerBg: '#ffffff',
-      siderBg: '#fafafa',
+      siderBg: '#ffffff',
       // ADR 0236 D6 / H103：折叠条取主题色板，不落回 antd 默认 #002140
-      triggerBg: '#fafafa',
+      triggerBg: '#ffffff',
       triggerColor: '#262626',
-      bodyBg: '#fafafa',
-      headerHeight: 44,
+      bodyBg: '#f4f4f4',
+      headerHeight: 52,
     },
   },
 }
@@ -145,12 +145,12 @@ export const oceanTheme: ThemeConfig = {
     },
     Layout: {
       headerBg: '#ffffff',
-      siderBg: '#eef7f9',
+      siderBg: '#ffffff',
       // ADR 0236 D6 / H103：折叠条取主题色板，不落回 antd 默认 #002140
-      triggerBg: '#eef7f9',
+      triggerBg: '#ffffff',
       triggerColor: '#0f3a45',
       bodyBg: '#f0f8fa',
-      headerHeight: 44,
+      headerHeight: 52,
     },
   },
 }
@@ -158,8 +158,8 @@ export const oceanTheme: ThemeConfig = {
 /** 森野 — 翠绿自然浅色系 */
 export const forestTheme: ThemeConfig = {
   token: {
-    // ADR 0236 D2：原 #16a34a 白字仅 3.30:1，加深到 5.02
-    colorPrimary: '#15803d',
+    // ADR 0265 D8：青瓷主色 #0f766e（白字 5.47:1）
+    colorPrimary: '#0f766e',
     borderRadius: 6,
     colorBgBase: '#ffffff',
     colorTextBase: '#14301b',
@@ -189,12 +189,12 @@ export const forestTheme: ThemeConfig = {
     },
     Layout: {
       headerBg: '#ffffff',
-      siderBg: '#eef6ef',
+      siderBg: '#ffffff',
       // ADR 0236 D6 / H103：折叠条取主题色板，不落回 antd 默认 #002140
-      triggerBg: '#eef6ef',
+      triggerBg: '#ffffff',
       triggerColor: '#14301b',
-      bodyBg: '#f2f7f3',
-      headerHeight: 44,
+      bodyBg: '#f4f8f7',
+      headerHeight: 52,
     },
   },
 }
@@ -238,12 +238,12 @@ export const sepiaTheme: ThemeConfig = {
     },
     Layout: {
       headerBg: '#fbf6ea',
-      siderBg: '#f3ecd9',
+      siderBg: '#fbf6ea',
       // ADR 0236 D6 / H103：折叠条取主题色板，不落回 antd 默认 #002140
-      triggerBg: '#f3ecd9',
+      triggerBg: '#fbf6ea',
       triggerColor: '#43341f',
       bodyBg: '#efe7d2',
-      headerHeight: 44,
+      headerHeight: 52,
     },
   },
 }
@@ -281,12 +281,12 @@ export const sakuraTheme: ThemeConfig = {
     },
     Layout: {
       headerBg: '#ffffff',
-      siderBg: '#fceff6',
+      siderBg: '#ffffff',
       // ADR 0236 D6 / H103：折叠条取主题色板，不落回 antd 默认 #002140
-      triggerBg: '#fceff6',
+      triggerBg: '#ffffff',
       triggerColor: '#3d2230',
       bodyBg: '#fdf5f9',
-      headerHeight: 44,
+      headerHeight: 52,
     },
   },
 }

@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Modal, Button, Radio, Typography, Tabs, Select, Switch, Form, Input, App } from 'antd'
+import { Modal, Button, Typography, Tabs, Select, Switch, Form, Input, App } from 'antd'
 import {
   UserOutlined, BgColorsOutlined, TableOutlined, FileTextOutlined, CodeOutlined,
   AppstoreOutlined, ArrowUpOutlined, ArrowDownOutlined,
@@ -13,7 +13,6 @@ import {
   EDITOR_THEME_IDS, EDITOR_THEME_META, EDITOR_FONT_FAMILIES, EDITOR_FONT_META,
   EDITOR_FONT_SIZES, EDITOR_FONT_SIZE_LABEL, getEditorPalette,
   DEFAULT_EDITOR_SETTINGS,
-  type ThemePreference,
   DEFAULT_FONT_SETTINGS, DEFAULT_THEME_MODE,
   type ThemeMode, type EditorThemeId, type EditorFontFamily, type EditorFontSize,
 } from '@/theme/theme'
@@ -35,32 +34,111 @@ interface Props {
   initialTab?: SettingsTab
 }
 
-/** 每个主题对应的色板（展示用，不影响实际渲染） */
-const themeSwatches: Record<ThemeMode, { primary: string; bg: string; text: string; border: string }> = {
-  modern: { primary: '#3b82f6', bg: '#ffffff', text: '#1f2937', border: '#d1d9e0' },
-  'github-dark': { primary: '#58a6ff', bg: '#0d1117', text: '#e6edf3', border: '#3d444d' },
-  'github-light': { primary: '#0969da', bg: '#ffffff', text: '#1f2328', border: '#d1d9e0' },
-  minimal: { primary: '#525252', bg: '#fafafa', text: '#262626', border: '#d4d4d4' },
-  ocean: { primary: '#0891b2', bg: '#ffffff', text: '#0f3a45', border: '#cfe2e8' },
-  forest: { primary: '#16a34a', bg: '#ffffff', text: '#14301b', border: '#d3e4d5' },
-  sepia: { primary: '#a16207', bg: '#fbf6ea', text: '#43341f', border: '#ddcfae' },
-  sakura: { primary: '#db2777', bg: '#ffffff', text: '#3d2230', border: '#f2d9e5' },
-  midnight: { primary: '#a78bfa', bg: '#1d1830', text: '#e9e4f5', border: '#383150' },
-  oled: { primary: '#22d3ee', bg: '#0a0a0a', text: '#f5f5f5', border: '#262626' },
+/** 每个主题对应的色板（展示用，不影响实际渲染）。page / container 与 index.css 同值，
+ *  预览卡才能真实呈现「外壳 — 画布 — 内容」的层次。 */
+type ThemeSwatch = {
+  primary: string
+  page: string
+  container: string
+  text: string
+  border: string
+}
+
+const themeSwatches: Record<ThemeMode, ThemeSwatch> = {
+  modern: { primary: '#1d4ed8', page: '#f5f7fa', container: '#ffffff', text: '#1f2937', border: '#d1d9e0' },
+  'github-dark': { primary: '#3b82f6', page: '#0d1117', container: '#161b22', text: '#e6edf3', border: '#3d444d' },
+  'github-light': { primary: '#0969da', page: '#f6f8fa', container: '#ffffff', text: '#1f2328', border: '#d1d9e0' },
+  minimal: { primary: '#525252', page: '#f4f4f4', container: '#ffffff', text: '#262626', border: '#d4d4d4' },
+  ocean: { primary: '#0e7490', page: '#f0f8fa', container: '#ffffff', text: '#0f3a45', border: '#cfe2e8' },
+  forest: { primary: '#0f766e', page: '#f4f8f7', container: '#ffffff', text: '#14301b', border: '#d3e4d5' },
+  sepia: { primary: '#a16207', page: '#efe7d2', container: '#fbf6ea', text: '#43341f', border: '#ddcfae' },
+  sakura: { primary: '#db2777', page: '#fdf5f9', container: '#ffffff', text: '#3d2230', border: '#f2d9e5' },
+  midnight: { primary: '#a78bfa', page: '#100d1a', container: '#1d1830', text: '#e9e4f5', border: '#383150' },
+  oled: { primary: '#22d3ee', page: '#000000', container: '#0a0a0a', text: '#f5f5f5', border: '#262626' },
 }
 
 const { Text } = Typography
 
-function ThemeCard({ mode, selected, onSelect }: {
+/** 单个主题的迷你外壳：左栏 + 顶栏 + 内容块，用三层底色显示表面关系。 */
+function MiniShell({ swatch }: { swatch: ThemeSwatch }) {
+  return (
+    <div style={{
+      flex: 1,
+      minWidth: 0,
+      display: 'flex',
+      gap: 4,
+      padding: 4,
+      borderRadius: 8,
+      background: swatch.page,
+    }}>
+      <div style={{
+        width: 18,
+        flexShrink: 0,
+        borderRadius: 4,
+        background: swatch.container,
+        border: `1px solid ${swatch.border}`,
+      }} />
+      <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
+        <div style={{
+          height: 8,
+          flexShrink: 0,
+          display: 'flex',
+          alignItems: 'center',
+          paddingLeft: 4,
+          borderRadius: 3,
+          background: swatch.container,
+          border: `1px solid ${swatch.border}`,
+        }}>
+          <span style={{ width: 12, height: 3, borderRadius: 2, background: swatch.primary }} />
+        </div>
+        <div style={{
+          flex: 1,
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 3,
+          padding: 4,
+          borderRadius: 4,
+          background: swatch.container,
+          border: `1px solid ${swatch.border}`,
+        }}>
+          <span style={{ width: '58%', height: 4, borderRadius: 2, background: swatch.primary, opacity: 0.85 }} />
+          <span style={{ width: '82%', height: 3, borderRadius: 2, background: swatch.text, opacity: 0.35 }} />
+          <span style={{ width: '66%', height: 3, borderRadius: 2, background: swatch.text, opacity: 0.25 }} />
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function ThemePreview({ swatch, auto = false }: { swatch: ThemeSwatch; auto?: boolean }) {
+  return (
+    <div style={{ display: 'flex', gap: 6, height: 62 }}>
+      {auto ? (
+        <>
+          <MiniShell swatch={themeSwatches.modern} />
+          <MiniShell swatch={themeSwatches['github-dark']} />
+        </>
+      ) : (
+        <MiniShell swatch={swatch} />
+      )}
+    </div>
+  )
+}
+
+function ThemeCard({ mode, selected, onSelect, themeId, label, description, auto = false }: {
   mode: ThemeMode
   selected: boolean
   onSelect: () => void
+  themeId?: string
+  label?: string
+  description?: string
+  auto?: boolean
 }) {
   const meta = THEME_META[mode]
   const s = themeSwatches[mode]
   return (
     <label
-      data-theme-card={mode}
+      data-theme-card={themeId ?? mode}
       onClick={onSelect}
       style={{
         cursor: 'pointer',
@@ -69,7 +147,7 @@ function ThemeCard({ mode, selected, onSelect }: {
           : '2px solid transparent',
         borderRadius: 10,
         padding: 12,
-        background: s.bg,
+        background: s.page,
         display: 'flex',
         flexDirection: 'column',
         gap: 8,
@@ -80,26 +158,18 @@ function ThemeCard({ mode, selected, onSelect }: {
         color: s.text,
       }}
     >
-      {/* 小预览条 */}
-      <div style={{
-        display: 'flex',
-        gap: 4,
-        alignItems: 'center',
-        height: 24,
-      }}>
-        <div style={{ width: 24, height: 24, borderRadius: 6, background: s.primary }} />
-        <div style={{ width: 40, height: 10, borderRadius: 4, background: s.bg, border: `1px solid ${s.border}` }} />
-        <div style={{ width: 20, height: 10, borderRadius: 4, background: s.text, opacity: 0.8 }} />
-        <div style={{ width: 12, height: 10, borderRadius: 4, background: s.border }} />
-      </div>
+      <ThemePreview swatch={s} auto={auto} />
       <div>
-        <div style={{ fontWeight: selected ? WEIGHT.semibold : WEIGHT.medium, fontSize: 'var(--cn-text-sm)' }}>{meta.label}</div>
+        <div style={{ fontWeight: selected ? WEIGHT.semibold : WEIGHT.medium, fontSize: 'var(--cn-text-sm)' }}>
+          {label ?? meta.label}
+        </div>
         <div style={{
           fontSize: 'var(--cn-text-2xs)',
-          color: meta.isDark ? '#8b949e' : '#8c8c8c',
+          color: s.text,
+          opacity: 0.68,
           marginTop: 2,
           lineHeight: 1.4,
-        }}>{meta.description}</div>
+        }}>{description ?? meta.description}</div>
       </div>
     </label>
   )
@@ -375,6 +445,9 @@ function EditorPreview({ theme, family }: {
 function ThemePanel() {
   const { message } = App.useApp()
   const { mode, pref, setMode, font, setFontScale, setFontBold } = useTheme()
+  const [showMoreThemes, setShowMoreThemes] = useState(false)
+  const recommendedModes: ThemeMode[] = ['modern', 'github-dark', 'forest']
+  const moreModes = THEME_MODES.filter(m => !recommendedModes.includes(m))
 
   // 恢复默认：只重置全站配色与字体（偏好跟随系统 auto / 字号标准 / 不加粗），不动编辑器外观
   const handleReset = () => {
@@ -386,24 +459,12 @@ function ThemePanel() {
 
   return (
     <div style={{ padding: '12px 0' }}>
-      <SectionHeader title="配色" description="设置会自动保存到浏览器" />
+      <SectionHeader
+        title="配色"
+        description="推荐 3 套 + 跟随系统；更多配色保留全部旧主题 ID，已存偏好不受影响"
+      />
 
-      {/* 「跟随系统」虚拟档（0066 C7）：持久化 auto，生效主题按系统明暗实时解析 */}
-      <Radio.Group
-        value={pref}
-        onChange={e => setMode(e.target.value as ThemePreference)}
-        buttonStyle="solid"
-        style={{ marginBottom: 16, display: 'flex', flexWrap: 'wrap', gap: 8 }}
-      >
-        <Radio.Button value="auto">跟随系统</Radio.Button>
-        {THEME_MODES.map(m => (
-          <Radio.Button key={m} value={m}>
-            {THEME_META[m].label}
-          </Radio.Button>
-        ))}
-      </Radio.Group>
-
-      {/* 卡片式选择（视觉友好）；pref=auto 时无卡片选中，生效主题见上方回显 */}
+      {/* 推荐组（ADR 0265 D9）：auto 是虚拟档，卡片按系统明暗显示企业蓝 / 石墨的迷你外壳 */}
       <div
         data-testid="theme-grid"
         style={{
@@ -412,11 +473,20 @@ function ThemePanel() {
           gap: 10,
         }}
       >
-        {THEME_MODES.map(m => (
+        <ThemeCard
+          mode={mode}
+          themeId="auto"
+          auto
+          selected={pref === 'auto'}
+          onSelect={() => setMode('auto')}
+          label="跟随系统"
+          description={`当前 ${THEME_META[mode].label}`}
+        />
+        {recommendedModes.map(m => (
           <ThemeCard
             key={m}
             mode={m}
-            selected={mode === m && pref === m}
+            selected={pref === m}
             onSelect={() => setMode(m)}
           />
         ))}
@@ -427,6 +497,41 @@ function ThemePanel() {
         <Text type="secondary" style={{ fontSize: 'var(--cn-text-xs)' }}>
           跟随系统中：当前按系统明暗使用「{THEME_META[mode].label}」
         </Text>
+      )}
+
+      <SectionHeader
+        title="更多配色"
+        description="扩展皮肤；切换后仍写入同一个偏好键"
+        topGap={20}
+      />
+      <Button
+        type="text"
+        data-testid="theme-more-toggle"
+        aria-expanded={showMoreThemes}
+        onClick={() => setShowMoreThemes(v => !v)}
+        style={{ paddingInline: 0 }}
+      >
+        {showMoreThemes ? '收起更多配色' : `展开更多配色（${moreModes.length}）`}
+      </Button>
+      {showMoreThemes && (
+        <div
+          data-testid="theme-more-grid"
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(190px, 1fr))',
+            gap: 10,
+            marginTop: 10,
+          }}
+        >
+          {moreModes.map(m => (
+            <ThemeCard
+              key={m}
+              mode={m}
+              selected={pref === m}
+              onSelect={() => setMode(m)}
+            />
+          ))}
+        </div>
       )}
 
       <SectionHeader title="字体" description="即时生效，自动保存到浏览器" topGap={20} />

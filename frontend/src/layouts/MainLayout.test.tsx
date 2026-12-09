@@ -668,16 +668,18 @@ describe('MainLayout 表级导航（2026-11-03 取消）', () => {
 })
 
 describe('MainLayout 文档区二级导航', () => {
-    it('进入文档页显示二级导航：文档结构 / 文档模板 / 修改申请 / 问题清单页签（需求 0234 C1）', async () => {
+    it('进入文档页显示二级导航：5 个常驻页签 + 更多（文档结构 / 知识图谱 / 质量检查 / 文档模板 / 附件）', async () => {
         renderLayout(mockUser, '/w/10/documents')
 
         await waitFor(() => {
             expect(screen.getByTestId('documents-crumb')).toBeVisible()
         })
         expect(screen.getByTestId('document-tab-structure')).toBeVisible()
+        expect(screen.getByTestId('document-tab-graph')).toBeVisible()
         expect(screen.getByTestId('document-tab-pipelines')).toBeVisible()
         expect(screen.getByTestId('document-tab-templates')).toBeVisible()
-        expect(screen.getByTestId('document-tab-change-requests')).toBeVisible()
+        expect(screen.getByTestId('document-tab-attachments')).toBeVisible()
+        expect(screen.getByTestId('document-tab-more')).toBeVisible()
         // 需求 0234 C1：模板只剩一个「文档模板」页签，紧跟在「质量检查」之后
         const tabs = Array.from(screen.getByTestId('documents-crumb').querySelectorAll('.cn-table-tab')).map(
             node => node.textContent ?? '',
@@ -690,12 +692,14 @@ describe('MainLayout 文档区二级导航', () => {
         expect(tabs.some(text => text.includes('导出模板'))).toBe(false)
         expect(tabs.some(text => text.includes('流程图模板'))).toBe(false)
         expect(tabs.some(text => text.includes('白板模板'))).toBe(false)
-        expect(screen.getByTestId('document-tab-issues')).toBeVisible()
+        // 修改申请 / 问题清单已收进「更多」，不在常驻行
+        expect(document.querySelector('[data-testid="document-tab-change-requests"]')).toBeNull()
+        expect(document.querySelector('[data-testid="document-tab-issues"]')).toBeNull()
         // 未进入表上下文时表级页签不渲染
         expect(screen.queryByTestId('table-crumb')).toBeNull()
         // 「文档结构」即文档总览列表页本体：落在 /documents 时激活（0082 C4）
         expect(screen.getByTestId('document-tab-structure')).toHaveAttribute('aria-selected', 'true')
-        expect(screen.getByTestId('document-tab-change-requests')).toHaveAttribute('aria-selected', 'false')
+        expect(screen.getByTestId('document-tab-more')).not.toHaveAttribute('aria-current')
         // 二级页签为空时不渲染空 Tabs：避免空页签栏内边距在胶囊页签左侧留出空白
         expect(document.querySelector('.cn-ws-tabs .ant-tabs')).toBeNull()
     })
@@ -715,19 +719,22 @@ describe('MainLayout 文档区二级导航', () => {
         expect(screen.getByTestId('document-tab-structure')).toHaveAttribute('aria-selected', 'true')
     })
 
-    it('点击「修改申请」页签导航到子页并激活', async () => {
+    it('点击「更多 → 修改申请」导航到子页并激活，触发器回显当前项', async () => {
         renderLayout(mockUser, '/w/10/documents')
 
         await waitFor(() => {
             expect(screen.getByTestId('documents-crumb')).toBeVisible()
         })
-        fireEvent.click(screen.getByTestId('document-tab-change-requests'))
+        fireEvent.click(screen.getByTestId('document-tab-more'))
+        fireEvent.click(await screen.findByTestId('document-more-item-change-requests'))
 
         await waitFor(() => {
             expect(screen.getByTestId('documents-page-stub')).toHaveTextContent('/w/10/documents/change-requests')
         })
-        expect(screen.getByTestId('document-tab-change-requests')).toHaveAttribute('aria-selected', 'true')
-        expect(screen.getByTestId('document-tab-issues')).toHaveAttribute('aria-selected', 'false')
+        const more = screen.getByTestId('document-tab-more')
+        expect(more).toHaveTextContent('修改申请')
+        expect(more).toHaveAttribute('aria-current', 'page')
+        expect(screen.getByTestId('document-tab-structure')).toHaveAttribute('aria-selected', 'false')
     })
 
     // 需求 0189 C1：图谱模块称谓统一为「知识图谱」（路由段仍是 graph，C2）
@@ -754,7 +761,7 @@ describe('MainLayout 文档区二级导航', () => {
         await waitFor(() => {
             expect(screen.getByTestId('documents-crumb')).toBeVisible()
         })
-        expect(screen.getByTestId('document-tab-change-requests')).toHaveAttribute('aria-selected', 'false')
+        expect(screen.getByTestId('document-tab-more')).not.toHaveAttribute('aria-current')
 
         fireEvent.click(screen.getByTestId('document-tab-pipelines'))
         await waitFor(() => {

@@ -88,8 +88,8 @@ describe('移动端适配口径（ADR 0123）', () => {
   })
 
   it('C7：顶栏留白/间距已收敛到 CSS（桌面基准 + 移动收窄），不再 JS 分叉', () => {
-    expect(ruleBody(css, '.ant-layout-header.cn-app-header')).toContain('gap: var(--cn-space-md)')
-    expect(ruleBody(css, '.ant-layout-header.cn-app-header')).toContain('padding: 0 var(--cn-space-lg)')
+    expect(ruleBody(css, '.ant-layout-header.cn-app-header')).toContain('gap: var(--cn-space-xl)')
+    expect(ruleBody(css, '.ant-layout-header.cn-app-header')).toContain('padding: 0 var(--cn-space-2xl)')
     expect(ruleBody(globalBlock, '.ant-layout-header.cn-app-header')).toContain('gap: var(--cn-space-xs)')
     expect(ruleBody(globalBlock, '.ant-layout-header.cn-app-header')).toContain('padding: 0 var(--cn-space-md) !important')
   })

@@ -62,7 +62,7 @@ describe('SettingsModal 个人设置', () => {
     useTableSettingsStore.setState({ ...rest, ...DEFAULT_TABLE_SETTINGS })
   })
 
-  it('渲染六个 Tab 与全部主题卡片（10 张），主题页含配色与字体、编辑器独立成页', () => {
+  it('渲染六个 Tab 与推荐 4 张 / 更多 7 张主题卡片，主题页含配色与字体、编辑器独立成页', () => {
     renderProviders(<SettingsModal open onClose={() => { }} />)
 
     // 页签顺序：修改密码并入用户资料（无独立「账号安全」页签，微信登录取消）；
@@ -93,7 +93,10 @@ describe('SettingsModal 个人设置', () => {
     // 主题卡片惰性渲染，切到主题 Tab 后才能查到
     fireEvent.click(screen.getByRole('tab', { name: '主题' }))
     const grid = document.querySelector('[data-testid="theme-grid"]')
-    expect(grid?.querySelectorAll('[data-theme-card]')).toHaveLength(10)
+    expect(grid?.querySelectorAll('[data-theme-card]')).toHaveLength(4)
+    fireEvent.click(screen.getByTestId('theme-more-toggle'))
+    const moreGrid = document.querySelector('[data-testid="theme-more-grid"]')
+    expect(moreGrid?.querySelectorAll('[data-theme-card]')).toHaveLength(7)
     // 首节标题为「配色」（不再叫「主题」），并含「字体」节；编辑器配置已拆到独立页签
     expect(screen.getAllByText('配色').length).toBeGreaterThan(0)
     expect(screen.getAllByText('字体').length).toBeGreaterThan(0)
@@ -153,6 +156,8 @@ describe('SettingsModal 个人设置', () => {
 
     // 默认 Tab 为用户资料，先切到主题 Tab
     fireEvent.click(screen.getByRole('tab', { name: '主题' }))
+    // ocean 在「更多配色」里，先展开再选
+    fireEvent.click(screen.getByTestId('theme-more-toggle'))
     const oceanCard = document.querySelector<HTMLElement>('[data-theme-card="ocean"]')
     expect(oceanCard).not.toBeNull()
     fireEvent.click(oceanCard!)

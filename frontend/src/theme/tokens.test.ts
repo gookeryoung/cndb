@@ -24,6 +24,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   BREAKPOINT,
+  CONTROL,
   CSS_VARS,
   FONT,
   RADIUS,
@@ -106,6 +107,15 @@ describe('tokens ↔ index.css 同步', () => {
     for (const [name, value] of Object.entries(CSS_VARS)) {
       expect(block, `:root 缺少 ${name}`).toContain(`${name}: ${value};`)
     }
+  })
+
+  it('外壳标尺：顶栏 52 / 头部控件 32 / 一级导航 36（0265 C1）', () => {
+    expect(CONTROL.header).toBe(52)
+    expect(CONTROL.headerItem).toBe(32)
+    expect(CONTROL.lg).toBe(36)
+    expect(CSS_VARS['--cn-control-header']).toBe('52px')
+    expect(CSS_VARS['--cn-control-header-item']).toBe('32px')
+    expect(CSS_VARS['--cn-control-lg']).toBe('36px')
   })
 
   it('圆角档位按 base 派生：sm = base-2、lg = base+2', () => {

@@ -81,8 +81,8 @@ describe('THEME_PREFERENCES / auto 虚拟档（0066）', () => {
     expect('auto' in THEMES).toBe(false)
   })
 
-  it('auto 落点为 github 同族：浅色 github-light、深色 github-dark（C4）', () => {
-    expect(AUTO_LIGHT).toBe('github-light')
+  it('auto 落点：浅色企业蓝、深色石墨（0265 C6）', () => {
+    expect(AUTO_LIGHT).toBe('modern')
     expect(AUTO_DARK).toBe('github-dark')
     expect(THEME_META[AUTO_LIGHT].isDark).toBe(false)
     expect(THEME_META[AUTO_DARK].isDark).toBe(true)
@@ -158,9 +158,9 @@ describe('saveThemeMode / getThemeConfig', () => {
     const modern = getThemeConfig('modern')
     const { colorBorder: _b, colorBorderSecondary: _bs, colorSplit: _cs, ...modernRaw } = THEMES.modern.token ?? {}
     expect(modern.token).toMatchObject(modernRaw)
-    // ADR 0236 D2：modern 主色换档 #3b82f6 → #2563eb（原值白字仅 3.68:1，H102 要求 ≥4.5）
+    // ADR 0265 D8：企业蓝加深到 #1d4ed8（白字 6.70:1）
     expect(modern.components?.Segmented).toEqual({
-      itemSelectedBg: '#2563eb',
+      itemSelectedBg: '#1d4ed8',
       itemSelectedColor: '#ffffff',
     })
     // 高亮度主题色（极夜黑青色）激活文字用深色保证可读
@@ -267,11 +267,13 @@ describe('主色可达性（H102 / ADR 0236 I2）', () => {
     }
   })
 
-  it('ADR 0236 D2：仅 modern / ocean / forest 三套换档，其余主题主色不动', () => {
+  it('ADR 0265 D8：企业蓝 / 青瓷换档，石墨深色主色 #3b82f6', () => {
     // 换档前的值（3.68 / 3.68 / 3.30）与换档后的值成对钉住：改错或回退都会红
-    expect(THEMES.modern.token?.colorPrimary).toBe('#2563eb')
+    expect(THEMES.modern.token?.colorPrimary).toBe('#1d4ed8')
     expect(THEMES.ocean.token?.colorPrimary).toBe('#0e7490')
-    expect(THEMES.forest.token?.colorPrimary).toBe('#15803d')
+    expect(THEMES.forest.token?.colorPrimary).toBe('#0f766e')
+    expect(THEMES['github-dark'].token?.colorPrimary).toBe('#3b82f6')
+    expect(THEMES['github-dark'].token?.colorTextLightSolid).toBe('#0d1117')
     // 达标主题一律不动（改它们等于无收益的视觉扰动）
     expect(THEMES['github-light'].token?.colorPrimary).toBe('#0969da')
     expect(THEMES.minimal.token?.colorPrimary).toBe('#525252')
@@ -400,9 +402,9 @@ describe('界面线条硬约束（H25 / ADR 0236 I1 / I4）', () => {
     const SURFACES: Record<string, [string, string, string]> = {
       modern: ['#f5f7fa', '#ffffff', '#fafafa'],
       'github-light': ['#f6f8fa', '#ffffff', '#f6f8fa'],
-      minimal: ['#fafafa', '#ffffff', '#fafafa'],
+      minimal: ['#f4f4f4', '#ffffff', '#f4f4f4'],
       ocean: ['#f0f8fa', '#ffffff', '#eef7f9'],
-      forest: ['#f2f7f3', '#ffffff', '#eef6ef'],
+      forest: ['#f4f8f7', '#ffffff', '#eef6ef'],
       sepia: ['#efe7d2', '#fbf6ea', '#f3ecd9'],
       sakura: ['#fdf5f9', '#ffffff', '#fceff6'],
       'github-dark': ['#0d1117', '#161b22', '#0d1117'],
@@ -506,12 +508,22 @@ describe('表面 / 交互 / 激活三级层次（H104 / H105 / ADR 0246 I1 / I2�
     return (hi + 0.05) / (lo + 0.05)
   }
 
-  it('H104：常驻外壳相对页面底 ≥1.06:1（现状 minimal / oled 为 1.00）', () => {
+  it('H104：实际 siderBg 相对页面底 ≥1.06:1（10/10 观测，ADR 0265 D6）', () => {
     for (const mode of THEME_MODES) {
       const { page } = THEME_SURFACES[mode]
-      const sider = themeCssVars(mode)['--cn-surface-sider']
-      const r = ratio(sider, page)
+      const sider = THEMES[mode].components?.Layout?.siderBg
+      expect(sider, `${mode} 缺 Layout.siderBg`).toBeTruthy()
+      const cssSider = themeCssVars(mode)['--cn-surface-sider']
+      expect(cssSider, `${mode} --cn-surface-sider 与实际 siderBg 分叉`).toBe(sider)
+      const r = ratio(sider as string, page)
       expect(r, `${mode} 侧栏相对页面 ${r.toFixed(3)}`).toBeGreaterThanOrEqual(1.06)
+    }
+  })
+
+  it('10 套主题顶栏 52px（0265 C1）', () => {
+    for (const mode of THEME_MODES) {
+      const layout = THEMES[mode].components?.Layout as Record<string, unknown> | undefined
+      expect(layout?.headerHeight, `${mode} 顶栏高度分叉`).toBe(52)
     }
   })
 

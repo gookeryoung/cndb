@@ -218,9 +218,9 @@ export function getThemeConfig(mode: ThemeMode): ThemeConfig {
 export const THEME_SURFACES: Record<ThemeMode, { page: string; container: string }> = {
   modern: { page: '#f5f7fa', container: '#ffffff' },
   'github-light': { page: '#f6f8fa', container: '#ffffff' },
-  minimal: { page: '#fafafa', container: '#ffffff' },
+  minimal: { page: '#f4f4f4', container: '#ffffff' },
   ocean: { page: '#f0f8fa', container: '#ffffff' },
-  forest: { page: '#f2f7f3', container: '#ffffff' },
+  forest: { page: '#f4f8f7', container: '#ffffff' },
   sepia: { page: '#efe7d2', container: '#fbf6ea' },
   sakura: { page: '#fdf5f9', container: '#ffffff' },
   'github-dark': { page: '#0d1117', container: '#161b22' },
@@ -250,23 +250,24 @@ function mixHex(a: string, pct: number, b: string): string {
  *
  * | 变量 | 公式 | 门槛 |
  * |---|---|---|
- * | `--cn-surface-sider` | 品牌色 7%% + 页面底 | 相对页面 ≥1.06（H104） |
+ * | `--cn-surface-sider` | 容器底（container） | 相对页面 ≥1.06（H104，ADR 0265 D6） |
  * | `--cn-fill-hover`    | 文本主色 6%% + 容器底 | 相对容器 ≥1.08（H105） |
  * | `--cn-fill-active`   | 品牌色 24%% + 容器底 | 相对容器 ≥1.35（H105） |
  *
- * 百分比是**门槛反推**的结果，不是手感：7% 时 10 套主题落在 1.08–1.11；
- * 6% 时 hover 落在 1.11–1.16；24% 时激活落在 1.37–1.61（22% 时 sepia 仅 1.33 不达标）。
+ * 外壳不再按品牌色 + page 派生 tint（ADR 0265 D6）：那套值只有单测读，
+ * 实际 `Layout.siderBg` 是 presets 手写的，10 套主题全部低于 H104。
+ * hover 6% 时落在 1.11–1.16；24% 时激活落在 1.37–1.61（22% 时 sepia 仅 1.33 不达标）。
  */
 export function surfaceColors(mode: ThemeMode): {
   sider: string
   hover: string
   active: string
 } {
-  const { page, container } = THEME_SURFACES[mode]
+  const { container } = THEME_SURFACES[mode]
   const brand = THEMES[mode].token?.colorPrimary ?? '#1677ff'
   const ink = THEMES[mode].token?.colorTextBase ?? (THEME_META[mode].isDark ? '#e6edf3' : '#1f2937')
   return {
-    sider: mixHex(brand, 7, page),
+    sider: container,
     hover: mixHex(ink, 6, container),
     active: mixHex(brand, 24, container),
   }
