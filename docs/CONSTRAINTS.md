@@ -110,6 +110,8 @@
 | H122 | 演示文稿零容器零新增依赖：不新增运行依赖、不新增容器、不新装字族（H107 延伸）；PPTX 由自研受控 OOXML emitter 生成，PDF 走进程内 reportlab，PNG 走浏览器侧快照，禁止引入第三方幻灯片引擎或复用 pdf-worker | `make test` + 提交 diff 审查 | ADR 0254 I5 |
 | H123 | 思维导图样式不碰几何：切换样式（`%% cndb:theme=`）前后 `LayoutResult`（width / height / nodes / edges / degraded）必须逐字节相等；样式只允许决定涂装（节点填充 / 文字色 / 描边 / 连线色 / 圆角），不得参与任何布局计算，布局 golden fixtures 必须零改动 | `make test-frontend DIR=frontend/src/components/Document` | ADR 0258 I1 |
 | H124 | 思维导图样式色板双侧镜像单源：调色板 hex 只允许出现在 `frontend/src/components/Document/mindmapTheme.ts` 与 `src/cndb/plugins/documents/services/mindmap/theme.py` 两处，两文件的样式 id 集合与逐档色值必须完全相等（镜像测试对拍，差异即缺陷）；组件 / CSS 只消费 `paint` 结果或既有 `--cn-*` 变量，不得新增界面 token | `make go` | ADR 0258 I4 |
+| H125 | 思维导图线形不碰布局：切换连线线形（主题的 `lineShape` / `lineWidth` / `arrow` / `cornerRadius`）前后 `LayoutResult`（width / height / nodes / edges / degraded）必须逐字节相等；线形只在渲染期重塑（`edgeShape.ts` / `edge_shape.py`），不得写进 `layoutMindmap()` / `layout_mindmap()`，布局 golden fixtures 必须零改动 | `make test-frontend DIR=frontend/src/components/Document` + `make go` | ADR 0259 I1 |
+| H126 | 思维导图线形重塑双侧镜像单源：四种线形的构造只存在于 `frontend/src/components/Document/edgeShape.ts` 与 `src/cndb/plugins/documents/services/mindmap/edge_shape.py` 两处，同一批 fixtures 对拍容差 0（差异即缺陷，禁止只改一侧）；`elbow` 必须复用 `axesFor(dir)` 与布局同一套盒边界公式**精确重建** tidy-tree 折线（不得用端点差值反推主轴），`fishbone` 的线形恒为 `native` | `make go` | ADR 0259 I2 / I5 |
 
 ## 权限与安全
 
