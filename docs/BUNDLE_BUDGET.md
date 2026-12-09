@@ -101,7 +101,7 @@ Help 各部分等）留 15–25%。效果：日常小步增量只产生 warn、�
   1. `package.json` 没写 `"sideEffects"`，Rollup 只能保守保留它的每个 import；
   2. `es/index.js` 顶层给默认导出挂静态属性（`RefForm.FormProvider = …`），
      属性赋值被判为副作用，整个 barrel 无法裁剪。
-- 修法：`pnpm patch rc-field-form@2.7.1`（见 `frontend/patches/`）——
+- 修法：`pnpm patch rc-field-form@2.7.1`（见 `frontend/patches`）——
   补 `"sideEffects": false` **+ 只删掉 barrel 顶层那几行静态属性赋值**。antd 会在自己的
   `Form` 上重挂 `Item / List / useForm / useWatch / Provider`，默认导出的静态属性无人使用。
 - **回归坑（2026-10-20）**：当时把 barrel 顺手写成 `export default FieldForm`（裸组件），
@@ -158,7 +158,7 @@ node scripts/bundle-budget.mjs --set-budget 43000 --only GridPage --reason "…"
 
 ## 第一道防线：ESLint 规则（H31）
 
-`frontend/eslint.config.js` 中对 `src/pages/grid/GridPage.tsx`、`gridViewModals.tsx`
+`frontend/eslint.config.js` 中对 `frontend/src/pages/grid/GridPage.tsx`、`gridViewModals.tsx`
 启用了 `no-restricted-imports`，禁止静态引入以 `Dialog` / `Modal` / `Drawer` /
 `Manager` / `Editor` 结尾的模块（允许 `import type`）。写错的那一刻编辑器就会飘红，
 附带怎么改的提示。

@@ -29,10 +29,10 @@
 | C3 | （方案 A：菜单收敛） | 「新建」下拉顶层**只留一个建文档动作**：`新建`（打开弹窗，默认 Markdown）；`新建文件夹` 保持独立按钮；`新建白板` / `新建流程图（BPMN）` 从顶层移除（其能力并入弹窗类别选择）。菜单从 6 项收敛为「新建 › 从模板新建 ›…· 导入 · 导出 · 回收站」结构 | `DocumentsPage.tsx`（桌面下拉 + 移动端 `mobileToolbarMenu`） | 前端单测：顶层不再出现「新建白板 / 新建流程图」；`新建` 打开弹窗 |
 | C4 | （树弹窗一致） | 文档树（左栏右键 / 工具栏）的「新建」弹窗同步提供同一类别选择器（三项，默认 Markdown）；文件夹入口保持独立、不显示类别选择 | `DocumentTree.tsx` | 前端单测：树弹窗选白板 → 提交 `content_type=scene` |
 | C5 | （不适用字段） | 类别为白板 / 流程图时**隐藏**「初始 Markdown 内容」文本框，改显示该体裁的说明（沿用现有 Alert 文案：不进双链 / 图谱、不导出 md/docx/pdf 等）；类别为 Markdown 时行为与今日逐条一致 | `DocumentsPage.tsx` | 前端单测：切到白板后正文框消失、说明出现 |
-| C6 | （契约不变） | 后端零改动：`content_type` 白名单仍是 `markdown` / `scene` / `bpmn`（`kinds.assert_writable_content_type`）；非法值仍 400；文件夹仍忽略该字段。**不新增**端点、不改 schema、不改 `kind_of` | `src/cndb/plugins/documents/` | 后端既有 `test_documents_kind_matrix.py` / 创建用例全绿（零 diff） |
+| C6 | （契约不变） | 后端零改动：`content_type` 白名单仍是 `markdown` / `scene` / `bpmn`（`kinds.assert_writable_content_type`）；非法值仍 400；文件夹仍忽略该字段。**不新增**端点、不改 schema、不改 `kind_of` | `src/cndb/plugins/documents` | 后端既有 `test_documents_kind_matrix.py` / 创建用例全绿（零 diff） |
 | C7 | （审计与既有入口） | 「从模板新建」三个子项（文档 / 白板 / 流程图）保持不变：仍按其各自体裁建文档，不经过本弹窗的类别选择 | `DocumentsPage.tsx` | 前端既有 `DocumentsPageContentTemplate.test.tsx` 等全绿 |
 | C8 | （无障碍与测试定位） | 类别选择器有稳定 `data-testid`（`doc-create-type`）与 `aria-label`；键盘可达（Radio 组 Tab / 方向键） | 两处弹窗 | 前端单测 + 既有 e2e 断言可定位 |
-| C9 | （既有 e2e 跟随） | `document-scene-whiteboard.spec.ts` / `document-bpmn-diagram.spec.ts` 中通过**菜单**新建白板 / 流程图的路径改为「新建 → 弹窗选类别」；直接调 API 的用例零改动 | `frontend/tests/e2e/critical/` | `make e2e-affected`（CI 全量） |
+| C9 | （既有 e2e 跟随） | `document-scene-whiteboard.spec.ts` / `document-bpmn-diagram.spec.ts` 中通过**菜单**新建白板 / 流程图的路径改为「新建 → 弹窗选类别」；直接调 API 的用例零改动 | `frontend/tests/e2e/critical` | `make e2e-affected`（CI 全量） |
 | C10 | （帮助文案） | 帮助教程「文档」一节补一句：新建文档时可在弹窗内选 Markdown / 白板 / 流程图 / 思维导图，默认 Markdown | `pages/help/content/tutorials/documents.tsx` | 前端帮助用例全绿 + `bundle:budget` 不超限 |
 | C11 | 「思维导图类别」 | 弹窗类别选择器增第 4 项「思维导图」；建出的文档 **`content_type=markdown`**（不新增体裁），正文为 Markdown + ```` ```mermaid mindmap ```` 骨架，标题进根节点 | `docCreateTypes.ts`、`docMindmap.ts`、`DocumentsPage.tsx`、`DocumentTree.tsx` | 前端单测：落库 markdown 且正文含 mindmap 围栏 |
 | C12 | 「有无可行方案」的结论落地 | `mermaidFence.ts` 白名单增 `mindmap`（第 8 类），复用既有 `MermaidBlock` 懒渲染；**零新增依赖、零后端改动**（mindmap 定义块 42.5 KiB 原始 / 10.3 KiB gzip，随 Mermaid 主包同 chunk） | `components/Document/mermaidFence.ts` | `mermaidFence.test.ts` 8 类断言 + `MermaidBlock` 用例 |

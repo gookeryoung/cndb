@@ -108,7 +108,7 @@ Related: `scripts/gates.py`、`Makefile`、`.github/workflows/ci.yml`、`.pre-co
 
 1. 只处理 `*.md`；`docs/releases/**` 全规则豁免（I3）。
 2. 链接只判仓库内相对路径与页内锚点；外链不判（联网抖动，且 CI 抖动会污染红色信号）。
-3. `doc-ref` 只判「行内代码」中的引用（`make xxx` / `scripts/x.py` / `docs/x.md` 形态），普通正文里的同形字符串不判——正文常出现「类似 `make dev` 的写法」这类叙述。
+3. `doc-ref` 只判「行内代码」中的引用（`make xxx` / `scripts/gates.py` / `docs/x.md` 形态），普通正文里的同形字符串不判——正文常出现「类似 `make dev` 的写法」这类叙述。
 4. `make <target>` 目标集合从 `Makefile` 解析，必须包含别名行（`docker-dev dd:` 里的 `dd`），否则 `make dd` / `make ds` 全误报。
 5. `doc-budget` 只 warn，但 `docs/context/documents.md` 这类**已超限**项计入 P2 必清（D6）。
 

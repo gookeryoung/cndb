@@ -2,7 +2,7 @@
 
 Status: Implemented（2026-12-03 立项并评审通过，P0–P3 全部落地，按 README 口径回填）
 Date: 2026-12-12
-Related: `src/cndb/plugins/documents/kinds.py`、`src/cndb/plugins/documents/models.py`、`src/cndb/plugins/documents/services/scene/`、`src/cndb/plugins/documents/routers/documents.py`、`frontend/src/pages/documents/DocumentEditorPage.tsx`、`frontend/src/components/Document/docFormat.ts`、`frontend/package.json`、`frontend/scripts/bundle-budget.mjs`、`frontend/scripts/check-browser-compat.mjs`、`THIRD_PARTY_NOTICES.md`、`docs/BUNDLE_BUDGET.md`、`docs/adr/0203-excalidraw-whiteboard.md`
+Related: `src/cndb/plugins/documents/kinds.py`、`src/cndb/plugins/documents/models.py`、`src/cndb/plugins/documents/services/scene`、`src/cndb/plugins/documents/routers/documents.py`、`frontend/src/pages/documents/DocumentEditorPage.tsx`、`frontend/src/components/Document/docFormat.ts`、`frontend/package.json`、`frontend/scripts/bundle-budget.mjs`、`frontend/scripts/check-browser-compat.mjs`、`THIRD_PARTY_NOTICES.md`、`docs/BUNDLE_BUDGET.md`、`docs/adr/0203-excalidraw-whiteboard.md`
 需求卡片: `docs/requirements/0212-formal-diagrams.md`（需求原文与约束编号的唯一副本）
 
 ## 口径（需求 → 设计落点）
@@ -26,11 +26,11 @@ Related: `src/cndb/plugins/documents/kinds.py`、`src/cndb/plugins/documents/mod
 | # | 现状 | 位置 | 影响 | 与卡片的关系 |
 |---|---|---|---|---|
 | 1 | 体裁常量与唯一判定入口：`KIND_TEXT/SCENE/ASSET/FOLDER`，白名单 `WRITABLE_CONTENT_TYPES = (markdown, scene)` | `src/cndb/plugins/documents/kinds.py:35-63`、`:41` | 新增正式图必须扩展 `kind_of()` 与白名单，否则会落到文本管线 | 确认 C1 / C4 |
-| 2 | 白板 `scene` 已有「文本正文 + 服务端校验 + 多态导出 + 只读渲染」范式 | `src/cndb/plugins/documents/services/scene/`、`documents/routers/documents.py` | 正式图可复用同一骨架，减少新写路径 | 确认 C1 / C6 |
+| 2 | 白板 `scene` 已有「文本正文 + 服务端校验 + 多态导出 + 只读渲染」范式 | `src/cndb/plugins/documents/services/scene`、`documents/routers/documents.py` | 正式图可复用同一骨架，减少新写路径 | 确认 C1 / C6 |
 | 3 | 编辑器按体裁分派，未知体裁 fail-safe 只读 | `frontend/src/components/Document/docFormat.ts:47`、`frontend/src/pages/documents/DocumentEditorPage.tsx` | 必须「后端先、前端后」发布，避免正式图被文本编辑器写坏 | 确认 C4 |
 | 4 | 体积 / 浏览器兼容 / 离线包是硬门禁 | `frontend/scripts/bundle-budget.mjs`、`frontend/scripts/check-browser-compat.mjs`、`docs/BUNDLE_BUDGET.md`、`deploy/` | 中大型图编辑器必须 lazy，且要验证 Chrome 81 | 确认 C2 / C5 |
 | 5 | 第三方许可需要登记 | `THIRD_PARTY_NOTICES.md` | 新增 MIT 依赖需补条目 | 确认 C7 |
-| 6 | 自由白板已承载「草图 + 只读分享 + 图片」 | ADR 0203、`frontend/scene-app/` | 不做替换，只新增体裁；两套编辑器并存 | 确认 C4 |
+| 6 | 自由白板已承载「草图 + 只读分享 + 图片」 | ADR 0203、`frontend/scene-app` | 不做替换，只新增体裁；两套编辑器并存 | 确认 C4 |
 
 **核心缺陷（需求要补的）**：当前只有「自由画布」没有「有语义、可互操作、可被外部工具打开的正式图」；流程 / 泳道用图形拼出来，无法校验、无法被 BPM 工具消费，也无法与审批 / 质量流程形成可交换的契约。
 
@@ -148,7 +148,7 @@ Related: `src/cndb/plugins/documents/kinds.py`、`src/cndb/plugins/documents/mod
 | 期 | 状态 | 代码落点 | 测试 | 提交 |
 |---|---|---|---|---|
 | P0 | 已落地 | `docs/adr/0212-formal-diagrams.md`（第 9 节 spike 实测结论） | `docs/adr/0212-formal-diagrams.md`（同节记录的体积 / 兼容 / 离线数据） | 00978f97 |
-| P1 | 已落地 | `src/cndb/plugins/documents/services/bpmn/`、`src/cndb/plugins/documents/kinds.py`、`src/cndb/plugins/documents/routers/documents.py`、`frontend/src/pages/documents/bpmn/`、`frontend/scripts/postcss-chrome81.mjs` | `tests/test_documents_bpmn.py`、`tests/test_documents_bpmn_api.py`、`frontend/src/pages/documents/bpmn/BpmnViewer.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.bpmnView.test.tsx` | 0f6805e3 |
+| P1 | 已落地 | `src/cndb/plugins/documents/services/bpmn`、`src/cndb/plugins/documents/kinds.py`、`src/cndb/plugins/documents/routers/documents.py`、`frontend/src/pages/documents/bpmn`、`frontend/scripts/postcss-chrome81.mjs` | `tests/test_documents_bpmn.py`、`tests/test_documents_bpmn_api.py`、`frontend/src/pages/documents/bpmn/BpmnViewer.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.bpmnView.test.tsx` | 0f6805e3 |
 | P2 | 已落地 | `src/cndb/plugins/documents/services/bpmn/diff.py`、`src/cndb/plugins/documents/services/change_requests.py`、`frontend/src/pages/documents/bpmn/BpmnEditor.tsx`、`frontend/src/pages/documents/DocumentEditorPage.tsx` | `tests/test_documents_bpmn.py`、`tests/test_documents_bpmn_api.py`、`frontend/src/pages/documents/bpmn/BpmnEditor.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.bpmnView.test.tsx`、`frontend/tests/e2e/critical/document-bpmn-diagram.spec.ts` | a1119e16 |
 | P3 | 已落地 | `frontend/src/components/Document/MermaidBlock.tsx`、`frontend/src/components/Document/mermaidFence.ts`、`frontend/src/components/Document/MarkdownPreview.tsx`、`frontend/src/components/Document/svgSanitize.ts` | `frontend/src/components/Document/MermaidBlock.test.tsx`、`frontend/src/components/Document/mermaidFence.test.ts`、`frontend/src/components/Document/MarkdownPreview.mermaid.test.tsx`、`frontend/tests/e2e/critical/document-mermaid-diagram.spec.ts` | a05dbe00 |
 
@@ -166,12 +166,12 @@ Related: `src/cndb/plugins/documents/kinds.py`、`src/cndb/plugins/documents/mod
 | # | 议题 | 结论 | 依据 | 被否决项（及理由） | 代码落点 |
 |---|---|---|---|---|---|
 | D1 | 正式图主方案 | bpmn-js（BPMN 2.0） | 标准语义、池 / 泳道原生、MIT、可离线、XML 可互操作 | draw.io：10 MB+ / iframe；PlantUML：JRE；GoJS：商业；JointJS：语义自建 | `frontend/src/pages/documents/bpmn/BpmnViewer.tsx` |
-| D2 | 存储格式 | BPMN 2.0 XML 文本，存版本正文 | 可 diff、可导出、可被外部工具打开；复用文档模型零迁移 | 自定义 JSON：锁死前端库；数据库图模型：迁移与备份成本高 | `src/cndb/plugins/documents/services/bpmn/` |
+| D2 | 存储格式 | BPMN 2.0 XML 文本，存版本正文 | 可 diff、可导出、可被外部工具打开；复用文档模型零迁移 | 自定义 JSON：锁死前端库；数据库图模型：迁移与备份成本高 | `src/cndb/plugins/documents/services/bpmn` |
 | D3 | 文档内轻量图 | Mermaid 代码块（白名单图类型） | 文本可评审、体积小、与 Markdown 天然融合 | 再嵌一个画布编辑器：成本高、与 BPMN 重叠 | `frontend/src/components/Document/MermaidBlock.tsx` |
 | D4 | 是否替换 Excalidraw | 不替换，新增 `kind` 并列 | 自由白板与正式图受众不同；替换会破坏存量 scene 数据 | 把 Excalidraw 改造为 BPMN：无标准语义、改造成本不可控 | `src/cndb/plugins/documents/kinds.py` |
 | D5 | 校验位置 | 服务端权威 + 前端即时提示 | 与 scene D4 同口径；坏数据不进版本链 | 只做前端校验：可绕过 | `src/cndb/plugins/documents/services/bpmn/validate.py` |
 | D6 | XML 安全 | 禁 DOCTYPE / ENTITY，限 2 MiB | 防 XXE / 实体膨胀 | 允许 DTD：无业务必要、风险高 | `src/cndb/plugins/documents/services/bpmn/limits.py` |
 | D7 | 导出格式 | xml / svg / png；md / docx / pdf 400 | 正式图不是线性文本；SVG 白名单消毒后返回 | 转 PNG 再嵌 Word：丢失语义且实现重 | `src/cndb/plugins/documents/routers/documents.py` |
-| D8 | 体积与兼容 | 编辑器 / 查看器 / Mermaid 各自 lazy chunk；P0 实测：查看器 58 KB gzip、编辑器 170 KB gzip、Mermaid 953 KB gzip（单图类型不降体积，须单列预算） | H31 首屏体积 + Chrome 81 基线；数据见第 9 节 | 静态引入：首屏回退，CI 必红；按图类型懒加载估算 Mermaid：实测静态闭包即全量 952.5 KB | `frontend/src/pages/documents/bpmn/` |
+| D8 | 体积与兼容 | 编辑器 / 查看器 / Mermaid 各自 lazy chunk；P0 实测：查看器 58 KB gzip、编辑器 170 KB gzip、Mermaid 953 KB gzip（单图类型不降体积，须单列预算） | H31 首屏体积 + Chrome 81 基线；数据见第 9 节 | 静态引入：首屏回退，CI 必红；按图类型懒加载估算 Mermaid：实测静态闭包即全量 952.5 KB | `frontend/src/pages/documents/bpmn` |
 | D9 | 部署形态 | 纯前端依赖，无新服务 | 离线包 / 容器 / Windows 一致；不引 JRE / 外部渲染 | Sidecar 渲染服务：运维与安全面变大 | `frontend/package.json` |
 | D10 | 修改申请的差异展示 | 按 BPMN 元素 id 做元素级摘要（新增 / 删除 / 重命名 / 移动） | bpmn-js 保存会重排元素顺序并重写 XML 缩进，unified diff 全是噪声、无法评审；与白板 D10 同口径 | 直接给 XML unified diff：可读性为零，评审无从下手 | `src/cndb/plugins/documents/services/bpmn/diff.py` |

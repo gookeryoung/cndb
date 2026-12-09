@@ -306,7 +306,7 @@ docker run --rm --network cndb_default \
    # 或：docker exec cndb-nginx nginx -t && docker exec cndb-nginx nginx -s reload
    ```
 
-> 📌 `deploy/nginx/extra/ssl.conf` 与 `certs/` 属于**服务器本地文件**：CI 只同步
+> 📌 `deploy/nginx/` 与 `certs/` 属于**服务器本地文件**：CI 只同步
 > `deploy/nginx/templates`、`snippets` 和 `extra/ssl.conf.example`，不会覆盖你生成的
 > `ssl.conf`，也不会动 `certs/`。换服务器时需手工重做本节两步。
 >
@@ -331,7 +331,7 @@ docker run --rm --network cndb_default \
        name: cndb_default                # cndb 的 compose 项目网络
    ```
 
-2. 在 `deploy/nginx/extra/` 下新增一个**只含 server 块**的片段，上游写**容器名**，
+2. 在 `deploy/nginx/extra` 下新增一个**只含 server 块**的片段，上游写**容器名**，
    并用 `resolver` + 变量形式回源（这样对端容器没起来时 nginx 仍能启动，不会连带 cndb 一起挂）：
 
    ```nginx
@@ -677,7 +677,7 @@ curl -s -H "Authorization: Bearer $TOKEN"   'http://127.0.0.1:8000/api/v1/admin/
 
 **确认要用多 worker 时**，三处必须同时改，缺一不可：
 
-1. 启动命令加 `--workers N`（`deploy/docker-compose.prod.yml` 的 command）；
+1. 启动命令加 `--workers N`（`docker-compose.prod.yml` 的 command）；
 2. `.env` 设 `CNDB_ALLOW_MULTI_WORKER=1`（只改 1 不改 2 时，启动日志会明确说这是误操作）；
 3. 管理台「系统信息 → 运行时」核对标签变成橙色「多 worker（已授权）」，红色是未授权。
 

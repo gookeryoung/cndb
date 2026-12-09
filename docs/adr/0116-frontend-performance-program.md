@@ -14,7 +14,7 @@ Related: `frontend/src/main.tsx`、`frontend/src/components/ProtectedRoute.tsx`�
 | 卡片约束 # | 需求片段（引用） | 本设计的落地 |
 |---|---|---|
 | C1 | 三条性能旅程与结构化基线 | 新增 `frontend/tests/e2e/perf/journeys.spec.ts`，复用现有 webServer + seed 夹具，串行 1 worker；输出 `test-results/perf/*.json`（LCP/FCP/TTFB、longtask、event timing、资源 transferSize）；基线存 `frontend/tests/e2e/perf/baselines.json`，按**分类容差**比较（体积类 ±15%，时序类 ±40%，见 D13），超限失败；CI 上传 artifact |
-| C2 | 扩展 chunk 体积门禁 | 扩展 `scripts/bundle-budget.mjs` 的 `resolve`，新增 `moduleMarker`：读取 `dist/.vite/chunk-modules.json`，按模块路径定位 chunk 并汇总 gzip；新增 CSS / 字体总量与 6 个页面 chunk 条目 |
+| C2 | 扩展 chunk 体积门禁 | 扩展 `frontend/scripts/bundle-budget.mjs` 的 `resolve`，新增 `moduleMarker`：读取 `dist/.vite/chunk-modules.json`，按模块路径定位 chunk 并汇总 gzip；新增 CSS / 字体总量与 6 个页面 chunk 条目 |
 | C3 | 认证与 shell 路由 chunk 并行 | `main.tsx` 在 `createRoot().render()` 前判断 `getToken()` 与 `location.pathname`：命中 `/w/*` 时立即 `import('@/layouts/MainLayout')` 并预取对应落地页 chunk；不阻塞渲染，失败静默 |
 | C4 | 首屏字体 ≤150 KB | 优先 `@fontsource-variable/inter`、`@fontsource-variable/outfit`、`@fontsource-variable/jetbrains-mono`（各保留 latin 子集）；若 variable 包体积不达标，再裁到 Inter 400/500/600 + Outfit 600/700 + Mono 400/500；同步更新 `fontAssets.test.ts` |
 | C5 | 入口 gzip ≤215 KB | 先用 `chunk-modules.json` 归因入口内 `@rc-component/form`（pnpm patch 补 `sideEffects` + barrel 纯 re-export 使其可摇树），再把 axios 改为首次请求时动态加载；不改调用点、不重写为 fetch |
@@ -64,7 +64,7 @@ Related: `frontend/src/main.tsx`、`frontend/src/components/ProtectedRoute.tsx`�
 
 - `frontend/scripts/bundle-budget.mjs`：chunk gzip 体积的 FAIL 判据（`budget` 硬上限）。
 - `frontend/tests/e2e/perf/journeys.spec.ts`：性能旅程基线比较入口（中位数 + 容差）。
-- `frontend/src/utils/perfBudget.ts`：前端只读常量（LCP 硬上限、字体目标、文档页目标），仅测试与调试引用。
+- `frontend/scripts/perf-budget.mjs`：前端只读常量（LCP 硬上限、字体目标、文档页目标），仅测试与调试引用。
 
 ### 3. API 变更清单
 
@@ -94,7 +94,7 @@ Related: `frontend/src/main.tsx`、`frontend/src/components/ProtectedRoute.tsx`�
 | 表格数据 | `frontend/src/pages/grid/GridPage.tsx`、`frontend/src/pages/grid/useGridData.ts`、`frontend/src/store/gridView.ts` | 首帧从 sessionStorage 种子化视图状态；抽出 queryKey 构造器供预取复用 |
 | 观测 | `frontend/src/utils/webVitals.ts` | 补 `navigationType` 字段；保持单端点、静默失败 |
 | 门禁 | `frontend/scripts/bundle-budget.mjs`、`frontend/scripts/bundle-budget.json` | `moduleMarker` 定位；新增 CSS / 字体 / 6 个页面 chunk 条目 |
-| 测试 | `frontend/tests/e2e/perf/`、相关单测 | 三条旅程、文档查看态无 CodeMirror、hover 预取、单次行请求、字体资产 |
+| 测试 | `frontend/tests/e2e/perf`、相关单测 | 三条旅程、文档查看态无 CodeMirror、hover 预取、单次行请求、字体资产 |
 
 ### 7. 测试清单
 
@@ -131,7 +131,7 @@ Related: `frontend/src/main.tsx`、`frontend/src/components/ProtectedRoute.tsx`�
 
 | # | 议题 | 结论 | 依据 | 被否决项（及理由） | 代码落点 |
 |---|---|---|---|---|---|
-| D1 | 整体推进顺序 | 先度量与门禁，再首屏、文档、路由预取，分 P0–P3 | 无基线无法证明收益；文档懒加载单笔收益最大 | 直接并行改所有页面（无法归因、回归定位成本高） | `frontend/tests/e2e/perf/`、`frontend/scripts/bundle-budget.mjs` |
+| D1 | 整体推进顺序 | 先度量与门禁，再首屏、文档、路由预取，分 P0–P3 | 无基线无法证明收益；文档懒加载单笔收益最大 | 直接并行改所有页面（无法归因、回归定位成本高） | `frontend/tests/e2e/perf`、`frontend/scripts/bundle-budget.mjs` |
 | D2 | 性能度量方式 | Playwright 同机串行 + 结构化 JSON + 仓库基线 + 容差 | 复用既有 webServer / seed 夹具；可覆盖交互指标 | Lighthouse CI（环境方差大、无法稳定覆盖登录后交互） | `frontend/tests/e2e/perf/journeys.spec.ts` |
 | D3 | chunk 预算定位方式 | `bundle-budget.mjs` 新增 `moduleMarker`，按 `chunk-modules.json` 模块归属定位并汇总 gzip | hash 文件名会随构建变化；模块归属稳定 | 手写 hash `assetPattern`（每次构建失效）；引入 `manualChunks` 强制命名（可能改变分包与加载顺序） | `frontend/scripts/bundle-budget.mjs` |
 | D4 | 首屏认证与 shell 关系 | token 存在且 `/w/*` 时并行预取 `MainLayout` 与落地页 chunk，不阻塞认证 | 消除一个 RTT + chunk 下载串行；匿名不预取 | 缓存 `user` 后跳过 `/auth/me`（角色 / 权限闪烁，安全口径放松）；等待认证后再预取（无收益） | `frontend/src/main.tsx` |
@@ -158,8 +158,8 @@ Related: `frontend/src/main.tsx`、`frontend/src/components/ProtectedRoute.tsx`�
 | 轴 | 载体 | 决定 | 由谁 |
 |---|---|---|---|
 | 读路径性能 | 表列表 / 记录查询 | 本 ADR 只加前端预取与单次请求，不改后端分页与截断口径 | ADR 0046 |
-| 字体与排版 | `frontend/src/main.tsx`、`frontend/src/theme/` | 字重集合由本 ADR 调整，排版 token 不变 | ADR 0031 |
-| 浏览器兼容 | `frontend/src/compat/` | variable 字体与 lazy 不得破坏 Chrome 81 基线；老内核仍走现有垫片 | ADR 0026 |
+| 字体与排版 | `frontend/src/main.tsx`、`frontend/src/theme` | 字重集合由本 ADR 调整，排版 token 不变 | ADR 0031 |
+| 浏览器兼容 | `frontend/src/compat` | variable 字体与 lazy 不得破坏 Chrome 81 基线；老内核仍走现有垫片 | ADR 0026 |
 | React / antd 运行栈 | `frontend/package.json` | 不升级运行时大版本；入口减重不改 antd 版本 | ADR 0074 |
 
 ## 落地状态（随实现更新）
@@ -178,10 +178,10 @@ Related: `frontend/src/main.tsx`、`frontend/src/components/ProtectedRoute.tsx`�
 - 当前阶段：P0-P3 全部已落地。
 - 已完成：P0 预算扩展与性能旅程；P1 认证并行预取 / 字体 7 字重 / 入口 198 KiB；P2 文档页 lazy 后 29 KiB；P3 表格 hover 预取（无快照时先视图后行）/ sessionStorage 种子化 / 无快照首笔行请求挂起到落地视图 / RUM `navigationType`
 - 已落地（2026-11-27）：LCP 阈值改为 `min(同环境基线中位数 × 1.1, 4500ms)`（`grid-lcp.spec.ts::resolveLcpLimit`），基线缺失时回退 5000ms 只记录不收紧；`local` 基线已用 3 轮读数中位数回填；门禁指标白名单收窄到「加载时序 + 体积」（`perf-baseline.mjs::GATED_METRICS`）。
-- `ci` 基线已回填（2026-11-27）：以 CI 口径采集——`CI=true` + 隔离后端（`frontend/scripts/e2e-server.py`）+ 静态产物，连续 3 轮 `tests/e2e/perf` 取中位数写入 `baselines.json.ci`（coldGrid.lcp 812ms → 阈值 min(894, 4500)）。之后 CI 上再跑 `pnpm perf:baseline:ci` 可随时刷新。
+- `ci` 基线已回填（2026-11-27）：以 CI 口径采集——`CI=true` + 隔离后端（`frontend/scripts/e2e-server.py`）+ 静态产物，连续 3 轮 `frontend/tests/e2e/perf` 取中位数写入 `baselines.json.ci`（coldGrid.lcp 812ms → 阈值 min(894, 4500)）。之后 CI 上再跑 `pnpm perf:baseline:ci` 可随时刷新。
 - 下一步：无。若 CI runner 与本机读数长期偏离，按 §已知坑「必须用 CI artifact 的 `test-results/perf/journeys.json` 回填」重新采集，不要手改数字。
 - 已知坑：`baselines.json` 的 `local` / `ci` 均已回填；刷新必须至少 3 轮同环境读数且经 `perf-baseline.mjs` 写入（脚本拒绝单次读数，避免把抖动固化进门槛）；**`pnpm perf:baseline:ci` 在 Windows 上会 `spawn EINVAL`**（用 `pnpm.cmd` 走 `spawn` 的平台限制，CI 是 Linux 不受影响）——本机等价采集方式：`CI=true npx playwright test --project=chromium-authed tests/e2e/perf --workers=1` 重复 3 次，把 `test-results/perf/journeys.json` 各存一份后跑 `node scripts/perf-baseline.mjs <3 份> --reason "..."`；**计数类指标（longTaskCount / eventCount / longTaskMax / eventMax）不得进基线**——实测同一份代码 3 轮里 eventCount 在 99~115 之间跳动，写进 ±15% 门禁会把调度抖动判成回归（已用 `GATED_METRICS` 白名单挡住，仍写进 journeys.json 供人工观察）；`perf-baseline-ci.mjs` 的每轮快照放在系统临时目录而非 `test-results/`，因为 Playwright 每轮启动会清空该目录、跨轮快照会丢；首屏字体 preload 在 `vite.config.ts` 的 `font-preload` 插件里按 `inter-latin-(400|500)` 产物名注入，改字体包或字重口径时要同步正则；`dist/.vite/chunk-modules.json` 只在 build 后存在；CodeMirror chunk 归属靠模块路径匹配，改文件名不影响断言；axios 按需加载后首个请求需等 chunk，本地 dev 会多一次请求但无功能变化；性能用例必须走已发布文档（`?parent=&status=published` 深链），草稿默认进编辑态会把编辑器 chunk 带进来
-- 最近一次全绿：`make flow`（6704 passed / 3 skipped）、前端全量单测、`pnpm build` 与 `pnpm bundle:budget`、`pnpm e2e --project=chromium-authed tests/e2e/perf --workers=1`（10 passed）、`pnpm perf:baseline:ci --runs 3` 端到端自检（写入后已还原）（2026-11-07）；2026-11-27 LCP 阈值收紧 + `local` / `ci` 基线回填后，`tests/e2e/perf` 连续 5 轮 12 passed 稳定（coldGrid.lcp 812~820ms，阈值 894ms）。
+- 最近一次全绿：`make flow`（6704 passed / 3 skipped）、前端全量单测、`pnpm build` 与 `pnpm bundle:budget`、`pnpm e2e --project=chromium-authed tests/e2e/perf --workers=1`（10 passed）、`pnpm perf:baseline:ci --runs 3` 端到端自检（写入后已还原）（2026-11-07）；2026-11-27 LCP 阈值收紧 + `local` / `ci` 基线回填后，`frontend/tests/e2e/perf` 连续 5 轮 12 passed 稳定（coldGrid.lcp 812~820ms，阈值 894ms）。
 - **容差分类（2026-11-29，D13）**：`journeys.spec.ts` 与 `grid-lcp.spec.ts` 的基线容差按指标类别拆开——体积类（js / css / font / total bytes）保持 ±15%，时序类（lcp / fcp）放宽到 ±40%。依据是真 runner 实测：同一份代码在 4 台不同 Azure region 上 `coldGrid.lcp` = 524 / 532 / 656 / 688ms（spread +31%），且同一次 run 内 5 条旅程的 lcp 同高同低（整机双峰），而 `jsBytes` 只差 0.3%；按旧 ±15% 口径，同一份代码 5 条旅程**全部 2/4 次**超阈值（假阳性率约 50%）。根因是 `perf-baseline-ci.mjs` 每次 job 只在**一台** runner 上跑 N 轮，中位数天生是单机读数，重采多少次都盖不住跨机器方差，所以这不是「基线没采好」而是口径与采集方式不匹配。真回归兜底不依赖基线：硬上限 lcp/fcp 4500ms、eventMax 600ms、longTaskMax 400ms、DOM ≤8000，且体积指标仍是紧口径（+20% 必红）。反向验证：把时序 +50% 代入新口径，3 条旅程的 lcp/fcp 全部判红；历史 4 次 CI 读数 120/120 通过。
 - 观察项：本次回填过程中 `journeys.spec.ts` 的「表格内联编辑」出现过 1 次未留痕失败（无 trace 保留，随后连续 5 轮全绿），暂无法归因；若再次出现按 §已知坑先看 `test-results/perf/journeys.json` 与 Playwright trace 判定是读数抖动还是真实回归。
 - **已归因（2026-11-30）：`gotoGrid` 的「双 document 加载」把一次额外冷启动算进了旅程**（上条观察项的答案）。提交 `29ba9ac6` 为适配落地页改 `/home`，在 `gotoGrid` 里插入了第二次 `page.goto("/w")`。`page.goto` 是整页重载，`performance` 时间线重置，指标只反映**第二个**文档；而 `/w` 无 `wid` 时被 `MainLayout` 的 `if (wsLoading) return <div>加载中…</div>` 挡住，必须等 `GET /workspaces` 返回才画首帧 —— 于是读数变成「再走一遍 /auth/me + workspaces + 整个 shell 挂载」。
@@ -195,7 +195,7 @@ Related: `frontend/src/main.tsx`、`frontend/src/components/ProtectedRoute.tsx`�
   - 修复：`gotoGrid` 与文档查看态用例一律改成 **`page.goto` 直达目标 URL**（表页 URL 由 `getWorkspaceId` / `getTableId` 解析；文档 URL 由 `docFixtures.publishedDocUrl` 走 `page.request` 查 tree API 得到）。全程零点击，窗口覆盖整个目标页首屏。`publishedDocUrl` 从「列表页深链」改为**文档深链**，查询也从 `page.evaluate` 换成 `page.request`（导航前页面停在 `about:blank`，读 localStorage 会抛 SecurityError）。
   - 基线处置：`local` 段用新测法 3 轮中位数经 `perf-baseline.mjs` 重采（lcp 冷进表 872 / 文档 740 / 交互 688 / 翻页 696 / 内联编辑 692）。**`ci` 段已清空**——旧值是旧测法采的，与新测法不可比，且 ADR 明确禁止用本机读数冒充 runner；空段按既有口径「缺失只记录不判 FAIL」，故 CI 立即恢复绿，等 `workflow_dispatch` 跑 `perf-baseline` job（`inputs.perf_baseline_runs>0`）用真 runner 读数回填。
   - **口径约束（后续改性能用例必读）**：document 级指标（lcp / fcp）的旅程**不得包含任何点击**，否则窗口提前关闭、量到上一页。要进目标页就 `page.goto` 直达并用 `data-testid` 等就绪信号等待；只有在量「交互后」指标（INP / eventMax / longTask）时才允许点击，且此时不应再断言 document 级 lcp/fcp。
-  - 验证：`tests/e2e/perf/journeys.spec.ts` + `grid-lcp.spec.ts` 共 7 例，CI 模式 3 轮全绿（`ci` 段空 → 只记录）、本地模式 3 轮全绿（对重采后的 `local` 段判定）；读数从「480/820 随机双峰」收敛到 660~792 的窄区间。
+  - 验证：`frontend/tests/e2e/perf/journeys.spec.ts` + `grid-lcp.spec.ts` 共 7 例，CI 模式 3 轮全绿（`ci` 段空 → 只记录）、本地模式 3 轮全绿（对重采后的 `local` 段判定）；读数从「480/820 随机双峰」收敛到 660~792 的窄区间。
 - **已修复（2026-12-01 续）：表页首屏渲染假空态，用户可见且污染 LCP**。把 `grid-lcp` 与 `journeys` 统一到一份采集实现后，两个 spec 仍差 140~200ms，继续追到真正的 LCP 元素是 `DIV.ant-empty-description`（7650px）。埋点时间线（员工表，3 轮一致）：
   ```
   loading-shown  t=106
@@ -205,10 +205,10 @@ Related: `frontend/src/main.tsx`、`frontend/src/components/ProtectedRoute.tsx`�
   rows-shown   t=1137   ← 真实行才到位
   ```
   根因是 `GridPage` 用 `isLoading`（只覆盖表**元数据**查询 `useTable`）决定渲染骨架屏；元数据一回来就挂 `GridTableSection`，而**行数据仍在请求**（`rowsFetching` 以 `loading` 传给 antd Table）。antd 的 `loading` 只叠一层 spin，`locale.emptyText` 仍会进 DOM 并参与绘制，于是用户先看到「这张表还没有数据」闪一下、再被真实行替换 —— 这不只是性能问题，是**可见的交互缺陷**（每张有数据的表首次打开都会闪）。修复：`gridTableSection.tsx` 的 `emptyText` 改为「首屏取数中（`isLoading && rows.length === 0`）渲染骨架占位 `grid-first-load-placeholder`，否则才是真空态 `grid-empty-state`」；新增 `gridTableSection.emptyState.test.tsx` 3 例钉住三条分支（取数中不显示空态 / 取数完且无数据才显示 / 已有行时都不显示）。
-- **采集实现收敛为一份（2026-12-01 续）**：`grid-lcp.spec.ts` 与 `journeys.spec.ts` 测的是**同一个**「冷启动进表」旅程，此前各写一套采集，等待时长还不一致（`grid-lcp` 在页面就绪后才建观察器、再多等 200ms），同一页面读出 680 vs 1136，两条用例对同一份基线得出相反结论。现统一到 `tests/e2e/perf/metrics.ts`（`installObservers` / `collectMetrics` / `navigationTiming`），两处只调用、不再各自实现。**口径**：观察器必须在导航前用 `addInitScript` 注册（document 起点才能捕获早期条目），并在「就绪信号 + 双 rAF + 200ms」这一个固定时刻读一次；LCP 在无用户输入时不会自行收敛，任何「再多等一会儿」都会把更晚的候选算进来，让读数变成等待时长的函数。改等待时长必须同时重采基线。
+- **采集实现收敛为一份（2026-12-01 续）**：`grid-lcp.spec.ts` 与 `journeys.spec.ts` 测的是**同一个**「冷启动进表」旅程，此前各写一套采集，等待时长还不一致（`grid-lcp` 在页面就绪后才建观察器、再多等 200ms），同一页面读出 680 vs 1136，两条用例对同一份基线得出相反结论。现统一到 `frontend/tests/e2e/perf/metrics.ts`（`installObservers` / `collectMetrics` / `navigationTiming`），两处只调用、不再各自实现。**口径**：观察器必须在导航前用 `addInitScript` 注册（document 起点才能捕获早期条目），并在「就绪信号 + 双 rAF + 200ms」这一个固定时刻读一次；LCP 在无用户输入时不会自行收敛，任何「再多等一会儿」都会把更晚的候选算进来，让读数变成等待时长的函数。改等待时长必须同时重采基线。
 - 基线：修复假空态后 `local` 段用 3 轮中位数重采（coldGrid 960 / documentView 756 / gridInteraction 672 / gridPaging 676 / gridInlineEdit 696；`coldGrid` 单跑约 940~960、与其它旅程同进程合跑约 680，采集命令与门禁命令一致）。`ci` 段仍是 run 46540923269 的真 runner 读数，**假空态修复会显著降低它**，需再跑一次 `workflow_dispatch`（`perf_baseline_runs=3`）刷新；在此之前 `ci` 门禁偏松（基线偏高约 100~400ms），不会误报。
 - **基线采集改为「多 runner 采样 + 合并」（2026-12-01，D13 的正面解法）**：修完假空态后用 `workflow_dispatch` 重采 `ci` 基线，采出 coldGrid 996ms，而**同一个 run** 里普通 E2E job 的 `journeys` 读到 772ms —— 同一份代码、同一天、差 224ms。核实不是回归也不是抖动：采集 job 自己 3 轮读数是 988/996/996（很稳），说明**那台机器整体偏慢**。这正是 D13 记录的根因：`perf-baseline-ci.mjs --runs N` 只在**一台**机器上重复，中位数天生是单机读数，重复多少轮都盖不住机器间差异。此前的处置（把容差放宽到 +40%）只是绕开症状。
-  - 修法：采集拆两段。① `perf-baseline-sample` 矩阵 4 台 runner，各自 `pnpm perf:baseline:ci --runs N --out perf-runs/shard-<i>` **只采集并导出读数**（artifact `perf-samples-<i>`）；② `perf-baseline-merge` 汇总 job 下载全部 `perf-samples-*` 到 `frontend/perf-runs/`，跑新增的 `scripts/perf-baseline-merge.mjs` 合并后交给 `perf-baseline.mjs` 取中位数。样本同时覆盖 4 台机器，中位数才代表「门禁实际会落在什么机器上」。
+  - 修法：采集拆两段。① `perf-baseline-sample` 矩阵 4 台 runner，各自 `pnpm perf:baseline:ci --runs N --out perf-runs/shard-<i>` **只采集并导出读数**（artifact `perf-samples-<i>`）；② `perf-baseline-merge` 汇总 job 下载全部 `perf-samples-*` 到 `frontend/scripts/perf-budget.mjs`，跑新增的 `frontend/scripts/perf-baseline-merge.mjs` 合并后交给 `perf-baseline.mjs` 取中位数。样本同时覆盖 4 台机器，中位数才代表「门禁实际会落在什么机器上」。
   - `--out` 模式的语义差异：**不受「至少 3 轮」约束**（样本量由矩阵决定，单台跑 1 轮合法），样本量门槛下沉到合并端（合并后仍需 ≥3 份，且必须全部是 `environment: ci`，混入 `local` 直接拒绝）。这两条在本地都验证过（4 分片合并成功；把一份改成 `local` 后正确拒绝）。
   - `perf-baseline-merge.mjs` 只做「收集 + 校验 + 转交」，取中位数与 `GATED_METRICS` 白名单仍只在 `perf-baseline.mjs` 一处实现（同一规则只维护一处）。
   - 为什么不再直接用普通 E2E job 的 `journeys.json` 回填：那份读数只有 1 份、且只来自当次那一台机器，等价于「单机单次」，比多机中位数更不可靠。

@@ -142,7 +142,7 @@ SQLite 的 `synchronous` 档位实测**无明显差异**（NORMAL 69.7k / OFF 65
 | 模块 | 体积 | 说明 |
 |---|---|---|
 | `react-dom-client.production.js` | 610.5 KiB | 框架底座，不可拆 |
-| `src/index.css` | 260.9 KiB | 全站样式（br 后 21.6） |
+| `frontend/src/index.css` | 260.9 KiB | 全站样式（br 后 21.6） |
 | `@remix-run/router` | 193.6 KiB | 框架底座，不可拆 |
 | `react-router` + `react-router-dom` | 114.4 KiB | 同上 |
 | 其余 ~450 个模块 | 已 lazy / 小模块 | — |

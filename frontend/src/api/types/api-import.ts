@@ -30,7 +30,7 @@ export interface ApiFetchRequest {
   body?: unknown
   data_path?: string | null
   timeout?: number
-  /** 响应处理器：json / tencent_stock / 自定义 */
+  /** 响应处理器：json / 自定义 */
   response_handler?: string
   /** 响应编码，如 utf-8 / gbk */
   encoding?: string

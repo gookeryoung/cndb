@@ -15,9 +15,9 @@
 
 | # | 需求句（原文片段） | 可实施约束 | 涉及模块 | 验收方式 |
 |---|---|---|---|---|
-| C1 | 「从引用改为嵌入 md 的设计」 | 图表的完整定义（模板 key + 用户 config：数据 / 文案 / 配色 / 宽高等）**写在文档正文 Markdown 文本内**，成为正文的一部分；渲染不再依赖按 ID 读取 `documents_chart` 行。正文文本本身即可独立还原该图表 | `frontend/src/components/Document/chartRef.ts`、`MarkdownPreview.tsx`、`src/cndb/plugins/documents/services/charts/`、`models.py`（存量行处置见 Q2） | 纯函数解析样例：同一段正文在前端 / 后端解析出等价的模板 key + config + 宽度；正文中不含图表实例 ID 即可渲染 |
-| C2 | 「嵌入 md」 | 内嵌语法的载体必须是 **Markdown 原生结构**（代码围栏或等价的标准 Markdown 文本块），不是 HTML 注入、不是外部文件 / 附件链接；现有 Markdown 导入导出管线（`importers/`、`export/`）对它按文本原样透传 | `src/cndb/plugins/documents/services/importers/`、`services/export/` | 导入 `.md` 后正文逐字保留图表块；导出 `.md` 中图表块可被重新导入 |
-| C3 | 「便于导入导出」（导出侧） | Markdown 导出产物包含图表**可再编辑的定义**（而非只有 `assets/chart-<id>.svg` / PNG 静态图），导出的 `.md` 单独拿出也能被本平台或人工读改；DOCX / PDF 导出仍产出真实图形 | `src/cndb/plugins/documents/services/export/chart_refs.py`、`export/images.py`、`export/docx.py`、`export/pdf.py`、`routers/documents.py:631-690` | 导出 zip 的 `.md` 内保留图表定义块；DOCX 含 image 部件、PDF 含图形；无正文定义被静默丢弃 |
+| C1 | 「从引用改为嵌入 md 的设计」 | 图表的完整定义（模板 key + 用户 config：数据 / 文案 / 配色 / 宽高等）**写在文档正文 Markdown 文本内**，成为正文的一部分；渲染不再依赖按 ID 读取 `documents_chart` 行。正文文本本身即可独立还原该图表 | `frontend/src/components/Document/`、`MarkdownPreview.tsx`、`src/cndb/plugins/documents/services/charts`、`models.py`（存量行处置见 Q2） | 纯函数解析样例：同一段正文在前端 / 后端解析出等价的模板 key + config + 宽度；正文中不含图表实例 ID 即可渲染 |
+| C2 | 「嵌入 md」 | 内嵌语法的载体必须是 **Markdown 原生结构**（代码围栏或等价的标准 Markdown 文本块），不是 HTML 注入、不是外部文件 / 附件链接；现有 Markdown 导入导出管线（`importers/`、`export/`）对它按文本原样透传 | `src/cndb/plugins/documents/services/importers`、`services/export/` | 导入 `.md` 后正文逐字保留图表块；导出 `.md` 中图表块可被重新导入 |
+| C3 | 「便于导入导出」（导出侧） | Markdown 导出产物包含图表**可再编辑的定义**（而非只有 `assets/chart-<id>.svg` / PNG 静态图），导出的 `.md` 单独拿出也能被本平台或人工读改；DOCX / PDF 导出仍产出真实图形 | `src/cndb/plugins/documents/services/export/`、`export/images.py`、`export/docx.py`、`export/pdf.py`、`routers/documents.py:631-690` | 导出 zip 的 `.md` 内保留图表定义块；DOCX 含 image 部件、PDF 含图形；无正文定义被静默丢弃 |
 | C4 | 「便于导入导出」（导入侧） | 导入含图表定义块的 `.md` 后，图表在预览中直接可渲染、可编辑，无需人工绑定实例 ID；无法识别 / 模板已下线的图表块**降级为可见占位文字**，不阻断整篇导入 | `importers/markdown.py`、`services/charts/registry.py`、`MarkdownPreview.tsx` | 导出 → 再导入同一文件，图表可渲染且定义不丢；未知模板 / 坏 JSON 用例降级并给告警 |
 | C5 | 隐含（与既有 `{{chart:<id>}}` 的兼容） | 存量文档里的 `{{chart:<id>|width=N}}` 不能因本次改造失效：要么迁移为内嵌定义，要么保留读取兼容；**同一文档内两种形态不得互相干扰**，行内混排仍不解析 | `chartRef.ts`、`export/chart_refs.py`、迁移 / 备份、`ChartEmbed.tsx` | 存量引用回归用例；新旧形态混排用例；备份往返用例 |
 | C6 | 隐含（权限与可见性） | 图表定义随正文走，因此**渲染权限 = 文档读权限**；游客分享页按文档 token 渲染内嵌图表，不再需要「图表 ID 白名单」；写权限仍由文档编辑权限决定 | `routers/public.py:184-206`、`PublicSharePage.tsx`、`ChartEmbed.tsx`、文档权限链路 | 游客页内嵌图表免登录渲染；无权限用户不因图表定义绕过文档权限 |
@@ -42,7 +42,7 @@
 | 10 | 备份把 `charts` 键纳入工作区备份（严格校验、跳过记错误） | `src/cndb/plugins/workspaces/services/backup_io.py:594-620`、`routers/workspaces.py:569` | 若移除实例表，备份格式与旧备份兼容需决策（Q2） |
 | 11 | 宽度参数写在占位符上，按引用出现序号改写 | `frontend/src/components/Document/refWidth.ts`、`MarkdownPreview.tsx:282-330`、`DocumentEditorPage.tsx` | 内嵌块需承载宽度；改写定位逻辑要按新语法重做 |
 | 12 | 帮助文档对外描述 `{{chart:编号}}` 语法与宽度写回 | `frontend/src/pages/help/content/tutorials.tsx:573-580`、`CONTEXT.md:66-68` | 术语与帮助内容需同步（新术语写入 `CONTEXT.md`） |
-| 13 | 既有测试按 ID 占位符断言 | `tests/test_document_export_chart_refs.py`、`tests/test_documents_charts_{registry,render,api,migration,backup}.py`、`frontend/src/components/Document/{chartRef,ChartEmbed}.test.*`、`frontend/tests/e2e/critical/document-chart-embed.spec.ts` | 语法变更会大面积命中，需同批迁移样例 |
+| 13 | 既有测试按 ID 占位符断言 | `tests/test_documents_chart_inline_migration.py`、`tests/test_documents_charts_{registry,render,api,migration,backup}.py`、`frontend/src/components/Document/{chartRef,ChartEmbed}.test.*`、`frontend/tests/e2e/critical/document-chart-embed.spec.ts` | 语法变更会大面积命中，需同批迁移样例 |
 
 > 编号与 ADR「Context」表对齐：ADR 逐条给「确认 / 排除 / 新增」并补齐 `file:line`。本阶段只粗查，精查归 ADR。
 

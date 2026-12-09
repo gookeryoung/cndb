@@ -492,6 +492,8 @@ def rule_md_blank(rel: str, text: str, *, lines: list[str], visible: list[int]) 
 # real target starts with the prefix (ADR 0231 D14), not a target that must exist verbatim.
 _MAKE_REF = re.compile(r"\bmake\s+([A-Za-z0-9_.\-]+\*?)")
 _SCRIPT_REF = re.compile(r"\bscripts/([A-Za-z0-9_]+\.py)\b")
+# 代码路径引用：写了 `src/…` / `frontend/src/…` / `tests/…` 却不存在 → 死引用
+_SRC_REF = re.compile(r"^((?:src|frontend|tests)/[A-Za-z0-9_./\-]+)$")
 _MAKEFILE_TARGET = re.compile(r"^([A-Za-z0-9_.\-/]+)\s*:", re.MULTILINE)
 
 
@@ -530,7 +532,11 @@ def makefile_targets(root: Path | None = None) -> set[str]:
 
 
 def rule_doc_ref(rel: str, text: str, *, lines: list[str], visible: list[int]) -> list[Finding]:
-    """``make <target>`` / ``scripts/*.py`` mentioned in inline code must exist (D5)."""
+    """``make <target>`` / ``scripts/*.py`` / 代码路径 mentioned in inline code must exist (D5).
+
+    代码路径（``src/…`` / ``frontend/…`` / ``tests/…``）是新增的一条：功能移除后文档里
+    指向已删文件的悬空路径不会自动消失，靠人眼审查必然遗漏（实测一轮攒了 159 处）。
+    """
     if not _is_governance(rel):
         return []
     targets = makefile_targets()
@@ -546,6 +552,11 @@ def rule_doc_ref(rel: str, text: str, *, lines: list[str], visible: list[int]) -
             for script in _SCRIPT_REF.findall(span):
                 if not (REPO.root / "scripts" / script).exists():
                     findings.append(Finding("doc-ref", rel, number, f"script does not exist: scripts/{script}"))
+            path_match = _SRC_REF.match(span.strip())
+            if path_match is not None:
+                ref = path_match.group(1).rstrip("/")
+                if not (REPO.root / ref).exists():
+                    findings.append(Finding("doc-ref", rel, number, f"path does not exist: {ref}"))
     return findings
 
 

@@ -14,7 +14,7 @@ Related: `src/cndb/plugins/tables/services/governance/detect.py`、`src/cndb/plu
 | 卡片约束 # | 需求片段（引用） | 本设计的落地 |
 |---|---|---|
 | C1 | 参照 GitHub Actions 工作流形态 | DSL 采用 YAML 子集：`name` / `on`（触发器）/ `jobs`（作业 DAG：`needs` / `if`）/ `steps`（`uses:` 动作 + `with:` 参数 + `severity` / `continue-on-error`）；表达式用 `${{ }}` 白名单子集（D3） |
-| C2 | 完整系统闭环 | 新插件 `src/cndb/plugins/pipeline/`：`pipeline_workflow` / `pipeline_run` / `pipeline_finding` 三表 + 后台执行器（单飞）+ REST API + 前端质量检查页（数据表域 `/w/:wid/pipelines`、文档域 `/w/:wid/documents/pipelines`，见 D11） |
+| C2 | 完整系统闭环 | 新插件 `src/cndb/plugins/pipeline`：`pipeline_workflow` / `pipeline_run` / `pipeline_finding` 三表 + 后台执行器（单飞）+ REST API + 前端质量检查页（数据表域 `/w/:wid/pipelines`、文档域 `/w/:wid/documents/pipelines`，见 D11） |
 | C3 | 专用声明式 DSL | `pipeline/services/dsl/`：YAML 文本入库，保存期编译为校验过的 IR（JSON）；表达式为递归下降求值的白名单子集，无 eval、无任意代码 |
 | C4 | 数据表检查族 | `pipeline/checks/table/`：`table/null-rate`、`table/duplicates`、`table/value-range`、`table/stale`；字段类型语义复用 `tables.field_types.default_registry`，判重归一化复用治理 `normalize_match_value` |
 | C5 | 文档检查族 | `pipeline/checks/document/`：`document/broken-refs`（图表 / 数据表 / 附件引用失效）、`document/chart-blocks`（复用 `validate_document_blocks` 口径）、`document/links`（站内 wikilink 与 `file:` 引用登记）、`document/sensitive`（关键词 / 正则 / 逻辑组合，需求 0102 追加） |
@@ -53,7 +53,7 @@ Related: `src/cndb/plugins/tables/services/governance/detect.py`、`src/cndb/plu
 
 ### 1. 数据模型
 
-新插件 `src/cndb/plugins/pipeline/`，三张表（均 `TimestampMixin` + 工作区级 `workspace_id` 外键 `ondelete="CASCADE"`）：
+新插件 `src/cndb/plugins/pipeline`，三张表（均 `TimestampMixin` + 工作区级 `workspace_id` 外键 `ondelete="CASCADE"`）：
 
 **`pipeline_workflow`** —— 流水线定义：
 
@@ -224,7 +224,7 @@ jobs:
 
 | # | 议题 | 结论 | 依据 | 被否决项（及理由） | 代码落点 |
 |---|---|---|---|---|---|
-| D1 | 整体方案选型 | GitHub Actions 形态：声明式 YAML 流水线 + 注册表检查动作 + DAG 执行器 + 结构化 finding | 需求点名参考 GitHub；仓库已有注册表 / 后台任务 / 事件流三块地基可复用 | Great Expectations / pandera（新重量级依赖、面向 DataFrame 生命周期而非工作区内容物）；SQL 规则视图（无编排、无严重度模型）；纯代码检查（用户不可配置） | `src/cndb/plugins/pipeline/` |
+| D1 | 整体方案选型 | GitHub Actions 形态：声明式 YAML 流水线 + 注册表检查动作 + DAG 执行器 + 结构化 finding | 需求点名参考 GitHub；仓库已有注册表 / 后台任务 / 事件流三块地基可复用 | Great Expectations / pandera（新重量级依赖、面向 DataFrame 生命周期而非工作区内容物）；SQL 规则视图（无编排、无严重度模型）；纯代码检查（用户不可配置） | `src/cndb/plugins/pipeline` |
 | D2 | DSL 载体 | YAML 文本入 `content` 列，保存期编译 IR 入 `compiled` 列，运行读 IR | 可读性 / 注释 / 与 GitHub 形态一致；IR 快照保证运行期零语法错误（I2） | 结构化表单存储（表达力受限，无法承载 DAG + 表达式）；运行时重解析 YAML（运行结果受定义中途修改影响，不可复现） | `pipeline/models.py`、`pipeline/services/dsl/parse.py` |
 | D3 | 表达式语言 | `${{ }}` 白名单子集，递归下降求值 | 覆盖 `if:` / 参数引用需求即可；沙箱安全 | Python `eval`（任意代码执行风险）；Jinja2（新依赖，模板注入面更大） | `pipeline/services/dsl/expressions.py` |
 | D4 | 检查扩展机制 | `uses:` 命名空间注册表（`域/动作`）+ 声明式输入 schema，目录端点只读 | 对标既有图表模板注册表范式，团队心智一致 | DSL 内嵌检查逻辑（等于引入可编程执行，违背 I1/I5）；每格式一个硬编码页面（回到散落现状） | `pipeline/checks/registry.py` |
@@ -234,7 +234,7 @@ jobs:
 | D8 | 并发口径 | workflow 级单飞：状态条件 UPDATE 抢占，冲突 409 | 对齐数据同步单飞语义（`runner.py:125`）；P0 无租约（检查只读、可中断性弱，无需批间续期复杂度） | 立即引入 DB 租约（过度设计，检查任务粒度短）；允许并发 run（结果交叉，stats 无意义） | `pipeline/services/runner.py` |
 | D9 | 严重度与结论映射 | `error/warn/info` 三档；error 使 step 失败（`continue-on-error` 豁免）→ job 失败 → run `failed`；仅 warn/info → `partial`；全无 → `success` | GitHub Actions 的 conclusion 模型 + annotation severity 的合体；`partial` 区分"全绿"与"有告警" | 两档 error/warn（info 类截断提示无处安放）；warn 也判失败（巡检类告警不该红） | `pipeline/services/runner.py` |
 | D10 | 权限口径 | workflow CRUD 与触发 owner/editor；run / finding 查看为工作区成员 | 与数据源任务（创建编辑受限）+ 治理报告（成员可见）口径一致 | 仅 owner 可看结果（质量信息对团队有普适价值）；viewer 可运行（写入口子） | `pipeline/routers/` |
-| D11 | 前端入口 | 按域拆分双入口：数据表域 `/w/:wid/pipelines`、文档域 `/w/:wid/documents/pipelines`（文档区胶囊页签）；两域共享双栏页面，规则 / 动作目录 / 运行历史按 `domain` 过滤；工作区级页签在非文档上下文显示，文档段由文档区页签承载（ADR 0080 D4 修订） | 用户明确文档模块质量检查不应跳到数据表段、两模块可用规则应有差异；检查动作 `域/动作` 前缀可直接推导过滤维度，跨域编排双域可见防规则丢失 | 单一集中页签混域（文档入口被带去数据表段、规则混在一起）；表级 / 文档级各写一套独立页面（双栏与交互重复维护） | `frontend/src/App.tsx`、`frontend/src/layouts/MainLayout.tsx`、`frontend/src/pages/pipelines/` |
+| D11 | 前端入口 | 按域拆分双入口：数据表域 `/w/:wid/pipelines`、文档域 `/w/:wid/documents/pipelines`（文档区胶囊页签）；两域共享双栏页面，规则 / 动作目录 / 运行历史按 `domain` 过滤；工作区级页签在非文档上下文显示，文档段由文档区页签承载（ADR 0080 D4 修订） | 用户明确文档模块质量检查不应跳到数据表段、两模块可用规则应有差异；检查动作 `域/动作` 前缀可直接推导过滤维度，跨域编排双域可见防规则丢失 | 单一集中页签混域（文档入口被带去数据表段、规则混在一起）；表级 / 文档级各写一套独立页面（双栏与交互重复维护） | `frontend/src/App.tsx`、`frontend/src/layouts/MainLayout.tsx`、`frontend/src/pages/pipelines` |
 | D12 | 备份口径 | workflow 随工作区备份导出（P2，backup v10）；run / finding 属流水不进 | 对齐 ADR 0075 排除清单（同步运行历史同类） | run 也进备份（体量随时间无界增长） | `plugins/workspaces/` 备份序列化、恢复路径 |
 | D13 | 检查的数据视角 | 工作区视角（owner 级读取，不套触发人个人行级权限） | 质量口径是表 / 文档级客观事实，随触发人漂移则结果不可比；配合 D7 的值级脱敏，侧信道风险受控 | 按触发人视角（同一 workflow 不同人跑出不同结论，违背"报告可复现"） | `pipeline/services/runner.py`、`pipeline/checks/base.py` |
 | D14 | 定时触发口径 | `cndb ops tick --task pipeline.tick` 读取已启用且声明 `on.schedule` 的定义，cron 按 UTC+8 解释（与数据源调度同源），以当前分钟槽 + 最近一条 `trigger=schedule` 运行的 `created_at` 去重；tick 内同步执行，同一 workflow 仍走单飞 | cron 部署范式复用 `cndb ops tick --task datasource.sync` + `deploy/ops.sh`；同步执行避免 CLI 进程退出杀死后台线程导致 run 长期 pending；分钟槽水位保证同一分钟不重复触发 | tick 内起后台守护线程（进程生命周期不可控）；轮询 `core_event` 作触发源（延迟高、全表扫描）；秒级精度（cron 最小粒度为分钟） | `pipeline/services/scheduler.py`、`cli/ops/tasks/tick.py`、`deploy/ops.sh` |
@@ -275,8 +275,8 @@ jobs:
 
 | 期 | 状态 | 代码落点 | 测试 | 提交 |
 |---|---|---|---|---|
-| P0 | 已落地 | `src/cndb/plugins/pipeline/`（模型 / DSL 编译 / 检查注册表 / table 与 document 检查 / 执行器 / 路由）、`src/cndb/alembic/versions/y3z4a5b6c7d8_add_pipeline_plugin.py` | `tests/test_pipeline_dsl.py`、`tests/test_pipeline_checks.py`、`tests/test_pipeline_runner.py`、`tests/test_pipeline_api.py`、`tests/test_pipeline_migration.py` | ef8dff78 |
-| P1 | 已落地 | `frontend/src/pages/pipelines/`（列表 / YAML 编辑抽屉 / 运行详情 / 检查目录）、`frontend/src/api/pipelines.ts`、`frontend/src/layouts/MainLayout.tsx`、`src/cndb/plugins/pipeline/services/triggers.py`、`src/cndb/plugins/tables/routers/bulk_crud.py`、`src/cndb/plugins/documents/routers/documents.py`、`src/cndb/plugins/pipeline/services/runner.py` | `tests/test_pipeline_triggers.py`、`frontend/src/pages/pipelines/PipelinesPage.test.tsx`、`frontend/src/pages/pipelines/PipelineRunDetail.test.tsx`、`frontend/src/pages/pipelines/checkCatalog.test.ts`、`frontend/tests/e2e/critical/pipelines.spec.ts` | 25f08294 |
+| P0 | 已落地 | `src/cndb/plugins/pipeline`（模型 / DSL 编译 / 检查注册表 / table 与 document 检查 / 执行器 / 路由）、`src/cndb/alembic/versions/y3z4a5b6c7d8_add_pipeline_plugin.py` | `tests/test_pipeline_dsl.py`、`tests/test_pipeline_checks.py`、`tests/test_pipeline_runner.py`、`tests/test_pipeline_api.py`、`tests/test_pipeline_migration.py` | ef8dff78 |
+| P1 | 已落地 | `frontend/src/pages/pipelines`（列表 / YAML 编辑抽屉 / 运行详情 / 检查目录）、`frontend/src/api/pipelines.ts`、`frontend/src/layouts/MainLayout.tsx`、`src/cndb/plugins/pipeline/services/triggers.py`、`src/cndb/plugins/tables/routers/bulk_crud.py`、`src/cndb/plugins/documents/routers/documents.py`、`src/cndb/plugins/pipeline/services/runner.py` | `tests/test_pipeline_triggers.py`、`frontend/src/pages/pipelines/PipelinesPage.test.tsx`、`frontend/src/pages/pipelines/PipelineRunDetail.test.tsx`、`frontend/src/pages/pipelines/checkCatalog.test.ts`、`frontend/tests/e2e/critical/pipelines.spec.ts` | 25f08294 |
 | P2 | 已落地 | `src/cndb/plugins/pipeline/services/scheduler.py`、`src/cndb/cli/ops/tasks/tick.py`、`deploy/ops.sh`、`src/cndb/plugins/pipeline/services/issue_bridge.py`、`src/cndb/plugins/workspaces/services/workspace_backup.py`、`src/cndb/plugins/workspaces/services/backup_io.py`、`src/cndb/plugins/workspaces/services/workspace_restore.py`、`frontend/src/pages/pipelines/PipelineRunDetail.tsx`、`frontend/src/api/pipelines.ts` | `tests/test_pipeline_scheduler.py`、`tests/test_pipeline_issue_bridge.py`、`tests/test_pipeline_api.py`、`tests/test_workspace_backup_v9.py`、`frontend/src/pages/pipelines/PipelineRunDetail.test.tsx` | 9b836245 |
 
 > 状态只取「未开始 / 进行中 / 已落地」。标「已落地」的期必须有代码落点与测试文件；全期落地后由人确认 `Status` 是否改 `Accepted` / `Implemented`。`make adr-check` 会校验本表与代码、测试、CHANGELOG 的对应关系。

@@ -4,7 +4,7 @@
  * 本组件只承载「更新」相关能力。面板说明：
  *   ImportPanel.tsx  — 导入全流程（上传 / 预览 / DIFF / 进度轮询 / 数据质量）
  *   importPreview.ts — 导入预览纯逻辑（阶段常量 / Diff 列构建 / fmtValue）
- *   ApiImportDialog  — API 抓取追加（embed 模式，同目录）
+ *   ApiImportDialog  — API 抓取追加（嵌在本抽屉的页签里，同目录）
  */
 import { Modal, Tabs, Button } from 'antd'
 import { UploadOutlined, ApiOutlined } from '@ant-design/icons'
@@ -65,10 +65,8 @@ export default function UpdateDialog({ open, wid, tid, fields, onClose, onImport
             label: <span><ApiOutlined /> API 抓取</span>,
             children: (
               <ApiImportDialog
-                embed
                 wid={wid}
                 tid={tid}
-                title="API 抓取 · 追加到当前表"
                 onSuccess={() => onImported?.()}
               />
             ),

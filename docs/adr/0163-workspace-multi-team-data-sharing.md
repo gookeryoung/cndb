@@ -29,7 +29,7 @@ Related: ADR 0153（团队层）、ADR 0154（工作区链接与团队数据授�
 | 4 | 事件摘要写死「只读」 | `src/cndb/plugins/workspaces/routers/team_access.py:103,134` | editor 授权时审计文案失真 | 新增 |
 | 5 | 链接创建的团队授权（`revoke_link_team_access` 上下游）均走 `grant_team_access(role 固定 viewer)` | `src/cndb/plugins/workspaces/services/links.py:203-219` | 链接路径维持 viewer 不受影响（D3） | 确认（C4） |
 | 6 | ADR 0154 D11 规定「`role` 固定 `viewer`」并登记为 H57 | `docs/adr/0154-workspace-link.md:205`、`docs/CONSTRAINTS.md`（H57） | 本需求**推翻该决策**，H57 须人工确认修订 | 新增（C2） |
-| 7 | 前端团队授权卡无角色选择 | `frontend/src/pages/settings/`（团队授权卡）、`frontend/src/api/workspaces.ts` | C5 | 确认（C5） |
+| 7 | 前端团队授权卡无角色选择 | `frontend/src/pages/settings`（团队授权卡）、`frontend/src/api/workspaces.ts` | C5 | 确认（C5） |
 
 **核心缺陷（需求要补的）**：判定与数据结构已天然支持「一个工作区 × 多个团队 × 多档角色」，唯独**授予面**把角色锁死在 viewer——用户要的「多团队加入同一工作区（含可编辑协作）」没有入口。
 
@@ -85,7 +85,7 @@ Related: ADR 0153（团队层）、ADR 0154（工作区链接与团队数据授�
 | 层 | 文件 | 改动 |
 |---|---|---|
 | API 封装 | `frontend/src/api/workspaces.ts` | `createTeamAccess` 请求体增 `role` |
-| 设置页 | `frontend/src/pages/settings/`（团队授权卡） | 授予表单增角色选择（只读 / 可编辑，默认只读）；列表增角色列；编辑授权仅 `MANAGE_ACCESS` 可见（沿用现有门控） |
+| 设置页 | `frontend/src/pages/settings`（团队授权卡） | 授予表单增角色选择（只读 / 可编辑，默认只读）；列表增角色列；编辑授权仅 `MANAGE_ACCESS` 可见（沿用现有门控） |
 | 测试 | 团队授权卡对应 `.test.tsx` | 角色选择 / 默认值 / 展示断言 |
 
 ### 7. 测试清单

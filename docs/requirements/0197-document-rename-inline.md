@@ -57,7 +57,7 @@
 | C9 | （缓存与一致性） | 成功后沿用 `invalidate()`（`['documents', wid]`）刷新树与列表；标题变更影响 `[[双链]]` 解析，后端已失效图谱缓存（`documents.py` 改动点不动） | 两页面 | 单测断言重命名后触发 `queryClient.invalidateQueries` |
 | C10 | （移动端不回归） | 移动端行结构、长按快捷菜单、`selectMode`、时间分组均不变；移动端入口仅新增 hover/长按菜单内的就地编辑，不新增行内按钮占位 | `DocumentsPage.tsx`、`index.css` | 0166 / 0167 既有用例不改断言即全绿 |
 | C11 | （设计约束） | 内联输入框与铅笔只走 `--cn-*` token；铅笔为 `text` 按钮、hover 才显品牌色；focus ring 用品牌色（H25 允许态例外）；不改布局骨架、不新增断点 | `index.css` / 组件样式 | `mobileCaliber.test.ts`、`make check-frontend` |
-| C12 | （测试与文档） | 同轮补前端单测（C1–C7 全覆盖）+ e2e 一条（行 hover 铅笔 → 改名 → 树与列表同步）；更新 `CHANGELOG.md`；`docs/USER_DOC_MAP.md` 的文档管理条目补「F2 / 铅笔就地改名」 | `DocumentsPage.test.tsx`、`DocumentTree.test.tsx`、`frontend/tests/e2e/critical/`、`CHANGELOG.md`、`docs/USER_DOC_MAP.md` | `make flow`、`make check-frontend`、e2e 全绿 |
+| C12 | （测试与文档） | 同轮补前端单测（C1–C7 全覆盖）+ e2e 一条（行 hover 铅笔 → 改名 → 树与列表同步）；更新 `CHANGELOG.md`；`docs/USER_DOC_MAP.md` 的文档管理条目补「F2 / 铅笔就地改名」 | `DocumentsPage.test.tsx`、`DocumentTree.test.tsx`、`frontend/tests/e2e/critical`、`CHANGELOG.md`、`docs/USER_DOC_MAP.md` | `make flow`、`make check-frontend`、e2e 全绿 |
 
 约束编号在实现中原样引用；不重编号、不合并。
 

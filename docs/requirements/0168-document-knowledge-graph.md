@@ -52,7 +52,7 @@
 | 3 | 文档接口路由 | `routers/documents.py:1446 /backlinks`、`:1478 /links` | C1 新增同级路由 |
 | 4 | 可见性过滤 | `services/visibility.py`、`H33/H64` | C3 |
 | 5 | 前端 API 封装 | `frontend/src/api/documents.ts` | C4 |
-| 6 | 前端文档区路由与页签 | `frontend/src/pages/documents/`、`DocumentsPage.tsx` | C4 入口 |
+| 6 | 前端文档区路由与页签 | `frontend/src/pages/documents`、`DocumentsPage.tsx` | C4 入口 |
 | 7 | 格式图标映射 | `frontend/src/components/Document/docFormat.ts` | C4 节点配色 |
 | 8 | echarts lazy 范式 | `frontend/src/pages/grid/views/ChartView.tsx`、`chart/register.ts` | C4 复用 lazy 模式 |
 

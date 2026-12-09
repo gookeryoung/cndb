@@ -1,7 +1,7 @@
 # 文档编辑流程与权限控制
 
 > 适用范围：`documents`、`change_requests` 插件中「文档」相关的读写、草稿、修改申请、发布与分享。
-> 后端入口 `src/cndb/plugins/documents/`，前端入口 `frontend/src/pages/documents/`。
+> 后端入口 `src/cndb/plugins/documents`，前端入口 `frontend/src/pages/documents`。
 > 本文以代码为准，描述当前实现（非规划）。
 
 ---
@@ -292,7 +292,7 @@
 - 可见性：`src/cndb/plugins/documents/services/visibility.py`
 - 个人草稿：`src/cndb/plugins/documents/services/drafts.py`
 - 修改申请：`src/cndb/plugins/documents/services/change_requests.py`
-- 内容与版本：`src/cndb/plugins/documents/services/content/`（ADR 0180 拆为 storage / access / write / trash / links / tags / fts / serialize / graph / duplicate 十个模块）
+- 内容与版本：`src/cndb/plugins/documents/services/content`（ADR 0180 拆为 storage / access / write / trash / links / tags / fts / serialize / graph / duplicate 十个模块）
 - 模型：`src/cndb/plugins/documents/models.py`（`Document` / `DocumentVersion` / `DocumentDraft` / `DocumentChangeRequest` / `DocumentShare`）
 - 路由：`src/cndb/plugins/documents/routers/{documents,change_requests,share,public}.py`
 - 术语表：`CONTEXT.md`（文档修改申请、文档双轨制写入、文档问题清单等词条）

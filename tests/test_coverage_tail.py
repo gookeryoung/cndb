@@ -11,6 +11,7 @@ import pytest
 from fastapi import HTTPException
 from sqlalchemy import Column, Integer, MetaData, String, Table, create_engine
 
+from cndb.core.http import FetchConfig, fetch_json, resolve_path
 from cndb.plugins.accounts.models import User
 from cndb.plugins.tables.field_types import build_default_registry, default_registry
 from cndb.plugins.tables.models import DataField, DataTable
@@ -23,7 +24,6 @@ from cndb.plugins.tables.services.core.query import (
     _compile_link_condition,
     _normalize_filters,
 )
-from cndb.plugins.tables.services.importing.api_fetch import FetchConfig, fetch_json, resolve_path
 from cndb.plugins.tables.services.importing.column_profiler import profile_columns
 from cndb.plugins.tables.services.importing.diff_reporter import DiffReporter
 from cndb.plugins.workspaces.models import Workspace, WorkspaceMember, WorkspaceRole

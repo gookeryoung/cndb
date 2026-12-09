@@ -34,7 +34,7 @@
 | 3 | 团队授权 API 无 `role` 字段 | `src/cndb/plugins/workspaces/routers/team_access.py:68-115`、`schemas`（`TeamAccessCreate`） | C2 |
 | 4 | 事件摘要写死「只读」 | `routers/team_access.py:103,134` | editor 授权时文案需跟随 |
 | 5 | ADR 0154 D11「不允许 editor」决策将推翻 | `docs/adr/0154-*.md`、`docs/adr/README.md` 承接关系 | S2 依据；需新 ADR 修订，不直接改 0154 决策表 |
-| 6 | 前端团队授权卡 | `frontend/src/pages/settings/`（团队授权卡）、`frontend/src/api/workspaces.ts` | C5 |
+| 6 | 前端团队授权卡 | `frontend/src/pages/settings`（团队授权卡）、`frontend/src/api/workspaces.ts` | C5 |
 
 ## 未决问题
 

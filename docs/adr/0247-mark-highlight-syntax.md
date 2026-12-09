@@ -94,8 +94,8 @@ export function parseMarks(text: string): Array<MarkRange>
 | 解析 | `components/Document/markSyntax.ts`（新） | `parseMarksInLine` / `parseMarks` + `MarkRange` 类型 |
 | 预览 | `components/Document/MarkdownPreview.tsx` | 增 `rehypeMarkHighlight` 插件；与 `findHighlight` 组成插件链（**标记在前、查找在后**，见 §4.4） |
 | 编辑器 | `components/Document/MarkdownLiveEditor.tsx` | `StateField` 增 `cm-md-mark` 装饰 + 隐藏两侧定界符；主题加 `.cm-md-mark` |
-| 样式 | `src/index.css` | `.doc-md-preview .cn-md-mark`、`.cm-md-mark`、`--cn-md-mark-bg`（浅 / 深各一套） |
-| 配色 | `src/index.css` `:root` + 深色主题块 | `--cn-md-mark-bg: #fff3b8`（浅）/ `rgba(250, 204, 21, 0.28)`（深）→ 用 `--cn-mix-*` 兜底见 D3 |
+| 样式 | `frontend/src/index.css` | `.doc-md-preview .cn-md-mark`、`.cm-md-mark`、`--cn-md-mark-bg`（浅 / 深各一套） |
+| 配色 | `frontend/src/index.css` `:root` + 深色主题块 | `--cn-md-mark-bg: #fff3b8`（浅）/ `rgba(250, 204, 21, 0.28)`（深）→ 用 `--cn-mix-*` 兜底见 D3 |
 
 ### 7. 测试清单
 
@@ -137,7 +137,7 @@ export function parseMarks(text: string): Array<MarkRange>
 
 - **正向**：正文获得「高亮」这一可保存语义，且预览 / 编辑器 / 导出三端一致；解析单点，后续若要支持 `^sup^` 等扩展只需在同一模块加分支。
 - **负向**：**语义变化**——存量文档里原本显示为字面 `==x==` 的文本会变成高亮；换个 Markdown 工具打开仍是字面量（这是所有非标准扩展的固有权衡）。
-- **风险与缓解**：导出面广（docx / pdf 两条链）→ P2 单独一期，用 `tests/test_export_mark_inline.py` 把 `parse_inline` / 纯文本还原 / docx run / pdf span 四点钉死；语义变化 → CHANGELOG + 帮助文档明确说明。
+- **风险与缓解**：导出面广（docx / pdf 两条链）→ P2 单独一期，用 `tests/test_documents_export_markdown.py` 把 `parse_inline` / 纯文本还原 / docx run / pdf span 四点钉死；语义变化 → CHANGELOG + 帮助文档明确说明。
 
 ## 与既有 ADR 的关系
 

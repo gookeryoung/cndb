@@ -218,7 +218,7 @@ Related: `frontend/src/components/Document/chartBlock.ts`、`frontend/src/compon
 | 导出占位符解释 | `export/table_refs.py` 范式 | `charts/inline.py` 平移其「切分 + 逐块渲染 + 降级」结构 | ADR 0045 / 0052 |
 | 服务端 SVG 先例 | `help/services/figures/` | SVG 生成与前端内联清洗复用该链路（含主题 token 跟随） | ADR 0030 |
 | 离线依赖边界 | `pyproject.toml` | 渲染零新增依赖（Pillow 为 reportlab 既有间接依赖） | ADR 0008 |
-| Chrome 81 基线 | `frontend/src/compat/` | 渲染产物只用基线内 SVG / DOM 特性 | ADR 0026 |
+| Chrome 81 基线 | `frontend/src/compat` | 渲染产物只用基线内 SVG / DOM 特性 | ADR 0026 |
 | 游客只读边界 | 公开分享路由 | 图表免登录渲染（D9）：token 有效 + 正文引用集合白名单，否则 404 降级占位 | ADR 0017 |
 
 ## 落地状态（随实现更新）
@@ -310,7 +310,7 @@ CHART_CATEGORIES = (
 
 **前端单测**：`InsertChartModal.test.tsx` — 未选中无 thumb 请求（C3）、手风琴展开选中后右栏出现预览与按钮（C2）、新分类目录渲染（C4）；`ChartDesignerModal.test.tsx` / `DocumentEditorPage.tablesOutline.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.splitLinks.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.exportCr.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.toolbarTools.test.tsx`、`frontend/src/pages/documents/DocumentEditorPage.toolbarTools.test.tsx` 旧名断言同步（C1）。
 
-**e2e**：`frontend/tests/e2e/critical/` 现有图表 spec 中模板选择路径若引用旧文案则同步；本 ADR 不新增 e2e（交互已由前端单测覆盖，环境缺系统库暂不可跑）。
+**e2e**：`frontend/tests/e2e/critical` 现有图表 spec 中模板选择路径若引用旧文案则同步；本 ADR 不新增 e2e（交互已由前端单测覆盖，环境缺系统库暂不可跑）。
 
 ### 8. 分期
 

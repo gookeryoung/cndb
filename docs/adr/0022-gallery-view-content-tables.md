@@ -110,7 +110,7 @@ Related: `docs/requirements/0022-gallery-view-content-tables.md`、`docs/adr/000
 | 创建表单 | `frontend/src/pages/grid/view-config/CreateEditViewForm.tsx` | 视图类型下拉加「卡片画廊 (Gallery)」 |
 | 表设置 | `frontend/src/pages/settings/TableSettingsPage.tsx` | `VIEW_MODE_META` 加画廊标签与图标 |
 | 主页收藏 | `frontend/src/pages/workspace/MyViewsPanel.tsx` | 类型中文名与图标 |
-| 帮助 | `frontend/src/components/helpContent.tsx` | 视图类型说明新增画廊条目，快速上手文案改为「多种视图」 |
+| 帮助 | `frontend/src/pages/help/` | 视图类型说明新增画廊条目，快速上手文案改为「多种视图」 |
 
 ### 7. 测试清单
 

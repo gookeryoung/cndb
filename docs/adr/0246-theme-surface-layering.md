@@ -238,4 +238,4 @@ export function themeCssVars(mode: ThemeMode): Record<string, string> {
   - `THEME_SURFACES` 是 `index.css` 主题块的 **TS 镜像**（派生色要在 TS 里算成字面量，不能读 CSS 变量）。改主题底色必须两处同步，`theme.test.ts` 会拦
   - `:root, body.theme-modern` 共享首帧兜底块：品牌色 / 三个派生色只能在这里出现一次，其余主题块由 `themeCssVars()` 覆盖
   - `tokens.test.ts` 的 `FALLBACK_ONLY_ALLOWED` 白名单只应收缩；新增例外必须写理由
-- 最近一次全绿：`make check-fast`（gates 全绿）；定向 `vitest src/theme src/layouts` 277 例、`src/pages/grid` 1228 例、`src/pages/{documents,fields,public}` + `components/Document` 2559 例 @ 2026-12-08
+- 最近一次全绿：`make check-fast`（gates 全绿）；定向 `vitest src/theme src/layouts` 277 例、`frontend/src/pages/grid` 1228 例、`src/pages/{documents,fields,public}` + `components/Document` 2559 例 @ 2026-12-08

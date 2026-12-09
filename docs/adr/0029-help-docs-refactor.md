@@ -17,7 +17,7 @@ Related: `frontend/src/pages/help/HelpDocsPage.tsx`、`frontend/src/pages/help/h
 | C2 | 设置独立路由进入，而不是弹出DRAWER | 新增 `/help` 与 `/help/:section/:topic` 两条登录后路由（`App.tsx` 内 `ProtectedRoute`）；`MainLayout` 入口 `navigate('/help')`；删除 `HelpCenterDrawer.tsx`、`helpOpen` 状态与 lazy 引用 |
 | C3 | 采用两级侧边栏导航 | `helpNav.tsx` 定义「部分 → 主题」两级树；`HelpDocsPage` 用 antd `Menu` 的 `SubMenu` 渲染一级、`Item` 渲染二级；`selectedKeys` / `openKeys` 由 URL 派生；窄屏 `Menu` 收进左侧 `Drawer`，顶部「目录」按钮唤出 |
 | C4 | 按照快速入门、教程&最佳实践、典型示例、系统配置、问题排查等部分进行组织 | 一级固定 5 项且顺序固定（见 §2 映射表）；现有 6 个主题全部迁入且无孤儿内容；空主题不允许存在 |
-| C5 | 典型示例请融入MAKE SEED对应的示例，后续将移除MAKE SEED的内容，仅保留帮助中的示例 | 新增独立后端插件 `src/cndb/plugins/help/`：静态清单 `HELP_EXAMPLE_MANIFEST` 描述三套 `examples/datasets` 场景，文件读取只走白名单；**不 import `cndb.cli.seed`、不查演示工作区 / 演示账号**；seed 命令与数据本期一行不改（防误伤守卫由需求 0106 C1 承接） |
+| C5 | 典型示例请融入MAKE SEED对应的示例，后续将移除MAKE SEED的内容，仅保留帮助中的示例 | 新增独立后端插件 `src/cndb/plugins/help`：静态清单 `HELP_EXAMPLE_MANIFEST` 描述三套 `examples/datasets` 场景，文件读取只走白名单；**不 import `cndb.cli.seed`、不查演示工作区 / 演示账号**；seed 命令与数据本期一行不改（防误伤守卫由需求 0106 C1 承接） |
 | C6 | （需求澄清）图文说明 + CSV 下载 | 每个示例返回 `scenario / summary / tables[] / highlights[] / steps[]`；下载端点仅暴露清单登记的文件；前端提供 `<a download>`。完整示例工作区的一键**新建**由需求 0106 C3 承接，不导入既有工作区 |
 | C7 | （需求澄清）仅登录用户 | 前端路由在 `ProtectedRoute` 内；后端示例端点均依赖 `get_current_user`，未登录 401 |
 
@@ -31,7 +31,7 @@ Related: `frontend/src/pages/help/HelpDocsPage.tsx`、`frontend/src/pages/help/h
 |---|---|---|---|---|
 | 1 | 帮助内容由 `HelpCenterDrawer` 以 `Drawer`（`width=620`）承载，桌面左菜单 150px、移动端顶部胶囊导航（P0 已删除，改为 `HelpDocsPage`） | `frontend/src/pages/help/HelpDocsPage.tsx` | 无法深链、刷新即丢当前主题；无法承载两级目录与示例下载 | 确认（C2/C3） |
 | 2 | 桌面顶栏「帮助」按钮打开抽屉；移动端用户菜单「帮助中心」同款（P0 改为 `navigate('/help')`） | `frontend/src/layouts/MainLayout.tsx` | 入口语义是弹层，不是页面 | 确认（C1/C2） |
-| 3 | 内容为扁平 6 主题（快速上手 / 视图类型 / 导入导出 / 权限角色 / 字段类型 / 常见问题），单文件 244 行（P0 迁入 `pages/help/content/`） | `frontend/src/pages/help/helpNav.tsx`、`frontend/src/pages/help/content/` | 只有一级；无教程、示例、系统配置、排障分区 | 确认（C4） |
+| 3 | 内容为扁平 6 主题（快速上手 / 视图类型 / 导入导出 / 权限角色 / 字段类型 / 常见问题），单文件 244 行（P0 迁入 `pages/help/content/`） | `frontend/src/pages/help/helpNav.tsx`、`frontend/src/pages/help/content` | 只有一级；无教程、示例、系统配置、排障分区 | 确认（C4） |
 | 4 | 路由表只有 `/w/*`、`/admin`、`/public/share/:token`，未知路径 `*` 统一 `Navigate to="/w"` | `frontend/src/App.tsx:79`、`:136` | `/help` 当前会被兜底重定向，必须显式注册 | 确认（C2） |
 | 5 | `MainLayout` 在 `/admin` 或 `!wsFeatures.tables` 时不渲染 Sider，内容区拿到整幅宽度 | `frontend/src/layouts/MainLayout.tsx:319`、`:489` | `/help` 需加入「无工作区侧栏」判定，否则会残留「请先选择工作区」占位 | 确认（C3） |
 | 6 | 现有测试断言抽屉开合、移动端胶囊、6 主题与「帮助中心」常量（P0 已重写为 `pages/help/*.test.tsx` 与新的 MainLayout 用例） | `frontend/src/pages/help/HelpDocsPage.test.tsx`、`helpNav.test.tsx`、`frontend/src/layouts/MainLayout.test.tsx` | 抽屉删除后测试全部失效，需按新页面模型重写 | 确认（C1/C2/C4） |
@@ -120,7 +120,7 @@ export function topicPath(sectionKey: string, topicKey: string): string   // `/h
 
 ### 3. API 变更清单
 
-新增后端插件 `src/cndb/plugins/help/`，插件名 `help` → 路由前缀 `/api/v1/help`。
+新增后端插件 `src/cndb/plugins/help`，插件名 `help` → 路由前缀 `/api/v1/help`。
 
 | 端点 | 变更 |
 |---|---|
@@ -154,7 +154,7 @@ export function topicPath(sectionKey: string, topicKey: string): string   // `/h
 | 导航 | `frontend/src/pages/help/helpNav.tsx` | 5 个一级部分、二级主题、`findTopic` / `topicPath` / 标题常量（唯一真相源） |
 | 内容 | `frontend/src/pages/help/content/{quickStart,tutorials,configuration,troubleshooting}.tsx` | 现有 6 主题迁入并补齐系统配置 / 排障 / 最佳实践 |
 | 示例 | `frontend/src/pages/help/content/ExamplesSection.tsx`、`frontend/src/api/help.ts` | 拉取清单、渲染场景卡（表清单 / 亮点 / 步骤 / CSV 下载链接） |
-| 清理 | `frontend/src/components/HelpCenterDrawer.tsx`、`HelpCenterDrawer.test.tsx`、`helpContent.tsx`、`helpContent.test.tsx` | 删除；内容与测试迁至 `pages/help/` |
+| 清理 | `frontend/src/pages/help/`、`HelpCenterDrawer.test.tsx`、`helpContent.tsx`、`helpContent.test.tsx` | 删除；内容与测试迁至 `pages/help/` |
 | 样式 | `frontend/src/index.css` 或 `layouts` 既有样式 | 复用 `.cn-page` / `Menu`；补帮助页两级栏与移动端抽屉的少量 token 样式 |
 
 `ExamplesSection` 使用 TanStack Query（`queryKey: ['help','examples']`，`staleTime: 5min`），清单失败显示重试态，不阻塞其它主题。
@@ -228,7 +228,7 @@ export function topicPath(sectionKey: string, topicKey: string): string   // `/h
 
 | 期 | 状态 | 代码落点 | 测试 | 提交 |
 |---|---|---|---|---|
-| P0 | 已落地 | `frontend/src/pages/help/HelpDocsPage.tsx`、`frontend/src/pages/help/helpNav.tsx`、`frontend/src/pages/help/content/`、`frontend/src/App.tsx`、`frontend/src/layouts/MainLayout.tsx`、`frontend/src/index.css` | `frontend/src/pages/help/HelpDocsPage.test.tsx`、`frontend/src/pages/help/helpNav.test.tsx`、`frontend/src/layouts/MainLayout.test.tsx` | 65418bce |
+| P0 | 已落地 | `frontend/src/pages/help/HelpDocsPage.tsx`、`frontend/src/pages/help/helpNav.tsx`、`frontend/src/pages/help/content`、`frontend/src/App.tsx`、`frontend/src/layouts/MainLayout.tsx`、`frontend/src/index.css` | `frontend/src/pages/help/HelpDocsPage.test.tsx`、`frontend/src/pages/help/helpNav.test.tsx`、`frontend/src/layouts/MainLayout.test.tsx` | 65418bce |
 | P1 | 已落地 | `src/cndb/plugins/help/plugin.py`、`src/cndb/plugins/help/schemas.py`、`src/cndb/plugins/help/routers/examples.py`、`src/cndb/plugins/help/services/examples.py`、`src/cndb/plugins/help/services/assets.py`、`frontend/src/api/help.ts`、`frontend/src/pages/help/content/ExamplesSection.tsx` | `tests/test_help_examples_api.py`、`frontend/src/pages/help/content/ExamplesSection.test.tsx` | a09a88c7 |
 | P2 | 已落地 | `frontend/tests/e2e/critical/help-docs.spec.ts`、`frontend/scripts/bundle-budget.json` | `frontend/tests/e2e/critical/help-docs.spec.ts` | 1994c57c |
 

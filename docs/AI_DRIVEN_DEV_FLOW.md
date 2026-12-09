@@ -35,7 +35,7 @@ S0 / S1 / S2 的裁剪见 AGENTS §3.1：S0 直接从 C 开始，S1 从 A 开始
 ### C 实现
 
 - 插件分层 `plugins/<name>/{models,routers,schemas,services}`；动态表 DDL 走 SQLAlchemy Core；新表纳入 `backup_io`（H13 / H14）。
-- 前端 `frontend/src/`，API 类型与后端对齐。
+- 前端 `frontend/src`，API 类型与后端对齐。
 - 每期完成回填 ADR 的「落地状态 / 交接」；命令与预算见 AGENTS §3.3。
 
 ### D 测试

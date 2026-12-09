@@ -159,7 +159,7 @@ export function resolveLabelFontSize(
 | D9 | UI 位置 | **视图行加 1 格 `Aa` 按钮 + Popover** | ADR 0230 D17 三行预算；Popover 把 stepper 与两条批量动作收进浮层，行数不增 | 新开第 4 行 / 顶栏加控件（会挤掉页头或破 D17） | `CanvasControls.tsx`、`BpmnFontSizePopover.tsx` |
 | D10 | 几何是否联动 | **不联动**（不改 `w/h`，不自动扩框） | bpmn-js 的盒子尺寸是 DI 数据，自动扩框等于重写布局，与「字号只是文字属性」冲突；0230 D3 的自动排布已覆盖「想重排」的诉求 | 按字号自动扩框：会静默改用户布局，且与自动排布职责重叠 | 无 |
 | D11 | 非法 / 越界值 | **降级到下一档，不抛错、不阻断打开** | I3 / I4：外部工具可能写任意值，打开失败比字号不准严重得多 | 抛错 / 强制 14 并改写（静默改用户数据） | `bpmnLabelFont.ts` |
-| D12 | 体积与基线 | 新模块只进既有 lazy chunk，`bundle-budget` 基线按既有流程**回填实测值**（不放宽阈值） | 0212 / 0230 的 H31 口径；两个模块复用包内已有的 `TextRenderer` / `BpmnRenderer`，新增字节数在个位数 KiB | 放宽预算 / 静态引入（破 H31） | `frontend/scripts/`（基线文件） |
+| D12 | 体积与基线 | 新模块只进既有 lazy chunk，`bundle-budget` 基线按既有流程**回填实测值**（不放宽阈值） | 0212 / 0230 的 H31 口径；两个模块复用包内已有的 `TextRenderer` / `BpmnRenderer`，新增字节数在个位数 KiB | 放宽预算 / 静态引入（破 H31） | `frontend/scripts`（基线文件） |
 
 门禁：`Proposed` → `Accepted` 前本表不得有「待定」；结论只在本书出现，别处只引用编号。
 

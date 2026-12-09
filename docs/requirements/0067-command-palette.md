@@ -33,7 +33,7 @@
 | 4 | 主题切换 / 设置入口 | `theme/ThemeProvider.tsx`（`setMode`）、`store`（`openSettings`） | 命令直接调用 |
 | 5 | 新建入口路由 | `pages/workspace/TablesList.tsx`、`pages/documents/DocumentsPage.tsx`、`WorkspaceList.tsx` | ADR 精查各页新建触发方式（URL 参数 or 页面内按钮），避免新造 query 口径 |
 | 6 | 面板样式 | `frontend/src/index.css`（`.cn-gs-*`） | 命令列表沿用分组样式，预计少量新增类 |
-| 7 | e2e | `frontend/tests/e2e/critical/` | 搜索快捷键相关用例行为不变（C6） |
+| 7 | e2e | `frontend/tests/e2e/critical` | 搜索快捷键相关用例行为不变（C6） |
 
 ## 未决问题
 

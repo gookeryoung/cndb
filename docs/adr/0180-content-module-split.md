@@ -2,7 +2,7 @@
 
 Status: Implemented（2026-11-28 人工评审确认全期落地）
 Date: 2026-11-26
-Related: `src/cndb/plugins/documents/services/content/`、`docs/requirements/0180-content-module-split.md`、`docs/adr/0130-plugin-boundary-convergence.md`、`docs/adr/0177-document-template-integration.md`、`.agents/backlog.md`
+Related: `src/cndb/plugins/documents/services/content`、`docs/requirements/0180-content-module-split.md`、`docs/adr/0130-plugin-boundary-convergence.md`、`docs/adr/0177-document-template-integration.md`、`.agents/backlog.md`
 需求卡片: `docs/requirements/0180-content-module-split.md`（需求原文与约束编号的唯一副本）
 
 > 需求变更时**先改本 ADR 再改代码**：删去失效的口径行 / 现状条目 / 决策 D 行 / 测试与分期，不留「历史方案」「以后备用」段落；整节不适用写「无」。ADR 被新方案替代或需求作废时**直接删除本文件**，同步删除 `docs/adr/README.md` 索引行与代码 / 文档中的引用（git 历史可追溯），不在仓库保留 `Superseded` / `Deprecated` 文档；编号不复用。
@@ -15,7 +15,7 @@ Related: `src/cndb/plugins/documents/services/content/`、`docs/requirements/018
 
 | 卡片约束 # | 需求片段（引用） | 本设计的落地 |
 |---|---|---|
-| C1 | 「已 1400+ 行」→ 包内单文件 ≤ 400 行 | 实测 `src/cndb/plugins/documents/services/content.py` 1529 行 / 66 个顶层符号（48 个函数 + 9 个模块级常量 + `logger`）。按 D1 切为 10 个模块，**实测最大单文件 `write.py` 约 290 行、`trash.py` 约 265 行**，均远低于 400。四个大函数整块搬运不切分：`build_link_graph` 132 行留在 `graph.py`、`_duplicate_node` 80 行留在 `duplicate.py`、`create_document` 78 行与 `update_content` 76 行留在 `write.py` |
+| C1 | 「已 1400+ 行」→ 包内单文件 ≤ 400 行 | 实测 `src/cndb/plugins/documents/services/content/` 1529 行 / 66 个顶层符号（48 个函数 + 9 个模块级常量 + `logger`）。按 D1 切为 10 个模块，**实测最大单文件 `write.py` 约 290 行、`trash.py` 约 265 行**，均远低于 400。四个大函数整块搬运不切分：`build_link_graph` 132 行留在 `graph.py`、`_duplicate_node` 80 行留在 `duplicate.py`、`create_document` 78 行与 `update_content` 76 行留在 `write.py` |
 | C2 | 「按 … 拆」→ 按内聚块分层，单向无环 | 分层方向 `storage → access → {write, trash, links, tags, fts, serialize, graph, duplicate}`；`tags` / `fts` 为叶子服务层（`write` / `trash` / `links` / `serialize` 可下依赖）。**`storage.py` 的 import 列表只允许标准库 + 数据模型 + `cndb.core`，禁止 import 同包任何其它模块**；`access.py` 只可 import `storage`。模块清单见 D1 |
 | C3 | 公开面不变 | `content` 由模块变包（`content/__init__.py`），`__init__.py` 用 `from .storage import load_content, …` 逐名再导出并在 `__all__` 中显式列出 **66 个顶层符号全部名称**（保持现有 `src/` 20 处 from-import、30 处 `content_service.X` 属性访问、以及 `documents/services/__init__.py:1-21` 的 `from . import (…, content, …)` 全不改） |
 | C4 | H28 兼容：具名导出与可 patch 目标留在顶层 | 两类目标分别用两种手段保证 patch 生效（见 D3）：**① 可写模块常量 `_DOCS_DIR` 物理定义在 `content/__init__.py`**，包内 `storage.py` 用函数内延迟读取 `content._DOCS_DIR`（不在 import 期快照），于是 `monkeypatch.setattr(content_service, "_DOCS_DIR", …)` 依旧写后生效；**② 可 patch 的函数名**（`create_document` / `latest_version` / `build_link_graph` / `reset_link_graph_cache`）在 `__init__.py` 中是普通赋值再导出，同包内调用一律写成 `from .write import create_document` 的**模块属性访问**（`write.create_document(...)`）而不是 `from .write import create_document` 的本地绑定，因此 patch 包顶层属性对内部调用同样生效 |
@@ -43,7 +43,7 @@ Related: `src/cndb/plugins/documents/services/content/`、`docs/requirements/018
 | 9 | 备份 / 跨区移动读写外存 | `src/cndb/plugins/workspaces/services/backup_io.py:615,825,844,904,908`、`src/cndb/plugins/workspaces/services/workspace_backup.py:197,529,535` | 依赖 `create_document` / `external_version_path` / `store_content_bytes` / `decode_inline_compressed` / `load_content` / `sync_fts`，均为包顶层导出名 | 确认（C3） |
 | 10 | 图谱模块级可变缓存 | `src/cndb/plugins/documents/services/content.py:1184-1341`（`_graph_cache`、`_GRAPH_CACHE_TTL_SECONDS`、`_GRAPH_CACHE_MAX_ENTRIES`、`_broken_node_id`） | 若缓存对象被多处实例化，路由（`routers/documents.py:1587`）与检查会读到不同图 → 缓存失效语义与 H33 可见性裁剪结果不一致 | 确认（C4，见 D4） |
 | 11 | 管道检查与检索只读正文 | `src/cndb/plugins/pipeline/services/checks/base.py:27`、`checks/document/links.py:13`、`documents/services/search.py:645`、`documents/services/attachments.py:25` | 只消费 `latest_version` / `load_content` / `resolve_outgoing_links` | 确认（C3） |
-| 12 | 模块无 `__all__`，且从未定义过 | `src/cndb/plugins/documents/services/content.py`（全文无 `__all__`） | 现状「公开面」实为全部非下划线名字 + 被外部引用的 3 个下划线名字（`_DOCS_DIR`、`_apply_tags`、`_refresh_tag_counts`）；拆分前必须把这条隐式契约显式化，否则重构无法自证「公开面不变」 | 新增（D2） |
+| 12 | 模块无 `__all__`，且从未定义过 | `src/cndb/plugins/documents/services/content/`（全文无 `__all__`） | 现状「公开面」实为全部非下划线名字 + 被外部引用的 3 个下划线名字（`_DOCS_DIR`、`_apply_tags`、`_refresh_tag_counts`）；拆分前必须把这条隐式契约显式化，否则重构无法自证「公开面不变」 | 新增（D2） |
 
 **核心缺陷（需求要补的）**：一个 1529 行的扁平模块同时承载存储分级、权限门控、写路径、回收站子树、双链解析、标签计数、FTS 同步、序列化、图谱构建、副本递归十种关注点，任何一处改动都要在整份文件里做全量 grep 才能判断影响面；且模块至今**没有显式导出清单**，「谁是公开面」只存在于调用方的 grep 结果里。
 
@@ -62,7 +62,7 @@ Related: `src/cndb/plugins/documents/services/content/`、`docs/requirements/018
 
 ### 1. 数据模型
 
-无。本次不涉及表 / 列 / 枚举 / 迁移，`src/cndb/alembic/versions/` 零改动。
+无。本次不涉及表 / 列 / 枚举 / 迁移，`src/cndb/alembic/versions` 零改动。
 
 ### 2. 判定算法（唯一入口）
 
@@ -124,7 +124,7 @@ Related: `src/cndb/plugins/documents/services/content/`、`docs/requirements/018
 
 | # | 议题 | 结论 | 依据 | 被否决项（及理由） | 代码落点 |
 |---|---|---|---|---|---|
-| D1 | 拆成几个模块、边界怎么定 | 拆 **10 个内聚模块**：`storage` / `access` / `write` / `trash` / `links` / `tags` / `fts` / `serialize` / `graph` / `duplicate`，外加 `__init__.py`（导出面）与过渡期 `_legacy.py` | AST 实测的符号级调用图：48 个函数可完全切进 10 个强内聚块，跨块引用只有 6 个横切点（`load_content` / `sync_fts` / `_refresh_tag_counts` / `require_editor` / `get_document_or_404` / `store_content_bytes`），且全部落在 `storage` / `access` / `tags` / `fts` 四个底层模块 | ① BACKLOG 的 `crud / links / graph / duplicate` 4 段：`crud` 会把 storage + write + trash 重新合成 ~700 行，回到「半个巨型模块」；② `.agents/backlog.md` 的 `crud/trash/links/tags/fts/serialize` 6 段：缺 `graph` / `duplicate`（正是最需要隔离的 132 行 + 80 行），且 `crud` 同样过粗 | `src/cndb/plugins/documents/services/content/` |
+| D1 | 拆成几个模块、边界怎么定 | 拆 **10 个内聚模块**：`storage` / `access` / `write` / `trash` / `links` / `tags` / `fts` / `serialize` / `graph` / `duplicate`，外加 `__init__.py`（导出面）与过渡期 `_legacy.py` | AST 实测的符号级调用图：48 个函数可完全切进 10 个强内聚块，跨块引用只有 6 个横切点（`load_content` / `sync_fts` / `_refresh_tag_counts` / `require_editor` / `get_document_or_404` / `store_content_bytes`），且全部落在 `storage` / `access` / `tags` / `fts` 四个底层模块 | ① BACKLOG 的 `crud / links / graph / duplicate` 4 段：`crud` 会把 storage + write + trash 重新合成 ~700 行，回到「半个巨型模块」；② `.agents/backlog.md` 的 `crud/trash/links/tags/fts/serialize` 6 段：缺 `graph` / `duplicate`（正是最需要隔离的 132 行 + 80 行），且 `crud` 同样过粗 | `src/cndb/plugins/documents/services/content` |
 | D2 | 拆成包还是并列模块 | 拆成**包** `content/`，用 `__init__.py` 显式 `__all__` 承载导出面 | `documents/services/__init__.py:1-21` 已把 `content` 当模块名列入 `from . import (...)` 与 `__all__`；拆成包后该清单零改动（Context #8）。并列 `content_*.py` 会让 `services/__init__.py` 增加 10 个条目，且破坏 `…services.content.X` 的 canonical 路径 | 并列模块 `content_storage.py` / `content_graph.py` 等：破坏包名完整性、需改 2 处模块清单、且 30 处属性访问的 `content_service` 别名语义变模糊 | `src/cndb/plugins/documents/services/content/__init__.py` |
 | D3 | how to 保住 monkeypatch（H28） | 双轨：**常量**（`_DOCS_DIR`）物理定义留包顶层 + 子模块经 `_docs_root()` 延迟读取；**函数**（`create_document` / `latest_version` / `build_link_graph` / `reset_link_graph_cache`）在包顶层赋值再导出，包内调用一律 `模块.函数(...)` 属性访问 | H28 原文「拆分时 mock / monkeypatch 目标必须指向 canonical 模块」；`tests/test_cov_workspaces_extra.py:289` 用字符串路径 patch、`test_documents_robustness.py:708` / `test_documents_file_import_api.py:501` 用属性 patch，三者都要求「顶层属性是调用实际取值点」 | ① 在 12 个测试文件里改写 patch 目标到子模块：违反 C4「不得为适配拆分而改测试」；② 引入 `__getattr__` 转发：`monkeypatch.setattr` 会直接写 `__dict__` 覆盖 `__getattr__` 路径，反而不一致；③ 把 `_DOCS_DIR` 迁到 `storage.py` 再在包顶层 `from .storage import _DOCS_DIR`：`setattr` 只改包顶层，子模块读的是自己的旧值，**静默失效** | `content/__init__.py`、`content/storage.py` |
 | D4 | 图谱缓存归属 | `_graph_cache` 及三个常量只由 `graph.py` 持有；`__init__.py` 只再导出 `build_link_graph` / `reset_link_graph_cache` 两个函数 | 缓存是模块级可变状态，多实例会导致路由与管道检查读到不同图（Context #10）；`reset_link_graph_cache` 在 `src/` 无外部调用（仅 `tests/test_documents_link_graph.py:25`），因此只需保证函数名可达 | 把缓存搬进 `__init__.py`：让「导出面模块」承载业务可变状态，后续任何再导出调整都会重新引入双实例风险 | `content/graph.py` |
@@ -156,7 +156,7 @@ Related: `src/cndb/plugins/documents/services/content/`、`docs/requirements/018
 
 | 期 | 状态 | 代码落点 | 测试 | 提交 |
 |---|---|---|---|---|
-| P0 | 已落地 | `src/cndb/plugins/documents/services/content/` | `tests/test_documents_content_split.py` | ``5840ca05`` |
+| P0 | 已落地 | `src/cndb/plugins/documents/services/content` | `tests/test_documents_content_split.py` | ``5840ca05`` |
 | P1 | 已落地 | `src/cndb/plugins/documents/services/content/write.py`、`src/cndb/plugins/documents/services/content/trash.py` | `tests/test_documents_content_split.py` | ``f0896e44`` |
 | P2 | 已落地 | `src/cndb/plugins/documents/services/content/links.py`、`src/cndb/plugins/documents/services/content/tags.py`、`src/cndb/plugins/documents/services/content/fts.py`、`src/cndb/plugins/documents/services/content/serialize.py` | `tests/test_documents_content_split.py` | ``52f5cb9c`` |
 | P3 | 已落地 | `src/cndb/plugins/documents/services/content/graph.py`、`src/cndb/plugins/documents/services/content/duplicate.py` | `tests/test_documents_content_split.py` | ``40356f36`` |

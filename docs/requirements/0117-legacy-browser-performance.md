@@ -21,8 +21,8 @@
 | C4 | 「性能优化提升」 | 兼容垫片的常驻开销可度量、可切片、可熔断：flex-gap 扫描按空闲切片执行（单次 ≤ 8ms）、待扫描根去重、非 flex 子树不做全量子树扫描；现有 `__CNDB_DISABLE_FLEX_GAP_SHIM__` 保留并在冒烟中验证「熔断后布局不崩」 | `frontend/src/compat/flexGap.ts` | 单测（节点规模 + 预算）+ 冒烟 |
 | C5 | 「性能优化提升」 | 长列表沿用现有虚拟化：主表、看板、甘特在参考规模下只挂载可视窗口；低版本不另建渲染路径 | `frontend/src/pages/grid/gridTableSection.tsx`、`frontend/src/pages/grid/views/{kanban,gantt}/` | e2e 断言可见行数与 DOM 节点数上限 |
 | C6 | 「制定可行方案」 | 性能门禁可判定：`chrome81-smoke.mjs` 增加性能断言，超阈值以非 0 退出；阈值集中在单一常量文件，禁止散落数字 | `frontend/scripts/chrome81-smoke.mjs`、`frontend/scripts/perf-budget.mjs` | 定时 CI 红 / 绿可判定 |
-| C7 | 「CHROME81 等低版本」 | 降级只按能力探测，不按 UA 版本号；能力探测收敛到单一模块，新增低版本分支必须复用 | `frontend/src/compat/` | 代码检查：`navigator.userAgent` 只允许出现在基线脚本 |
-| C8 | 「性能优化提升」（不回归） | 现代内核不新增降级：原生 `color-mix()`、原生 flex gap、主题平滑过渡保持；既有 Playwright e2e 全绿 | `frontend/src/theme/`、`frontend/src/index.css`、`frontend/tests/e2e/` | `make flow` + 前端 e2e |
+| C7 | 「CHROME81 等低版本」 | 降级只按能力探测，不按 UA 版本号；能力探测收敛到单一模块，新增低版本分支必须复用 | `frontend/src/compat` | 代码检查：`navigator.userAgent` 只允许出现在基线脚本 |
+| C8 | 「性能优化提升」（不回归） | 现代内核不新增降级：原生 `color-mix()`、原生 flex gap、主题平滑过渡保持；既有 Playwright e2e 全绿 | `frontend/src/theme`、`frontend/src/index.css`、`frontend/tests/e2e` | `make flow` + 前端 e2e |
 
 约束编号在 ADR 中原样引用；不重编号、不合并。
 
@@ -36,7 +36,7 @@
 | 4 | 旧内核冒烟无性能断言 | `frontend/scripts/chrome81-smoke.mjs`、`frontend/tests/e2e/critical/browser-compat.spec.ts` | 只断言功能 / 视觉，时延与长任务不可判定 |
 | 5 | 大表渲染 | `frontend/src/pages/grid/gridTableSection.tsx:224` | 主表已 `virtual={true}`，可排除「整表重挂」作为主因 |
 | 6 | 兼容层装载入口 | `frontend/src/main.tsx:101-102`、`frontend/src/compat/index.ts:10-15` | 首次渲染后按能力动态加载，现代内核不下载垫片 |
-| 7 | 图表 / Dashboard 主题切换重建 | `frontend/src/pages/grid/views/dashboard/` | 是否 `key` 强制重建图表实例待 ADR 核实 |
+| 7 | 图表 / Dashboard 主题切换重建 | `frontend/src/pages/grid/views/dashboard` | 是否 `key` 强制重建图表实例待 ADR 核实 |
 
 > 编号与 ADR「Context」表对齐：ADR 逐条给「确认 / 排除 / 新增」并补齐 `file:line`。本阶段只粗查，精查归 ADR。
 

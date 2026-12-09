@@ -2,7 +2,7 @@
 
 Status: Implemented
 Date: 2026-12-06
-Related: `src/cndb/plugins/tables/services/core/records.py`、`src/cndb/plugins/tables/services/core/links.py`、`src/cndb/core/database.py`、`src/cndb/plugins/tables/routers/`
+Related: `src/cndb/plugins/tables/services/core/records.py`、`src/cndb/plugins/tables/services/core/links.py`、`src/cndb/core/database.py`、`src/cndb/plugins/tables/routers`
 需求卡片: `docs/requirements/0226-write-path-connection.md`（需求原文与约束编号的唯一副本）
 
 ## 口径（需求 → 设计落点）

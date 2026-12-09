@@ -2,7 +2,7 @@
 
 Status: Implemented
 Date: 2026-11-05
-Related: `src/cndb/plugins/tables/field_types/formula.py`、`src/cndb/plugins/tables/services/core/formulas.py`、`src/cndb/plugins/analytics/services/formula.py`、`frontend/src/pages/fields/FieldManager/`
+Related: `src/cndb/plugins/tables/field_types/formula.py`、`src/cndb/plugins/tables/services/core/formulas.py`、`src/cndb/plugins/analytics/services/formula.py`、`frontend/src/pages/fields/FieldManager`
 需求卡片: `docs/requirements/0100-formula-derived-fields.md`
 
 ## 口径（需求 → 设计落点）
@@ -132,7 +132,7 @@ Related: `src/cndb/plugins/tables/field_types/formula.py`、`src/cndb/plugins/ta
 |---|---|---|---|---|
 | P0 | 已落地 | `src/cndb/plugins/tables/field_types/formula.py`、`src/cndb/plugins/tables/services/core/formulas.py` | `tests/test_formula_fields.py` | b6685f20 |
 | P1 | 已落地 | `src/cndb/plugins/tables/services/core/records.py`、`src/cndb/plugins/tables/services/core/ddl.py` | `tests/test_formula_fields.py` | b6685f20 |
-| P2 | 已落地 | `frontend/src/pages/fields/FieldManager/`、`frontend/src/pages/grid/` | `frontend/src/pages/fields/FieldManager/FieldManager.test.tsx` | b6685f20 |
+| P2 | 已落地 | `frontend/src/pages/fields/FieldManager`、`frontend/src/pages/grid` | `frontend/src/pages/fields/FieldManager/FieldManager.test.tsx` | b6685f20 |
 
 ## 交接
 

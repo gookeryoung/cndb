@@ -33,8 +33,8 @@ Related: `frontend/vite.config.ts`、`frontend/package.json`、`frontend/src/mai
 | 1 | 生产构建目标固定 `es2022` | `frontend/vite.config.ts:154` | Chrome 81 缺私有字段、逻辑赋值、静态块等 ES2022 语法；已实测 `--target chrome81` 可成功构建（18.7s），语法降级本身可行 | 确认 |
 | 2 | antd 5 运行时 CSS-in-JS 默认 `hashPriority: 'low'` 生成 `:where()`；样式源码含 224 处 `marginInline`、198 处 `insetInline`、171 处 `paddingInline`，并有 24 处 `inset:` | `frontend/src/theme/ThemeProvider.tsx:102`、`node_modules/@ant-design/cssinjs/es/StyleContext.js:48`、`node_modules/antd/es/**/style/index.js` | Chrome 81 不认识 `:where()`（88+）会丢弃整条选择器；逻辑属性（87+）与 `inset`（87+）也会被忽略，导致组件无样式或定位错乱 | 确认 |
 | 3 | 构建产物仍在调用 Chrome 81 没有的运行时 API：`Object.hasOwn` 5 处、`structuredClone` 2 处、`Array.prototype.at` 6 处、`Intl.Segmenter` 4 处 | `frontend/src/utils/webVitals.ts:14`、`frontend/src/pages/import-export/ImportExportDialog/exportPdf.ts:198`；实测扫描 `dist/assets/*.js` | 首屏或按需路径会抛 `TypeError`；`html2canvas-pro` 无条件调用 `new Intl.Segmenter`（`node_modules/html2canvas-pro/dist/html2canvas-pro.esm.js:8711`），导出 PDF / 截图必失败 | 确认 |
-| 4 | 主题与业务色大量使用 `color-mix(in srgb, ...)`：`src/index.css` 94 处、TSX 28 处，共 77 种唯一表达式 | `frontend/src/index.css:176` 等、`frontend/src/pages/**` | Chrome 81 不支持 `color-mix()`（111+），声明被忽略：背景透明、文字继承、边框缺失；10 套主题均受影响 | 确认 |
-| 5 | flex `gap` 广泛使用：`src/index.css` 124 处、TSX 209 处（其中约 172 处为 `display: flex`）；antd Space 对预设尺寸生成 `rowGap` / `columnGap` 类，Grid Row 写内联 `rowGap` | `frontend/src/index.css`、`frontend/src/**/*.tsx`、`node_modules/antd/es/space/index.js:93`、`node_modules/antd/es/grid/row.js:86` | Chrome 81 仅支持 grid gap，flex gap 需 Chrome 84+；不处理会导致按钮组、工具栏、卡片、表头等间距塌陷 | 确认 |
+| 4 | 主题与业务色大量使用 `color-mix(in srgb, ...)`：`frontend/src/index.css` 94 处、TSX 28 处，共 77 种唯一表达式 | `frontend/src/index.css:176` 等、`frontend/src/pages/**` | Chrome 81 不支持 `color-mix()`（111+），声明被忽略：背景透明、文字继承、边框缺失；10 套主题均受影响 | 确认 |
+| 5 | flex `gap` 广泛使用：`frontend/src/index.css` 124 处、TSX 209 处（其中约 172 处为 `display: flex`）；antd Space 对预设尺寸生成 `rowGap` / `columnGap` 类，Grid Row 写内联 `rowGap` | `frontend/src/index.css`、`frontend/src/**/*.tsx`、`node_modules/antd/es/space/index.js:93`、`node_modules/antd/es/grid/row.js:86` | Chrome 81 仅支持 grid gap，flex gap 需 Chrome 84+；不处理会导致按钮组、工具栏、卡片、表头等间距塌陷 | 确认 |
 | 6 | 5 条 `:focus-visible` 规则 | `frontend/src/index.css:534`、`:1503`、`:3392`、`:4484`、`:4535` | Chrome 81 选择器无效，键盘焦点视觉缺失 | 确认 |
 | 7 | 无兼容门禁；`frontend-build` 只跑 Vite，不检查产物基线 | `frontend/package.json:8`、`Makefile` 的 `frontend-build` | 任意依赖升级或新写法都可能静默破坏 Chrome 81，回归不可见 | 确认 |
 | 8 | 构建降级与 polyfill 会增加关键 chunk 体积 | `frontend/scripts/bundle-budget.mjs`、`frontend/scripts/bundle-budget.json` | 可能触发 bundle budget 超限；需按现有流程先拆 lazy，再记录基线理由 | 新增 |
@@ -160,7 +160,7 @@ flex-gap 判定规则（`isFlexGapSupported`）：
 
 - 既有 Playwright 全量用例保持全绿。
 - 关键布局尺寸断言：顶部导航、表格工具栏、antd Space 组、Grid 行、卡片画廊，确认兜底变量与垫片未改变现代浏览器表现。
-- `tests/e2e/critical/browser-compat.spec.ts` 反向断言旧内核机制不介入（无 `cn-no-flex-gap`、`--cn-mix-*` 为空、原生 `color-mix` 渐变生效）。
+- `frontend/tests/e2e/critical/browser-compat.spec.ts` 反向断言旧内核机制不介入（无 `cn-no-flex-gap`、`--cn-mix-*` 为空、原生 `color-mix` 渐变生效）。
 
 **e2e（Chromium 81）**：
 
@@ -213,7 +213,7 @@ flex-gap 判定规则（`isFlexGapSupported`）：
 | 期 | 状态 | 代码落点 | 测试 | 提交 |
 |---|---|---|---|---|
 | P0 | 已落地 | `frontend/scripts/browser-baseline.mjs`、`frontend/vite.config.ts`、`frontend/.browserslistrc`、`frontend/src/compat/polyfills.ts`、`frontend/src/main.tsx`、`frontend/src/theme/ThemeProvider.tsx`、`frontend/src/index.css`、`frontend/scripts/check-browser-compat.mjs`、`frontend/package.json` | `frontend/src/compat/polyfills.test.ts`、`frontend/src/theme/ThemeProvider.compat.test.tsx` | 5496668a |
-| P1 | 已落地 | `frontend/src/theme/themeMix.ts`、`frontend/src/compat/flexGap.ts`、`frontend/src/compat/capabilities.ts`、`frontend/src/compat/index.ts`、`frontend/src/index.css`、`frontend/src/pages/`（22 处静态色改为 cn-mix 变量） | `frontend/src/theme/themeMix.test.ts`、`frontend/src/compat/flexGap.test.ts` | 5496668a |
+| P1 | 已落地 | `frontend/src/theme/themeMix.ts`、`frontend/src/compat/flexGap.ts`、`frontend/src/compat/capabilities.ts`、`frontend/src/compat/index.ts`、`frontend/src/index.css`、`frontend/src/pages`（22 处静态色改为 cn-mix 变量） | `frontend/src/theme/themeMix.test.ts`、`frontend/src/compat/flexGap.test.ts` | 5496668a |
 | P2 | 已落地 | `frontend/scripts/chrome81-smoke.mjs`、`.github/workflows/chrome81-smoke.yml`、`frontend/scripts/check-browser-compat.mjs`、`frontend/src/pages/import-export/ImportExportDialog/exportPdf.ts`、`README.md` | `frontend/src/pages/import-export/ImportExportDialog/exportPdf.test.ts`、`frontend/tests/e2e/critical/browser-compat.spec.ts` | 5496668a |
 
 > 状态只取「未开始 / 进行中 / 已落地」。标「已落地」的期必须有代码落点与测试文件；全期落地后由人确认 `Status` 是否改 `Accepted` / `Implemented`。
@@ -233,7 +233,7 @@ flex-gap 判定规则（`isFlexGapSupported`）：
   - 主入口当前 +2.9%（180.77 KiB / 上限 184.45 kB，容差内），增量含 target 降级 helper 与兼容层；`GridPage` +3.7% 同属慢涨，后续若超限仍按 D10 先拆 lazy。
   - `hashPriority="high"` 提升了 antd 选择器特异性，P1 视觉核对时重点看 `index.css` 里对 `.ant-*` 的覆盖是否被反压。
   - flex gap 是最大成本项；Chrome 81 支持 grid gap，不能用 `@supports (gap: 1px)` 判断；Playwright 老内核不兼容，故用 `puppeteer-core@3.0.4`（最后一代支持 Chromium 81）+ 固定 revision 快照。
-  - 老内核冒烟的主题列表由 `check-browser-compat.mjs` 与 `src/theme/meta.ts` 对表，新增主题必须同步 `chrome81-smoke.mjs`，否则构建期报错。
+  - 老内核冒烟的主题列表由 `check-browser-compat.mjs` 与 `frontend/src/theme/meta.ts` 对表，新增主题必须同步 `chrome81-smoke.mjs`，否则构建期报错。
   - Chromium 81 的传统 `--headless` 不落盘下载，冒烟改为拦 `URL.createObjectURL` 读 PDF Blob；antd Tabs / Select 在该内核上只认 `element.click()` + `mousedown/mouseup` 三连，真实鼠标点击会因命中测试落空。
   - 快照从 Google 存储下载在国内网络可能极慢，可用 `https://cdn.npmmirror.com/binaries/chromium-browser-snapshots/...` 镜像（内容一致）。
 - 最近一次全绿：`make flow`（check-fast + 后端 5315 passed / 8 skipped）、前端 `pnpm test`、`make frontend-coverage`、`pnpm build`（含 `check-browser-compat --strict`）、`pnpm bundle:budget`、`pnpm e2e --project=chromium-authed tests/e2e/critical/browser-compat.spec.ts`、真机 Chromium 81 冒烟 24/24 @ 2026-10-24

@@ -22,7 +22,7 @@ Related: `src/cndb/plugins/workspaces/routers/workspaces.py`、`src/cndb/plugins
 
 | # | 现状 | 位置 | 影响 | 与卡片的关系 |
 |---|---|---|---|---|
-| 1 | 待办只有**工作区内**接口：修改申请按表列（`/workspaces/{wid}/tables/{tid}/change-requests`）、问题按表列（`/workspaces/{wid}/tables/{tid}/issues`）、链接审批按工作区列（`/workspaces/{wid}/links/inbox`） | `src/cndb/plugins/change_requests/routers/requests.py`、`src/cndb/plugins/issues/routers/issues.py:70`、`src/cndb/plugins/workspaces/routers/links.py:325` | 主页要显示「哪个工作区有几条待办」必须逐工作区 × 逐表并发请求（10 个工作区 × 5 张表 = 50 次），首屏体验不可接受 | 新增（C8） |
+| 1 | 待办只有**工作区内**接口：修改申请按表列（`/workspaces/{wid}/tables/{tid}/change-requests`）、问题按表列（`/workspaces/{wid}/tables/{tid}/issues`）、链接审批按工作区列（`/workspaces/{wid}/links/inbox`） | `src/cndb/plugins/change_requests/routers/change_requests.py`、`src/cndb/plugins/issues/routers/issues.py:70`、`src/cndb/plugins/workspaces/routers/links.py:325` | 主页要显示「哪个工作区有几条待办」必须逐工作区 × 逐表并发请求（10 个工作区 × 5 张表 = 50 次），首屏体验不可接受 | 新增（C8） |
 | 2 | 三个待办源的「待处理」口径分散在各模型常量 | `change_requests/models.py:19`（`CR_STATUS_OPEN`）、`issues/models.py:29`（`ISSUE_STATUS_OPEN`）、`workspaces/models.py`（`WorkspaceLinkStatus.PENDING`） | 聚合时必须在同一处给出统一口径，否则前端拼出来的数字天然不一致 | 新增（C8） |
 | 3 | 工作区列表已有「进程内短 TTL 缓存 + 写路径失效」范式 | `src/cndb/plugins/workspaces/routers/workspaces.py:114`（`_list_cache()` / `cache_key` / `WORKSPACE_LIST_TTL_SECONDS`）、`src/cndb/core/cache.py` | 聚合端点照抄同一范式，不引入 Redis 与新的失效机制 | 确认（C8） |
 | 4 | 主页 rail 目前只有计数（工作区数 / 团队工作区数）与最近访问 | `frontend/src/components/HomeNav.tsx` | 缺「有待办」的可见信号，用户不知道去哪个工作区 | 新增（C1） |

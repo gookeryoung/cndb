@@ -18,7 +18,7 @@
 | C1 | 导入数据表 | **两个导入入口都覆盖**：① 工作区「导入数据表」（上传文件新建表）；② 已有表「导入 / 导出 → 导入」（向已有表追加 / 更新）。两处解析链路都必须走同一表头识别入口 | `tables/services/transfer`、`tables/services/importing`、`tables/routers/{import_csv,bulk_import}` | 两组接口用例：标题行文件均能正确识别表头并导入 |
 | C2 | 自动识别表头所在行 | CSV / TSV / XLSX 解析前先对前 20 个非空行打分，返回表头行号（1 基），不再固定取第一行 | `transfer/header_detect.py`、`transfer/spreadsheet.py`、`importing/importer.py` | 判定层单测：常规首行为表头、标题行后移、多行标题、全文本表、无表头表格 |
 | C3 | 以兼容导入表有顶部合并行的情况 | 顶部跨列合并标题行（值只写在 A1、其余为空）必须被识别为标题行并跳过；同时**不能**把表头行本身的空列误判成标题（空列名仍按既有结构守卫报错） | `transfer/header_detect.py` | XLSX 真实合并单元格用例 + 空列名守卫回归 |
-| C4 | 提示用户识别结果 | analyze 接口返回 `header_detection`（识别行号、跳过行数、中文提示、候选列表）；前端两个入口都展示提示条与「表头行」下拉 | `routers/import_csv.py`、`routers/bulk_import.py`、`frontend/.../FileImportPreview.tsx`、`.../ImportPanel.tsx` | 接口断言 + 前端单测：提示条文案、候选下拉、JSON 不展示 |
+| C4 | 提示用户识别结果 | analyze 接口返回 `header_detection`（识别行号、跳过行数、中文提示、候选列表）；前端两个入口都展示提示条与「表头行」下拉 | `routers/import_csv.py`、`routers/bulk_import.py`、`frontend/src/pages/import-export/FileImportPreview.tsx`、`.../ImportPanel.tsx` | 接口断言 + 前端单测：提示条文案、候选下拉、JSON 不展示 |
 | C5 | 对应概率 | 识别结果附 `confidence`（0~1，softmax 归一的相对概率并按绝对合理性校准）；低置信度（<0.6）标记 `requires_review` 并提示人工确认；概率必须与最终采用行一致 | `transfer/header_detect.py` | 判定层单测（置信度排序 / 低置信标记 / 候选与最优一致） |
 | C6 | 提示用户识别结果（可纠正） | 用户改选表头行后重新分析并以新行切分；新建表导入时把选择传给建表接口，已有表导入在 reanalyze / confirm 阶段把 `header_row` 写入 `validation_report`（analyze→execute 载体），保证预览与落库同一口径 | `import_csv.py`、`bulk_import.py`、`importing/import_tasks.py` | 接口用例：显式 `header_row` 覆盖、reanalyze / confirm 覆盖后行数变化 |
 | C7 | 自动识别表头所在行 | JSON 对象数组没有表头概念：不进入识别，`header_detection` 恒为 `null`，行为与现状一致 | `spreadsheet.py`、`importer.py` | JSON analyze 用例断言 `header_detection is None` |

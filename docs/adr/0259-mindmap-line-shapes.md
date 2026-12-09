@@ -3,7 +3,7 @@
 Status: Implemented（2026-12-09 评审通过；P0 – P2 于 2026-12-12 全部落地）
 Date: 2026-12-09
 Related: `frontend/src/components/Document/mindmapTheme.ts`、`frontend/src/components/Document/mindmapLayout.ts`、`frontend/src/components/Document/MindmapSprite.tsx`、`frontend/src/components/Document/MindmapPanel.tsx`、`frontend/src/components/Document/MermaidBlock.tsx`、`src/cndb/plugins/documents/services/mindmap/theme.py`、`src/cndb/plugins/documents/services/mindmap/layout.py`、`src/cndb/plugins/documents/services/mindmap/render.py`、`src/cndb/plugins/documents/services/charts/raster.py`
-新增（本期拟创建）：`frontend/src/components/Document/edgeShape.ts`、`frontend/src/components/Document/edgeShape.test.ts`、`frontend/src/components/Document/edgeShape.fixtures.test.ts`、`frontend/src/components/Document/__fixtures__/edgeShape/`、`src/cndb/plugins/documents/services/mindmap/edge_shape.py`、`tests/test_documents_mindmap_edge_shape.py`
+新增（本期拟创建）：`frontend/src/components/Document/edgeShape.ts`、`frontend/src/components/Document/edgeShape.test.ts`、`frontend/src/components/Document/edgeShape.fixtures.test.ts`、`frontend/src/components/Document/__fixtures__/edgeShape`、`src/cndb/plugins/documents/services/mindmap/edge_shape.py`、`tests/test_documents_mindmap_edge_shape.py`
 上游：ADR 0258（8 套主题配色 + 结构/样式正交 + 色板双侧镜像）、ADR 0256（7 类结构 + 布局 golden 对拍容差 0）、ADR 0243（正文唯一真相）、ADR 0246（表面分层 / 派生色单源）
 需求卡片: `docs/requirements/0259-mindmap-line-shapes.md`（需求原文与约束编号的唯一副本）
 
@@ -238,7 +238,7 @@ export function shapeEdges(
 
 | 期 | 状态 | 代码落点 | 测试 | 提交 |
 |---|---|---|---|---|
-| P0 | 已落地 | `frontend/src/components/Document/edgeShape.ts`、`frontend/src/components/Document/mindmapTheme.ts`（四字段）、`frontend/src/components/Document/MindmapSprite.tsx`（线宽单源） | `frontend/src/components/Document/edgeShape.test.ts`、`frontend/src/components/Document/edgeShape.fixtures.test.ts`、`frontend/src/components/Document/__fixtures__/edgeShape/` | 未发布 |
+| P0 | 已落地 | `frontend/src/components/Document/edgeShape.ts`、`frontend/src/components/Document/mindmapTheme.ts`（四字段）、`frontend/src/components/Document/MindmapSprite.tsx`（线宽单源） | `frontend/src/components/Document/edgeShape.test.ts`、`frontend/src/components/Document/edgeShape.fixtures.test.ts`、`frontend/src/components/Document/__fixtures__/edgeShape` | 未发布 |
 | P1 | 已落地 | `frontend/src/components/Document/edgeShape.ts`（rounded / 箭头）、`frontend/src/components/Document/mindmapTheme.ts`（8 套填值）、`frontend/src/index.css` | `frontend/src/components/Document/MindmapSprite.test.tsx`、`frontend/src/components/Document/mindmapTheme.test.ts` | 未发布 |
 | P2 | 已落地 | `src/cndb/plugins/documents/services/mindmap/edge_shape.py`、`src/cndb/plugins/documents/services/mindmap/render.py`、`src/cndb/plugins/documents/services/mindmap/theme.py`、`src/cndb/plugins/documents/services/mindmap/export.py` | `tests/test_documents_mindmap_edge_shape.py`、`tests/test_document_export_mindmap.py` | 未发布 |
 

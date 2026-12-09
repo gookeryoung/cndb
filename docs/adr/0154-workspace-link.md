@@ -167,7 +167,7 @@ def resolve_link(db, user, link_id) -> ResolvedLink:      # 404 / 403 统一出�
 - 导出 CSV 受行数上限与列裁剪；
 - 链接与团队授权都不出现在 `GET /{wid}/export` 与归档备份（C8）。
 
-**迁移 / 备份** `tests/test_workspace_links_migration.py`
+**迁移 / 备份** `tests/test_workspace_links.py`
 - 两条迁移 upgrade / downgrade / 幂等；源工作区删除级联清理；备份 JSON 不含链接键。
 
 **清扫任务** `tests/test_link_sweep.py`
@@ -176,7 +176,7 @@ def resolve_link(db, user, link_id) -> ResolvedLink:      # 404 / 403 统一出�
 **前端单测 / e2e**
 - `LinkedTablePage.test.tsx`：只读、无编辑入口、过期与不可读文案；
 - `TablesList.test.tsx`：数据表页不再渲染链接入口与链接面板（2026-12-10 简化后）；
-- `frontend/tests/e2e/critical/workspace-link.spec.ts`：发起 → 批准 → 打开只读网格 → 到期后 404。
+- `frontend/tests/e2e/critical/analytics-link-source.spec.ts`：发起 → 批准 → 打开只读网格 → 到期后 404。
 
 ### 8. 分期
 

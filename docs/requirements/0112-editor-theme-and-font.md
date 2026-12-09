@@ -50,7 +50,7 @@
 | C3 | 「字体」 | 字体族 4 档（JetBrains Mono 默认 / Cascadia Code / Maple Mono / 系统等宽），字号 5 档 + 跟随全站；通过 CodeMirror 主题下发，CSS 不再写死 `.cm-scroller` 字号 | `theme/editorSettings.ts`、`theme/editorFontAssets.ts`、`index.css` | 前端单测：设置读写与默认值、字体资产 / 按需加载；lint / 构建门禁 |
 | C4 | 「在用户个人设置提供编辑器配置」 | 「编辑器」独立页签（位于「文档」之后）：配色 / 字体 / 字号三项可独立选择、即时生效、自动持久化、附实时预览；「恢复默认」只重置编辑器设置 | `pages/settings/SettingsModal.tsx` | 组件测试：选项变更写 `cndb_editor_settings`、预览随配色变化、恢复默认 |
 | C5 | （容错） | `localStorage` 缺失 / 损坏 / 旧字段不合法时逐字段回退默认，不白屏；设置项变更不触发编辑器重建 | `theme/editorSettings.ts`、`ThemeProvider.tsx` | 前端单测：脏数据回退；编辑器视图实例复用 |
-| C6 | （测试与文档） | 覆盖色板 / 设置读写 / Provider 状态 / 设置面板 / 编辑器接入；CHANGELOG 记条目 | `frontend/src/theme/`、`pages/settings/`、`CHANGELOG.md` | `make flow` 全绿 |
+| C6 | （测试与文档） | 覆盖色板 / 设置读写 / Provider 状态 / 设置面板 / 编辑器接入；CHANGELOG 记条目 | `frontend/src/theme`、`pages/settings/`、`CHANGELOG.md` | `make flow` 全绿 |
 
 约束编号在实现中原样引用；不重编号、不合并。
 

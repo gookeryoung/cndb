@@ -32,7 +32,7 @@ Related: `src/cndb/plugins/analytics/services/templates.py`、`src/cndb/plugins/
 | 2 | 取数统一 `list_rows(..., db=db, user=user)`，行级与隐藏字段在同一条链路 | `src/cndb/plugins/analytics/services/compute.py` | 链接数据源可完全复用，不新增取数路径 | 确认（C4） |
 | 3 | 公式引擎按字段名白名单求值（`analytics/services/formula.py`） | 同上 | 白名单来源改为「链接可见字段」即可满足 C3 | 确认（C3） |
 | 4 | 链接判定与只读口径已成体系（P0-P3.1）：`resolve_link` / `link_fields` / `link_rows` | `src/cndb/plugins/workspaces/services/links.py`、`routers/links.py` | 直接复用；分析页不另写裁剪 | 确认（C2/C4） |
-| 5 | 分析结果有进程内缓存，键含模板 / 用户等维度 | `src/cndb/plugins/analytics/`、`core/cache` | 链接数据源必须扩 `link_id` + 有效期桶，并在链接失效事件上清 | 确认（C7） |
+| 5 | 分析结果有进程内缓存，键含模板 / 用户等维度 | `src/cndb/plugins/analytics`、`core/cache` | 链接数据源必须扩 `link_id` + 有效期桶，并在链接失效事件上清 | 确认（C7） |
 | 6 | 分析导出 CSV / PNG 走同一份计算结果 | `analytics` 导出端点 | 无需新增口径，只需把数据源解析接上 | 确认（C8） |
 | 7 | 链接在 0154 中**明确不接分析**（L5 / C7），当时为了先收敛授权边界 | `docs/adr/0154-workspace-link.md` | 本期是**受控放开**：仅把已受权限约束的读数入口扩到分析页，不新增授权主体 | 新增（C2/C9/C10） |
 | 8 | 分析页数据源选择只列本工作区表 | `frontend/src/pages/analytics/AnalyticsPage.tsx` | 需增「外部链接」分组 + 失效态 | 确认（C5） |
@@ -126,7 +126,7 @@ MVP 选**内存聚合**：链接数据源先按模板筛选取行（受 `ANALYTI
 - 行级默认档外行不计入聚合（H15 回归）；
 - 视图口径链接：默认筛选 / 排序生效。
 
-**接口层** `tests/test_analytics_link_source_api.py`
+**接口层** `tests/test_analytics_link_source.py`
 - `datasources` 只列可读链接；`run` 与 `recommendations` 接受 `link_id`；
 - 模板共享：创建者有权 / 打开者无权 → 403；
 - 多数据源 / join → 400；CSV 导出与页面结果一致；超 `EXPORT_MAX_ROWS` → 400；

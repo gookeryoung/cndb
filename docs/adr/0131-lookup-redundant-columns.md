@@ -83,7 +83,7 @@ Related: `src/cndb/plugins/tables/services/core/records.py`、`src/cndb/plugins/
 
 ### 5. 迁移与回填（已落地）
 
-- 单条 alembic 迁移 `e3f4a5b6c7d8_add_lookup_columns`（`src/cndb/alembic/versions/`）：
+- 单条 alembic 迁移 `e3f4a5b6c7d8_add_lookup_columns`（`src/cndb/alembic/versions`）：
   1. 读取 `tables_datafield` / `tables_datatable`，定位全部未回收 lookup 字段与所在物理表；
   2. 幂等 `ALTER TABLE ... ADD COLUMN` 三列（SQLite `BLOB` / PG `TEXT`）+ `CREATE INDEX IF NOT EXISTS ix_<table>_<first>`；
   3. 复用迁移连接分批回填（默认 1000 行 / 批，`LOOKUP_BACKFILL_BATCH_SIZE` 可调），按主键游标续跑、可重入；单表失败只告警，可稍后用 CLI 重跑；

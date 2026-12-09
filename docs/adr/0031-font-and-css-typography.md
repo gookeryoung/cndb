@@ -33,7 +33,7 @@ Related: `frontend/src/theme/fonts.ts`、`frontend/src/theme/ThemeProvider.tsx`�
 | 7 | antd token 的 `fontFamily` 是系统栈，`body` 是 Inter + Noto Sans SC | `frontend/src/theme/presets/common.ts:27-28`、`frontend/src/index.css:126` | antd 组件（按钮 / 表格 / 表单）与正文可能显示不同字体，中英混排跳变 | 确认（C3 字体族） |
 | 8 | `--cn-font-sans` 与 `--cn-mono` 被引用但从未定义，等宽字体字面量重复 9 处 | `frontend/src/index.css:545`、`frontend/src/components/Document/MarkdownLiveEditor.tsx:510` | 等宽栈各写各的，注释里写的「统一兜底」实际未生效 | 确认（C3 等宽） |
 | 9 | 文档阅读区已是 1.75 行高，编辑器标题 700 且 em 级字号 | `frontend/src/components/Document/MarkdownPreview.tsx:258`、`frontend/src/components/Document/MarkdownLiveEditor.tsx:511-521` | 阅读节奏已接近 docs.trae.cn，不需要推翻 | 排除（C3 行高已达标） |
-| 10 | 本地字体目录只有 Inter（8 文件 244KB）与 Noto Sans SC（4 文件 132KB），无 Outfit / JetBrains Mono，也未声明相关依赖 | `frontend/public/fonts/`、`frontend/package.json` | 无法使用 docs.trae.cn 的展示与等宽字体 | 确认（C6 缺口） |
+| 10 | 本地字体目录只有 Inter（8 文件 244KB）与 Noto Sans SC（4 文件 132KB），无 Outfit / JetBrains Mono，也未声明相关依赖 | `frontend/src/theme/fontAssets.test.ts`、`frontend/package.json` | 无法使用 docs.trae.cn 的展示与等宽字体 | 确认（C6 缺口） |
 | 11 | docs.trae.cn 主页：`--body:'Inter',-apple-system,"PingFang SC","Microsoft YaHei"`、`--disp:'Outfit','Instrument Sans'`、`--mono:'JetBrains Mono'`；body 400 / line-height 1.7；大标题 700 且 `letter-spacing:-0.02em`；正文页 14px / line-height 1.6 | 外部站点（2026-10-25 抓取其 CSS 变量） | 提供「正文常规、层级清晰、阅读松弛、展示与等宽分工」的完整参照 | 确认（C3/C6 参照） |
 | 12 | `index.html` 无任何字体 preload，字体全部 `font-display: swap` | `frontend/index.html`、`frontend/src/index.css:19-111` | 新增字体沿用同一加载策略，不阻塞首屏 | 新增（C6 加载策略） |
 
@@ -99,7 +99,7 @@ export const WEIGHT = {
 | Outfit | `@fontsource/outfit` | `^5.3.0`（lock 5.3.0） | `@fontsource/outfit/latin-{400,500,600,700}.css` | SIL OFL 1.1（随包分发） |
 | JetBrains Mono | `@fontsource/jetbrains-mono` | `^5.3.0`（lock 5.3.0） | `@fontsource/jetbrains-mono/latin-{400,500,600,700}.css` | SIL OFL 1.1（随包分发） |
 
-字体文件由 Vite 打进构建产物；离线部署随 `pnpm install` 与镜像构建进入 `dist`，无需改动部署链路。原 `frontend/public/fonts/`（Inter 4 文件 97KB + Noto Sans SC 4 文件 126KB）已整体删除：Inter 迁到 `@fontsource/inter`，Noto Sans SC 实测仅覆盖 177 个字符（远不足 CJK 常用字），中文改由浏览器按系统字体逐字回退。
+字体文件由 Vite 打进构建产物；离线部署随 `pnpm install` 与镜像构建进入 `dist`，无需改动部署链路。原 `frontend/src/theme/fontAssets.test.ts`（Inter 4 文件 97KB + Noto Sans SC 4 文件 126KB）已整体删除：Inter 迁到 `@fontsource/inter`，Noto Sans SC 实测仅覆盖 177 个字符（远不足 CJK 常用字），中文改由浏览器按系统字体逐字回退。
 
 **字体栈与变量**
 
@@ -244,7 +244,7 @@ export const WEIGHT = {
 ## 交接（会话结束更新）
 
 - 当前阶段：P0-P4 全部落地，`Status` 已置 `Implemented`（2026-10-27 人工确认）
-- 已完成：默认口径改为「标准字号 + 不加粗」；字重四档标尺与门禁；CSS 51 条 + 行内 64 处字面量收敛；antd 与 body 字体族统一；Inter / Outfit / JetBrains Mono 全部以运行时依赖引入（`@fontsource/*`，只导 latin 四档），`frontend/public/fonts` 整体删除、中文改走系统字体回退；`DESIGN_SYSTEM.md` 同步
+- 已完成：默认口径改为「标准字号 + 不加粗」；字重四档标尺与门禁；CSS 51 条 + 行内 64 处字面量收敛；antd 与 body 字体族统一；Inter / Outfit / JetBrains Mono 全部以运行时依赖引入（`@fontsource/*`，只导 latin 四档），`frontend/src/theme/fontAssets.test.ts` 整体删除、中文改走系统字体回退；`DESIGN_SYSTEM.md` 同步
 - 下一步：无（后续如需完整中文 web font 子集或中文等宽，另立 ADR）
 - 已知坑：`@fontsource` latin 子集不含中文，中文与中文代码注释回退系统字体，属预期；`tokens.test.ts` 禁字面量前会剥离 `@font-face`，新增字体样式不要绕开变量；依赖版本锁在 `pnpm-lock.yaml`（5.3.0），升级需目检字形；`public/fonts` 已删，不要再往里放字体文件（`fontAssets.test.ts` 会失败）
 - 最近一次全绿：`make check`（后端 5303 passed / 覆盖率 97.00%，前端 2154 passed / 双门槛达标，前端静态含 Chrome 81 兼容检查 0 warning）与 `make frontend-build`（产物含三族拉丁 woff2，无 `/fonts/` 引用）

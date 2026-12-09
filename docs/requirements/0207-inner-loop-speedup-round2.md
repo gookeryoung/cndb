@@ -30,7 +30,7 @@
 
 三个判据问题：
 
-1. **`BACKEND_DANGER` 粒度太粗**：`src/cndb/core/`（19 文件）与 `src/cndb/models/`（16 文件）整目录触发全量；最近 40 个提交命中 3 次，定向价值归零。
+1. **`BACKEND_DANGER` 粒度太粗**：`src/cndb/core`（19 文件）与 `src/cndb/models`（16 文件）整目录触发全量；最近 40 个提交命中 3 次，定向价值归零。
 2. **`verify_changed` 的后端零命中会回退全量**：最近 40 个提交里有 30 个走「跳过」，说明筛选面还有大量未被识别的模块。
 3. **上下文预算**：`CONTEXT.md` 73 KB、`docs/adr/` 2.4 MB / 101 个文件；Agent 每轮无法也不该全读。
 

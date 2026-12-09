@@ -179,7 +179,7 @@ Related: `src/cndb/plugins/tables/services/core/link_graph.py`、`src/cndb/plugi
 
 ## 交接（会话结束更新）
 
-- **e2e 待补跑**：P3 的 e2e 用例已写进 `tests/e2e/critical/table-link-graph.spec.ts`，但本轮未真机执行——工作区同时有另一个会话占用 8000 端口与 `.e2e-data`（见已知坑），不与其争用；串行后按 `E2E_PORT=... npx playwright test tests/e2e/critical/table-link-graph.spec.ts --project=chromium-authed` 补跑。
+- **e2e 待补跑**：P3 的 e2e 用例已写进 `frontend/tests/e2e/critical/table-link-graph.spec.ts`，但本轮未真机执行——工作区同时有另一个会话占用 8000 端口与 `.e2e-data`（见已知坑），不与其争用；串行后按 `E2E_PORT=... npx playwright test tests/e2e/critical/table-link-graph.spec.ts --project=chromium-authed` 补跑。
 
 - 当前阶段：P0–P3 全部落地（P0–P2 2026-12-06；P3 2026-11-30 第二轮验收反馈：自适应布局 / 正交折线 / 卡片收起）。
 - P3 已完成：① **自适应布局**（列数随容器宽 1–6 列、行高按行内最高卡片、`适应宽度` 等比缩小且不自动放大）；② **正交折线**（出线短段 + 列间隙纵向主干 + 层间隙横向通道 + 表头进线；同一卡片的多条边按目标位置错开主干；自关联右侧上行折回表头上边）；③ **展开 / 收起**（表头真按钮 + `aria-expanded`，收起后卡片只剩表头、线端点退化为表头中线，工具栏「收起全部 / 展开全部」）。

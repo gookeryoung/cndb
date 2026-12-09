@@ -44,7 +44,7 @@ class TestApiConfigValidate:
                         "fetch": {
                             "url": "https://qt.gtimg.cn/q=sh600519",
                             "method": "GET",
-                            "response_handler": "tencent_stock",
+                            "response_handler": "json",
                             "encoding": "gbk",
                             "query_interval": 10,
                         },

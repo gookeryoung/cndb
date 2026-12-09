@@ -42,7 +42,7 @@ Related: `frontend/src/pages/documents/DocumentsPage.tsx`、`frontend/src/pages/
 | 6 | 「更多」菜单已承载次级入口，内容为新建文件夹 / 导入 / 导出 / 回收站 | `frontend/src/pages/documents/DocumentsPage.tsx:552-558` | 既有收敛成果，保持不动 | 排除（C5） |
 | 7 | 返回上级为纯图标按钮，桌面为文字按钮 | `frontend/src/pages/documents/DocumentsPage.tsx:835-847` | 移动端已让出横向空间 | 排除（C1 已落地部分） |
 | 8 | 桌面端文件夹卡片 / 列表行 / 工具栏走 `!isMobile` 分支 | `frontend/src/pages/documents/DocumentsPage.tsx:876-914`、`:1051-1066` | 桌面零变更 | 排除（C6 依据） |
-| 9 | e2e 无文档列表工具栏 / 卡片定位用例 | `frontend/tests/e2e/critical/` | 纯布局收敛无端到端流程影响 | 排除（不新增 e2e） |
+| 9 | e2e 无文档列表工具栏 / 卡片定位用例 | `frontend/tests/e2e/critical` | 纯布局收敛无端到端流程影响 | 排除（不新增 e2e） |
 | 10 | 断点为 768px，文档页已按 `isMobile` 分叉移动 / 桌面两套布局 | `frontend/src/hooks/useResponsive.ts:5-6` | 只需改移动分叉，不影响平板 / 桌面 | 复用 |
 
 **核心缺陷（P2 要补的）**：移动端把「高频操作」「低频筛选」「四枚行操作」都按桌面的横向富余来排，窄屏只能靠换行与压缩标题消化；紧凑化应从**减少常驻行数**与**让出横向空间**入手，而不是缩小点击区。

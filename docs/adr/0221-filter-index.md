@@ -159,7 +159,7 @@ FILTER_INDEX_LIMIT=4
 
 **迁移 / 备份**：无改动。
 
-**性能回归（脚本，非 CI 门禁）**：`scripts/bench_filter_index.py` 复现本轮实测表，输出「无索引 / 有索引」对比，便于下次评估时重跑。
+**性能回归（脚本，非 CI 门禁）**：`scripts/bench_perf.py` 复现本轮实测表，输出「无索引 / 有索引」对比，便于下次评估时重跑。
 
 ### 12. 分期
 
@@ -215,7 +215,7 @@ FILTER_INDEX_LIMIT=4
 |---|---|---|---|---|
 | P0 | 已落地 | `src/cndb/plugins/tables/services/core/filter_index.py`（新增）、`src/cndb/plugins/tables/services/core/index_policy.py`、`src/cndb/core/config.py` | `tests/test_filter_index.py` | `788d7d58` |
 | P1 | 已落地 | `src/cndb/plugins/tables/services/core/query.py`、`src/cndb/plugins/tables/services/core/records.py` | `tests/test_filter_index_api.py` | `788d7d58` |
-| P2 | 未开始 | `src/cndb/cli/ops/tasks/repair.py`、`docs/DEPLOY_TENCENT.md`、`scripts/bench_filter_index.py` | `tests/test_ops_tasks.py` | `<sha>` |
+| P2 | 未开始 | `src/cndb/cli/ops/tasks/repair.py`、`docs/DEPLOY_TENCENT.md`、`scripts/bench_perf.py` | `tests/test_ops_tasks.py` | `<sha>` |
 
 > 状态只取「未开始 / 进行中 / 已落地」。标「已落地」的期必须有代码落点与测试文件；全期落地后由人确认 `Status` 是否改 `Accepted` / `Implemented`。
 

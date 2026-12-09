@@ -29,7 +29,7 @@
 | 1 | placeholder 文案约 260 处散落各组件，无统一文案层 | `frontend/src/**/*.tsx`（grep `placeholder=` 计 260） | 技术术语直出，如「updated_at / day；留空每次全量」 |
 | 2 | 帮助文档四级模型已建（L1 部分 5 / L2 主题 22 / L3 小节 / L4 条目），侧栏只导航到 L2 | `frontend/src/pages/help/helpNav.tsx:73`、`HelpDocsPage.tsx:93` | L3 定义在懒加载的 content 模块内，元数据层不可见 |
 | 3 | 新功能帮助缺口：模板 / 数据流程 / 派生字段 / 推送在 content 目录无匹配 | `frontend/src/pages/help/content/*.tsx` | grep「工作区模板 / 数据流程 / 派生字段 / 推送」零命中 |
-| 4 | 新手引导底座已存在（OnboardingTour + onboarding store） | `frontend/src/components/onboarding/OnboardingTour.tsx`、`frontend/src/store/onboarding.ts` | 引导与帮助文档已有重放入口，本次不重建 |
+| 4 | 新手引导底座已存在（OnboardingTour + onboarding store） | `frontend/src/`、`frontend/src/store/` | 引导与帮助文档已有重放入口，本次不重建 |
 | 5 | 权限不足提示已有独立口径（角色 + 联系指引） | `docs/adr/0047-permission-denied-message.md` | 易读性改写不得破坏 0047 口径 |
 
 > 编号与 ADR「Context」表对齐：ADR 逐条给「确认 / 排除 / 新增」并补齐 `file:line`。本阶段只粗查，精查归 ADR。

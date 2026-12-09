@@ -31,7 +31,7 @@ Related: `src/cndb/plugins/workspaces/modules.py`、`src/cndb/plugins/workspaces
 | 1 | 设计插件由 `discover_and_load()` 按 `plugins/<name>/plugin.py` 自动发现并注册模型 / 路由 | `src/cndb/core/plugin_registry.py:54-82`、`src/cndb/plugins/design/plugin.py:16-37` | 删目录即不再挂载；无需改中央注册表 | 确认 C1 |
 | 2 | 插件规模 6 592 行；前端 12 049 行（含 5 010 行测试）；后端 design 测试 10 文件 / 3 912 行；e2e 10 个 design spec + 2 个 perf spec | `src/cndb/plugins/design/`、`frontend/src/pages/design/`、`tests/test_design*.py` | 维护面与门禁时长的主要成本之一 | 确认 C1 |
 | 3 | 8 张表：`design_design` / `design_designversion` / `design_designdraft` / `design_designref` / `design_library_module` / `design_library_version` / `design_libraryref` / `design_library_vendor` | `src/cndb/plugins/design/models.py:45,92,133,157,185,223,252,274` | 删除需单独迁移；不能靠删模型（旧库表仍在） | 确认 C2 |
-| 4 | 5 个 design 迁移 revision 为 `z4a5b6c7d8e9` / `c8e2f4a6b8d0` / `d7e8f9a0b1c2` / `c1d2e3f4a5b7` / `3b5d7f9a1c2e`，`down_revision` 均指向非 design 版本，串在主干链中间；当前 head 为 `c9d8e7f6a5b4` | `src/cndb/alembic/versions/` | 直接删文件会让现存库找不到 revision；只能新增 drop 迁移 | 确认 C2 |
+| 4 | 5 个 design 迁移 revision 为 `z4a5b6c7d8e9` / `c8e2f4a6b8d0` / `d7e8f9a0b1c2` / `c1d2e3f4a5b7` / `3b5d7f9a1c2e`，`down_revision` 均指向非 design 版本，串在主干链中间；当前 head 为 `c9d8e7f6a5b4` | `src/cndb/alembic/versions` | 直接删文件会让现存库找不到 revision；只能新增 drop 迁移 | 确认 C2 |
 | 5 | `WORKSPACE_MODULES = ("tables","documents","design")`，`DEFAULT_WORKSPACE_MODULES` 默认全三模块；`MODULE_FEATURES` / `_FEATURE_KEYS` / `_LEGACY_TYPE_TO_MODULES`（`data_doc`、`doc` 含 design） | `src/cndb/plugins/workspaces/models.py:83-103`、`modules.py:25-42` | 删 design 会改变新建默认值、旧枚举映射与功能矩阵 | 确认 C3 |
 | 6 | `workspaces.modules` 为 JSON 列，`normalize_modules` 对未知值抛 `ValueError`（创建 / 更新 / 导入 / 恢复共用）；备份 ≤v11 走 `workspace_type` | `src/cndb/plugins/workspaces/models.py:405`、`modules.py:45-95` | 存量 `["design"]` 或含 design 的值必须清洗，否则设置页 / 导入 400 | 确认 C3 |
 | 7 | `DEFAULT_LANDING_ORDER = ("tables","documents","design")`；`normalize_landing_order` 只保留 `LANDING_ORDER_VALUES` 内的项并补默认序 | `src/cndb/plugins/accounts/models.py:47`、`services/preferences.py:110-126` | 旧偏好含 design 时已被过滤，但补尾会重新补回 design，需同步常量 | 确认 C3 |
@@ -149,19 +149,19 @@ downgrade():
 - `tests/test_workspace_modules_migration.py`：新增迁移的 modules 清洗（含 `["design"]` / `["tables","design"]` / 不含 design 三种输入）。
 - `tests/test_user_preferences.py`：旧 `landing_order` 含 design 时归一化结果不含 design。
 - `tests/test_design_removal_migration.py`（新）：upgrade 删 8 表 → downgrade 重建 → 再 upgrade 幂等。
-- `tests/test_pipeline_checks_registry.py`（既有文件补例）：`domain=design` 返回 400；历史 `design/*` 规则给出「模块已移除」错误。
+- `tests/test_pipeline_checks.py`（既有文件补例）：`domain=design` 返回 400；历史 `design/*` 规则给出「模块已移除」错误。
 
 **接口层**
 
 - `tests/test_workspaces_plugin.py`：`GET /workspaces` / 详情 / 统计不再返回 `design_count`；`modules` 含 design 创建 / 更新返回 422。
 - `tests/test_workspace_contributions.py`：响应不含 `designs_created/edited`，总数口径相应缩小。
 - `tests/test_workspace_modules_api.py`：读路径对存量含 design 数据不 400。
-- `tests/test_design_api.py`（删除）：改为「`/designs` 返回 404」或直接随插件删除（由 e2e 覆盖）。
+- `tests/test_plugin_registry.py`（删除）：改为「`/designs` 返回 404」或直接随插件删除（由 e2e 覆盖）。
 
 **迁移 / 备份**
 
 - `tests/test_workspace_backup_v11.py` / `v13` / `v14`：旧备份含 `designs` / `library_refs` → 导入成功、跳过并提示、其它数据（表 / 文档 / 流水线）不受影响。
-- `tests/test_workspace_backup_v17.py`（或既有分块用例）：新导出不含两键；旧版本代码读取新备份不报错（缺键容忍的用例保持）。
+- `tests/test_workspace_backup_v16.py`（或既有分块用例）：新导出不含两键；旧版本代码读取新备份不报错（缺键容忍的用例保持）。
 - `tests/test_backup_seed_roundtrip.py`：示例工作区删除 design 后仍可导出 / 恢复。
 
 **前端单测 / e2e**
@@ -186,7 +186,7 @@ downgrade():
 | # | 议题 | 结论 | 依据 | 被否决项（及理由） | 代码落点 |
 |---|---|---|---|---|---|
 | D1 | 整体方案 | 全量硬移除，不留模块开关 / feature flag / 死代码 | 用户明确「全面清理和移除」；保留开关仍需背 8 表 + 备份 + 统计契约 | ① 仅下线入口（数据与契约继续维护）② 保留只读（仍要保留模型 / 迁移 / 备份） | `src/cndb/plugins/design/`、`frontend/src/pages/design/`（删除） |
-| D2 | 迁移策略 | 保留 5 个历史迁移，新增单条 drop 迁移；不重写链 | 现存库 `alembic_version` 依赖 revision id；删中间迁移会找不到 revision（H13） | ① 删除 design 迁移并改子迁移 `down_revision`（现存库不可升级）② 基线 squash（影响全量历史） | 新增 `src/cndb/alembic/versions/` 迁移 |
+| D2 | 迁移策略 | 保留 5 个历史迁移，新增单条 drop 迁移；不重写链 | 现存库 `alembic_version` 依赖 revision id；删中间迁移会找不到 revision（H13） | ① 删除 design 迁移并改子迁移 `down_revision`（现存库不可升级）② 基线 squash（影响全量历史） | 新增 `src/cndb/alembic/versions` 迁移 |
 | D3 | 存量设计数据 | 随迁移删除，不可逆；发布说明要求升级前导出备份 | 需求为「全面清理」；保留数据就得保留表与模型 | ① 归档到独立表 ② 保留表不写（半残契约） | 迁移 drop 表 |
 | D4 | 仅 design 工作区 | 清洗为 `["documents"]` | 设计是内容型只读资源，回退文档最接近原意图；tables 会凭空开放数据表入口 | ① 回退 `["tables","documents"]`（多开入口）② `[]`（违反非空约束） | `workspaces/modules.py`、迁移 |
 | D5 | 备份契约 | 不升 `BACKUP_VERSION`；新备份不写 `designs` / `library_refs`；旧备份导入跳过并提示 | 旧导入已按缺键容忍；升版本会让旧程序拒收新备份，零收益 | ① 升 v18 并拒绝含 design 的旧备份（破坏升级路径）② 静默丢弃（不可见） | `workspace_backup.py`、`backup_io.py` |

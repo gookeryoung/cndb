@@ -21,12 +21,12 @@
 | # | 需求句（原文片段） | 可实施约束 | 涉及模块 | 验收方式 |
 |---|---|---|---|---|
 | C1 | 「能否全面移除」 | 判定为**全量硬移除**：不留 design 模块开关、不留「隐藏但可恢复」的 feature flag；后端插件、前端页面、依赖、测试一并删除 | `src/cndb/plugins/design/`、`frontend/src/pages/design/`、`frontend/package.json` | `grep` 无残留引用；插件自动发现不再加载 design；前端无 `design` 路由 / 页签 / 入口 |
-| C2 | 「要全面清理和移除」 | 8 张 `design_*` 表删除；**不删历史迁移文件**（迁移链不能重写），新增单条 drop 迁移；`downgrade` 重建 8 张空表结构（数据不承诺恢复） | `src/cndb/alembic/versions/`、`src/cndb/plugins/design/models.py` | 全新建库无 `design_*` 表；旧库 upgrade 后表消失；`alembic downgrade -1` 后表结构回来且应用可启动 |
+| C2 | 「要全面清理和移除」 | 8 张 `design_*` 表删除；**不删历史迁移文件**（迁移链不能重写），新增单条 drop 迁移；`downgrade` 重建 8 张空表结构（数据不承诺恢复） | `src/cndb/alembic/versions`、`src/cndb/plugins/design/models.py` | 全新建库无 `design_*` 表；旧库 upgrade 后表消失；`alembic downgrade -1` 后表结构回来且应用可启动 |
 | C3 | 「确保已上线的能正确运行」 | 存量兼容：① `workspaces.modules` 含 `design` 自动清洗（仅 design 的工作区回退到 `documents`）；② `workspace_type` 旧枚举映射去掉 design；③ `preferences.landing_order` 含 design 时前端 / 后端忽略未知项并补默认序；④ 未知模块值不得让读 / 写路径 400 | `src/cndb/plugins/workspaces/modules.py`、`src/cndb/plugins/accounts/services/preferences.py`、`frontend/src/utils/workspaceModules.ts` | 升级后含 design 的工作区可正常打开、可改设置；仅 design 工作区的落地页不 404、不白屏；旧偏好不报错 |
 | C4 | 「确保已上线的能正确运行」 | 旧备份兼容：v1–v17 备份中的 `designs[]` / `library_refs[]` 视为**已移除模块的数据**跳过，导入不失败且返回可见提示；新备份不再写这两个键，旧程序仍可导入（旧代码按缺键容忍） | `src/cndb/plugins/workspaces/services/backup_io.py`、`workspace_backup.py` | 旧备份导入成功且给出「跳过 N 份设计」提示；新备份可被旧版本导入（不恢复设计，不报错） |
-| C5 | 「全面清理」 | 所有 design 的业务接线同步摘除：工作区模块矩阵、统计 / 贡献字段、质量检查 `design` 域、CLI `design.parts` 任务与 `design-refactor` 命令、种子、帮助示例与教程、示例数据集 | `workspaces/`、`pipeline/`、`help/`、`cli/`、`examples/`、`frontend/src/pages/help/` | 相关端点 / 字段 / 命令 / 页面不再出现；无「半残契约」（字段删了前端仍读、域删了旧规则仍跑） |
+| C5 | 「全面清理」 | 所有 design 的业务接线同步摘除：工作区模块矩阵、统计 / 贡献字段、质量检查 `design` 域、CLI `design.parts` 任务与 `design-refactor` 命令、种子、帮助示例与教程、示例数据集 | `workspaces/`、`pipeline/`、`help/`、`cli/`、`examples/`、`frontend/src/pages/help` | 相关端点 / 字段 / 命令 / 页面不再出现；无「半残契约」（字段删了前端仍读、域删了旧规则仍跑） |
 | C6 | 「全面清理」 | 文档按 H8 直接删除：10 份 design ADR、16 份 design 需求卡、`docs/context/design.md` 与 `CONTEXT.md` 中 15 条设计术语；索引 / 分片 / 交叉引用重生或回填；H64 文案中的「设计」需人工确认后改写 | `docs/adr/`、`docs/requirements/`、`CONTEXT.md`、`docs/CONSTRAINTS.md`、`docs/context/` | `make adr-check` / `make check-docs` 绿；索引不再有 design 行；编号缺口按 README 约定登记 |
-| C7 | 「确保已上线…正确运行」 | 前端先容缺再删字段：删除 design 页面的同一轮把 `design_count` / `designs_created` / `designs_edited` 读取改为可选，避免灰度 / 缓存旧包时崩；随后后端删除字段 | `frontend/src/api/types/`、`frontend/src/pages/workspace/`、`src/cndb/plugins/workspaces/schemas/models.py` | 后端不返回这些字段时前端不抛错；e2e / 单测覆盖缺字段渲染 |
+| C7 | 「确保已上线…正确运行」 | 前端先容缺再删字段：删除 design 页面的同一轮把 `design_count` / `designs_created` / `designs_edited` 读取改为可选，避免灰度 / 缓存旧包时崩；随后后端删除字段 | `frontend/src/api/types`、`frontend/src/pages/workspace`、`src/cndb/plugins/workspaces/schemas/models.py` | 后端不返回这些字段时前端不抛错；e2e / 单测覆盖缺字段渲染 |
 | C8 | （过程）「S2 ADR」 | 先卡片 + ADR 评审，`Status: Proposed → Accepted` 前不得改业务代码（H5）；不变量按 H27 在评审时登记 | `docs/adr/`、`docs/CONSTRAINTS.md` | ADR 决策表无「待定」；人工评审通过 |
 
 ## 现状影响面（已核实）

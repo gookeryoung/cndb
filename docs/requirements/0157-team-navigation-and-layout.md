@@ -17,7 +17,7 @@
 
 | # | 需求片段 | 可实施约束 | 涉及模块 | 验收方式 |
 |---|---|---|---|---|
-| C1 | 「团队层级」 | 团队必须在**默认视图**可见：首页按团队分组展示工作区、顶栏切换器按团队分组；不得只靠筛选器 / 详情展开才能看到归属 | `frontend/src/pages/workspace/`、`frontend/src/layouts/` | 前端单测：默认渲染出现团队分组标题；快照外断言分组顺序 |
+| C1 | 「团队层级」 | 团队必须在**默认视图**可见：首页按团队分组展示工作区、顶栏切换器按团队分组；不得只靠筛选器 / 详情展开才能看到归属 | `frontend/src/pages/workspace`、`frontend/src/layouts` | 前端单测：默认渲染出现团队分组标题；快照外断言分组顺序 |
 | C2 | 「更好的入口」 | 团队 / 工作区切换收敛为**一个主入口**（顶栏统一切换器），并提供团队页深链；首页与团队页不重复堆叠同一入口（**已由 [0204](0204-team-entry-discovery.md) C7 修订**：收敛为「同一交互范式 + 同一弹窗」，允许多处**发现**入口，完整口径见 0204） | `MainLayout`、`WorkspaceList`、`TeamPage` | 前端单测：入口唯一性断言（同一功能 testid 不出现两处） |
 | C3 | 「更好的入口」 | 团队页改为**独立上下文**：`/teams/:tid`（团队切换器 + 团队头部 + 分区页签：概览 / 工作区 / 成员 / 策略 / 搜索），不再单页纵向堆叠全部卡片；分区可深链、刷新与回退保持（**已由 [0206](0206-home-layering.md) C3 修订**：`/teams` 本身改为团队列表页，不再重定向到第一个团队，完整口径见 0206） | `pages/team/`、`App.tsx` | 前端单测 + e2e：直达分区 URL、刷新后分区保持 |
 | C4 | 「更好的入口」 | 进入工作区后可见**所属团队**：桌面顶栏面包屑「团队名 › 工作区名」可点回团队页；个人工作区显示「个人」标识；移动端由切换器分组承担 | `MainLayout` | 前端单测：有团队 / 无团队两态 |
@@ -150,7 +150,7 @@
 | 切换器 | `frontend/src/components/ScopeSwitcher.tsx`（新增） | 分组面板 / 键盘 / 移动端形态；接收 `teams` + `workspaces` + 当前 `wid` |
 | 顶栏 | `frontend/src/layouts/MainLayout.tsx` | 用 `ScopeSwitcher` 替换平铺菜单；桌面加团队面包屑；移动抽屉顶部加团队分组 |
 | 首页 | `frontend/src/pages/workspace/WorkspaceList.tsx` | chips + 分组 section + 折叠持久化 + 去重入口；保留行 / 详情 / 拖拽 |
-| 团队分区 | `frontend/src/pages/team/teamSections.ts`（新增）、`pages/team/sections/*.tsx`（新增） | 分区定义与归一化 + 5 个分区组件 |
+| 团队分区 | `frontend/src/pages/team/`（新增）、`pages/team/sections/*.tsx`（新增） | 分区定义与归一化 + 5 个分区组件 |
 | 团队页 | `frontend/src/pages/team/TeamPage.tsx` | 改为壳层（头部 + 页签 + 分区），移除左卡；选中团队来自 URL |
 | 路由 | `frontend/src/App.tsx` | `teams` + `teams/:tid` 两条路由 |
 | 样式 | `frontend/src/index.css` | 新增 `cn-scope-*` / `cn-team-*` / `cn-ws-team-*`，全部走既有 token，不新增颜色 |

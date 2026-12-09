@@ -175,7 +175,7 @@ Related: `src/cndb/core/config.py`、`src/cndb/alembic/versions/2c9f4d8a7b61_rem
 | 期 | 状态 | 代码落点 | 测试 | 提交 |
 |---|---|---|---|---|
 | P0 | 已落地 | `src/cndb/alembic/versions/2c9f4d8a7b61_remove_llm_ai.py`、`src/cndb/core/config.py`、`src/cndb/core/events.py` | `tests/test_cli_ops.py` | 工作区（未发布） |
-| P1 | 已落地 | `frontend/src/pages/settings/SettingsModal.tsx`、`frontend/src/layouts/MainLayout.tsx`、`frontend/src/api/index.ts` | `frontend/src/**/*.test.*`、`frontend/tests/e2e/critical/` | 工作区（未发布） |
+| P1 | 已落地 | `frontend/src/pages/settings/SettingsModal.tsx`、`frontend/src/layouts/MainLayout.tsx`、`frontend/src/api/index.ts` | `frontend/src/**/*.test.*`、`frontend/tests/e2e/critical` | 工作区（未发布） |
 | P2 | 已落地 | `docs/**`、`CONTEXT.md`、`README.md`、`deploy/**` | `tests/test_cli_ops.py` | 工作区（未发布） |
 
 ## 交接（会话结束更新）

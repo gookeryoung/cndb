@@ -83,7 +83,7 @@ Related: `frontend/src/index.css`、`frontend/src/components/AuthedFile.tsx`、`
 | 层 | 内容 |
 |---|---|
 | 构建 | `vite build` 通过（CSS 语法验证） |
-| 单元 | `src/theme` / `src/pages/fields` / `src/pages/grid` 共 1424 个用例通过 |
+| 单元 | `frontend/src/theme` / `frontend/src/pages/fields` / `frontend/src/pages/grid` 共 1424 个用例通过 |
 | 预算 | `bundle:budget` 首屏 323.76 KiB（比基线还小 0.52 KiB） |
 | **删除安全性** | 脚本验证「被删选择器覆盖的 12 个颜色在组件里已无纯硬编码残留」 |
 

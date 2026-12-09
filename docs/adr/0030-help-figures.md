@@ -2,7 +2,7 @@
 
 Status: Implemented（已评审；2026-10-27 人工确认 P0-P1 全期落地）
 Date: 2026-10-25
-Related: `src/cndb/plugins/help/services/figures/`、`src/cndb/plugins/help/routers/figures.py`、`src/cndb/plugins/help/schemas.py`、`src/cndb/plugins/help/plugin.py`、`src/cndb/core/config.py`、`src/cndb/app.py`、`frontend/src/pages/help/HelpFigure.tsx`、`frontend/src/pages/help/content/`、`frontend/src/api/help.ts`、`frontend/src/index.css`、`frontend/src/test/msw.ts`、`tests/test_help_figures.py`、`tests/conftest.py`
+Related: `src/cndb/plugins/help/services/figures`、`src/cndb/plugins/help/routers/figures.py`、`src/cndb/plugins/help/schemas.py`、`src/cndb/plugins/help/plugin.py`、`src/cndb/core/config.py`、`src/cndb/app.py`、`frontend/src/pages/help/HelpFigure.tsx`、`frontend/src/pages/help/content`、`frontend/src/api/help.ts`、`frontend/src/index.css`、`frontend/src/test/msw.ts`、`tests/test_help_figures.py`、`tests/conftest.py`
 需求卡片: `docs/requirements/0030-help-figures.md`（需求原文与约束编号的唯一副本）
 
 ## 口径（需求 → 设计落点）
@@ -201,7 +201,7 @@ fingerprint = sha1(inspect.getsource(build), data_digest())
 |---|---|---|---|
 | 帮助文档路由 / 导航 / 示例 | `pages/help/`、`plugins/help/` | 图示挂在既有 5 部分主题里，不新增导航层级；示例 CSV 仍由 `examples` 端点提供 | ADR 0029 |
 | 后台周期刷新范式 | `core/storage_refresh.py` | 复用单守护线程 + `Event` + 关闭 join 的线程模型 | ADR 0024 |
-| Chrome 81 兼容 | `frontend/src/compat/`、postcss | 图示样式只用常规 CSS 属性，不引入新特性 | ADR 0026 |
+| Chrome 81 兼容 | `frontend/src/compat`、postcss | 图示样式只用常规 CSS 属性，不引入新特性 | ADR 0026 |
 | 示例资产打包 | `pyproject.toml` `force-include` | 预览图与下载共用 `cndb/datasets`（源码态 `examples/datasets`） | 平台约定 |
 | 前端体积预算 | `frontend/scripts/bundle-budget.json` | SVG 走接口不进 bundle，帮助 chunk 预算不变 | ADR 0029 P2 |
 

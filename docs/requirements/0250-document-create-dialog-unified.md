@@ -44,7 +44,7 @@
 | C7 | 「模板作为类型进行选择」 | 弹窗内**不出现**第二层弹窗：选中模板不再跳「模板选择弹层」，也不跳模板页；模板页（`/documents/templates`，0234 已收敛为单页四分区）只承担**管理**职责，不变 | `DocumentsPage.tsx`、`App.tsx`（零改动） | `git diff` 不含 `App.tsx` / `DocumentTemplatesPage.tsx` / `?kind=` 契约 |
 | C8 | 「不要提供多个入口了」 | 其它创建路径跟随同一弹窗、不引入平行入口：空态「创建第一篇文档」、命令面板 `?create=1`、知识图谱 `?title=` 预填保持行为不变（都打开同一弹窗，预填标题仍生效） | `DocumentsPage.tsx` | 前端单测：`?create=1&title=X` 打开弹窗且标题预填 X |
 | C9 | （测试约束） | 既有断言**改口径而非放宽**：`DocumentsPageContentTemplate.test.tsx` 从「子菜单 → 模板弹层」改写为「打开弹窗 → 选模板卡片」；`DocCreateTypePicker.test.tsx` 随组件合并改造（用例数不减）；`DocumentTree.test.tsx` 的类别断言改用新 testid | 上述 3 个测试文件 | 三个文件全绿，用例总数不减 |
-| C10 | （e2e 跟随） | `document-create-type.spec.ts` / `document-template-integration.spec.ts` / `document-bpmn-diagram.spec.ts` / `document-scene-whiteboard.spec.ts` 里经下拉 / 子菜单的路径改为「点 `新建` → 弹窗内选类别或模板卡片」；直接调 API 的用例零改动 | `frontend/tests/e2e/critical/` | `make e2e-affected`（全量归 CI） |
+| C10 | （e2e 跟随） | `document-create-type.spec.ts` / `document-template-integration.spec.ts` / `document-bpmn-diagram.spec.ts` / `document-scene-whiteboard.spec.ts` 里经下拉 / 子菜单的路径改为「点 `新建` → 弹窗内选类别或模板卡片」；直接调 API 的用例零改动 | `frontend/tests/e2e/critical` | `make e2e-affected`（全量归 CI） |
 | C11 | （帮助文案） | 帮助教程「文档」一节把「新建 → 从模板新建」改为「新建 → 在弹窗里选类别（含模板卡片）」；`ContentTemplatePanel` 的入口说明同步为「新建弹窗内选模板」 | `pages/help/content/tutorials/documents.tsx`、`ContentTemplatePanel.tsx` 注释 / 副标题 | `rg -n "新建 → 从模板新建" frontend/src` 为 0；`make doc-lint` 通过 |
 | C12 | （边界，不做） | 不做：新模板能力（自定义流程图 / 白板模板表）、模板缩略图渲染引擎、模板市场、跨工作区模板、类别新增（不改 `WRITABLE_CONTENT_TYPES`）、把文件夹并进类别栏、删模板页 | — | 需求方确认；后端与迁移零 diff |
 

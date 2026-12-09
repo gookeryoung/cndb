@@ -34,7 +34,7 @@
 | C13 | 越权与泄露 | 收件箱每条都经既有判定（`resolve_capabilities` / `readable_tables` / 文档可见性），不可读即不出现（不返回 0 计数占位）；不改 H17 / H53 / H64 / H66 任何口径 | `services/inbox.py` | 接口测试：非成员 / 私有工作区 → 条目缺失；隐藏字段名与值均不出现 |
 | C14 | 不做通知表 | 本期不新增站内通知表 / 推送；超期提醒只做 `cndb ops tick` 的只读摘要（写 `core_event`），站内通知若要做须另立 ADR 写清唯一产生方 | `cli/ops/tasks/tick.py` | 代码检索：无新建通知表 |
 | C15 | 不做第二判定源 | 不引入「审批人白名单」表或独立审批状态机；可审者恒由角色规则派生 | 全部 | 代码检索 + 评审 |
-| C16 | 前端可操作 | 新增待办收件箱页（主页 rail 徽标入口）、申请卡片展示责任人 / 优先级 / 期限、不可自审时审批按钮禁用并给原因 | `frontend/src/pages/inbox/`、`pages/changeRequests/`、`pages/documents/`、`components/HomeNav.tsx` | 前端单测 + e2e |
+| C16 | 前端可操作 | 新增待办收件箱页（主页 rail 徽标入口）、申请卡片展示责任人 / 优先级 / 期限、不可自审时审批按钮禁用并给原因 | `frontend/src/pages/inbox`、`pages/changeRequests/`、`pages/documents/`、`components/HomeNav.tsx` | 前端单测 + e2e |
 
 ## 现状影响面（已核实，代码为准）
 

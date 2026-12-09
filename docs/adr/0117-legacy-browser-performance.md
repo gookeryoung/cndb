@@ -93,7 +93,7 @@ Related: `frontend/src/theme/themeMix.ts`、`frontend/src/index.css`、`frontend
 | flex-gap 垫片 | `frontend/src/compat/flexGap.ts` | 待扫描根去重、class/style 变更浅扫（不展开子树）、深扫按元素在 8ms 预算处断点续扫、自身写入不触发重扫 |
 | 旧内核冒烟 | `frontend/scripts/chrome81-smoke.mjs` | 性能段：预热后采集首屏可交互 / 主题切换 / 视图切换时延与按视图划分的长任务，超阈值非 0 退出 |
 | 阈值常量 | `frontend/scripts/perf-budget.mjs`（新增） | 阈值单点定义 |
-| 图表主题 | `frontend/src/pages/grid/views/dashboard/` | 已核实：图表实例复用、仅 `setOption`，无需改渲染路径 |
+| 图表主题 | `frontend/src/pages/grid/views/dashboard` | 已核实：图表实例复用、仅 `setOption`，无需改渲染路径 |
 
 ### 7. 测试清单
 
@@ -176,4 +176,4 @@ Related: `frontend/src/theme/themeMix.ts`、`frontend/src/index.css`、`frontend
 - 已完成：冒烟性能段（longtask + 首屏 / 主题 / 视图时延，超阈值非 0 退出）；`perf-budget.mjs` 阈值单点；`applyThemeMixVars` 快照读 + 批量写 + 值未变不写；全页过渡能力门控；`capabilities.ts` 收敛能力探测；flex-gap 垫片去重 / 浅扫 / 深扫断点续扫 / 自写抑制；图表主题核实为实例复用；D7：阈值按实测拆分为主题 / 视图两类，看板单独 1000ms，测量前预热；D8：旧内核跳过过渡类与强制回流（同会话 A/B median 190.9 → 164.5ms，−14%）；D9：按主题缓存 mix 求值结果，命中后不再读计算样式（本地冒烟 themeSwitchMs 184 → 142ms）；D10：视图切换改为轮转 5 次取中位数 + 点击前静默门控，阈值与覆盖不变，日志输出每视图中位数与样本；D11：视图测量前 / 主题测量后各采一次定长 CPU 校准，阈值按 `clamp(calib/65ms, 1, 1.8)` 换算到当次 runner
 - 下一步：D10 已在 CI 连跑两次通过（run 44865429283 viewSwitch 619ms、run 44866555668 637ms，均含每视图中位数日志）；D11 也已连跑两次通过（run 44867152769 / 44867429515，calib 62.4 / 62.2、`budget: ×1.00`、view 616 / 638、theme 155 / 167），正常 runner 上系数恒为 1，读数与旧口径一致；若遇到被抢占的 runner，先看 `budget: ×…` 与 `calib` 是否同步抬升再判断。后续若同机读数回归，先确认 D8–D11 生效与当次校准读数，再区分 runner 抖动与真实回退，按 D7 流程调整；如确需重新标定，必须写明 0137（MainLayout/TablesList/CSS +800 行）带来的整体上移与 CI 相对本地的余量，不得只用本地数字定阈值
 - 已知坑：Chromium 81 无 Event Timing / INP，只能用 `PerformanceObserver('longtask')` + `requestAnimationFrame` 手工计时；无头 Chromium 81 无 WebGL，设计预览走降级提示；运行后端测试前需 `unset LD_LIBRARY_PATH`；本地复现需 `CNDB_CHROME81_PATH` 指向 r737027 快照（系统 glib 冲突时用 `env -u LD_LIBRARY_PATH`）；看板切换在 Chromium 81 上是渲染热点（500 行 × 55 张卡片），预热与垫片优化都无法降到 250ms
-- 最近一次全绿：本地 Chromium 81 冒烟（themeSwitchMs 140，viewSwitch 507，budget ×1.00）+ `src/theme` 109 个测试 + `eslint` + `make adr-check` @ 2026-11-21（D8–D11 改动）；CI `chrome81-smoke` run 44867429515 @ 2026-11-21（success，theme 167 / view 638，calib 62.2，budget ×1.00）
+- 最近一次全绿：本地 Chromium 81 冒烟（themeSwitchMs 140，viewSwitch 507，budget ×1.00）+ `frontend/src/theme` 109 个测试 + `eslint` + `make adr-check` @ 2026-11-21（D8–D11 改动）；CI `chrome81-smoke` run 44867429515 @ 2026-11-21（success，theme 167 / view 638，calib 62.2，budget ×1.00）

@@ -19,12 +19,12 @@
 
 | # | 需求句（原文片段） | 可实施约束 | 涉及模块 | 验收方式 |
 |---|---|---|---|---|
-| C1 | 「主题配色……更加美观专业」 | 每套主题「主色底 + 反色文字」的对比度 ≥ 4.5:1（13px 正文口径）；不达标主题换同色系深一档 | `frontend/src/theme/presets/` | `frontend/src/theme/theme.test.ts` 遍历 10 套主题断言 |
+| C1 | 「主题配色……更加美观专业」 | 每套主题「主色底 + 反色文字」的对比度 ≥ 4.5:1（13px 正文口径）；不达标主题换同色系深一档 | `frontend/src/theme/presets` | `frontend/src/theme/theme.test.ts` 遍历 10 套主题断言 |
 | C2 | 「UI 美化」 | 静态边界分两级：结构线（卡片 / 列表 / 表格 / 分割线）与控件线（输入 / 按钮 / 选择 / 日期）各自一档，仍为 1px | `frontend/src/theme/theme.ts`、`frontend/src/index.css` | 同上 + `--cn-border` / `--cn-border-control` 双值断言 |
-| C3 | 「结合同类应用」 | 线色口径对齐 GitHub Primer 的 `border-default` / `border-control` 两级，而不是只取其中一级 | `frontend/src/theme/` | ADR「行业对照」表 + 单测取值 |
+| C3 | 「结合同类应用」 | 线色口径对齐 GitHub Primer 的 `border-default` / `border-control` 两级，而不是只取其中一级 | `frontend/src/theme` | ADR「行业对照」表 + 单测取值 |
 | C4 | 「美观专业」 | 表面层次靠底色差而非描边深浅：页面 / 容器 / 次底三级，静态卡片不加投影 | `frontend/src/index.css` | 结构线相对容器 1.35:1–1.6:1、页面↔容器 ≥ 1.02:1 |
-| C5 | 「页面主题配色」 | 主题色只在 `presets/` 与 `index.css` 主题块定义；antd token 与 `--cn-*` 变量由同一入口派生，presets 里被覆盖的死值一并删除 | `frontend/src/theme/` | `tokens.test.ts` 双写比对 + `make frontend-coverage` |
-| C6 | 「UI 美化」 | Layout 子区域（折叠条等）不得落回 antd 默认色板（实测 `#002140`），必须取主题 `Layout` 色板 | `frontend/src/theme/presets/` | 单测断言 `triggerBg === siderBg` |
+| C5 | 「页面主题配色」 | 主题色只在 `presets/` 与 `index.css` 主题块定义；antd token 与 `--cn-*` 变量由同一入口派生，presets 里被覆盖的死值一并删除 | `frontend/src/theme` | `tokens.test.ts` 双写比对 + `make frontend-coverage` |
+| C6 | 「UI 美化」 | Layout 子区域（折叠条等）不得落回 antd 默认色板（实测 `#002140`），必须取主题 `Layout` 色板 | `frontend/src/theme/presets` | 单测断言 `triggerBg === siderBg` |
 
 ## 现状影响面（候选，待 ADR 核实）
 

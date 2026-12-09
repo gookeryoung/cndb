@@ -3,7 +3,7 @@
 Status: Implemented（2026-12-09 评审通过；P0 / P1 已实施，P2 为可选项未做）
 Date: 2026-12-09
 Related: `frontend/src/components/Document/mindmapTree.ts`、`frontend/src/components/Document/MindmapPanel.tsx`、`frontend/src/components/Document/MermaidBlock.tsx`、`frontend/src/components/Document/mermaidFence.ts`、`frontend/src/components/Document/MarkdownPreview.tsx`、`frontend/src/pages/documents/docMindmap.ts`、`frontend/src/pages/documents/DocumentEditorPage.tsx`、`frontend/src/pages/public/PublicSharePage.tsx`、`src/cndb/plugins/documents/services/export/markdown_blocks.py`、`src/cndb/plugins/documents/services/export/images.py`、`src/cndb/plugins/documents/services/export/docx.py`、`src/cndb/plugins/documents/services/export/pdf.py`、`src/cndb/plugins/documents/services/charts/raster.py`、`src/cndb/plugins/documents/services/charts/primitives.py`、`src/cndb/plugins/documents/services/export/pdf_fonts.py`
-新增（本期拟创建）：`frontend/src/components/Document/mindmapLayout.ts`、`frontend/src/components/Document/MindmapSprite.tsx`、`frontend/src/components/Document/__fixtures__/mindmapLayout/`、`src/cndb/plugins/documents/services/mindmap/spec.py`、`src/cndb/plugins/documents/services/mindmap/layout.py`、`src/cndb/plugins/documents/services/mindmap/render.py`
+新增（本期拟创建）：`frontend/src/components/Document/mindmapLayout.ts`、`frontend/src/components/Document/MindmapSprite.tsx`、`frontend/src/components/Document/__fixtures__/mindmapLayout`、`src/cndb/plugins/documents/services/mindmap/spec.py`、`src/cndb/plugins/documents/services/mindmap/layout.py`、`src/cndb/plugins/documents/services/mindmap/render.py`
 上游：需求 0241（思维导图 = Markdown + `mindmap` 围栏，不新增体裁）、ADR 0243（结构化编辑三条硬口径）、ADR 0212（Mermaid 白名单与懒加载）、ADR 0048（图元 → SVG / PNG 双写端）、ADR 0249（进程内出图、零容器）
 需求卡片: `docs/requirements/0256-mindmap-layouts.md`（需求原文与约束编号的唯一副本）
 
@@ -169,13 +169,13 @@ export interface LayoutResult {
 
 **判定层（前端单测）**：`mindmapLayout.test.ts`（7 类 × 方向矩阵、`roundHalfUp`、超限、`fishbone` 降级、golden fixtures）；`mindmapTree.test.ts` 扩（指令行解析 / 保留 / 非法值回落）；`MindmapPanel.test.tsx`（选择器切换后正文只多 1 行）；`MindmapSprite.test.tsx`（DOM 结构 + 分享页渲染无 script）。
 
-**判定层（后端单测）**：`tests/test_documents_mindmap_layout.py`（读同一批 fixtures，逐节点坐标断言）；`tests/test_documents_mindmap_style.py`（解析矩阵与 TS 同表）。
+**判定层（后端单测）**：`tests/test_documents_mindmap_layout.py`（读同一批 fixtures，逐节点坐标断言）；`tests/test_documents_mindmap_theme.py`（解析矩阵与 TS 同表）。
 
 **导出**：`tests/test_document_export_mindmap.py`（docx / pdf 含 1 张图、宽度不超正文宽、降级路径的响应头与代码块保留）。
 
 **前端集成**：`MarkdownPreview` 分派测试（`mindmap` 仍走 Mermaid 且不渲染 `MindmapSprite`）。
 
-**e2e**：`frontend/tests/e2e/critical/document-mindmap-layouts.spec.ts`（切换类别 → 预览重排 → 导出 docx 含图）——归 CI。
+**e2e**：`frontend/tests/e2e/critical/document-mindmap-editor.spec.ts`（切换类别 → 预览重排 → 导出 docx 含图）——归 CI。
 
 **对拍**：同一批 fixtures 由 `make go`（Python）与 `make test-frontend DIR=frontend/src/components/Document`（TS）各跑一遍；fixtures 增删只在同一提交里改两侧。
 

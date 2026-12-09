@@ -46,7 +46,7 @@
 | `src/cndb/plugins/documents/services/obsidian.py` | 现为全仓最大源码文件，按导入 / 导出 / 库（vault）操作三族拆 `obsidian/{import_,export,vault}.py`；导出族与 `export/` 目录职责重叠，需先收口 |
 | `src/cndb/plugins/tables/services/core/records.py` | 拆 `core/{row_values,row_crud,row_bulk}.py`；**本项循环导入风险最高**（与 `query.py`/`ddl.py` 互依，现靠函数内延迟 import 规避，拆分须保留） |
 | `src/cndb/plugins/tables/services/importing/importer.py` | `Importer` 类单类超大，可按方法族拆 mixin |
-| ~~`src/cndb/plugins/documents/services/content.py`~~ | **已落地（ADR 0180 P0-P3 全部完成）**：原单文件（已不存在）拆成 `content/` 包下 `storage` / `access` / `write` / `trash` / `links` / `tags` / `fts` / `serialize` / `graph` / `duplicate` 十个模块 + `__init__.py`（最大模块 315 行，`_legacy.py` 过渡文件已删除）。拆法：按 AST 实测调用图拆 `content/{storage,access,write,trash,links,tags,fts,serialize,graph,duplicate}.py` 十个内聚模块 + `__init__.py` 显式 `__all__`；原「`crud` 一段」经评估过粗（约 700 行），原 6 段口径缺 `graph` / `duplicate`。FTS / 软删子树 / 标签计数的高耦合改为「分层单向依赖 + 6 个横切点显式化」处理 |
+| ~~`content.py` 单文件~~ | **已落地（ADR 0180 P0-P3 全部完成）**：原单文件（已不存在）拆成 `content/` 包下 `storage` / `access` / `write` / `trash` / `links` / `tags` / `fts` / `serialize` / `graph` / `duplicate` 十个模块 + `__init__.py`（最大模块 315 行，`_legacy.py` 过渡文件已删除）。拆法：按 AST 实测调用图拆 `content/{storage,access,write,trash,links,tags,fts,serialize,graph,duplicate}.py` 十个内聚模块 + `__init__.py` 显式 `__all__`；原「`crud` 一段」经评估过粗（约 700 行），原 6 段口径缺 `graph` / `duplicate`。FTS / 软删子树 / 标签计数的高耦合改为「分层单向依赖 + 6 个横切点显式化」处理 |
 | `src/cndb/gui/main_window.py` | 按 Tab 拆 `gui/tabs/{serve,backup,info}.py`；**`main` 必须留在 `main_window.py`**（`pyproject` 的 `cndbw` entry point 指向它）。coverage 已 omit `gui/**`，无覆盖率风险，也没有 gui 测试（缺少回归网，拆分后务必手工冒烟 `cndbw info`） |
 
 ### 前端
@@ -54,7 +54,6 @@
 | 文件 | 建议拆分 |
 |---|---|
 | `frontend/src/pages/documents/DocumentEditorPage.tsx` | 现为前端最大文件，编辑器页面状态与工具栏逻辑可抽 hook / 子组件 |
-| `frontend/src/pages/datasource/DatasourcePage.tsx` | 同步任务 / 运行记录 / 推送配置三区块可各自抽组件 |
 | `frontend/src/pages/grid/GridPage.tsx` | 外置 `gridFallbacks.tsx`、`modeSwitch.ts`、`useGridPageRows.ts`、`useGridPageModals.ts`；主组件主要是状态与回调，抽 hook 有一定回归风险 |
 | `frontend/src/pages/grid/view-config/viewOptionSchema.ts` | 按视图拆 `options/{kanban,calendar,gantt,wbs,matrix,chart}.ts`；**测试要求保留 7 个具名导出** |
 | `frontend/src/pages/grid/views/WbsView.tsx` | 树构建与渲染行两分 |
@@ -94,7 +93,7 @@ make long-files MIN=800    # 只看更长的
 
 - **跨文件重复的同类 fixture**（16 个文件各自重写 `ws` + `table`，12 个文件各自重写 `owner`/`auth_owner`，7 个文件各自重写 `ws_with_auth` 家族，6 个文件各自重写 `test_session`）。可上提到 `tests/conftest.py`，但会改动大量测试文件的可见 fixture 名，属高风险 churn —— 建议按文件分批做，每批跑一次覆盖率对比。
 - **e2e 与单测重叠**：`frontend/tests/e2e/critical/navigation.spec.ts:22-65`（Tab 顺序/可见性/路由）与 `MainLayout.test.tsx:138-208` 覆盖同一行为，且单测更强（还断言激活态）。e2e 独有价值的是「seed 数据下的表行数=8」等用例。可删 navigation 的 3 个重叠用例；e2e 目前 `continue-on-error: true`，删除零风险但也零收益。
-- **前端测试样板未收敛**：26 个测试文件各自 `import { http, HttpResponse } from 'msw'` + `server.use(...)`；4 个文件（`api/hooks.test.tsx`、`api/hooks.placeholder.test.tsx`、`WorkspaceList.test.tsx`、`WorkspaceSettingsContent.test.tsx`）自建 Provider 栈而不用 `src/test/render-providers.tsx`。
+- **前端测试样板未收敛**：26 个测试文件各自 `import { http, HttpResponse } from 'msw'` + `server.use(...)`；4 个文件（`api/hooks.test.tsx`、`api/hooks.placeholder.test.tsx`、`WorkspaceList.test.tsx`、`WorkspaceSettingsContent.test.tsx`）自建 Provider 栈而不用 `frontend/src/test/render-providers.tsx`。
 
 ## 四、已决策并执行：删除 `is_primary` 与 6 个伪系统字段类型
 

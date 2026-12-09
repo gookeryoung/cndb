@@ -31,7 +31,7 @@ Related: `src/cndb/plugins/documents/services/drafts.py`、`src/cndb/plugins/doc
 | 4 | diff 计算入口 `parse.unified_diff(base, head) → (text, added, removed)` | `src/cndb/plugins/documents/services/parse.py:218-228` | 直接复用，不新造 diff 算法 | 确认 |
 | 5 | 修改申请 diff 载荷 `diff_payload`（基准正文 → 待审正文） | `src/cndb/plugins/documents/services/change_requests.py:152-158` | 草稿 diff 语义同构，可对齐实现 | 确认 |
 | 6 | 前端 `documentsApi.discardDraft` 已定义但全仓无调用方 | `frontend/src/api/documents.ts:539-540` | 「丢弃」在后端有、前端无入口，用户无法自助丢弃草稿 | 确认 |
-| 7 | DiffView 组件 + diffModel 已用于版本对比 | `frontend/src/components/DiffView/` | 草稿 diff 抽屉直接复用 | 确认 |
+| 7 | DiffView 组件 + diffModel 已用于版本对比 | `frontend/src/components/DiffView` | 草稿 diff 抽屉直接复用 | 确认 |
 | 8 | 编辑页草稿态：serverDraft 状态、「草稿待提交」标签、保存/提交按钮 | `frontend/src/pages/documents/DocumentEditorPage.tsx:261-297,1044-1046` | 草稿 diff 与丢弃按钮挂在此处 | 确认 |
 | 9 | `draft_payload` 返回 content / base_version_number / stale 等，不含 diff | `src/cndb/plugins/documents/services/drafts.py:50-65` | 前端有草稿全文，理论上可本地算 diff，但与版本对比 / 修改申请的口径会分叉 | 新增 |
 
@@ -109,7 +109,7 @@ Related: `src/cndb/plugins/documents/services/drafts.py`、`src/cndb/plugins/doc
 - stale 提示展示；
 - 「丢弃」：确认后调用 discardDraft，成功后编辑态重置为最新版并切回查看模式；取消确认不调用 API。
 
-**e2e（前端）**：并入既有文档编辑关键路径（`frontend/tests/e2e/`）——编辑 → 保存草稿 → 查看 diff → 丢弃 → 回到查看模式。
+**e2e（前端）**：并入既有文档编辑关键路径（`frontend/tests/e2e`）——编辑 → 保存草稿 → 查看 diff → 丢弃 → 回到查看模式。
 
 ### 8. 分期
 

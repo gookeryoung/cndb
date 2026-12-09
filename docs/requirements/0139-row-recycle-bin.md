@@ -29,7 +29,7 @@
 | C5 | 「健壮性…最佳实践」 | **保留期**：`TRASH_RETENTION_DAYS`（默认 30，`0` = 永不清理）到期行由后台任务物理清理；任务幂等、按表分批、单批上限固定，超时不影响主服务 | `core/task_runner.py`、`services/core/rows_retention.py`、`cli/ops/tasks/clean.py` | 单测：过期=清理、未过期=保留、`0`=不清理、分批与幂等 |
 | C6 | 「健壮性」 | **软删后不产生失真数据**：软删目标行时同事务重算消费方 lookup 冗余列（`_lk_*`），恢复时重算回来；口径与硬删（`resync_lookup_consumers_for_deleted_rows`）一致 | `services/core/lookup_sync.py`、`records.py::trash_row` / `restore_row` | 单测：软删后消费方 `_lk_*` 变空、按 lookup 过滤不再命中；恢复后回填 |
 | C7 | 「健壮性」 | **单一回收站口径**：清理"预留但未使用"的影子表命名与用量统计（`_trash_table_name` / `trash_table_name` / `storage.py` 计入），避免两套回收站语义并存；存量数据库无迁移（列已存在） | `tables/models.py`、`workspaces/services/storage.py`、`tests/test_tables_plugin.py` | 单测：`workspace_table_bytes` 只统计活动物理表；`make test` 全绿 |
-| C8 | 「功能性」 | **前端入口**：网格工具栏/表详情提供「回收站」抽屉（已删行列表：删除时间、操作人、恢复、彻底删除、批量恢复）；非 owner/editor 只读或不可见（与 `EDIT_RECORDS` 一致）；窄屏按 0123 口径 | `frontend/src/pages/grid/`、`frontend/src/api/records.ts` | 前端单测（列表/恢复/purge 二次确认）+ e2e `critical/row-recycle-bin.spec.ts` |
+| C8 | 「功能性」 | **前端入口**：网格工具栏/表详情提供「回收站」抽屉（已删行列表：删除时间、操作人、恢复、彻底删除、批量恢复）；非 owner/editor 只读或不可见（与 `EDIT_RECORDS` 一致）；窄屏按 0123 口径 | `frontend/src/pages/grid`、`frontend/src/api/records.ts` | 前端单测（列表/恢复/purge 二次确认）+ e2e `critical/row-recycle-bin.spec.ts` |
 | C9 | （权限） | 列出回收站按 `READ` 且沿用行级权限读范围；恢复 / 彻底删除要求 `EDIT_RECORDS` 且写范围命中，否则 403/404（不泄露存在性） | `services/core/access.py`、`row_access.py` | 接口测试：viewer 恢复 403、越行范围 404 |
 | C10 | （备份） | 本期先**如实记录**现状：归档只导出字段列（`_trashed` / `_trashed_at` 不在其中），恢复后已删行以**活动行**回来 —— 属已知限制，P2 修（归档携带软删状态，旧备份缺键按活动行还原） | `workspaces/services/workspace_backup.py`、`backup_io.py` | P2 备份测试：归档往返后已删行仍为已删；旧包缺键按活动行 |
 | C11 | （兼容） | 默认读路径、`include_trashed` 参数、`soft=false` 硬删参数的行为保持向后兼容（前端未升级时不出现新行为） | `routers/records.py` | 存量 `tests/test_record*.py` 全绿 |

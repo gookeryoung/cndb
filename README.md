@@ -114,7 +114,7 @@ OFFLINE=1 ./deploy/deploy.sh 0.4.11   # sha256sum -c → docker load → 预备�
 | `deploy/export-image.sh` | 导出离线交付包（应用/nginx 镜像 tar + compose + deploy 脚本 + .env 模板 + SHA256SUMS） |
 | `deploy/backup.sh` | 定时备份，可选上传 COS |
 | `deploy/.env.prod.example` | 生产环境变量模板 |
-| `deploy/nginx/` | 内置反向代理配置（模板 + HTTP/HTTPS 共用片段 + 可选扩展） |
+| `deploy/nginx` | 内置反向代理配置（模板 + HTTP/HTTPS 共用片段 + 可选扩展） |
 | `.github/workflows/deploy-tencent.yml` | 部署流水线（由 Release 在 pypi 成功后调用，也可手动触发） |
 
 ### 前端开发

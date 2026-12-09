@@ -3,7 +3,7 @@
 Status: Implemented（2026-12-09 评审通过并全期落地：P0–P2 已实施，H123 / H124 已登记；观感验收见「观感验收」节——修正 Mermaid `cScale` 的 1-based 偏移后两条预览路径同色）
 Date: 2026-12-09
 Related: `frontend/src/components/Document/mindmapLayout.ts`、`frontend/src/components/Document/mindmapTree.ts`、`frontend/src/components/Document/MindmapSprite.tsx`、`frontend/src/components/Document/MindmapPanel.tsx`、`frontend/src/components/Document/MermaidBlock.tsx`、`frontend/src/components/Document/MarkdownPreview.tsx`、`frontend/src/index.css`、`src/cndb/plugins/documents/services/mindmap/spec.py`、`src/cndb/plugins/documents/services/mindmap/layout.py`、`src/cndb/plugins/documents/services/mindmap/render.py`、`src/cndb/plugins/documents/services/mindmap/export.py`、`src/cndb/plugins/documents/services/export/markdown_blocks.py`、`src/cndb/plugins/documents/services/export/docx.py`、`src/cndb/plugins/documents/services/export/pdf.py`
-新增（本期拟创建）：`frontend/src/components/Document/mindmapTheme.ts`、`frontend/src/components/Document/mindmapTheme.test.ts`、`frontend/src/components/Document/mindmapTheme.fixtures.test.ts`、`src/cndb/plugins/documents/services/mindmap/theme.py`、`tests/test_documents_mindmap_theme.py`
+新增（本期拟创建）：`frontend/src/components/Document/mindmapTheme.ts`、`frontend/src/components/Document/mindmapTheme.test.ts`、`frontend/src/components/Document/`、`src/cndb/plugins/documents/services/mindmap/theme.py`、`tests/test_documents_mindmap_theme.py`
 上游：ADR 0256（结构类型 7 类 / `%% cndb:type=` 指令行 / TS–Python golden 对拍 / 零增量出图）、ADR 0243（正文唯一真相 / 围栏边界 / 解析失败不回写）、ADR 0212（Mermaid 白名单与懒加载）、ADR 0236（线色两档 + 主色可达性）、ADR 0246（表面分层 / 派生色单源）
 需求卡片: `docs/requirements/0258-mindmap-themes.md`（需求原文与约束编号的唯一副本）
 
@@ -208,7 +208,7 @@ export function paintLevel(paint: MindmapPaint, branchIndex: number): MindmapPai
 
 **导出**：`tests/test_document_export_mindmap.py` 扩（带样式导出后位图含该色板颜色 / `auto` 与 `classic` 逐字节相同 / `midnight` 归一 + `X-Export-Degraded`）。
 
-**e2e**：`frontend/tests/e2e/critical/document-mindmap-themes.spec.ts`（切样式 → 预览重排前后节点位置不变、颜色变化 → 导出 docx 含图）——归 CI。
+**e2e**：`frontend/tests/e2e/critical/document-mindmap-editor.spec.ts`（切样式 → 预览重排前后节点位置不变、颜色变化 → 导出 docx 含图）——归 CI。
 
 ### 8. 分期
 

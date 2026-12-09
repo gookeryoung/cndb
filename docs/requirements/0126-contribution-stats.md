@@ -16,7 +16,7 @@
 
 | # | 需求句（原文片段） | 可实施约束 | 涉及模块 | 验收方式 |
 |---|---|---|---|---|
-| C1 | 「按照项目编辑者」 | **范围 = 当前工作区**（`workspace_id`），不再有项目上下文拆分；统计页 `?section=contribution` 分项展示。 | `workspaces` 插件、`frontend/src/pages/workspace/` | 接口只返回当前 `wid` 数据；前端分项渲染 |
+| C1 | 「按照项目编辑者」 | **范围 = 当前工作区**（`workspace_id`），不再有项目上下文拆分；统计页 `?section=contribution` 分项展示。 | `workspaces` 插件、`frontend/src/pages/workspace` | 接口只返回当前 `wid` 数据；前端分项渲染 |
 | C2 | 「显示贡献情况」 | **纳入人员**：当前角色为 `owner` / `editor` 的成员（0 贡献也展示）+ 有直接写活动痕迹的曾为编辑者。按 `user_id` 去重；`owner` 与 `editor` 一并在「编辑者」口径内展示。 | `workspaces/models.py`、聚合服务 | 单测：当前 editor 0 贡献也出现；viewer 无活动不出现 |
 | C3 | 「曾经是编辑者的情况」（判定） | **判定 = 历史活动推断**：当前已是 `viewer` 或已移出工作区（无 `WorkspaceMember` 行）的用户，只要存在 C4 任一直接写活动，即纳入并标记「曾为编辑者」；已移出另标「已移出」。不新增成员角色变更历史表。 | 聚合服务 | 单测：editor→viewer 仍出现且带标记；移出成员仍出现 |
 | C4 | 「贡献情况」（活动口径） | 只统计**直接写入**（不含查看、不含 viewer 生成的修改申请）：① 数据行新建 `tables_auditlog.action=create`；② 数据行更新 `action=update`；③ 文档新建（`documents_document.created_by_id`）；④ 文档保存（`documents_documentversion.version_number > 1` 的 `created_by_id`）；⑤ 设计新建（`design_design.created_by_id`）；⑥ 设计保存（`design_designversion.version_number > 1` 的 `created_by_id`）。六项相加为 `total`。 | `tables` / `documents` / `design` 模型与审计 | 判定层单测逐项计数与合计 |
@@ -25,7 +25,7 @@
 | C7 | 「显示贡献情况」（前端） | 替换贡献统计空态：加载 / 错误 / 空态 + 成员贡献表（成员、角色 / 曾为编辑者 / 已移出、数据行新建 / 更新、文档新建 / 保存、设计新建 / 保存、合计、最近活动）；按工作区已启用模块隐藏对应列；文案与操作提示遵循 ADR 0105。 | `frontend/src/pages/workspace/WorkspaceStatsPage.tsx`、`frontend/src/api/workspaces.ts` | 前端单测：有数据表格、模块列隐藏、空态 / 错误态；e2e 更新占位断言 |
 | C8 | （性能 / 缓存） | 聚合按需实时计算（与文档 / 设计计数同口径），不引入新缓存；查询只走既有索引，按 `workspace_id` 限定；列表规模 = 工作区编辑者数量。 | 聚合服务 | 接口层：无缓存仍正确；查询计划人工核对 |
 | C9 | （文档） | CHANGELOG 记录；CONTEXT「工作区统计」条目补充贡献统计口径；移除「贡献统计暂为空状态占位」表述。 | `CHANGELOG.md`、`CONTEXT.md` | `make check-docs` |
-| C10 | 「类似 GITHUB 的图表曲线」（形态） | 贡献统计新增两段图表：① **GitHub 主页式日历热力图**：近 12 个月按天着色（0–4 五档），行 = 星期、列 = 周，单元格悬停显示「日期：N 次贡献」；② **按月折线趋势**：按自然月汇总所选范围贡献总量，平滑折线 + 面积。图表与成员贡献表同页展示。 | `frontend/src/pages/workspace/` | 前端单测：日历 / 趋势容器与按天着色数据渲染 |
+| C10 | 「类似 GITHUB 的图表曲线」（形态） | 贡献统计新增两段图表：① **GitHub 主页式日历热力图**：近 12 个月按天着色（0–4 五档），行 = 星期、列 = 周，单元格悬停显示「日期：N 次贡献」；② **按月折线趋势**：按自然月汇总所选范围贡献总量，平滑折线 + 面积。图表与成员贡献表同页展示。 | `frontend/src/pages/workspace` | 前端单测：日历 / 趋势容器与按天着色数据渲染 |
 | C11 | 「图表曲线表示数据」（维度 / 时间） | 趋势默认「工作区总量」，可切换单个成员；日历与趋势共用同一时间窗口 **近 12 个月（含今天共 365 天）**，不提供其他时间范围控件。 | 聚合服务、前端图表组件 | 单测：窗口外活动只进累计值、不进时序 |
 | C12 | （接口） | `GET /api/v1/workspaces/{wid}/stats/contributions` 响应新增 `timeline_start` / `timeline_end`（日期）与 `daily`（仅窗口内、计数非零的 `{date, user_id, count}`），累计字段仍为全部时间；不新增接口、不引入缓存。 | `workspaces/services/contributions.py`、`schemas/` | 接口层：时序字段、同日合并、窗口过滤 |
 | C13 | 「布局显得很空」（摘要 / 分栏） | 贡献统计页顶部新增 KPI 摘要条（近 12 个月贡献、活跃成员 / 成员总数、日均贡献、连续贡献天数、最活跃成员）；宽屏 **≥1280px 两栏**（左侧贡献概览卡 2.2fr，右侧洞察 1fr），窄屏单列；原日历与按月趋势合并为同一张「贡献概览」卡（共用成员切换）。 | `frontend/src/pages/workspace/{WorkspaceStatsPage,ContributionCharts,ContributionInsights}.tsx`、`frontend/src/index.css` | 前端单测：KPI / 两栏容器 / 概览卡渲染 |

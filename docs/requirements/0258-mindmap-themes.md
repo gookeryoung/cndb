@@ -42,7 +42,7 @@
 | 6 | 面板只有「结构类型」选择器 | `frontend/src/components/Document/MindmapPanel.tsx:240-270` | 需并列「样式」选择器 + 独立写入口 |
 | 7 | 服务端出图配色写死模块常量 | `src/cndb/plugins/documents/services/mindmap/render.py:28-34`（`INK` / `MUTED` / `NODE_FILL` / `NODE_STROKE` / `ROOT_FILL`） | 需改为按 `paint` 取色 |
 | 8 | 导出块只带 `kind` / `dir` / `code` | `src/cndb/plugins/documents/services/export/markdown_blocks.py:80-90` | 需追加 `theme` 字段并透传到 `render_mindmap_block` |
-| 9 | 布局 golden fixtures 与取整口径 | `frontend/src/components/Document/__fixtures__/mindmapLayout/`、`tests/test_documents_mindmap_layout.py` | 样式不得影响几何，fixtures 应零改动（C1 的验证手段） |
+| 9 | 布局 golden fixtures 与取整口径 | `frontend/src/components/Document/__fixtures__/mindmapLayout`、`tests/test_documents_mindmap_layout.py` | 样式不得影响几何，fixtures 应零改动（C1 的验证手段） |
 | 10 | 分享页复用同一 Markdown 管线 | `frontend/src/pages/public/PublicSharePage.tsx` | 分享页同样应用样式，无脚本注入面 |
 
 > 编号与 ADR「Context」表对齐：ADR 逐条给「确认 / 排除 / 新增」并补齐 `file:line`。本阶段只粗查，精查归 ADR。

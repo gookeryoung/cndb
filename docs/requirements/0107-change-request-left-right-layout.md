@@ -15,7 +15,7 @@
 
 | # | 需求句（原文片段） | 可实施约束 | 涉及模块 | 验收方式 |
 |---|---|---|---|---|
-| C1 | 采取左右列表布局 | 工作区级「数据表修改申请」页（路由 `w/:wid/tables/change-requests`，`ChangeRequestsPage` workspaceMode）改为左右两栏：左栏为工作表清单，右栏为修改项清单，左右栏独立滚动 | `frontend/src/pages/changeRequests/` | 前端单测 + e2e |
+| C1 | 采取左右列表布局 | 工作区级「数据表修改申请」页（路由 `w/:wid/tables/change-requests`，`ChangeRequestsPage` workspaceMode）改为左右两栏：左栏为工作表清单，右栏为修改项清单，左右栏独立滚动 | `frontend/src/pages/changeRequests` | 前端单测 + e2e |
 | C2 | 左侧列表为涉及的工作表 | 左栏按 `table_id` 对当前 scope 的申请去重分组：每项显示表名与该表申请数（随 scope 联动）；默认选中申请数最多（并列取最新一条申请时间更近者）的表；选中态高亮，切换后右栏随之刷新 | `frontend/src/pages/changeRequests/ChangeRequestsPage.tsx` | 前端单测（分组/默认选中/计数） |
 | C3 | 右侧列表为修改项 | 右栏展示选中表下的修改申请列表（复用工作区级列表响应按 `table_id` 过滤，不新增后端端点）；条目信息沿用现状：状态 Tag、标题、#id、提交人、时间、基准过期 / 冲突标记 | 同上 | 前端单测 |
 | C4 | 修改项的详情支持展开 | 每条修改项支持展开 / 收起（Collapse）：展开后懒加载 `changeRequestsApi.get(wid, tableId, requestId)` 详情，展示变更项的字段级上下文——op 标签（新增/修改/删除）、行号、`base_values`（提交时基准）、`values`（申请值）、`current_values`（当前行值，即"修改行的上下文"）；行已删除 / 基准漂移时展示对应提示；同一申请只拉一次详情（缓存） | 同上 + `frontend/src/api/changeRequests.ts` | 前端单测（展开懒加载 / 上下文渲染 / 行缺失提示） |

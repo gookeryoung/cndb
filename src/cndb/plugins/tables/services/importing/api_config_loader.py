@@ -6,14 +6,14 @@ JSON 配置文件格式（.json）：
 {
   "tables": [
     {
-      "table_name": "股票实时行情",
-      "description": "10支典型A股的腾讯实时快照",
+      "table_name": "外部接口数据",
+      "description": "从第三方 JSON 接口拉取的记录",
       "fetch": {
-        "url": "https://qt.gtimg.cn/q=sh600519,sz000001,...",
+        "url": "https://api.example.com/records",
         "method": "GET",
         "headers": {"User-Agent": "Mozilla/5.0"},
-        "response_handler": "tencent_stock",
-        "encoding": "gbk",
+        "response_handler": "json",
+        "data_path": "data.items",
         "query_interval": 60
       }
     }
@@ -35,7 +35,7 @@ JSON 配置文件格式（.json）：
   - `body` (可选): 请求体
   - `timeout` (可选): 超时秒数，默认 15
   - `data_path` (可选): 响应路径（JSON 模式）
-  - `response_handler` (可选): "json" | "tencent_stock" | 自定义
+  - `response_handler` (可选): "json" | 自定义 callable
   - `encoding` (可选): 响应编码，默认 utf-8
   - `query_interval` (可选): 查询间隔秒数，默认 60（最短 6）
 - `field_mapping` (可选): 字段重命名/类型覆盖
@@ -50,7 +50,7 @@ import logging
 from pathlib import Path
 from typing import Any
 
-from cndb.plugins.tables.services.importing.api_fetch import (
+from cndb.core.http import (
     DEFAULT_QUERY_INTERVAL,
     MIN_QUERY_INTERVAL,
     RESPONSE_HANDLERS,

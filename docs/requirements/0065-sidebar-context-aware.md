@@ -29,7 +29,7 @@
 | 1 | Sider 仅按 `wsFeatures.tables` 渲染数据表列表 | `frontend/src/layouts/MainLayout.tsx:349-395` | 核心改动点 |
 | 2 | Sider 挂载条件为 `wsFeatures.tables` | `frontend/src/layouts/MainLayout.tsx:501-509` | 需改为「tables 能力且路由在 tables 段」或「documents 能力且路由在 documents 段」 |
 | 3 | 工作区类型能力映射与落地路由 | `frontend/src/utils/workspaceType.ts:43-57` | 判别字段来源 |
-| 4 | 文档大纲数据与树渲染已存在 | `frontend/src/pages/documents/OutlineList.tsx:27-43`、`frontend/src/components/Document/outline` | 复用基础，需要评估大纲数据的提升/共享方式 |
+| 4 | 文档大纲数据与树渲染已存在 | `frontend/src/pages/documents/OutlineList.tsx:27-43`、`frontend/src/components/Document/` | 复用基础，需要评估大纲数据的提升/共享方式 |
 | 5 | 路由表 | `frontend/src/App.tsx:80-131` | 判别 `/w/:wid/documents` 段 |
 
 ## 口径（方案）

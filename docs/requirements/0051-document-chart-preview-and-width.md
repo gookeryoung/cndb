@@ -18,7 +18,7 @@
 | # | 需求句（原文片段） | 可实施约束 | 涉及模块 | 验收方式 |
 |---|---|---|---|---|
 | C1 | 「1.实时预览的图片太小，导致看不清楚，需提高占比。」 | 图表设计器的实时预览区占弹窗内容宽度的比例提高：预览列由固定 400px（约占 1080px 弹窗的 37%）改为**自适应且不小于内容区 55%**；弹窗宽度相应放大，预览 SVG 按容器宽度铺满（保持 `width="100%"` + 原始 viewBox 比例），不因列宽被截断 | `frontend/src/pages/documents/ChartDesignerModal.tsx` | 前端单测 / e2e 断言预览容器宽度占比 ≥ 55%，且预览 SVG 可见宽度随容器增长 |
-| C2 | 「2.在文档中显示宽度需可调，当前占满宽度不好看，默认为75%宽度。」 | 文档正文中的图表引用默认按正文可用宽度 **75%** 渲染；宽度可按引用单独调整并持久化在文档正文中（不新增实例字段 / 数据库迁移）；取值有下限 / 上限并归一 | `frontend/src/components/Document/chartRef.ts`、`ChartEmbed.tsx`、`MarkdownPreview.tsx`、`DocumentEditorPage.tsx`、`src/cndb/plugins/documents/services/export/chart_refs.py` | 前后端同构解析样例 + `ChartEmbed` 单测（默认 75 / 自定义宽度 / 越界归一）+ 编辑器插入与调整用例 |
+| C2 | 「2.在文档中显示宽度需可调，当前占满宽度不好看，默认为75%宽度。」 | 文档正文中的图表引用默认按正文可用宽度 **75%** 渲染；宽度可按引用单独调整并持久化在文档正文中（不新增实例字段 / 数据库迁移）；取值有下限 / 上限并归一 | `frontend/src/components/Document/`、`ChartEmbed.tsx`、`MarkdownPreview.tsx`、`DocumentEditorPage.tsx`、`src/cndb/plugins/documents/services/export/` | 前后端同构解析样例 + `ChartEmbed` 单测（默认 75 / 自定义宽度 / 越界归一）+ 编辑器插入与调整用例 |
 | C3 | 「4.表格当前占的宽度也太宽，默认75%，允许宽度可调。」 | 文档正文中的数据表引用默认按正文可用宽度 **75%** 渲染；宽度可按引用单独调整并持久化（扩展现有 `{{table:…}}` 参数语法，不新增表字段）；取值有下限 / 上限并归一 | `frontend/src/components/Document/tableRef.ts`、`TableEmbed.tsx`、`InsertTableModal.tsx`、`DocumentEditorPage.tsx`、`src/cndb/plugins/documents/services/export/table_refs.py` | `tableRef` 纯函数单测（默认 / 参数 / 越界）+ `TableEmbed` 单测 + 编辑器插入用例 |
 | C4 | 隐含（既有能力零回归） | 未带宽度参数的存量 `{{chart:…}}` / `{{table:…}}` 按 C2 / C3 的默认 75% 呈现；占位符解析、失效降级、游客分享、编辑图表入口、三种导出格式与既有测试全部保持可用；无引用的文档渲染逐字节不变 | 全链路 | 既有前端单测 / 后端导出测试全绿 |
 

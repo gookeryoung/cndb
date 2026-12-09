@@ -2,7 +2,7 @@
 
 Status: Implemented（2026-11-28 用户「执行P0-P2」，P0–P2 已落地）
 Date: 2026-11-28
-Related: `src/cndb/plugins/tables/models.py`、`src/cndb/plugins/tables/routers/dictionary.py`、`src/cndb/plugins/tables/services/dictionary/`、`src/cndb/render/markdown_export/`、`src/cndb/plugins/tables/routers/fields.py`、`src/cndb/plugins/workspaces/services/workspace_backup.py`、`src/cndb/plugins/workspaces/services/backup_io.py`、`frontend/src/pages/fields/FieldManager/`、`frontend/src/pages/settings/TableSettingsPage.tsx`
+Related: `src/cndb/plugins/tables/models.py`、`src/cndb/plugins/tables/routers/dictionary.py`、`src/cndb/plugins/tables/services/dictionary`、`src/cndb/render/markdown_export`、`src/cndb/plugins/tables/routers/fields.py`、`src/cndb/plugins/workspaces/services/workspace_backup.py`、`src/cndb/plugins/workspaces/services/backup_io.py`、`frontend/src/pages/fields/FieldManager`、`frontend/src/pages/settings/TableSettingsPage.tsx`
 需求卡片: `docs/requirements/0188-table-field-dictionary.md`（需求原文与约束编号的唯一副本）
 上游：ADR 0130（插件边界：tables 不得依赖 documents）、ADR 0152（导出模板）、需求 0146（字段校验规则）、ADR 0046（options 展示截断）
 
@@ -19,7 +19,7 @@ Related: `src/cndb/plugins/tables/models.py`、`src/cndb/plugins/tables/routers/
 | C5 | （合订与裁剪） | 工作区合订端点复用同一 builder；可见性一律走 `get_hidden_field_names`，禁止另写裁剪（D7） |
 | C6 | （内部列开关） | `include_internal`（默认 false）控制物理列名 / 物理表名 / order；`confidential` 字段在默认口径下把口径与示例值脱敏（D8） |
 | C7 | （契约与防漂移） | `schema_hash`（结构指纹）写入 JSON 契约与 md / docx / pdf 文档尾部（D9） |
-| C8 | （docx / pdf 的边界） | 渲染能力上提 `src/cndb/render/markdown_export/`，`documents` 与 `tables` 都向下依赖；`documents.services.export` 保留兼容再导出（D10） |
+| C8 | （docx / pdf 的边界） | 渲染能力上提 `src/cndb/render/markdown_export`，`documents` 与 `tables` 都向下依赖；`documents.services.export` 保留兼容再导出（D10） |
 | C9 | （审计） | 导出写 `core_event("table.dictionary_export")`，只记表 id / 格式 / 字段数 / `include_internal`（D11） |
 | C10 | （备份往返） | 6 个新字段进出 `workspace_backup` 的 `fields[]`，旧包缺键按空还原；不升备份版本号（D12） |
 | C11 | （前端） | 字段面板新增「业务属性」分区；表设置「字段」页签新增「导出字段文档」对话框；结构变化提示（D13） |
@@ -122,7 +122,7 @@ services/dictionary/score.py    中间模型 → 标准符合度指标 + 缺口�
 
 ### 8. docx / pdf 与插件边界（C8 / I5）
 
-`src/cndb/render/markdown_export/` 承载纯渲染能力（无领域语义）：
+`src/cndb/render/markdown_export` 承载纯渲染能力（无领域语义）：
 
 - `blocks.py`（Markdown 块解析）、`images.py`（图片解析器协议）、`fonts.py`（CJK 字体发现）、`docx.py`、`pdf.py`、`theme.py`、`numbering.py`、`ref_width.py`、`templates.py`。
 - `documents/services/export/` 保留同名模块**再导出**（`from cndb.render.markdown_export.docx import _render_docx`），既有 import 路径与 monkeypatch 目标全部继续有效（H28）。
@@ -142,7 +142,7 @@ services/dictionary/score.py    中间模型 → 标准符合度指标 + 缺口�
 | 期 | 状态 | 代码落点 | 测试 | 提交 |
 |---|---|---|---|---|
 | P0 | 已落地 | `src/cndb/alembic/versions/a7b8c9d0e1f2_add_field_business_metadata.py`；`src/cndb/plugins/tables/models.py`；`src/cndb/plugins/tables/schemas/models.py`；`src/cndb/plugins/tables/routers/fields.py`；`src/cndb/plugins/tables/routers/dictionary.py`；`src/cndb/plugins/tables/services/dictionary/build.py` | `tests/test_table_dictionary.py`、`tests/test_migration_field_business_metadata.py`、`frontend/src/pages/fields/FieldManager/FieldConfigPanel.test.tsx`、`frontend/src/pages/settings/TableSettingsPage.test.tsx` | `2250fb9c` |
-| P1 | 已落地 | `src/cndb/plugins/workspaces/services/workspace_backup.py`；`src/cndb/plugins/workspaces/services/backup_io.py`；`src/cndb/render/markdown_export/`；`src/cndb/plugins/documents/plugin.py`；`src/cndb/plugins/tables/services/dictionary/export_render.py` | `tests/test_backup_field_metadata.py`、`tests/test_cov_documents_extra.py`、`frontend/src/pages/settings/TableSettingsPage.test.tsx` | `2250fb9c` |
+| P1 | 已落地 | `src/cndb/plugins/workspaces/services/workspace_backup.py`；`src/cndb/plugins/workspaces/services/backup_io.py`；`src/cndb/render/markdown_export`；`src/cndb/plugins/documents/plugin.py`；`src/cndb/plugins/tables/services/dictionary/export_render.py` | `tests/test_backup_field_metadata.py`、`tests/test_cov_documents_extra.py`、`frontend/src/pages/settings/TableSettingsPage.test.tsx` | `2250fb9c` |
 | P2 | 已落地 | `src/cndb/plugins/tables/services/dictionary/score.py`；`src/cndb/plugins/tables/routers/dictionary.py`（score 与工作区合订） | `tests/test_table_dictionary.py`、`frontend/src/pages/settings/TableSettingsPage.test.tsx` | `2250fb9c` |
 
 ## 交接

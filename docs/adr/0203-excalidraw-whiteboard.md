@@ -58,7 +58,7 @@ Related: `src/cndb/plugins/documents/models.py`、`src/cndb/plugins/documents/se
 | 12 | 备份为**不升版本 + 未知键忽略**的加法式演进 | `src/cndb/plugins/workspaces/services/workspace_backup.py:57-62`、`:822` | 本期不新增备份键（模板表延后），备份契约零变更 | 新增（D8） |
 | 13 | `docs/adr/README.md` 编号缺口须显式登记（H8） | `docs/adr/README.md:14-17` | 0203 必须同时进索引行与需求卡片，否则 `make adr-check` 报缺口 | 新增（收工项） |
 | 14 | SVG 属于**可执行文档**（可含 `<script>` / `<foreignObject>` / `on*`），本项目现有 SVG 预览（图片原件族）走的是 `<img>` / `blob:` 而**不是**内联注入 | `frontend/src/pages/documents/DocumentAssetView.tsx:80-190` | 缩略图若用 `dangerouslySetInnerHTML` 直出，等于用户可控脚本执行（存储型 XSS） | 新增（D15） |
-| 15 | 主站 bundle 与 CSS 门禁只覆盖 `dist/assets`；`frontend/public/` 下的静态文件原样复制到 `dist/` 根目录，不参与这两道门禁 | `frontend/vite.config.ts`（`build.outDir` / 静态复制）、`frontend/scripts/bundle-budget.mjs`（`assetPattern` 只匹配 `dist/assets`） | 「独立子应用」在门禁上是**真的不可见**——这既提供了绕开门禁污染的机制，也要求我们自建子应用门禁，否则只是把风险藏起来 | 新增（D7） |
+| 15 | 主站 bundle 与 CSS 门禁只覆盖 `dist/assets`；`frontend/public` 下的静态文件原样复制到 `dist/` 根目录，不参与这两道门禁 | `frontend/vite.config.ts`（`build.outDir` / 静态复制）、`frontend/scripts/bundle-budget.mjs`（`assetPattern` 只匹配 `dist/assets`） | 「独立子应用」在门禁上是**真的不可见**——这既提供了绕开门禁污染的机制，也要求我们自建子应用门禁，否则只是把风险藏起来 | 新增（D7） |
 
 **核心缺陷（需求要补的）**：现有体裁只有「Markdown 活文档」与「原件只读」两档，缺少「**结构化可视内容**」——它必须同时具备 Markdown 的活文档性质（版本链 / 双轨制 / 回收站 / 复制 / 跨区移动 / 备份）与原件族的「不被文本管线解析」的保护，而当前代码里这个语义只能靠 `is_folder` 与 `asset_file_key` 两个布尔拼凑，任何新体裁都会被文本管线误伤。
 
@@ -175,8 +175,8 @@ def assert_writable_content_type(content_type: str) -> None:
 | 新建入口 | `frontend/src/pages/documents/DocumentsPage.tsx` | 桌面/移动新建下拉三档：新建文档 / 新建白板 / 新建文件夹；白板子项「从内置模板新建」；创建后跳白板页 |
 | 侧栏入口 | `frontend/src/layouts/MainLayout.tsx` | 侧栏「新建」保留文档；白板不放侧栏（避免侧栏按钮膨胀），由列表页与命令面板提供 |
 | 命令面板 | `frontend/src/components/commands.ts` | 新增「新建白板」命令（`/w/:wid/documents?create=scene`） |
-| 白板宿主 | `frontend/src/pages/documents/scene/`（新增） | `ScenePage.tsx`（壳：顶栏 / 保存态 / 只读判定 / 承载 iframe）/ `sceneBridge.ts`（`postMessage` 协议 + origin 校验）/ `sceneApi.ts`（取场景、保存、导出）/ `sceneValidate.ts` / `sceneDiff`（展示元素级摘要）/ `sanitizeSvg.ts`（纯前端兜底，主权威在后端） |
-| 沙箱子应用 | `frontend/scene-app/`（新增独立构建） | 引擎 + 画布 + 工具栏；**只**通过 `postMessage` 与宿主通信，**不**直连 API、不持有 token（D7） |
+| 白板宿主 | `frontend/src/pages/documents/scene`（新增） | `ScenePage.tsx`（壳：顶栏 / 保存态 / 只读判定 / 承载 iframe）/ `sceneBridge.ts`（`postMessage` 协议 + origin 校验）/ `sceneApi.ts`（取场景、保存、导出）/ `sceneValidate.ts` / `sceneDiff`（展示元素级摘要）/ `sanitizeSvg.ts`（纯前端兜底，主权威在后端） |
+| 沙箱子应用 | `frontend/scene-app`（新增独立构建） | 引擎 + 画布 + 工具栏；**只**通过 `postMessage` 与宿主通信，**不**直连 API、不持有 token（D7） |
 | 模板区 | `frontend/src/pages/documents/DocumentTemplatesPage.tsx`、`MainLayout.tsx:606-620` | `?kind=scene` 第三区；只读展示内置库 + 「用它新建白板」；页签顺序「导出模板 / 内容模板 / 白板模板」 |
 | 路由 | `frontend/src/App.tsx` | `documents/:docId` 内部按 kind 分派到 Markdown 编辑器或 `ScenePage`（lazy），不新增顶层路由 |
 | 样式 | `frontend/src/index.css` | 白板宿主容器 / 顶栏 / 只读横幅，只用 `--cn-*` token（H29）；**不**引入引擎样式到主站样式树 |
@@ -187,8 +187,8 @@ def assert_writable_content_type(content_type: str) -> None:
 - 宿主只负责：取场景 JSON → 传给 iframe → 收保存请求 → 以**宿主身份**调 API（鉴权留在宿主，子应用不持有 token）。
 - 通信：`postMessage`，双向严格校验 `event.origin` + `event.source === iframe.contentWindow`；消息体带 `type` / `requestId`；场景数据只做数据传递，不传代码。
 - iframe 设 `sandbox="allow-scripts"`（**不给** `allow-same-origin`，避免子应用触达宿主 DOM / cookie），**不**预加载：`src` 在用户首次打开白板时才赋值。
-- 构建：`pnpm build` 先跑主站构建，再跑 `pnpm scene:build`（独立 vite 配置，`outDir` 落到 `frontend/public/scene/`，最终随主站产物复制到 `dist/scene/`）。子应用 `package.json` **不定义 `build` 脚本**：构建只经主站 `pnpm scene:build`（`cd scene-app && vite build`，直接调 vite 二进制，不读子应用自己的 build 脚本），这样 fspack 打包时不会把 `frontend/scene-app/` 误判为独立前端项目（见「已知坑」）。
-- 门禁（**不得省略**）：子应用自带 `scene-app/scripts/check-compat.mjs`（复用主站 `FORBIDDEN_IN_CSS` 列表，扫 `dist/scene/**/*.css`）与体积上限检查（`scene-budget.json`，gzip 超限即失败）；主站 `scripts/scene-gate.mjs` 把这道门禁接进 `pnpm build` 与 `make check-frontend`。理由见 Context #15：`dist/scene/` 不在主站两道门禁的扫描范围内，不自建门禁就是**把风险藏起来**而不是解决它。
+- 构建：`pnpm build` 先跑主站构建，再跑 `pnpm scene:build`（独立 vite 配置，`outDir` 落到 `frontend/public/scene`，最终随主站产物复制到 `dist/scene/`）。子应用 `package.json` **不定义 `build` 脚本**：构建只经主站 `pnpm scene:build`（`cd scene-app && vite build`，直接调 vite 二进制，不读子应用自己的 build 脚本），这样 fspack 打包时不会把 `frontend/scene-app` 误判为独立前端项目（见「已知坑」）。
+- 门禁（**不得省略**）：子应用自带 `scene-app/scripts/check-compat.mjs`（复用主站 `FORBIDDEN_IN_CSS` 列表，扫 `dist/scene/**/*.css`）与体积上限检查（`scene-budget.json`，gzip 超限即失败）；主站 `frontend/scripts/scene-gate.mjs` 把这道门禁接进 `pnpm build` 与 `make check-frontend`。理由见 Context #15：`dist/scene/` 不在主站两道门禁的扫描范围内，不自建门禁就是**把风险藏起来**而不是解决它。
 
 **D7 spike 实测结论（`@excalidraw/excalidraw@0.18.1`）**：
 
@@ -197,7 +197,7 @@ def assert_writable_content_type(content_type: str) -> None:
 | 引擎 CSS 命中基线禁令 | `:focus-visible` 19 处、`margin-inline` 10 处、`padding-inline` 6 处、`inset:` 14 处 | **A 路线（进主站 chunk）不可行**，会被 `check-browser-compat` 硬拦；与 D7 预判一致 |
 | 入口体积 | 入口 JS 456 KiB gzip + CSS 22 KiB gzip；按需 chunk（mermaid 方言 / 语言包 / 字体）另外按需拉取 | 主站体积增量确实为 **0**；子应用自身设 515 KiB 上限 |
 | 引擎文件 `version` | `VERSIONS.excalidraw = 2` | **必须归一化**：内部 schema 只认 `version: 1`，否则导入件与引擎保存都会被 `validate_scene` 拒绝（实现见下「引擎版本归一化」） |
-| 依赖现代 API | `Array.prototype.at` / `Object.hasOwn` / `String.prototype.replaceAll`（未见 `structuredClone` / `randomUUID` / `Promise.any`） | 子应用自带 `src/compat.ts` 补这三个（与主站 `compat/polyfills.ts` 同口径） |
+| 依赖现代 API | `Array.prototype.at` / `Object.hasOwn` / `String.prototype.replaceAll`（未见 `structuredClone` / `randomUUID` / `Promise.any`） | 子应用自带 `frontend/src/compat/` 补这三个（与主站 `compat/polyfills.ts` 同口径） |
 
 **CSS 达标方式（关键取舍）**：不关掉门禁、不删规则，而是在子应用构建期用 `scene-app/postcss.chrome81.mjs` 把越界写法**降级为旧内核等价物**——`inset` → `top/right/bottom/left`、逻辑属性 → 物理属性（固定 zh-CN / LTR）、`inline-size` → `width`、`:where(…)` 展开、`:focus-visible` → `:focus`。构建后门禁实测 0 违规，现代内核行为不变；唯一可见差异是旧内核上焦点态在鼠标点击时也会出现（仅样式，不涉及数据与权限）。
 
@@ -207,7 +207,7 @@ def assert_writable_content_type(content_type: str) -> None:
 
 - `tests/test_documents_kind_matrix.py`（新）：四类 kind 映射；`WRITABLE_CONTENT_TYPES` 白名单；`ASSET_CONTENT_TYPES` 集合逐项等于既有 6 个（C16 锁死）。
 - `tests/test_documents_scene.py`（新）：`validate_scene()` 的 JSON 非法 / `version` 不支持 / 元素超限 / 体积超限 / 文本卡片超长逐项报错码；`_scene_index_text()` 只抽出 `type=="text"` 的内容；`compare_scene_elements()` 摘要（新增 / 删除 / 文本改动）——**P1 必交付**（C20）。
-- `tests/test_documents_scene_svg.py`（新）：SVG 消毒剔除 `script` / `foreignObject` / `on*` / `javascript:` href / DOCTYPE 实体；正常 `path` / `rect` 保留；超限丢弃不报错。
+- `tests/test_documents_scene_export.py`（新）：SVG 消毒剔除 `script` / `foreignObject` / `on*` / `javascript:` href / DOCTYPE 实体；正常 `path` / `rect` 保留；超限丢弃不报错。
 - `tests/test_documents_scene_builtins.py`（新）：内置库 key 唯一、分类归属存在、`sort_order` 决定顺序、key 集合与导出 / 内容模板内置库无交集。
 
 **接口层**
@@ -243,8 +243,8 @@ def assert_writable_content_type(content_type: str) -> None:
 |---|---|---|
 | **P0** | 后端：`kinds.py` 单一入口 + `CONTENT_TYPE_SCENE` + 白名单校验 + 文本管线排除（fts / links / graph / serialize）+ 存量原件族分支收敛到 kind；`test_documents_kind_matrix.py` | 低（不改用户可见行为，纯收敛） |
 | **P1** | 后端：`services/scene/`（validate / limits / index_text / **diff** / svg 消毒）+ `create_document` / `update_content` 分流 + 导出矩阵；接口层测试 | 中（写路径分流是唯一会碰既有行为的地方） |
-| **P2a** | 前端只读态：`docFormat` 镜像 + fail-safe 兜底 + 新建入口三档（文档 / 白板 / 文件夹） + `scene/` 纯逻辑（`sceneModel` 同口径解析 / `sceneSvg` 静态 SVG 渲染 / `sceneValidate` 前端校验） + `SceneReadonlyView` 只读视图 + 编辑器按 kind 分派 + 导出 SVG；**不引入引擎**——只读态用静态 SVG，引擎不可用时白板照样能看（D7 的 C 路线兜底）。沙箱子应用（`frontend/scene-app/`）随 **P2b** 一起落地，因为只有编辑需要引擎 | 中（新逻辑面 + 编辑器分派，但无新依赖、无构建链变更） |
-| **P2b** | 前端编辑：沙箱 iframe 子应用（`frontend/scene-app/`，独立构建 → `dist/scene/` + 自建 compat / 体积门禁） + `sceneBridge`（`postMessage` 协议 / origin 与 source 双向校验 / `sandbox="allow-scripts"` 不给 `allow-same-origin`） + 工具栏与编辑能力 + 保存链路（双轨制 202 / 冲突提示）+ 元素级摘要展示；e2e 编辑链路 | **高**（新构建链 + 引擎兼容 + React 版本解耦，见 D7） |
+| **P2a** | 前端只读态：`docFormat` 镜像 + fail-safe 兜底 + 新建入口三档（文档 / 白板 / 文件夹） + `scene/` 纯逻辑（`sceneModel` 同口径解析 / `sceneSvg` 静态 SVG 渲染 / `sceneValidate` 前端校验） + `SceneReadonlyView` 只读视图 + 编辑器按 kind 分派 + 导出 SVG；**不引入引擎**——只读态用静态 SVG，引擎不可用时白板照样能看（D7 的 C 路线兜底）。沙箱子应用（`frontend/scene-app`）随 **P2b** 一起落地，因为只有编辑需要引擎 | 中（新逻辑面 + 编辑器分派，但无新依赖、无构建链变更） |
+| **P2b** | 前端编辑：沙箱 iframe 子应用（`frontend/scene-app`，独立构建 → `dist/scene/` + 自建 compat / 体积门禁） + `sceneBridge`（`postMessage` 协议 / origin 与 source 双向校验 / `sandbox="allow-scripts"` 不给 `allow-same-origin`） + 工具栏与编辑能力 + 保存链路（双轨制 202 / 冲突提示）+ 元素级摘要展示；e2e 编辑链路 | **高**（新构建链 + 引擎兼容 + React 版本解耦，见 D7） |
 | **P3** | 模板：内置库代码常量 + `GET …/document-scene-templates/builtin` + 模板页第三区 + 「从内置模板新建」；帮助教程 | 低（零迁移、零备份变更） |
 | **P4** | 导入导出收尾：`.excalidraw` / Obsidian `.canvas` → 白板；白板分享页只读渲染；`USER_DOC_MAP` / `CONTEXT` 回填 | 低 |
 
@@ -258,7 +258,7 @@ def assert_writable_content_type(content_type: str) -> None:
 | D4 | 场景 JSON 的校验层级 | 服务端**权威校验**（`validate_scene`），前端同构实现只做即时提示 | 前端校验可被绕过；后端已有 `` ```chart `` 块的服务端校验范式可复用 | 只做前端校验：坏数据可直写版本链，数据不可恢复 | `services/scene/validate.py` |
 | D5 | 未知 `content_type` 的读行为 | 前端**只读兜底 + 升级提示**，禁止回落 Markdown 编辑器 | 现状 `FALLBACK{asset:false}` 会让新体裁被文本编辑器打开并写回（毁数据），是本方案最高危点 | 保持现状回落：一次前后端发布错位即造成不可逆数据损坏 | `docFormat.ts`、`DocumentEditorPage.tsx` |
 | D6 | 白板与双链 / 知识图谱 | **不参与**（既不作源也不作目标） | 场景 JSON 进 `parse.iter_wikilinks` 会把元素属性里的 `[[` 当链接，产生大量假边并污染图谱缓存 | 允许白板作目标（被 `[[白板名]]` 引用）：见不做清单第 2 项 | `content/links.py`、`content/graph.py` |
-| D7 | 引擎落地形态与 Chrome 81 基线 | **默认走 B：独立沙箱子应用（iframe + 独立构建）**。引擎产物与 CSS 落在 `dist/scene/`，不进主站 `dist/assets`；宿主负责鉴权与 API，子应用仅收发场景数据；子应用**自建**同一套兼容与体积门禁 + `chrome81-smoke` 用例。A（引擎直接进主站 lazy chunk）仅作 spike 验证，**不作为路线** | `check-browser-compat.mjs:71` 无条件扫 `dist/assets` 全部 CSS 且无白名单；引擎面向现代内核，命中 `:where()` / `:focus-visible` 即构建失败。沙箱额外解决三件事：主站体积零增量（H21 / H31 自然满足）、引擎 React 版本与主站 React 19 解耦（peer 范围跨 17/18/19）、引擎样式不污染 `--cn-*` token 树 | ① **A 路线**（主站 lazy chunk）：需放宽或加白名单到 CSS 门禁（H 级口径变更），且 React 版本耦合与体积风险都在主站；② **C 路线**（只读降级）：直接牺牲需求，只在 B 的 spike 证明引擎在 Chrome 81 完全不可用时才启用，届时回写本 ADR | `frontend/scene-app/`（新）、`frontend/src/pages/documents/scene/`、`frontend/vite.config.ts`、`frontend/package.json` |
+| D7 | 引擎落地形态与 Chrome 81 基线 | **默认走 B：独立沙箱子应用（iframe + 独立构建）**。引擎产物与 CSS 落在 `dist/scene/`，不进主站 `dist/assets`；宿主负责鉴权与 API，子应用仅收发场景数据；子应用**自建**同一套兼容与体积门禁 + `chrome81-smoke` 用例。A（引擎直接进主站 lazy chunk）仅作 spike 验证，**不作为路线** | `check-browser-compat.mjs:71` 无条件扫 `dist/assets` 全部 CSS 且无白名单；引擎面向现代内核，命中 `:where()` / `:focus-visible` 即构建失败。沙箱额外解决三件事：主站体积零增量（H21 / H31 自然满足）、引擎 React 版本与主站 React 19 解耦（peer 范围跨 17/18/19）、引擎样式不污染 `--cn-*` token 树 | ① **A 路线**（主站 lazy chunk）：需放宽或加白名单到 CSS 门禁（H 级口径变更），且 React 版本耦合与体积风险都在主站；② **C 路线**（只读降级）：直接牺牲需求，只在 B 的 spike 证明引擎在 Chrome 81 完全不可用时才启用，届时回写本 ADR | `frontend/scene-app`（新）、`frontend/src/pages/documents/scene`、`frontend/vite.config.ts`、`frontend/package.json` |
 | D8 | 模板载体 | **MVP：仅代码常量只读内置库**（零迁移、零备份变更、仅 `GET …/builtin` 一个只读端点）。用户自定义白板模板表 `documents_scenetemplate` 与 CRUD **本期不做** | 首批价值集中在内置几套（流程图 / 架构图 / 时间线 / 泳道）；新建表要连带迁移 + 备份契约 + 面板 UI + 副本端点，成本远大于收益；内置只读库在 ADR 0185 已验证 | ① 本期就建 `documents_scenetemplate` 三件套：整期成本压在最不确定的需求上；② 复用 `documents_contenttemplate` 加 `kind` 列：异构内容压进同一列，读侧必判类型，既有「名称唯一」语义被混用 | `services/scene_builtins.py`（新）、`routers/scene_templates.py`（仅 builtin） |
 | D9 | 模板入口 | 模板页第三区 `?kind=scene`（页签「白板模板」），不新建页面 | 与 ADR 0177 D4「单页双区」同范式，扩到三区成本最低；用户「模板」心智一处收敛 | 独立 `/documents/scene-templates` 页：三套模板分散在两个页面，找不到 | `DocumentTemplatesPage.tsx`、`MainLayout.tsx` |
 | D10 | 权限与写路径 | 完全复用既有：`resolve_capabilities` + 双轨制 `resolve_write_mode` | H64 / H35 / H33 / H34 口径零改动即满足；白板不需要任何特权 | 为白板新增能力位（如 `EDIT_SCENE`）：无需求驱动，且扩大 H64 判定面 | 不改（0 行） |
@@ -266,7 +266,7 @@ def assert_writable_content_type(content_type: str) -> None:
 | D12 | 导入范围 | P4 做 `.excalidraw` 直存 + `.canvas` 转换；未知字段保留 `_original` | Obsidian 导入已证明「结构文件 + 原 JSON 兜底」可行；`.excalidraw` 与内部 schema 同源，直存成本低 | P0 就支持双向（含场景 → `.canvas` 导出）：见不做清单第 4 项 | `services/importers/scene.py`（新）、`services/obsidian.py` |
 | D13 | 分期与提交节奏 | P0 → P1 → **P2a（只读）→ P2b（编辑）** → P3 → P4，每期一个提交 | P2 的三重风险（新构建链 / 兼容 / React 耦合）几乎全在编辑态；拆开后只读态即使引擎不可用也能降级为「导出图 + 下载 JSON」，不出现功能黑洞 | 一次性大提交：体积 / 兼容 / 迁移三类风险混在一起无法定位，且 P2b 回退会连带丢掉只读能力 | — |
 | D14 | `content_type` 取值名 | `scene`（中性格式名），**不用** `excalidraw` | 该值会进 DB / API / 备份包 / 前端镜像，是最难改的一处；同域既有取值全是格式名（`pdf` / `xlsx` / `pptx` / `mhtml` / `word`），无一为产品名。换成中性名后引擎可替换、`.excalidraw` 与 `.canvas` 都只是**导入格式**，且规避第三方商标在数据模型中的绑定 | `excalidraw`：把第三方品牌写死进数据契约，换引擎或加原生 `.canvas` 支持都要改数据；且在商标政策上不必要地引入风险 | `models.py` |
-| D15 | 缩略图 / SVG 的安全口径 | 服务端**白名单消毒**（剔 `script` / `foreignObject` / `on*` / `javascript:` / DOCTYPE 实体）+ 前端**只用 `<img>` 渲染**；禁止 `dangerouslySetInnerHTML`；内置常量 SVG 同样过消毒 | SVG 是可执行文档，缩略图内容由用户可控（模板 / 导入），内联注入即存储型 XSS；`<img>` 上下文不执行脚本，是最低成本的根治 | ① 只限体积 256 KiB：体积不是安全边界；② 前端用 DOMPurify 擦：多一个依赖且服务端仍会存脏数据，别的消费方（导出 / 分享页）仍会中招 | `services/scene/svg.py`、`frontend/src/pages/documents/scene/sanitizeSvg.ts` |
+| D15 | 缩略图 / SVG 的安全口径 | 服务端**白名单消毒**（剔 `script` / `foreignObject` / `on*` / `javascript:` / DOCTYPE 实体）+ 前端**只用 `<img>` 渲染**；禁止 `dangerouslySetInnerHTML`；内置常量 SVG 同样过消毒 | SVG 是可执行文档，缩略图内容由用户可控（模板 / 导入），内联注入即存储型 XSS；`<img>` 上下文不执行脚本，是最低成本的根治 | ① 只限体积 256 KiB：体积不是安全边界；② 前端用 DOMPurify 擦：多一个依赖且服务端仍会存脏数据，别的消费方（导出 / 分享页）仍会中招 | `services/scene/svg.py`、`frontend/src/pages/documents/scene/` |
 | D16 | 不做清单的存放位置 | 写进本 ADR §4 末表（含理由与重启条件），不只留在需求卡片 | 卡片是需求原文副本，读 ADR 的人看不到；不做项散落后会被当成「遗漏」，反复被重新提案 | 只写卡片「未决问题」：实现期翻 ADR 的人看不到 | 本文件 §4 |
 
 门禁：`Proposed` → `Accepted` 前本表不得有「待定」；结论只在本书出现，别处只引用编号。
@@ -332,7 +332,7 @@ def assert_writable_content_type(content_type: str) -> None:
   - **P2a** `3f86cec5`：前端 `DocKind` 镜像 + **未知体裁 fail-safe 只读** + 静态 SVG 渲染器 + 只读视图 + 新建白板三档入口 + 编辑器按 kind 分派并禁用 Markdown 编辑
   - **P3** `6553aeb4`：内置白板模板库（4 套代码常量）+ 单一只读端点 + 模板页第三区 + 页签与列表入口（零迁移、零备份变更）
   - **P4** `4b54d537`：`.excalidraw` / Obsidian `.canvas` 导入 + 同名不同体裁按改名处理 + 分享页 `kind=scene` 只读渲染
-  - **P2b**：沙箱子应用 `frontend/scene-app/`（独立 vite 构建 → `public/scene/` → `dist/scene/`）+ `postMessage` 协议（宿主/子应用双向校验 `source`）+ 编辑态宿主 `SceneEditorView`（引擎失败自动降级只读）+ 保存链路（提交/草稿前向引擎索取当前画布）+ 白板未保存提示 + 引擎文件版本归一化 + **C14 三态导出**（`svg` / `png` / `scene`，服务端独立渲染）+ 子应用自建 CSS/体积门禁接入主站构建链
+  - **P2b**：沙箱子应用 `frontend/scene-app`（独立 vite 构建 → `public/scene/` → `dist/scene/`）+ `postMessage` 协议（宿主/子应用双向校验 `source`）+ 编辑态宿主 `SceneEditorView`（引擎失败自动降级只读）+ 保存链路（提交/草稿前向引擎索取当前画布）+ 白板未保存提示 + 引擎文件版本归一化 + **C14 三态导出**（`svg` / `png` / `scene`，服务端独立渲染）+ 子应用自建 CSS/体积门禁接入主站构建链
 - D7 spike 已执行，结论见 §6「D7 spike 实测结论」：A 路线被基线门禁硬拦，B（沙箱）成立，C（只读降级）作为引擎故障时的兜底保留。
 - 下一步（可选，均未开工）：
   1. `chrome81-smoke` 补一条白板用例（当前按 D7 要求「子应用自建门禁 + 主站构建链接入」已满足最小口径，真实 Chromium 81 冒烟仍缺白板项）；
@@ -348,8 +348,8 @@ def assert_writable_content_type(content_type: str) -> None:
   - **引擎文件版本 ≠ 内部 schema 版本**（P2b 踩过两次）：`serializeAsJSON` 与 `.excalidraw` 文件的 `version` 是引擎自己的（0.18 为 `2`），内部只认 `1`。导入侧在 `services/scene/importers.py::normalize_scene_payload` 归一化，子应用侧在 `scene-app/src/normalize.ts::normalizeScene` 归一化；来源版本存 `source_version`（校验不读）。漏掉任一处，表现都是「改完存不上 / 导入后一保存就 400」。
   - **子应用 `postMessage` 的目标 origin 只能是 `'*'`**：`sandbox="allow-scripts"`（无 `allow-same-origin`）下子应用自身 origin 是字符串 `"null"`，无法指定目标 origin；安全性**完全依赖宿主侧 `event.source === iframe.contentWindow` 校验**（`sceneBridge.ts::isFromSceneFrame`），这条不可省。
     - **同一条约束在浏览器扩展侧的表现（勿误判为本仓 bug）**：白板页面控制台出现 `Uncaught (in promise) SyntaxError: Failed to execute 'postMessage' on 'Window': Invalid target origin 'null'`（栈里是 `content_main.js` 之类的文件名）。该文件**不在本仓**——是扩展（翻译 / 划词一类）注入子应用 iframe 的 content script，它按 `postMessage(msg, location.origin)` 的常见写法发消息，而沙箱内 `location.origin === "null"`（`"null"` 不是合法 targetOrigin，只有 `'*'` / `'/'` / 真实 origin 才行），于是必抛；扩展又拿不到宿主 origin，无法自救。**判据**：`grep -r content_main` 全仓无命中 + 本仓三处 `postMessage` 全部硬编码 `'*'`（本文件 / `SceneEditor.tsx` / `designWorker` 走 Worker 无 targetOrigin）+ 干净 Playwright 环境跑 `document-scene-whiteboard.spec.ts` 全绿。**处置**：不改代码（不影响白板功能），复现请用无痕窗口或对该站点禁用扩展；**不得**为消除这条报错给 iframe 加 `allow-same-origin`——那会让子应用触达宿主同源 DOM / cookie，沙箱失效，违反 D7 与 `CONSTRAINTS.md` 的安全口径。
-  - **子应用产物不入库**：`frontend/public/scene/` 已加进 `.gitignore`（约 8 MB），由 `pnpm scene:build` 生成；`pnpm build` 自动先构建子应用，单独跑 `pnpm build:main` 会跳过它。
-  - **子应用 `package.json` 不得定义 `build` 脚本**（2026-12-01 发布 v0.5.9 时 fspack 打包连红）：fspack 按「目录含 `package.json` 且有 `scripts.build`」自动识别独立前端项目，会把 `frontend/scene-app/` 也当作待打包前端——跑完 `pnpm run build` 后去 `scene-app/{dist,deploy}` 找产物，但子应用 vite `outDir` 是 `../public/scene`（产物根本不落自身目录），于是报「前端构建完成但产物目录仍为空」，`release.yml` 的 `pack-windows` / `pack-linux` 双双失败。子应用构建**只**经主站 `pnpm scene:build`（`cd scene-app && vite build`），不读子应用自己的 build 脚本，故删掉该脚本即可让 fspack 跳过它；**勿再补回**，否则下一次打 tag 发布会再次连红。
+  - **子应用产物不入库**：`frontend/public/scene` 已加进 `.gitignore`（约 8 MB），由 `pnpm scene:build` 生成；`pnpm build` 自动先构建子应用，单独跑 `pnpm build:main` 会跳过它。
+  - **子应用 `package.json` 不得定义 `build` 脚本**（2026-12-01 发布 v0.5.9 时 fspack 打包连红）：fspack 按「目录含 `package.json` 且有 `scripts.build`」自动识别独立前端项目，会把 `frontend/scene-app` 也当作待打包前端——跑完 `pnpm run build` 后去 `scene-app/{dist,deploy}` 找产物，但子应用 vite `outDir` 是 `../public/scene`（产物根本不落自身目录），于是报「前端构建完成但产物目录仍为空」，`release.yml` 的 `pack-windows` / `pack-linux` 双双失败。子应用构建**只**经主站 `pnpm scene:build`（`cd scene-app && vite build`），不读子应用自己的 build 脚本，故删掉该脚本即可让 fspack 跳过它；**勿再补回**，否则下一次打 tag 发布会再次连红。
   - **子应用入口必须是站点绝对路径 `/scene/index.html`**（2026-12-03 修复）：`iframe.src` 的相对路径按**宿主文档 URL** 解析，而白板页在 `/w/:wid/documents/:docId`，相对值 `scene/index.html` 会变成 `/w/1/documents/scene/index.html` —— 命中后端 SPA 回退，把**主站** index.html 塞进沙箱 iframe（现象：控制台报 `@vite/client` 跨源 + 白板白屏）。`SCENE_APP_PATH` 与它的单测已锁死「以 `/` 开头」。
   - **`/scene/**` 必须带 `Access-Control-Allow-Origin: null`**（同批修复）：`sandbox="allow-scripts"`（不给 `allow-same-origin`，D7 刻意为之）让子应用落在**不透明 origin**，其 `Origin` 是字符串 `"null"`，于是里面的 `<script>` / `<link rel=stylesheet>` 按 CORS 规则加载，响应缺 ACAO 即被浏览器拦掉。生产在 `app.py::_scene_app_cors` 补、dev 在 `vite.config.ts::sceneAppCorsPlugin` 补，**只覆盖 `/scene/` 前缀**、值写 `null` 而非 `*`（不与 H36 的 `CORS_ORIGINS` 混为一谈）。两处缺任一处都是「白板打不开」，且两条报错文案相似，排查时先看**iframe 实际 URL** 再看响应头。
   - **`app.py::_scene_app_cors` 必须无条件注册，不能放进 `if _SPA_READY:` 块**（2026-11-30 修）：该块的条件是 `src/cndb/static/{assets,index.html}` 是否存在，本机前端已 build 所以恒绿；CI 的 `Test (Python 3.12)` job 不构建前端，整块不执行 → `/scene/**` 一个 CORS 头都不带，`tests/test_scene_app_cors.py` 只在 CI 红（run 46361288586：`2 failed`）。中间件的语义与「前端是否构建」无关（404 也要带头，否则浏览器把 404 报成 CORS 错误），因此注册放在模块级；回归用例 `TestSceneAppCorsRegistration` 断言 `app.user_middleware` 里挂着它，不依赖静态文件存在。
@@ -370,5 +370,5 @@ def assert_writable_content_type(content_type: str) -> None:
     - **老用例可能靠缺陷在过**：`document-scene-whiteboard.spec.ts` 的「只读态用静态 SVG 渲染元素」原先等的是「引擎被 8s 误降级后出现的 `scene-view`」，修掉误判后立刻红。这类用例要在修复时一起改口径（显式点「查看」），否则修好一处、门禁红一片，容易被误判成回归。
   - **台账收口（H27）**：I1 / I2 已登记进 `CONSTRAINTS.md`（H76 / H77）。登记不是形式动作——2026-12-03 实测发现 `services/importers/importer.py` 仍用裸 `content_type == "scene"` 比较，ADR 0212 新加的 bpmn 体裁因此被漏掉（导入同名 Markdown 会把流程图正文覆盖成文本），已按 I1 收口为 `kind_of` 判据并补结构守卫 `tests/test_documents_kind_single_entry.py`。
 - 2026-11-30 缺陷修复轮（白板编辑链路，四个现象 / 五个根因，全部落在宿主与桥接层）：新增 `SceneEditorView.test.tsx` 10 例、`DocumentEditorPage.sceneSave.test.tsx` 3 例，e2e `document-scene-whiteboard.spec.ts` 5 → 8 例。详见 CHANGELOG「【文档 / 白板】白板编辑后不可查看…」条目。
-- 2026-12-01 发布修复轮（CICD）：v0.5.9 的 `release.yml` 因 fspack 把 `frontend/scene-app/` 误判为独立前端项目而 `pack-windows` / `pack-linux` 连红（根因见「已知坑」）；修复为删除子应用 `package.json` 的 `build` 脚本，经 fspack `_detect_frontends` 复验只识别到 `frontend/`，`pnpm build` 全链（scene:build → tsc → vite → sync-static → compat → scene-gate）全绿。
+- 2026-12-01 发布修复轮（CICD）：v0.5.9 的 `release.yml` 因 fspack 把 `frontend/scene-app` 误判为独立前端项目而 `pack-windows` / `pack-linux` 连红（根因见「已知坑」）；修复为删除子应用 `package.json` 的 `build` 脚本，经 fspack `_detect_frontends` 复验只识别到 `frontend/`，`pnpm build` 全链（scene:build → tsc → vite → sync-static → compat → scene-gate）全绿。
 - 最近一次全绿：2026-11-30，`make check-fast`（gitkeep / adr / constraint / ruff / pyrefly / 前端 tsc + eslint + pure-tests 清单）/ 前端全量 `vitest run` 326 文件 4162 例 / `tsc -b` 0 error / `scene-gate`（CSS 无基线违规，入口 468.3 KiB ≤ 515.0 KiB）/ Chromium 81 兼容 0 warning / e2e `document-scene-whiteboard.spec.ts` 真机 8 例。

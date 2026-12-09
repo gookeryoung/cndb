@@ -20,7 +20,7 @@
 | C3 | 便于共享文档 | 分享粒度 = **单篇文档**：一个 `token` 只对应一个 `document_id`，不得借此读取目录树、其他文档、工作区信息或成员信息 | `documents_share`、`routers/public.py` | 用 token 无法枚举其它资源；响应仅含单文档载荷 |
 | C4 | 共享文档给他人浏览 | 仅**已发布**（`published`）文档可创建分享；草稿/归档创建返回 409；取消发布、归档、移入回收站后既有链接立即失效（404） | `routers/share.py`、`routers/public.py`、`services/visibility.py` | 复用并扩展现有可见性测试；状态变更后链接 404 |
 | C5 | 便于共享文档 | 分享链接可**随时撤销**：撤销后匿名访问 404；成功访问计数 `view_count + 1` | `routers/share.py`、`routers/public.py` | 撤销后 GET 404；访问计数递增 |
-| C6 | 便于共享文档 | 分享管理入口在文档编辑器：**owner/editor** 可创建、复制链接、查看访问次数、撤销；viewer 不显示入口且后端拒绝 | `frontend/.../DocumentEditorPage.tsx`、`routers/share.py` | 前端单测按角色门控；viewer 调用后端 403 |
+| C6 | 便于共享文档 | 分享管理入口在文档编辑器：**owner/editor** 可创建、复制链接、查看访问次数、撤销；viewer 不显示入口且后端拒绝 | `frontend/src/pages/documents/DocumentEditorPage.tsx`、`routers/share.py` | 前端单测按角色门控；viewer 调用后端 403 |
 | C7 | 共享文档给他人浏览 | 新增免登录访问页（公开路由），展示标题与只读正文；未登录访问不得跳转登录页、不触发令牌过期提示；覆盖加载 / 链接不存在 / 已失效三态 | `frontend/src/App.tsx`、公开页组件 | 前端单测 + e2e：未登录直达分享 URL 可读 |
 | C8 | 增加游客级权限 | 最小披露：匿名响应剔除 `created_by_id` / `updated_by_id`，不得包含成员、权限、工作区其他资源；分享列表只回显 `has_password`，不返回密码哈希 | `routers/public.py`、`routers/share.py` | 响应字段断言；无敏感字段 |
 | C9 | 增加游客级权限 | 本轮**不新增**密码与有效期 UI 或必填校验；既有 `password_hash` / `expires_at` 字段与校验逻辑保留（兼容历史分享），不删除、不改语义 | `documents_share`、`routers/public.py` | 迁移不改列；历史分享仍可访问 |

@@ -29,7 +29,7 @@
 | 4 | diff 计算 | `src/cndb/plugins/documents/services/parse.py:218` | unified_diff 复用 |
 | 5 | 修改申请 diff 载荷 | `src/cndb/plugins/documents/services/change_requests.py:152` | diff_payload 模式可借鉴 |
 | 6 | 前端丢弃 API 未接线 | `frontend/src/api/documents.ts:539` | discardDraft 已定义、无调用方 |
-| 7 | 前端 DiffView 组件 | `frontend/src/components/DiffView/` | 版本对比已用，草稿 diff 可复用 |
+| 7 | 前端 DiffView 组件 | `frontend/src/components/DiffView` | 版本对比已用，草稿 diff 可复用 |
 | 8 | 编辑页草稿态 | `frontend/src/pages/documents/DocumentEditorPage.tsx:261-297` | serverDraft 状态、草稿标签已有 |
 
 ## 未决问题

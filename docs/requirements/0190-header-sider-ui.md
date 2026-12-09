@@ -184,4 +184,4 @@
 
 **门禁**：`make check-fast` 全绿（`--no-frontend` 部分；前端链单独跑 `tsc -b` / `eslint src` 均 0 error）、`MainLayout.test.tsx` 119 例、设计 + 布局 + 主题 291 例全绿。
 
-**已知项**：`make check-fast` 的前端链在未跟踪草稿 `frontend/tests/e2e/critical/tmp-draw.spec.ts` 上报 2 处 `@ts-expect-error` 缺描述——该文件在本轮开工前的 `git status` 中已存在，与本改动无关，未处置。
+**已知项**：`make check-fast` 的前端链在未跟踪草稿 `frontend/tests/e2e/critical/` 上报 2 处 `@ts-expect-error` 缺描述——该文件在本轮开工前的 `git status` 中已存在，与本改动无关，未处置。

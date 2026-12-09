@@ -79,7 +79,7 @@
 | C2 | `Makefile` 的 `verify-changed` / `verify-changed-plan`；`scripts/verify_changed.py`；`tests/test_verify_changed.py` | 危险路径（含 `pyproject.toml` / `pytest.ini` 这类非 `.py`）与「零命中」「命中 >60%」均回退全量；本轮变更（含 `frontend/package.json` 共享设施与 `pytest.ini`）正确判定为前后端全量；判定层 22 例单测覆盖四类回退与 `retest` 判空 |
 | C3 | `Makefile` 顶部 `CPU_COUNT` 推导 + `export PYTEST_JOBS` | 24 核机器 `CPU=[24] JOBS=[24]`，`PYTEST_JOBS=8` 可覆盖 |
 | C4 | `pytest.ini` 默认 `-q --tb=short --no-header`；`scripts/retest.py` + `make retest` | `--lf` 空缓存场景显式回退全量并打印原因 |
-| C5 | `frontend/vite.config.ts` 的 `pure` / `dom` project；`frontend/scripts/pure-tests.mjs`、`src/test/pure-tests.json`、`src/test/setup.pure.ts`；`pnpm test:pure:check` 进 `pnpm check` | 纯逻辑 61 文件 1055 例 793ms；全量 293 文件 3610 例 85.6s（原 101s）；覆盖率核心集合 lines 97.66% / branches 100%、全局 83.85%（与拆分前一致） |
+| C5 | `frontend/vite.config.ts` 的 `pure` / `dom` project；`frontend/scripts/pure-tests.mjs`、`frontend/src/test/pure-tests.json`、`frontend/src/test/setup.pure.ts`；`pnpm test:pure:check` 进 `pnpm check` | 纯逻辑 61 文件 1055 例 793ms；全量 293 文件 3610 例 85.6s（原 101s）；覆盖率核心集合 lines 97.66% / branches 100%、全局 83.85%（与拆分前一致） |
 | C6 | `frontend/playwright.config.ts` 的 `reuseExistingServer: CNDB_E2E_REUSE === "1"`；`make e2e-reuse` | 默认仍每次重建；复用需显式开关 + 显式端口 |
 | C7 | `frontend/scripts/e2e-affected.mjs` 重写 | `--dry-run` 实测：base=HEAD~1 → 1 spec、HEAD~3 → 9 spec、HEAD~6/10 → 22 spec；未跟踪新 spec 纳入变更集。`make e2e-affected` 真跑（base=HEAD~1，命中 8 spec）：13 passed / 1 skipped，34.3s 用例时间、51.5s 含构建与 webServer；顺带修掉 `spawnSync("playwright")` 在 Windows 上 ENOENT 且静默退出 1 的缺陷（改为 `node` 直接执行 `@playwright/test/cli` 并把 spawn 错误打到 stderr） |
 

@@ -27,7 +27,7 @@ Related: `frontend/src/components/auth-background/lattice.ts`、`frontend/src/co
 
 | # | 现状 | 位置 | 影响 | 与卡片的关系 |
 |---|---|---|---|---|
-| 1 | 认证页背景为 `flowfield` 与 `galaxy` 两种动效 | `frontend/src/components/auth-background/flowfield.ts`、`galaxy.ts` | 桌面流场约 800 粒子 × 40 点尾迹、星系 1600 星点，每帧持续重绘 | 本次要替换的对象 |
+| 1 | 认证页背景为 `flowfield` 与 `galaxy` 两种动效 | `frontend/src/components/auth-background/`、`galaxy.ts` | 桌面流场约 800 粒子 × 40 点尾迹、星系 1600 星点，每帧持续重绘 | 本次要替换的对象 |
 | 2 | 引擎持有一个持续 rAF 循环 | `engine.ts` | 登录页停留期间持续占用 CPU / GPU 与电量，低端机掉帧 | 性能诉求的直接原因 |
 | 3 | 右下角切换器 + 本地偏好 | `AuthBackgroundSwitcher.tsx`、`preference.ts` | 两种效果与持久化在静态方案下没有意义 | 需要随旧动效一起移除 |
 | 4 | 背景层已 `aria-hidden` + `pointer-events:none` | `AuthBackground.tsx`、`index.css` | 可访问性契约可原样保留 | 约束新方案 |
@@ -171,7 +171,7 @@ Related: `frontend/src/components/auth-background/lattice.ts`、`frontend/src/co
 | 期 | 状态 | 代码落点 | 测试 | 提交 |
 |---|---|---|---|---|
 | P0 | 已落地 | `frontend/src/components/auth-background/lattice.ts`、`frontend/src/components/auth-background/types.ts`、`frontend/src/components/auth-background/engine.ts`、`frontend/src/components/auth-background/AuthBackground.tsx`、`frontend/src/index.css` | `frontend/src/components/auth-background/lattice.test.ts`、`frontend/src/components/auth-background/engine.test.ts`、`frontend/src/components/auth-background/AuthBackground.test.tsx`、`frontend/src/layouts/AuthLayout.test.tsx` | 29f52579 |
-| P1 | 已落地 | `frontend/src/components/auth-background/`（删除双动效 / 切换器 / 偏好）、`frontend/src/theme/themeMix.ts` | `frontend/tests/e2e/smoke/login.spec.ts`、`frontend/tests/e2e/smoke/register.spec.ts` | 29f52579 |
+| P1 | 已落地 | `frontend/src/components/auth-background`（删除双动效 / 切换器 / 偏好）、`frontend/src/theme/themeMix.ts` | `frontend/tests/e2e/smoke/login.spec.ts`、`frontend/tests/e2e/smoke/register.spec.ts` | 29f52579 |
 
 > 状态只取「未开始 / 进行中 / 已落地」。标「已落地」的期必须有代码落点与测试文件；全期落地后由人确认 `Status` 是否改 `Accepted` / `Implemented`。`make adr-check` 会校验本表与代码、测试、CHANGELOG 的对应关系。
 

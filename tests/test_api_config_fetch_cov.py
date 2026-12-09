@@ -1,4 +1,4 @@
-"""api_fetch 补全测试 —— SSRF DNS 解析分支、腾讯股票解析、handler 机制、query_interval."""
+"""core.http 补全测试 —— SSRF DNS 解析分支、handler 机制、query_interval."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from unittest.mock import MagicMock, patch
 import httpx2
 import pytest
 
-from cndb.plugins.tables.services.importing import api_fetch as af
+from cndb.core import http as af
 
 # ── _is_private_or_reserved_ip DNS 解析分支 ─────────
 
@@ -112,96 +112,12 @@ class TestExtractArrayEdgeCases:
         assert af.extract_array("just text", None, True) == []
 
 
-# ── _parse_tencent_stock ────────────────────────────
-
-
-class TestParseTencentStock:
-    def test_single_stock(self):
-        text = (
-            'v_sh600519="1~贵州茅台~600519~1277.96~1270.00~1275.00~'
-            "500000~250000~250000~1277.90~100~1277.80~200~1277.70~300~"
-            "1277.60~400~1277.50~500~1278.00~100~1278.10~200~1278.20~300~"
-            "1278.30~400~1278.40~500~~20250914103000~7.96~0.63~1280.00~"
-            "1260.00~1277.96/500000/638735~500000~63873.5~0.5~35.2~"
-            '2000~1300~1.57~1.6~150000~200000~12.5"'
-        )
-        rows = af._parse_tencent_stock(text, af.FetchConfig(url="http://x"))
-        assert len(rows) == 1
-        row = rows[0]
-        assert row["symbol"] == "sh600519"
-        assert row["market"] == "SH"
-        assert row["stock_name"] == "贵州茅台"
-        assert row["stock_code"] == "600519"
-        assert row["current_price"] == pytest.approx(1277.96)
-        assert row["open_price"] == pytest.approx(1275.00)
-        assert row["timestamp"] == "2025-09-14 10:30:00"
-        assert row["high_price"] == pytest.approx(1280.00)
-        assert row["low_price"] == pytest.approx(1260.00)
-        assert row["pe_ratio"] == pytest.approx(35.2)
-
-    def test_multiple_stocks(self):
-        text = (
-            'v_sh600519="1~贵州茅台~600519~1277.96~1270.00~1275.00~0~0~0~~20250914103000~~~~";'
-            'v_sz000001="1~平安银行~000001~12.34~12.30~12.35~0~0~0~~20250914103000~~~~"'
-        )
-        rows = af._parse_tencent_stock(text, af.FetchConfig(url="http://x"))
-        assert len(rows) == 2
-        assert rows[0]["symbol"] == "sh600519"
-        assert rows[1]["symbol"] == "sz000001"
-        assert rows[1]["market"] == "SZ"
-
-    def test_empty_values_skipped(self):
-        """v_xxx=\"\" 空值应跳过."""
-        text = 'v_sh600519="";v_sz000001="1~平安银行~000001~12.34~12.30~12.35~0~0~0~~20250914103000~~~~"'
-        rows = af._parse_tencent_stock(text, af.FetchConfig(url="http://x"))
-        assert len(rows) == 1
-
-    def test_missing_fields_short_string(self):
-        """field 数量不够时只填充已有."""
-        text = 'v_sh600519="1~贵州茅台~600519~1277.96"'
-        rows = af._parse_tencent_stock(text, af.FetchConfig(url="http://x"))
-        assert len(rows) == 1
-        assert rows[0]["stock_name"] == "贵州茅台"
-        assert rows[0]["current_price"] == pytest.approx(1277.96)
-        # 没提供的字段不应该有
-        assert "timestamp" not in rows[0]
-
-    def test_numeric_conversion_fail_keeps_original(self):
-        """数值转换失败时保留原值."""
-        text = 'v_sh600519="1~贵州茅台~600519~not_a_number"'
-        rows = af._parse_tencent_stock(text, af.FetchConfig(url="http://x"))
-        assert rows[0]["current_price"] == "not_a_number"
-
-    def test_empty_value_becomes_none(self):
-        """空字符串 → None."""
-        text = 'v_sh600519="1~股票名~600519~100.00~50.00~~~20250914103000"'
-        rows = af._parse_tencent_stock(text, af.FetchConfig(url="http://x"))
-        # 空的 volume_lots (index 6) 应变成 None
-        assert rows[0]["volume_lots"] is None
-
-    def test_no_match_returns_empty(self):
-        rows = af._parse_tencent_stock("garbage text no v_xxx pattern", af.FetchConfig(url="http://x"))
-        assert rows == []
-
-    def test_timestamp_short_format_kept_raw(self):
-        """timestamp 不是 14 位时保留原值."""
-        # timestamp 在 TENCENT_STOCK_FIELDS 的 index 30，需填充 0~29 共 30 个 part
-        filler = "~" * 21  # index 9~29 = 21 个空字段
-        text = f'v_sh600519="1~N~C~100~50~99~0~0~0{filler}~2025-09-14"'
-        rows = af._parse_tencent_stock(text, af.FetchConfig(url="http://x"))
-        assert rows[0]["timestamp"] == "2025-09-14"
-
-
 # ── _get_response_handler ──────────────────────────
 
 
 class TestGetResponseHandler:
     def test_json_returns_none(self):
         assert af._get_response_handler("json") is None
-
-    def test_registered_name(self):
-        h = af._get_response_handler("tencent_stock")
-        assert h is af._parse_tencent_stock
 
     def test_callable_passthrough(self):
         def custom(text, cfg):
@@ -307,22 +223,6 @@ class TestFetchJsonMore:
 
         rows = af.fetch_json(af.FetchConfig(url="https://x.com", response_handler=_my_handler))
         assert rows == [{"parsed": "CUSTOM RAW RESPONSE"}]
-
-    @patch("httpx2.Client")
-    def test_tencent_stock_handler_integration(self, MockClient):
-        raw = ('v_sh600519="1~贵州茅台~600519~1277.96~1270.00~1275.00~0~0~0~~20250914103000~~"').encode("gbk")
-        mock_client = _make_client(200, raw, content_type="text/plain")
-        MockClient.return_value = mock_client
-
-        rows = af.fetch_json(
-            af.FetchConfig(
-                url="https://qt.gtimg.cn/q=sh600519",
-                response_handler="tencent_stock",
-                encoding="gbk",
-            )
-        )
-        assert len(rows) == 1
-        assert rows[0]["symbol"] == "sh600519"
 
 
 # ── validate_query_interval ────────────────────────

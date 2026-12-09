@@ -207,7 +207,7 @@ def require_capability(cap: str, db, user, workspace) -> None: ...   # 失败走
 
 - `frontend/src/pages/workspace/WorkspaceList.test.tsx`：团队段平铺（无树节点）、无团队时回退现布局。
 - `frontend/src/pages/team/TeamPage.test.tsx`：策略表单校验、非 owner 只读。
-- `frontend/tests/e2e/critical/workspace-team.spec.ts`：建团队 → 挂工作区 → 加成员 → 管理员看不到数据（403 文案）→ 成员按策略读到只读数据。
+- `frontend/tests/e2e/critical/workspace-team-navigation.spec.ts`：建团队 → 挂工作区 → 加成员 → 管理员看不到数据（403 文案）→ 成员按策略读到只读数据。
 
 ### 8. 分期
 

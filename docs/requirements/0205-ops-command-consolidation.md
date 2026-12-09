@@ -20,7 +20,7 @@
 | 2 | 11 份 `_get_session()` 各写一遍插件模型导入与缺表兜底，口径已漂移 | 改造前 `cli/{docs,files,views,tables,llm,link,pipeline,lookup,design,sync}.py`、`cli/users/db.py` |
 | 3 | 参数口径三套：`--apply`（views / tables）、`--dry-run`（llm）、`--fix`（doctor）；`--workspace` 在 views 支持名称、在 tables 只认 id | 同上 |
 | 4 | 唯一默认即写库的是 `cndb llm prune`，其余默认 dry-run —— 「一键全部」因此无法提出统一默认 | `cli/llm.py::cmd_prune` |
-| 5 | 三个 cron 入口分散：`deploy/sync.sh`、`deploy/pipeline.sh`（脚本几乎一致） | `deploy/` |
+| 5 | 三个 cron 入口分散：`deploy/ops.sh`、`deploy/ops.sh`（脚本几乎一致） | `deploy/` |
 
 ## 方案（口径）
 
@@ -50,7 +50,7 @@
 | C7 | （范围语义） | 需要范围的检出不因缺参数判失败：`SkipTask` 记为 `skipped`，不计失败、不影响退出码（如 `workspaces.orphan-views` 无 `--workspace`、未初始化的 FTS 表） | `cli/ops/registry.py`、`cli/ops/runner.py` | 单测：`SkipTask` → `status=skipped`；退出码 0；人读输出「跳过」 |
 | C8 | （机器可读） | 统一 `--json` 信封 `{schema:"cndb.ops/v1", stage, applied, dry_run, tasks[], summary{total,ok,skipped,failed,duration_ms}}`；人读输出到 stdout、进度到 stderr | `cli/ops/report.py` | 单测：信封字段与计数；`applied` / `dry_run` 语义在 repair 与 clean 并存时仍准确 |
 | C9 | （退出码可编排） | `0` 全部 ok 或 skipped / `1` 有 failed 或（`--fail-on issues`）体检发现问题 / `2` 用法错（含「一个任务都没跑」） | `cli/ops/runner.py` | 单测：四种情形逐一断言 |
-| C10 | 「硬切」（部署同步） | `deploy/sync.sh` 与 `deploy/pipeline.sh` 合并为 `deploy/ops.sh <stage>`；`Makefile` 新增 `ops` / `ops-check` / `ops-maintain` / `ops-apply` | `deploy/ops.sh`、`Makefile` | `make help` 出现四个新 target；`bash -n deploy/ops.sh` 通过 |
+| C10 | 「硬切」（部署同步） | `deploy/ops.sh` 与 `deploy/ops.sh` 合并为 `deploy/ops.sh <stage>`；`Makefile` 新增 `ops` / `ops-check` / `ops-maintain` / `ops-apply` | `deploy/ops.sh`、`Makefile` | `make help` 出现四个新 target；`bash -n deploy/ops.sh` 通过 |
 | C11 | 「硬切」（文档同步） | H55 正文、6 份 ADR、需求卡、`README.md`、`CONTEXT.md`、`docs/PIPELINE_DSL.md` 的命令 / 脚本 / 源码路径引用全部改写为新名 | `docs/`、`README.md` | `grep -r "cndb \(docs\|views\|tables\|files\|link\|lookup\|pipeline\|sync\|llm\) "` 无业务命中；`make check-docs` 全绿 |
 | C12 | （测试与文档同轮） | 旧 7 个 CLI 测试文件删除，新增 `tests/test_cli_ops.py`（注册表 / 选择 / 写开关 / 编排 / 跳过 / 退出码 / 报告 / 分发 / 端到端）+ `tests/test_cov_cli_extra.py` 的会话与范围段改写；更新 `CHANGELOG.md`、`README.md`、`BACKLOG.md` | `tests/`、文档 | `make flow` 全绿 |
 
@@ -74,7 +74,7 @@
   `--workspace` / `--table` 的 id-or-name 解析。
 - **C4/C5/C6/C7/C8/C9**：`runner.py` 提供阶段编排、写开关判定、单任务失败隔离、`SkipTask` 跳过语义、
   四项退出码；`report.py` 提供 `cndb.ops/v1` 信封与人读表格（`*` 标破坏性、`+` 标 opt-in）。
-- **C10**：`deploy/ops.sh` 取代 `deploy/sync.sh` + `deploy/pipeline.sh`；`Makefile` 增 4 个 target。
+- **C10**：`deploy/ops.sh` 取代 `deploy/ops.sh` + `deploy/ops.sh`；`Makefile` 增 4 个 target。
 - **C11**：H55、ADR 0003 / 0006 / 0020 / 0034 / 0043 / 0076 / 0086 / 0131 / 0139 / 0140 / 0154 / 0201、
   需求卡 0006 / 0020 / 0076 / 0139 / 0141 / 0142 / 0143 / 0154 / 0170 / 0201、`README.md`、`CONTEXT.md`、
   `docs/PIPELINE_DSL.md` 的引用全部改写。

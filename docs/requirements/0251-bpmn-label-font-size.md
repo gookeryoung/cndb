@@ -39,7 +39,7 @@
 | C8 | 「3，14」 | 默认字号 = **14**，单一常量 `DEFAULT_LABEL_FONT_SIZE`。新建流程图在空白模板里写入 `cn:labelFontSize="14"`；存量文档**不批量改写正文**，缺属性时按 14 渲染，用户首次调字号时才写入 | `bpmn/bpmnDocument.ts`、`bpmn/bpmnLabelFont.ts` | 单测：空白模板含 `cn:labelFontSize="14"`；无该属性正文按 14 渲染 |
 | C9 | （只读边界） | 只读态（含匿名分享）**不提供**修改入口，只按文档值渲染 + 保留既有缩放；只读态不得因为缺属性而回落到 12 | `bpmn/BpmnViewer.tsx`、`pages/public/PublicSharePage.tsx` | 单测：只读态无 `Aa` 控件、渲染字号仍为文档值（缺省 14） |
 | C10 | （交互细节） | 多选时：选中元素字号一致 → 面板显示该值；不一致 → 显示「混合」且 stepper 不预填；「应用到选中」写入全部选中元素 | `bpmn/BpmnFontSizePopover.tsx` | 单测：1 选 / 多选一致 / 多选混合三种显示态 |
-| C11 | （工程口径） | 零新增依赖（只用已在依赖内的 `bpmn-js` 导出，`BpmnRenderer` 子类不引入新包）；渲染器随既有 lazy chunk 加载（H31 不破，`bundle-budget` 条目不放宽）；CSS 只用 `--cn-*` token（H29 / H25）；**无后端接口、无迁移、无枚举变化**；服务端校验对 `cn:*` 保持「忽略不报错」 | `frontend/src/pages/documents/bpmn/`、`src/cndb/plugins/documents/services/bpmn/validate.py`（零改动校验） | `make check-fast` / `make go` / `make pre-push`；`git diff` 不含 `pyproject.toml` / `migrations/` |
+| C11 | （工程口径） | 零新增依赖（只用已在依赖内的 `bpmn-js` 导出，`BpmnRenderer` 子类不引入新包）；渲染器随既有 lazy chunk 加载（H31 不破，`bundle-budget` 条目不放宽）；CSS 只用 `--cn-*` token（H29 / H25）；**无后端接口、无迁移、无枚举变化**；服务端校验对 `cn:*` 保持「忽略不报错」 | `frontend/src/pages/documents/bpmn`、`src/cndb/plugins/documents/services/bpmn/validate.py`（零改动校验） | `make check-fast` / `make go` / `make pre-push`；`git diff` 不含 `pyproject.toml` / `migrations/` |
 | C12 | （边界，不做） | 不做：自动扩框 / 缩框、字体族与加粗斜体（`dc:Font` 其余属性）、`bpmndi:BPMNLabelStyle` 标准 DI 迁移、个人阅读偏好（localStorage）、泳道 / 分组等非标签文字的字号、后端参与字号解析 | — | 需求方确认（澄清 ②④） |
 
 约束编号在 ADR 中原样引用；不重编号、不合并。

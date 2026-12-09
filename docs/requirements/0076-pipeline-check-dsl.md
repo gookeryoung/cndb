@@ -16,7 +16,7 @@
 | # | 需求句（原文片段） | 可实施约束 | 涉及模块 | 验收方式 |
 |---|---|---|---|---|
 | C1 | "请参考GITHUB" | 流水线模型参照 GitHub Actions 的工作流形态：声明式定义（name/on/jobs/steps）、`uses:` 复用动作、`if:` 条件表达式、`needs:` 作业依赖（DAG）、手动 / 事件 / 定时三类触发 | 新插件 `pipeline` | DSL 解析与 DAG 执行单测 |
-| C2 | "设计一套流水线检查系统" | 完整系统闭环：定义存储（workflow）+ 执行引擎（后台运行、单飞、进度）+ 运行记录与结果（run / finding）+ REST API + 前端页面 | `pipeline` 插件、`frontend/src/pages/pipelines/` | 接口层测试 + 前端单测 + e2e |
+| C2 | "设计一套流水线检查系统" | 完整系统闭环：定义存储（workflow）+ 执行引擎（后台运行、单飞、进度）+ 运行记录与结果（run / finding）+ REST API + 前端页面 | `pipeline` 插件、`frontend/src/pages/pipelines` | 接口层测试 + 前端单测 + e2e |
 | C3 | "制定专用DSL" | 专用声明式 DSL：YAML 子集文本入库，保存期完整编译校验（未知动作 / 非法参数即时拒绝）；`${{ }}` 白名单表达式子集（无 eval、无任意代码） | `pipeline/services/dsl/` | DSL 解析 / 表达式单测 |
 | C4 | "用于数据表……的检测" | 内置数据表检查族 `table/*`：空值率、重复行、值域 / 类型符合度、数据陈旧（复用字段类型注册表与治理判重口径） | `pipeline/checks/table/` | 判定层单测 |
 | C5 | "……文档内容的检测" | 内置文档检查族 `document/*`：引用失效（图表 / 数据表 / 附件引用）、图表块合法性与上限、外链可达性登记 | `pipeline/checks/document/` | 判定层单测 |

@@ -28,14 +28,14 @@ def ingest_from_api(
     """一站式：抓 API → 推断列 → 建表 → 导入.
 
     Args:
-        response_handler: "json" (默认) / "tencent_stock" / 自定义 callable
-        encoding: 响应编码，默认 utf-8（腾讯股票用 gbk）
+        response_handler: "json" (默认) / 自定义 callable
+        encoding: 响应编码，默认 utf-8
         query_interval: 查询间隔秒数，None 时用 DEFAULT_QUERY_INTERVAL
 
     Returns:
         (DataTable, 新行 id 列表, 列信息)
     """
-    from cndb.plugins.tables.services.importing.api_fetch import (
+    from cndb.core.http import (
         DEFAULT_QUERY_INTERVAL,
         FetchConfig,
         fetch_json,

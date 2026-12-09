@@ -176,7 +176,7 @@ render_export(markdown, fmt, title="", images=None, tables=None, template=None) 
 | API | `frontend/src/api/exportTemplates.ts`（新增） | 列表 / 详情 / 新建 / 更新 / 删除 / preview（blob，含 `format`） |
 | API | `frontend/src/api/documents.ts` | `exportFile` 增可选 `template?: string` |
 | 面板 | `frontend/src/pages/documents/ExportTemplatePanel.tsx`（ADR 0177 P1 从 `pages/settings/TemplatePanel.tsx` 迁入） | 与「质量检查」同一套双栏原语：页头右侧「新建模板」（可选内置预设作起点）；左栏模板清单按「内置 / 自定义」分组并可分别展开收起（行内字号 / 行距 / 缩进摘要 + 默认标记）；右栏**配置与预览两个独立方盒**（6 : 4），预览方盒在配置方盒标题行最右侧用眼睛图标收起；动作键带文字（另存为 / 保存 / 设为默认 / 删除 / 示例 Word / 示例 PDF）；五组折叠配置 |
-| 字号 | `frontend/src/pages/settings/templateOptions.ts`（新增） | 中文字号↔磅值映射（小四 12pt / 四号 14pt / 三号 16pt…）、纸张与编号枚举选项，单一来源 |
+| 字号 | `frontend/src/pages/documents/templateOptions.ts`（新增） | 中文字号↔磅值映射（小四 12pt / 四号 14pt / 三号 16pt…）、纸张与编号枚举选项，单一来源 |
 | 页签 | `SettingsModal.tsx` | 新增 `template` 页签，位置在 `llm` 之后 |
 | 顶栏 | `MainLayout.tsx` | `llm-settings-btn` 右侧新增 `template-settings-btn`（`SnippetsOutlined`），`openSettings('template')`；移动端用户菜单同项 |
 | 导出 | `DocumentEditorPage.tsx` | 导出下拉的 Word / PDF 项改为子菜单：默认模板 / 各内置 / 各自定义（列表接口数据）；`exportMut.mutate({format, template})` |

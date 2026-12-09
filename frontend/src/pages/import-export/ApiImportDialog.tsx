@@ -1,26 +1,18 @@
-/** API 自动建表 / 数据抓取对话框 — 双模式：新建表 & 追加到已有表. */
+/** API 抓取对话框 —— 把外部接口数据追加到当前表（embed 模式，嵌在「更新」抽屉的页签里）. */
 
 import { useState, useCallback } from 'react'
-import { Modal, Form, Input, Select, Button, Table, Alert, App as AntApp, Space, InputNumber, Collapse, Tag, Descriptions } from 'antd'
-import { ApiOutlined, SearchOutlined, ThunderboltOutlined, ReloadOutlined } from '@ant-design/icons'
+import { Form, Input, Select, Button, Table, Alert, App as AntApp, Space, InputNumber, Collapse, Tag, Descriptions } from 'antd'
+import { SearchOutlined, ThunderboltOutlined, ReloadOutlined } from '@ant-design/icons'
 import { importApi } from '@/api'
 import type { ApiAnalyzeColumn, ApiAnalyzeResult, ApiFetchRequest } from '@/api'
 import { getFieldTypeColor, getFieldTypeLabel } from '@/utils/fieldTypeMeta'
 
 interface Props {
-  /** Modal 模式时的开关；embed 模式下忽略 */
-  open?: boolean
   wid: string
-  /** 目标表 ID（追加模式必须提供；建表模式可选） */
-  tid?: string
-  /** 对话框标题；不传时按 mode 自动生成 */
-  title?: string
-  /** 关闭回调（Modal 模式使用；embed 模式下忽略） */
-  onClose?: () => void
-  /** 成功回调 — create 模式返回新表 id，append 模式返回追加行数 */
-  onSuccess?: (result: { table_id?: number | string; appended_rows?: number }) => void
-  /** embed 模式：嵌入到其他 Modal/Tab 中，不渲染外层 Modal 容器 */
-  embed?: boolean
+  /** 目标表 ID（必填：抓取到的行追加到这张表） */
+  tid: string
+  /** 成功回调 — 返回追加行数 */
+  onSuccess?: (result: { appended_rows?: number }) => void
 }
 
 const HTTP_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] as const
@@ -55,16 +47,13 @@ function parseHeadersText(text: string): Record<string, string> {
   return result
 }
 
-export default function ApiImportDialog({ open, wid, tid, title, onClose, onSuccess, embed }: Props) {
+export default function ApiImportDialog({ wid, tid, onSuccess }: Props) {
   const { message } = AntApp.useApp()
   const [form] = Form.useForm()
   const [analyzeResult, setAnalyzeResult] = useState<ApiAnalyzeResult | null>(null)
   const [analyzing, setAnalyzing] = useState(false)
   const [importing, setImporting] = useState(false)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
-
-  const mode: 'append' | 'create' = tid ? 'append' : 'create'
-  const dialogTitle = title ?? (mode === 'append' ? 'API 抓取 · 追加到当前表' : 'API 抓取 · 自动建表')
 
   const buildPayload = useCallback((): ApiFetchRequest => {
     const values = form.getFieldsValue() as {
@@ -119,11 +108,7 @@ export default function ApiImportDialog({ open, wid, tid, title, onClose, onSucc
       return
     }
     try {
-      if (mode === 'create') {
-        await form.validateFields(['url', 'method', 'table_name'])
-      } else {
-        await form.validateFields(['url', 'method'])
-      }
+      await form.validateFields(['url', 'method'])
     } catch {
       return
     }
@@ -132,29 +117,17 @@ export default function ApiImportDialog({ open, wid, tid, title, onClose, onSucc
     setErrorMsg(null)
     try {
       const payload = buildPayload()
-      let result: { table_id?: number | string; appended_rows?: number }
-      if (mode === 'create') {
-        const tableName = form.getFieldValue('table_name') as string
-        const r = await importApi.fetchCreateTable(wid, tableName, payload)
-        result = { table_id: r.table_id }
-        message.success(`已创建表 "${r.table_name}"，导入 ${r.imported_rows} 行`)
-      } else {
-        if (!tid) throw new Error('缺少目标表 ID')
-        const r = await importApi.fetchAppend(wid, tid, payload)
-        result = { appended_rows: r.appended_rows }
-        message.success(`已追加 ${r.appended_rows} 行`)
-      }
-      onSuccess?.(result)
-      // 成功后重置对话框状态
+      const r = await importApi.fetchAppend(wid, tid, payload)
+      message.success(`已追加 ${r.appended_rows} 行`)
+      onSuccess?.({ appended_rows: r.appended_rows })
       setAnalyzeResult(null)
-      onClose?.()
     } catch (err) {
       const msg = err instanceof Error ? err.message : '导入失败'
       setErrorMsg(msg)
     } finally {
       setImporting(false)
     }
-  }, [analyzeResult, form, mode, wid, tid, buildPayload, onClose, onSuccess, message])
+  }, [analyzeResult, form, wid, tid, buildPayload, onSuccess, message])
 
   const columnsPreview = analyzeResult?.columns ?? []
 
@@ -282,19 +255,6 @@ export default function ApiImportDialog({ open, wid, tid, title, onClose, onSucc
           ]}
         />
 
-        {mode === 'create' && (
-          <Form.Item
-            name="table_name"
-            label="新表名称"
-            rules={[
-              { required: true, message: '请输入新表名称' },
-              { max: 64, message: '不超过 64 字符' },
-            ]}
-            style={{ marginTop: 12 }}
-          >
-            <Input placeholder="例如：GitHub 热门仓库 / 加密货币行情" maxLength={64} showCount />
-          </Form.Item>
-        )}
       </Form>
 
       {errorMsg && (
@@ -365,73 +325,32 @@ export default function ApiImportDialog({ open, wid, tid, title, onClose, onSucc
     </>
   )
 
-  // embed 模式：直接返回内容；Modal 模式：用 Modal 包裹
-  if (embed) {
-    return (
-      <div>
-        {content}
-        <div style={{ marginTop: 16, textAlign: 'right' }}>
-          <Space>
-            <Button
-              icon={<SearchOutlined />}
-              loading={analyzing}
-              onClick={handleAnalyze}
-              disabled={importing}
-              data-testid="api-analyze-btn"
-            >
-              分析
-            </Button>
-            <Button
-              type="primary"
-              icon={<ThunderboltOutlined />}
-              loading={importing}
-              onClick={handleImport}
-              disabled={!analyzeResult}
-              data-testid="api-import-btn"
-            >
-              {mode === 'create' ? '建表并导入' : '追加到当前表'}
-            </Button>
-          </Space>
-        </div>
-      </div>
-    )
-  }
-
   return (
-    <Modal
-      title={<Space><ApiOutlined />{dialogTitle}</Space>}
-      open={open}
-      onCancel={() => { onClose?.(); setAnalyzeResult(null); setErrorMsg(null) }}
-      width={760}
-      confirmLoading={importing}
-      okButtonProps={{ style: { display: 'none' } }}
-      destroyOnHidden
-      footer={[
-        <Button key="close" onClick={() => { onClose?.(); setAnalyzeResult(null); setErrorMsg(null) }}>关闭</Button>,
-        <Button
-          key="analyze"
-          icon={<SearchOutlined />}
-          loading={analyzing}
-          onClick={handleAnalyze}
-          disabled={importing}
-          data-testid="api-analyze-btn"
-        >
-          分析
-        </Button>,
-        <Button
-          key="import"
-          type="primary"
-          icon={<ThunderboltOutlined />}
-          loading={importing}
-          onClick={handleImport}
-          disabled={!analyzeResult}
-          data-testid="api-import-btn"
-        >
-          {mode === 'create' ? '建表并导入' : '追加到当前表'}
-        </Button>,
-      ]}
-    >
+    <div>
       {content}
-    </Modal>
+      <div style={{ marginTop: 16, textAlign: 'right' }}>
+        <Space>
+          <Button
+            icon={<SearchOutlined />}
+            loading={analyzing}
+            onClick={handleAnalyze}
+            disabled={importing}
+            data-testid="api-analyze-btn"
+          >
+            分析
+          </Button>
+          <Button
+            type="primary"
+            icon={<ThunderboltOutlined />}
+            loading={importing}
+            onClick={handleImport}
+            disabled={!analyzeResult}
+            data-testid="api-import-btn"
+          >
+            追加到当前表
+          </Button>
+        </Space>
+      </div>
+    </div>
   )
 }

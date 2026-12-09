@@ -33,7 +33,7 @@
 | C7 | 隐含（删除级联） | 删除流水线时一并删除其版本行（与运行 / 发现物的显式清理一致） | `routers/workflows.py` | 接口测试：删除后版本查询 404 / 库内无残留 |
 | C8 | 隐含（前端入口） | 规则行增加「版本历史」入口，编辑抽屉顶部动作条也提供入口（仅编辑态）；打开版本抽屉 | `frontend/src/pages/pipelines/PipelinesPage.tsx` | 前端单测：入口可见性与抽屉打开 |
 | C9 | 隐含（前端能力） | 版本抽屉：倒序列表（版本号 / 类型徽标 / 时间 / 备注）→ 单版回看原文 → 任选两版对比（复用 `DocumentDiffView`）→ editor 可「恢复此版本」并二次确认；viewer 隐藏恢复 | `PipelinesPage.tsx`（或拆 `PipelineVersionsDrawer.tsx`）、`frontend/src/api/pipelines.ts` | 前端单测：列表 / 详情 / diff 切换 / 恢复调用 / viewer 只读；e2e 新增 1 条 |
-| C10 | 隐含（存量兼容） | 迁移幂等且 `downgrade` 可还原；存量定义不回填历史（新表，历史从首次保存开始），当前内容仍可正常编辑 | `src/cndb/alembic/versions/` | 迁移测试：升级 / 降级 / 再升级幂等 |
+| C10 | 隐含（存量兼容） | 迁移幂等且 `downgrade` 可还原；存量定义不回填历史（新表，历史从首次保存开始），当前内容仍可正常编辑 | `src/cndb/alembic/versions` | 迁移测试：升级 / 降级 / 再升级幂等 |
 | C11 | 隐含（备份口径） | 工作区备份 `pipelines[]` 项增加可选 `versions[]`（`version_number` / `change_type` / `content` / `comment`）；导入时重建版本并重编译校验；旧备份无 `versions` 时只还原当前定义；备份协议版本不变（v13 超集） | `workspace_backup.py`、`backup_io.py` | `tests/test_workspace_backup_v13.py`：往返 + 旧备份兼容 |
 | C12 | 隐含（测试与文档） | 测试分层：迁移、接口、备份往返、前端单测、e2e；CHANGELOG 记条目；ADR 索引登记 | `tests/`、`frontend/`、`CHANGELOG.md`、`docs/adr/README.md` | `make flow` / `make check-docs` |
 

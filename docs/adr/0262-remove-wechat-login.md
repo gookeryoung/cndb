@@ -108,7 +108,7 @@ Related: `src/cndb/plugins/accounts/models.py`、`src/cndb/plugins/accounts/rout
 | 工具 | `utils/wechatScene.ts` | 删除（`cndb_wechat_scene` 一并消失） |
 | API | `api/auth.ts`、`api/types/accounts.ts`、`api/client.ts` | 删 6 个方法 / 3 个类型 / 2 条免鉴权路径 |
 | 状态 | `store/ui.ts` | `SettingsTab` 去掉 `'security'` |
-| 清单 | `src/test/pure-tests.json` | 跑 `pnpm test:pure:sync` 重新生成（`wechatScene` 条目消失） |
+| 清单 | `frontend/src/test/pure-tests.json` | 跑 `pnpm test:pure:sync` 重新生成（`wechatScene` 条目消失） |
 | e2e | `frontend/tests/e2e/critical/user-password.spec.ts` | 删微信段用例，保留改密主流程 |
 
 ### 7. 测试清单

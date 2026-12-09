@@ -136,9 +136,9 @@ def request_refresh(workspace_ids=None) -> list[int]                 # 接口层
 
 **服务层（单测，`tests/test_workspace_storage_snapshot.py`）**：快照 upsert 覆盖旧值 / 缺行返回 None / `read_snapshots` 批量与顺序 / `bump_used_bytes` 累加与缺行补建 / `mark_dirty` 去重 / `refresh_all` 单点异常不影响其他工作区 / `only_dirty` 只刷脏集合。
 
-**接口层（`tests/test_admin_workspace_storage.py`）**：GET 不触发统计（monkeypatch `workspace_storage_bytes` 断言未调用）/ 返回 `computed_at` 与 `is_stale` / 尚未统计时 `used_bytes is None` / POST refresh 立即 202 且投递到刷新器 / 非超管 403 / 配额调整后 `mark_dirty` 被调用 / 上传后快照增量 + 已用值上涨 / 工作区详情读快照。
+**接口层（`tests/test_workspace_storage_snapshot.py`）**：GET 不触发统计（monkeypatch `workspace_storage_bytes` 断言未调用）/ 返回 `computed_at` 与 `is_stale` / 尚未统计时 `used_bytes is None` / POST refresh 立即 202 且投递到刷新器 / 非超管 403 / 配额调整后 `mark_dirty` 被调用 / 上传后快照增量 + 已用值上涨 / 工作区详情读快照。
 
-**后台线程（`tests/test_storage_refresh_thread.py`）**：start/stop 幂等、stop 后线程退出（`is_alive()` 为 False）、`interval=0` 不自动轮转、脏唤醒触发一轮。
+**后台线程（`tests/test_workspace_storage_snapshot.py`）**：start/stop 幂等、stop 后线程退出（`is_alive()` 为 False）、`interval=0` 不自动轮转、脏唤醒触发一轮。
 
 **迁移 / 备份**：`upgrade head` 建表 + `downgrade` 回退；备份/恢复往返后快照表可缺失（恢复后由刷新器补齐，不阻塞）。
 
@@ -195,5 +195,5 @@ def request_refresh(workspace_ids=None) -> list[int]                 # 接口层
 - 当前阶段：P0-P3 全部落地（P0-P2 2026-10-24；P3 统计 SQL 化 2026-11-10）
 - 已完成：快照表与迁移、后台刷新线程与启停、管理台 GET/POST 改造、前端新鲜度与立即刷新、工作区详情 / 上传预判 / 配额调整三个入口接入、上传乐观累加；P3 把文档正文 / 草稿 / 物理表统计改为 SQL 聚合；ADR 0024 与 CHANGELOG 同步
 - 下一步：P3 已落地（`storage.py:_stored_bytes`）。TEXT / BINARY / INTEGER / NULL 与旧 Python 口径逐字节一致（`test_workspace_storage_usage.py::test_row_delta_matches_stored_bytes` 钉住），仅 REAL 列因 SQLite 文本表示（`1.0e+20` vs Python `1e+20`）有差异：3000 行纯浮点合成数据实测总量高约 1.2%，文本为主的实际工作区可忽略；切换后快照数字可能小幅上跳，属口径修正
-- 已知坑：① 测试环境靠 `tests/conftest.py` 里 `settings.STORAGE_SNAPSHOT_ENABLED = False` 关闭线程（线程用独立 `SessionLocal` 会连真实库，而测试库是内存 SQLite）；② 本机 `make frontend-coverage` 会因清理 `frontend/coverage/.tmp` 被 safe-delete 护栏拦截而非零退出 —— 用 `npx vitest run --coverage --coverage.clean=false --coverage.reportsDirectory=coverage/run-verify` + `node scripts/check-coverage.mjs --summary coverage/run-verify/coverage-summary.json` 可绕过；③ 附件删除暂无独立置脏钩子，用量最滞后一个同步周期；④ 迁移测试 `HEAD_REVISION` 需随 head 推进同步（本轮已改为 `d0c1b2a3f4e5`）
+- 已知坑：① 测试环境靠 `tests/conftest.py` 里 `settings.STORAGE_SNAPSHOT_ENABLED = False` 关闭线程（线程用独立 `SessionLocal` 会连真实库，而测试库是内存 SQLite）；② 本机 `make frontend-coverage` 会因清理 `frontend/` 被 safe-delete 护栏拦截而非零退出 —— 用 `npx vitest run --coverage --coverage.clean=false --coverage.reportsDirectory=coverage/run-verify` + `node scripts/check-coverage.mjs --summary coverage/run-verify/coverage-summary.json` 可绕过；③ 附件删除暂无独立置脏钩子，用量最滞后一个同步周期；④ 迁移测试 `HEAD_REVISION` 需随 head 推进同步（本轮已改为 `d0c1b2a3f4e5`）
 - 最近一次全绿：`make test` 5308 passed、`make cov` 97.24%（门槛 95%）、前端 174 文件 2137 例、覆盖率核心 97.69% / 全局 82.58% @ 2026-10-24（提交 53b7b56b；`ruff format --check` 当日被并行会话的 4 个未整理文件挡住，与本 ADR 无关）

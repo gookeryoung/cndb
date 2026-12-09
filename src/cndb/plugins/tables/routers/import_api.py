@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 
 from cndb.api.deps import get_current_user
 from cndb.core.database import get_db
+from cndb.core.http import FetchConfig, fetch_json
 from cndb.plugins.accounts.models import User
 from cndb.plugins.tables.models import DataTable
 from cndb.plugins.tables.services.core.access import check_workspace_permission
@@ -27,7 +28,6 @@ from cndb.plugins.tables.services.importing.api_config_loader import (
     ingest_tables_from_config,
     load_api_config_text,
 )
-from cndb.plugins.tables.services.importing.api_fetch import FetchConfig, fetch_json
 from cndb.plugins.tables.services.transfer import (
     analyze_json_columns,
     import_rows_from_json,
@@ -55,7 +55,7 @@ class ApiFetchRequest(BaseModel):
         description="响应内数组定位路径（如 data.items）。留空时自动尝试 data/items/results 等常见字段",
     )
     timeout: float = Field(default=15.0, description="请求超时（秒）")
-    response_handler: str = Field(default="json", description="响应处理器：json / tencent_stock / ...")
+    response_handler: str = Field(default="json", description="响应处理器：json / 自定义")
     encoding: str = Field(default="utf-8", description="响应编码，如 utf-8 / gbk")
     query_interval: float = Field(default=60.0, description="查询间隔（秒），默认60，最短6")
 

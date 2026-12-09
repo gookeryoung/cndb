@@ -41,9 +41,9 @@ Related: `frontend/src/index.css`、`frontend/src/hooks/useResponsive.ts`、`fro
 | 6 | Modal 移动宽度部分已 `calc(100vw - 32px)`（新建 / 导入工作区），但全仓未规约 | `frontend/src/pages/workspace/WorkspaceList.tsx:356`、`:878` | 各弹窗宽窄不一 | 确认（P1 规约） |
 | 7 | 设计编辑器为桌面双栏 + 3D 视口（three.js + Web Worker CSG），移动端未验证 | `frontend/src/pages/design/DesignEditorPage.tsx` | 移动端大概率不可用 | 确认（C8 兜底） |
 | 8 | 模板结构化编辑器（ADR 0121）未实施，已随功能移除 | — | 不再实施 | 移除 |
-| 9 | admin 管理台页面移动端未适配 | `frontend/src/pages/admin/` | 低频页，可后置 | 确认（P3） |
-| 10 | e2e 无移动视口用例 | `frontend/tests/e2e/` | 移动回归无门禁 | 确认（C9） |
-| 11 | Chrome 81 兼容基线（ADR 0026）要求生产构建在旧内核可用；本专项新增 CSS（媒体查询 / flex）均为 0026 白名单内基础特性 | `frontend/src/compat/`、`.browserslistrc` | 移动适配不引入新语法缺口 | 排除（复用既有基线） |
+| 9 | admin 管理台页面移动端未适配 | `frontend/src/pages/admin` | 低频页，可后置 | 确认（P3） |
+| 10 | e2e 无移动视口用例 | `frontend/tests/e2e` | 移动回归无门禁 | 确认（C9） |
+| 11 | Chrome 81 兼容基线（ADR 0026）要求生产构建在旧内核可用；本专项新增 CSS（媒体查询 / flex）均为 0026 白名单内基础特性 | `frontend/src/compat`、`.browserslistrc` | 移动适配不引入新语法缺口 | 排除（复用既有基线） |
 
 **核心缺陷（需求要补的）**：移动端适配没有统一实现口径（CSS 媒体查询 vs JS 分支 vs 内联样式各写各的），也没有统一验收门禁（无移动视口测试）；个别页面（工作区列表）已出现「关键信息被不可收缩元素挤压为 0」的可用性故障。
 
@@ -89,7 +89,7 @@ Related: `frontend/src/index.css`、`frontend/src/hooks/useResponsive.ts`、`fro
 | 样式底座 | `frontend/src/index.css` | P1：新增「移动端适配统一分节」（按组件前缀就近挂 `@media (max-width: 767.98px)`），把 Modal 宽度等公共规约收敛为类（如 `.cn-modal-mobile` 或 antd Modal `width` 统一口径） |
 | 页面 | `frontend/src/pages/**`（P2/P3 逐页走查清单） | 网格页视图栏 / 工具栏 / RowDetailDrawer；文档编辑页编辑态；admin 页；设计页兜底提示 |
 | 测试基建 | `frontend/src/pages/workspace/WorkspaceList.test.tsx`（范式）、`frontend/tests/e2e/critical/mobile-viewport.spec.ts`（新增） | 375px 视口单测范式推广；移动视口 e2e 冒烟 |
-| e2e 配置 | `frontend/tests/e2e/`（playwright projects） | 增加移动视口 project（375×812，仅 critical 冒烟用例挂载） |
+| e2e 配置 | `frontend/tests/e2e`（playwright projects） | 增加移动视口 project（375×812，仅 critical 冒烟用例挂载） |
 
 ### 7. 测试清单
 
@@ -149,7 +149,7 @@ Related: `frontend/src/index.css`、`frontend/src/hooks/useResponsive.ts`、`fro
 | 轴 | 载体 | 决定 | 由谁 |
 |---|---|---|---|
 | 移动端紧凑化范式（两行工具栏 / 收菜单 / 触控不缩水） | 文档页 | 本 ADR 复用其 I2/I4 口径并推广为全站不变量 | ADR 0044 |
-| CSS 兼容白名单 | `frontend/src/compat/`、ThemeProvider 运行时样式审计 | 移动端新增样式限于既有白名单基础特性，不新增兼容缺口 | ADR 0026 |
+| CSS 兼容白名单 | `frontend/src/compat`、ThemeProvider 运行时样式审计 | 移动端新增样式限于既有白名单基础特性，不新增兼容缺口 | ADR 0026 |
 | 断点与设备判定 | `useResponsive.ts` 768/1024/1280 | 原样沿用，不新增断点 | 既有口径 |
 
 ## 落地状态（随实现更新）

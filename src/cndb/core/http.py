@@ -1,19 +1,17 @@
-"""通用 HTTP 传输层（自 ``tables/services/importing/api_fetch.py`` 上移）.
+"""通用 HTTP 传输层（API 抓取导入的唯一实现）.
 
-平台级调用（数据同步 / 导入）共用同一份 SSRF 防护、超时、响应体上限与重试退避；
-``api_fetch`` 保留 re-export shim，历史 import 不变。
+平台级调用（导入抓取）共用同一份 SSRF 防护、超时、响应体上限与重试退避。
 
 核心职责：
 1. 安全地从用户给定的 URL 抓取数据（JSON 或自定义格式）
 2. 防御 SSRF（禁止访问内网 / localhost / 保留网段 / file:// 等）
 3. 限制响应体大小、超时时间、重定向次数
-4. 内置响应处理器机制：默认 JSON 处理器 + 腾讯股票等专用处理器
+4. 内置响应处理器机制：默认 JSON 处理器 + 可传自定义 callable
 5. 重试分层：普通瞬时失败短退避；连接被对端掐断（疑似限流）用长退避，
    并把错误翻译成“目标站可能正在限流本机出口 IP”
 
 响应处理器（response_handler）机制：
 - 默认: "json" — 标准 JSON 响应（现有逻辑）
-- "tencent_stock": 腾讯实时股票快照的 "v_xxx=\"a~b~c~...\"" 格式
 - 也可传自定义 callable(response_text, fetch_config) -> list[dict]
 
 对外统一入口：fetch_json()
@@ -24,7 +22,6 @@ from __future__ import annotations
 import ipaddress
 import json
 import logging
-import re
 import socket
 import time
 from collections.abc import Callable, Sequence
@@ -230,10 +227,9 @@ class FetchConfig:
     try_candidate_paths: bool = True
     # 响应处理器：
     # - 字符串 "json"（默认）：标准 JSON 解析
-    # - 字符串 "tencent_stock"：腾讯实时股票快照格式
     # - 自定义 callable(text, FetchConfig) -> list[dict]
     response_handler: str | ResponseHandler = "json"
-    # 响应编码：默认 utf-8；腾讯股票为 gbk
+    # 响应编码：默认 utf-8（部分源站用 gbk，按需显式指定）
     encoding: str = "utf-8"
     # 查询间隔（秒），用于定时刷新场景；默认 60 秒
     query_interval: float = DEFAULT_QUERY_INTERVAL
@@ -404,122 +400,9 @@ def extract_array(payload: Any, data_path: str | None, try_candidates: bool) -> 
 
 # ── 响应处理器 ─────────────────────────────────────
 
-# 腾讯股票快照字段定义（按 ~ 分隔的索引位置）
-# 参考：https://blog.csdn.net/u013326689/article/details/126557827
-TENCENT_STOCK_FIELDS = [
-    ("unknown", "text"),  # 0: 恒为 1
-    ("stock_name", "text"),  # 1: 股票名称
-    ("stock_code", "text"),  # 2: 股票代码
-    ("current_price", "float"),  # 3: 当前价格
-    ("prev_close", "float"),  # 4: 昨收
-    ("open_price", "float"),  # 5: 今开
-    ("volume_lots", "number"),  # 6: 成交量（手）
-    ("outer_volume", "number"),  # 7: 外盘
-    ("inner_volume", "number"),  # 8: 内盘
-    ("bid1_price", "float"),  # 9: 买一价
-    ("bid1_volume", "number"),  # 10: 买一量
-    ("bid2_price", "float"),  # 11: 买二价
-    ("bid2_volume", "number"),  # 12: 买二量
-    ("bid3_price", "float"),  # 13: 买三价
-    ("bid3_volume", "number"),  # 14: 买三量
-    ("bid4_price", "float"),  # 15: 买四价
-    ("bid4_volume", "number"),  # 16: 买四量
-    ("bid5_price", "float"),  # 17: 买五价
-    ("bid5_volume", "number"),  # 18: 买五量
-    ("ask1_price", "float"),  # 19: 卖一价
-    ("ask1_volume", "number"),  # 20: 卖一量
-    ("ask2_price", "float"),  # 21: 卖二价
-    ("ask2_volume", "number"),  # 22: 卖二量
-    ("ask3_price", "float"),  # 23: 卖三价
-    ("ask3_volume", "number"),  # 24: 卖三量
-    ("ask4_price", "float"),  # 25: 卖四价
-    ("ask4_volume", "number"),  # 26: 卖四量
-    ("ask5_price", "float"),  # 27: 卖五价
-    ("ask5_volume", "number"),  # 28: 卖五量
-    ("unknown2", "text"),  # 29: 空
-    ("timestamp", "datetime"),  # 30: 时间戳 YYYYMMDDHHmmss
-    ("change_amount", "float"),  # 31: 涨跌额
-    ("change_percent", "float"),  # 32: 涨跌幅 %
-    ("high_price", "float"),  # 33: 最高
-    ("low_price", "float"),  # 34: 最低
-    ("summary", "text"),  # 35: 价格/成交量/成交额 合成串
-    ("volume", "number"),  # 36: 成交量（手）
-    ("amount_wan", "float"),  # 37: 成交额（万元）
-    ("turnover_rate", "float"),  # 38: 换手率 %
-    ("pe_ratio", "float"),  # 39: 市盈率
-    ("unknown3", "text"),  # 40: 空
-    ("high52w", "float"),  # 41: 52周最高
-    ("low52w", "float"),  # 42: 52周最低
-    ("amplitude", "float"),  # 43: 振幅 %
-    ("circulating_mv", "float"),  # 44: 流通市值（亿）
-    ("total_mv", "float"),  # 45: 总市值（亿）
-    ("pb_ratio", "float"),  # 46: 市净率
-]
-
-# 编译正则：v_sh600519="..." 或 v_sz000001="..."
-_TENCENT_STOCK_RE = re.compile(r'v_(\w+)="([^"]*)"')
-
-
-def _parse_tencent_stock(text: str, _config: FetchConfig) -> list[dict[str, Any]]:
-    """解析腾讯实时股票快照响应.
-
-    响应格式：
-        v_sh600519="1~贵州茅台~600519~1277.96~...";
-        v_sz000001="1~平安银行~000001~12.34~...";
-
-    Returns:
-        股票数据字典数组
-    """
-    results: list[dict[str, Any]] = []
-    for match in _TENCENT_STOCK_RE.finditer(text):
-        raw_code = match.group(1)  # e.g. "sh600519"
-        raw_values = match.group(2)  # e.g. "1~贵州茅台~600519~..."
-
-        if not raw_values:
-            continue
-
-        parts = raw_values.split("~")
-        row: dict[str, Any] = {}
-
-        # 先放股票标识符
-        row["symbol"] = raw_code  # sh600519 / sz000001
-        row["market"] = raw_code[:2].upper()  # SH / SZ
-
-        # 按字段定义映射
-        for idx, (field_name, field_type) in enumerate(TENCENT_STOCK_FIELDS):
-            if idx >= len(parts):
-                break
-            raw_val = parts[idx]
-            if raw_val == "" or raw_val is None:
-                row[field_name] = None
-                continue
-            # 类型转换
-            try:
-                if field_type == "number":
-                    row[field_name] = int(float(raw_val))
-                elif field_type == "float":
-                    row[field_name] = float(raw_val)
-                elif field_type == "datetime":
-                    # YYYYMMDDHHmmss → YYYY-MM-DD HH:mm:ss
-                    ts = raw_val
-                    if len(ts) == 14:
-                        row[field_name] = f"{ts[:4]}-{ts[4:6]}-{ts[6:8]} {ts[8:10]}:{ts[10:12]}:{ts[12:14]}"
-                    else:
-                        row[field_name] = raw_val
-                else:
-                    row[field_name] = raw_val
-            except (ValueError, TypeError):
-                row[field_name] = raw_val  # 转换失败保留原值
-
-        results.append(row)
-
-    return results
-
-
 # 响应处理器注册表
-RESPONSE_HANDLERS: dict[str, ResponseHandler] = {
-    "tencent_stock": _parse_tencent_stock,
-}
+#: 具名响应处理器注册表（暂无内置项；自定义逻辑直接传 callable）
+RESPONSE_HANDLERS: dict[str, ResponseHandler] = {}
 
 
 def _get_response_handler(name_or_callable: str | ResponseHandler) -> ResponseHandler:
@@ -738,7 +621,6 @@ __all__ = [
     "MIN_QUERY_INTERVAL",
     "RESPONSE_HANDLERS",
     "RETRY_BACKOFF_SECONDS",
-    "TENCENT_STOCK_FIELDS",
     "THROTTLE_BACKOFF_FACTOR",
     "THROTTLE_BACKOFF_SECONDS",
     "THROTTLE_HINT",
@@ -748,7 +630,6 @@ __all__ = [
     "_get_response_handler",
     "_is_private_or_reserved_ip",
     "_is_throttle_like_error",
-    "_parse_tencent_stock",
     "_retry_backoff_seconds",
     "extract_array",
     "fetch_json",

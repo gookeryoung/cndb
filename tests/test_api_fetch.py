@@ -8,7 +8,7 @@ from unittest.mock import MagicMock, patch
 import httpx2
 import pytest
 
-from cndb.plugins.tables.services.importing import api_fetch as af
+from cndb.core import http as af
 
 # ── validate_url ──────────────────────────────────────
 

@@ -2,7 +2,7 @@
 
 Status: Implemented（2026-10-31 人工确认 P0-P2 落地并评审通过；D1 于 2026-10-30 拍板保留 Chrome 81 基线）
 Date: 2026-10-30
-Related: `frontend/package.json`、`frontend/src/main.tsx`、`frontend/src/theme/ThemeProvider.tsx`、`frontend/src/index.css`、`frontend/src/compat/`、`frontend/scripts/check-browser-compat.mjs`、`frontend/patches/`、`docs/adr/0026-chrome81-compat.md`、`docs/adr/0031-font-and-css-typography.md`
+Related: `frontend/package.json`、`frontend/src/main.tsx`、`frontend/src/theme/ThemeProvider.tsx`、`frontend/src/index.css`、`frontend/src/compat`、`frontend/scripts/check-browser-compat.mjs`、`frontend/patches`、`docs/adr/0026-chrome81-compat.md`、`docs/adr/0031-font-and-css-typography.md`
 需求卡片: `docs/requirements/0074-react19-antd6-upgrade.md`（需求原文与约束编号的唯一副本）
 
 ## 口径（需求 → 设计落点）
@@ -34,8 +34,8 @@ Related: `frontend/package.json`、`frontend/src/main.tsx`、`frontend/src/theme
 | 3 | 主题层已开 `cssVar: true` 并挂 `StyleProvider hashPriority="high"` + `legacyLogicalPropertiesTransformer` | `frontend/src/theme/ThemeProvider.tsx:44-45,161-194` | 与 antd 6「默认 CSS variables」同向；实测 cssinjs v2 仍提供 `legacyLogicalPropertiesTransformer` 且 `hashPriority` 默认仍为 `low`（会生成 `:where()`），降级链需保留 | 确认 |
 | 4 | antd v6 弃用 API 存量 16 处 | `frontend/src/pages/grid/GridPage.tsx`（`destroyOnClose`）、`frontend/src/pages/workspace/WorkspaceList.tsx:238`、`frontend/src/pages/admin/UsersPage.tsx:578`、`frontend/src/pages/grid/{gridViewBar,gridAggregationBar,gridToolbar}.tsx`（`size="middle"` 共 8 处）、`frontend/src/pages/settings/TableSettingsPage.tsx:318`（`tabPosition`）、`frontend/src/pages/documents/DocumentImportModal.tsx:281`（`maskClosable`）、`frontend/src/pages/admin/{StoragePage,AdminPanel}.tsx`（`Tag bordered` 3 处） | 均为 v6 弃用（v7 移除）；`frontend/src/components/BrandMark.tsx:45,50` 的 `strokeWidth` 是 SVG 属性不受影响；`frontend/src/components/SearchInput.test.tsx:28` 为测试桩同步改 | 确认 |
 | 5 | `index.css` 含 250 处 `.ant-*` 自定义覆盖（`.ant-btn` 21、`.ant-tag` 14、`.ant-tabs-*` / `.ant-table-*` / `.ant-tree-*` 各 8-11） | `frontend/src/index.css` | antd 6 调整大量组件 DOM 结构（官方迁移指南「DOM 调整」），覆盖选择器可能失配，是本次最大视觉回归面 | 确认 |
-| 6 | pnpm patch 两枚：`rc-field-form@2.7.1`（摇树 + 保留 `forwardRef`）、`rc-util`（`isEqual` DAG 误报修复） | `frontend/patches/`、`frontend/scripts/check-patches.mjs` | antd 6 依赖已从 `rc-*` 迁移到 `@rc-component/*`（`@rc-component/form`、`@rc-component/util` 等），旧补丁目标消失；`check-patches.mjs` 的解析路径也需重定位 | 确认 |
-| 7 | Chrome 81 兼容层（定向 polyfill、flex-gap shim、`themeMix` 兜底、`Intl.Segmenter` 按需垫片）与 ADR 0026 基线门禁 | `frontend/src/compat/`、`frontend/src/theme/themeMix.ts`、`frontend/scripts/check-browser-compat.mjs` | 与「antd 6 仅支持现代浏览器」的官方口径冲突；实测证据见 #8-#10 | 确认（核心分叉，D1） |
+| 6 | pnpm patch 两枚：`rc-field-form@2.7.1`（摇树 + 保留 `forwardRef`）、`rc-util`（`isEqual` DAG 误报修复） | `frontend/patches`、`frontend/scripts/check-patches.mjs` | antd 6 依赖已从 `rc-*` 迁移到 `@rc-component/*`（`@rc-component/form`、`@rc-component/util` 等），旧补丁目标消失；`check-patches.mjs` 的解析路径也需重定位 | 确认 |
+| 7 | Chrome 81 兼容层（定向 polyfill、flex-gap shim、`themeMix` 兜底、`Intl.Segmenter` 按需垫片）与 ADR 0026 基线门禁 | `frontend/src/compat`、`frontend/src/theme/themeMix.ts`、`frontend/scripts/check-browser-compat.mjs` | 与「antd 6 仅支持现代浏览器」的官方口径冲突；实测证据见 #8-#10 | 确认（核心分叉，D1） |
 | 8 | 实测：React 19 + antd 6 以 esbuild `--target=chrome81` 打包成功（含 Button / Table / DatePicker / Modal / icons），无语法错误 | 临时目录 spike（2026-10-30） | Chrome 81 语法层不阻断升级 | 新增 |
 | 9 | 实测：`react` / `react-dom` 19 生产产物中未检出 Chrome 81 缺失运行时 API（`Object.hasOwn` / `replaceAll` / `Promise.any` / `.at(` / `structuredClone` 均 0 命中；`queueMicrotask` 为 Chrome 71+、`Promise.allSettled` 为 76+，无碍） | 同上 | React 19 运行时对 Chrome 81 无已知硬缺口；但 React 官方未承诺该基线，属「实测可行、官方不保」 | 新增 |
 | 10 | 实测：antd 6 样式源码仍产逻辑属性（`marginInline` 70 文件 / `paddingInline` 53 / `insetInline` 61）、`inset:` 25 文件、`:focus-visible` 21 文件；**新增** `:has()` 14 个组件样式（Chrome 105+，无法 polyfill）与 `@container` 1 处（steps）；未检出 `@layer` / `oklch` / 相对色语法 | 同上 | `legacyLogicalPropertiesTransformer` + `hashPriority="high"` 仍必要且仍可用；`:has()` / `@container` 在 Chrome 81 上按「单条规则丢弃」优雅降级，需逐组件评估视觉影响并进白名单 | 新增 |
@@ -83,7 +83,7 @@ Related: `frontend/package.json`、`frontend/src/main.tsx`、`frontend/src/theme
 | 层 | 文件 | 改动 |
 |---|---|---|
 | 依赖 | `frontend/package.json` | `react` / `react-dom` → `^19.3`；`antd` → `^6.6`；`@ant-design/icons` → `^6.3`；`@ant-design/cssinjs` → `^2.1`；`@types/react` / `@types/react-dom` → `^19`；其余依赖不动（现状 11 已核实兼容） |
-| 补丁 | `frontend/patches/`、`frontend/scripts/check-patches.mjs` | `rc-util.patch` → `@rc-component/util` 重打；删除 `rc-field-form@2.7.1.patch`（见边界 5）；`check-patches.mjs` 解析路径从 `antd → rc-field-form` 改为 `antd → @rc-component/form` |
+| 补丁 | `frontend/patches`、`frontend/scripts/check-patches.mjs` | `rc-util.patch` → `@rc-component/util` 重打；删除 `rc-field-form@2.7.1.patch`（见边界 5）；`check-patches.mjs` 解析路径从 `antd → rc-field-form` 改为 `antd → @rc-component/form` |
 | 主题 | `frontend/src/theme/ThemeProvider.tsx` | 保留 `StyleProvider hashPriority="high"` + `legacyLogicalPropertiesTransformer`（cssinjs v2 API 兼容）；`cssVar: true` 维持；核对 antd 6 弹层蒙层默认（不额外开模糊） |
 | 兼容门禁 | `frontend/scripts/check-browser-compat.mjs` | 新增「允许降级白名单」：`:has(`、`@container` 在产物 CSS 中出现不判失败，但必须逐条登记（组件 + 视觉影响 + 评估结论）；其余禁用项不变 |
 | 弃用 API | `frontend/src/pages/**`（16 处，见现状 4） | `destroyOnClose` → `destroyOnHidden`；`size="middle"` → `size="medium"`；`tabPosition` → `tabPlacement`；`maskClosable` → `mask={{ closable }}`；`Tag bordered={false}` → `variant` 口径 |
@@ -130,7 +130,7 @@ Related: `frontend/package.json`、`frontend/src/main.tsx`、`frontend/src/theme
 | D2 | 升级路径 | 一步到位：`react@19` + `antd@6` + `icons@6` + `cssinjs@2` 同批原子切换 | 分步任一组合都需要过渡补丁（antd 5 + React 19 需 `v5-patch-for-react-19`）或多一次全量回归；两个变更共享同一套回归门禁，合并验证成本更低 | 先 antd 6 后 React 19（多一次全量 e2e 回归）；先 React 19 后 antd 6（需临时引入 v5 补丁包，再删一次） | `frontend/package.json` |
 | D3 | CSS 策略 | 沿用 `StyleProvider hashPriority="high"` + `legacyLogicalPropertiesTransformer`；显式 `cssVar: true` 声明移除（antd 6 默认开启 CSS variables，且 ThemeConfig 不再接受布尔 cssVar） | 实测 antd 6 仍产逻辑属性 / `inset` / `:focus-visible`（现状 10），cssinjs v2 仍提供同名 transformer 且 `hashPriority` 默认仍 `low`；antd 6 默认 CSS variables 与现有配置同向 | 切到 antd 6 后拆除降级链（Chrome 81 上整条样式失效）；改用 `postcss-logical` 处理 antd 运行时样式（PostCSS 只处理源码 CSS，覆盖不了 CSS-in-JS） | `frontend/src/theme/ThemeProvider.tsx` |
 | D4 | `:has()` / `@container` 缺口 | 规则级降级白名单：静态门禁扫描不到 CSS-in-JS 运行时产物，白名单审计落在 `ThemeProvider.compat.test.tsx`——渲染代表性组件样本、断言注入 CSS 中白名单外现代特性为零；Chromium 81 冒烟逐组件核对视觉影响并记录结论 | 无法 polyfill；antd 6 的 `:has()`（14 个组件）与 `@container`（steps）属渐进增强类，单条规则丢弃不阻断功能；白名单让「接受哪些降级」显式可审计 | 引入 `css-has-polyfill`（体积大、 MutationObserver 性能差、与 CSS-in-JS 注入方式冲突）；对构建 JS 做原始字符串扫描（噪声大：lib 源码里的字符串 ≠ 实际产出样式）；整体放弃 Chrome 81（即否决 D1 结论） | `frontend/src/theme/ThemeProvider.compat.test.tsx` |
-| D5 | pnpm patch 处置 | `rc-util` 的 `isEqual` DAG 修复迁移重打到 `@rc-component/util`；`rc-field-form` 摇树补丁删除（P0 实测发现同类问题再按流程重建） | antd 6 依赖改名后旧补丁目标消失；`isEqual` 修复语义与包名无关，必须保留（rc-table columns 自引用场景会误报）；摇树收益是否复现未知，预打无依据 | 两个补丁原样保留（目标包不存在，patch 直接失败）；全部删除（丢 `isEqual` 修复，回归 rc-table 误报） | `frontend/patches/`、`frontend/scripts/check-patches.mjs` |
+| D5 | pnpm patch 处置 | `rc-util` 的 `isEqual` DAG 修复迁移重打到 `@rc-component/util`；`rc-field-form` 摇树补丁删除（P0 实测发现同类问题再按流程重建） | antd 6 依赖改名后旧补丁目标消失；`isEqual` 修复语义与包名无关，必须保留（rc-table columns 自引用场景会误报）；摇树收益是否复现未知，预打无依据 | 两个补丁原样保留（目标包不存在，patch 直接失败）；全部删除（丢 `isEqual` 修复，回归 rc-table 误报） | `frontend/patches`、`frontend/scripts/check-patches.mjs` |
 | D6 | 弃用 API | 属性级弃用（Alert `message` 76 处、Drawer `width`/`height`、`destroyOnClose`、`maskClosable`、Space `direction`、Divider `type`、Tabs `tabPosition`、Tag `bordered`、Image 预览 `visible` 等）一次性迁移到 v6 新 API，e2e 断言控制台无弃用告警；**antd 6.6 将 `List` 组件整体废弃（推荐 Listy）**——7 处调用点（文档列表 / 回收站 / 问题列表 / 分享 / 图表素材库 / 修改申请）已迁 `Listy` + 自绘内容层：`CnListMeta`（v5 Meta 视觉口径：头像位 + 标题/描述）、`.cn-list-item` 行布局、`.cn-listy-plain` / `.cn-listy-compact` 两档内边距（对应 v5 默认 / small），`.cn-doc-list` CSS 同步移植；e2e 告警断言无白名单 | 属性级存量趁升级窗口清零，避免长期欠账；Listy 自带 item 基底样式（token 化，走 cssinjs 兼容链），自绘内容层保持 v5 视觉口径且摆脱 `.ant-list-*` 内部类耦合 | 继续用 List 到 v7（静默欠账，回归不可见）；改用 Listy 的 virtual 模式（我们的列表均短列表，无虚拟化需求） | `frontend/src/components/CnListMeta.tsx`、`frontend/src/pages/**`、`frontend/src/index.css`、`frontend/tests/e2e/critical/antd-deprecation.spec.ts` |
 | D7 | 门禁与回归 | 既有门禁全量不放宽（单测 / 覆盖率双门槛 / e2e / bundle budget / chrome81 冒烟）；视觉回归用升级前基线截图对照 | C5；ADR 0026 的门禁资产直接复用，升级不构成放宽理由 | 为升级临时跳过 e2e 或降覆盖率（违反测试规范） | `Makefile`、`frontend/scripts/*.mjs` |
 | D8 | TypeScript / 类型 | 保持 TS 5.6，`@types/react` 升 19；类型收紧逐点修复、不改运行时行为 | React 19 类型要求 TS >= 5.0，5.6 兼容；类型修复混入行为变更会污染回归归因 | 同批升 TS 5.7+（与本次目标无关，扩大回归面） | `frontend/package.json`、`frontend/src/**` |
@@ -152,8 +152,8 @@ Related: `frontend/package.json`、`frontend/src/main.tsx`、`frontend/src/theme
 
 | 轴 | 载体 | 决定 | 由谁 |
 |---|---|---|---|
-| Chrome 81 基线与兼容层 | `frontend/src/compat/`、`frontend/scripts/check-browser-compat.mjs` | 基线保留（D1，待人工确认）；兼容入口签名不变，白名单机制扩展 | ADR 0074 沿用 ADR 0026 |
-| 字体与排版 token | `frontend/src/theme/`、`frontend/src/index.css` | token 口径不变，只核对 antd 6 DOM 调整后的覆盖选择器 | ADR 0031 |
+| Chrome 81 基线与兼容层 | `frontend/src/compat`、`frontend/scripts/check-browser-compat.mjs` | 基线保留（D1，待人工确认）；兼容入口签名不变，白名单机制扩展 | ADR 0074 沿用 ADR 0026 |
+| 字体与排版 token | `frontend/src/theme`、`frontend/src/index.css` | token 口径不变，只核对 antd 6 DOM 调整后的覆盖选择器 | ADR 0031 |
 | 性能基线 | `frontend/scripts/bundle-budget.json` | 升级增量不得绕过预算；超限先拆 lazy 再记录 | 既有 bundle-budget 流程 |
 
 ## 落地状态（随实现更新）

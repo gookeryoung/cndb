@@ -51,8 +51,8 @@
 | 7 | 文档导出端点 | `src/cndb/plugins/documents/routers/documents.py:856` | C6 |
 | 8 | 文档元数据更新端点 | `src/cndb/plugins/documents/routers/documents.py:1326` | C6 / C7 |
 | 9 | 新建文档服务 | `src/cndb/plugins/documents/services/content.py::create_document` | C6 |
-| 10 | 导出模板面板（1408 行、仍在 settings 目录） | `frontend/src/pages/settings/TemplatePanel.tsx` | C3 |
-| 11 | 内容模板页 | `frontend/src/pages/documents/DocumentContentTemplatesPage.tsx` | C3 / C5 |
+| 10 | 导出模板面板（1408 行、仍在 settings 目录） | `frontend/src/pages/settings/` | C3 |
+| 11 | 内容模板页 | `frontend/src/pages/documents/` | C3 / C5 |
 | 12 | 页签定义与激活态 | `frontend/src/layouts/MainLayout.tsx:96,97,567-575` | C2 / C3 |
 | 13 | 备份 / 恢复 | `workspace_backup.py:662,807`、`backup_io.py:1151,1213` | C8 |
 | 14 | 帮助与术语 | `CONTEXT.md`、`docs/USER_DOC_MAP.md:51-52`、`frontend/src/pages/help/content/tutorials.tsx:681` | C2 / C11 |

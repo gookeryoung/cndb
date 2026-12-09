@@ -7,8 +7,8 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from cndb.core import http as af
 from cndb.plugins.tables.services.importing import api_config_loader as acl
-from cndb.plugins.tables.services.importing import api_fetch as af
 from cndb.plugins.tables.services.importing.api_config_loader import ApiConfigError
 
 # ── validate_api_config 错误分支 ───────────────────
@@ -110,7 +110,7 @@ class TestValidateApiConfigOk:
             "tables": [
                 {"table_name": "A", "fetch": {"url": "https://a.com"}},
                 {"table_name": "B", "fetch": {"url": "https://b.com", "method": "POST"}},
-                {"table_name": "C", "fetch": {"url": "https://c.com", "response_handler": "tencent_stock"}},
+                {"table_name": "C", "fetch": {"url": "https://c.com", "response_handler": "json"}},
             ]
         }
         result = acl.validate_api_config(cfg)
@@ -146,7 +146,7 @@ class TestBuildFetchConfig:
                 "body": {"q": "hi"},
                 "timeout": 30,
                 "data_path": "data.items",
-                "response_handler": "tencent_stock",
+                "response_handler": "json",
                 "encoding": "gbk",
                 "query_interval": 3,
             },
@@ -158,7 +158,7 @@ class TestBuildFetchConfig:
         assert cfg.body == {"q": "hi"}
         assert cfg.timeout == 30.0
         assert cfg.data_path == "data.items"
-        assert cfg.response_handler == "tencent_stock"
+        assert cfg.response_handler == "json"
         assert cfg.encoding == "gbk"
         # query_interval=3 低于 MIN_QUERY_INTERVAL=6，会被夹取
         assert cfg.query_interval == af.MIN_QUERY_INTERVAL

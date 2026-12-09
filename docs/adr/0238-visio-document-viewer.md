@@ -3,7 +3,7 @@
 Status: Implemented（全期落地，2026-12-08）
 Date: 2026-12-08
 Related: `src/cndb/plugins/documents/models.py`、`src/cndb/plugins/documents/kinds.py`、`src/cndb/plugins/documents/services/importers/formats.py`、`src/cndb/plugins/documents/services/preview/pdf_worker.py`、`src/cndb/plugins/documents/services/preview/pdf_converter.py`、`src/cndb/plugins/documents/services/preview/office.py`、`deploy/Dockerfile.pdf-worker`、`frontend/src/pages/documents/DocumentEditorPage.tsx`、`frontend/src/pages/documents/pptxPdf.ts`、`frontend/src/pages/documents/PptxSlideshow.tsx`、`frontend/src/pages/documents/PptxSlideshow.test.tsx`
-新增（本期拟创建）：`frontend/src/pages/documents/Slideshow.tsx`、`frontend/src/pages/documents/Slideshow.css`、`frontend/src/pages/documents/Slideshow.test.tsx`
+新增（本期拟创建）：`frontend/src/pages/documents/Slideshow.tsx`、`frontend/src/pages/documents/`、`frontend/src/pages/documents/Slideshow.test.tsx`
 需求卡片: `docs/requirements/0238-visio-document-viewer.md`（需求原文与约束编号的唯一副本）
 上游：ADR 0025（原件族原样存档）、ADR 0129（服务端 PDF 衍生预览 / pdf-worker 容器）、ADR 0203 D14（体裁取中性格式名）与 I1（`kind_of()` 唯一入口）、ADR 0087（原件存档模式先例）
 

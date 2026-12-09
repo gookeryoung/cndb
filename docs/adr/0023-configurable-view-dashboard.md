@@ -243,7 +243,7 @@ export interface ChartTypeDef {
 
 ### 6. 前端文件结构
 
-| 层 | 文件（全部新增于 `frontend/src/pages/grid/views/dashboard/`） | 改动 |
+| 层 | 文件（全部新增于 `frontend/src/pages/grid/views/dashboard`） | 改动 |
 |---|---|---|
 | 入口 | `DashboardView.tsx` | 画布容器、编辑态、全局筛选、批量取数、保存与脏检查 |
 | 画布 | `DashboardGrid.tsx` | CSS Grid 渲染 + 拖拽/缩放/吸附（编辑态） |

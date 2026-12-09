@@ -3,7 +3,7 @@
 Status: Implemented（全期落地，2026-12-07）
 Date: 2026-12-07
 Related: `src/cndb/plugins/workspaces/services/home_summary.py`、`src/cndb/plugins/workspaces/routers/home.py`、`src/cndb/plugins/change_requests/models.py`、`src/cndb/plugins/change_requests/services.py`、`src/cndb/plugins/change_requests/routers/change_requests.py`、`src/cndb/plugins/change_requests/schemas.py`、`src/cndb/plugins/documents/models.py`、`src/cndb/plugins/documents/services/change_requests.py`、`src/cndb/plugins/tables/services/core/access.py`、`src/cndb/core/events.py`、`src/cndb/cli/ops/tasks/tick.py`、`src/cndb/plugins/workspaces/services/backup_io.py`、`frontend/src/pages/changeRequests/ChangeRequestsPage.tsx`、`frontend/src/pages/documents/DocumentChangeRequestsDrawer.tsx`、`frontend/src/components/HomeNav.tsx`、`frontend/src/App.tsx`
-新增（本期创建）：`src/cndb/plugins/workspaces/services/inbox.py`、`src/cndb/plugins/workspaces/routers/inbox.py`、`frontend/src/pages/inbox/`、`frontend/src/api/inbox.ts`
+新增（本期创建）：`src/cndb/plugins/workspaces/services/inbox.py`、`src/cndb/plugins/workspaces/routers/inbox.py`、`frontend/src/pages/inbox`、`frontend/src/api/inbox.ts`
 需求卡片: `docs/requirements/0229-review-dispatch-and-inbox.md`（需求原文与约束编号的唯一副本）
 上游：ADR 0005（修改申请同行合并与冲突裁决）、ADR 0139 / 0140（软删 + 行版本 `_rev`）、ADR 0160（主页待办聚合）、ADR 0161（工作区权限边界与 `resolve_capabilities` 单一入口）、ADR 0188（字段业务元数据 `DataField.owner_id` 先例）、ADR 0227（跨进程租约范式）
 
@@ -154,7 +154,7 @@ Related: `src/cndb/plugins/workspaces/services/home_summary.py`、`src/cndb/plug
 | 入口 | `frontend/src/components/HomeNav.tsx` | 现有「待我处理」徽标点击进 `/inbox`（当前只展开计数） |
 | 路由 | `frontend/src/App.tsx` | 注册 `/inbox` |
 | API | `frontend/src/api/inbox.ts`（新） | `fetchInbox()` / `fetchWorkspaceInbox()`，类型与后端对齐 |
-| 申请卡片 | `frontend/src/pages/changeRequests/ChangeRequestCard.tsx`、`ChangeRequestsPage.tsx` | 责任人 / 优先级 / 期限展示；指派下拉（选项来自 `assignable_users`）；`can_review=false` 时审批按钮禁用并给原因文案 |
+| 申请卡片 | `frontend/src/pages/documents/ChangeRequestCard.tsx`、`ChangeRequestsPage.tsx` | 责任人 / 优先级 / 期限展示；指派下拉（选项来自 `assignable_users`）；`can_review=false` 时审批按钮禁用并给原因文案 |
 | 文档侧 | `frontend/src/pages/documents/DocumentChangeRequestsDrawer.tsx`、`DocumentEditorPage.tsx` | 同口径；文档设置区加「维护人 / 复审周期」与「标记已复审」 |
 | 样式 | `frontend/src/index.css` | 复用既有 `cn-*` token，不新增裸值（H29 / H30） |
 
@@ -215,7 +215,7 @@ Related: `src/cndb/plugins/workspaces/services/home_summary.py`、`src/cndb/plug
 | D11 | 文档维护责任人 | `maintainer_id` + `review_cycle_days` + `last_reviewed_at`，解析链 NULL → `created_by_id` → 工作区 owner | 与表侧对称；复审只产队列条目 | 新增「文档责任人」表（同 D5 理由） | `documents/models.py` |
 | D12 | 迁移与备份 | 单条幂等迁移、全可空列、备份增键且版本号不变 | H13 / H14 / H74 口径 | 升备份版本号（旧程序无法读新包） | `alembic/versions/`、`backup_io.py` |
 | D13 | 提醒与边界 | 不做通知表；超期只做 `ops tick` 摘要写 `core_event`；不改状态机、不引白名单 | 通知表极易变死表；状态机改动牵动 ADR 0005 / H35 / H48 | 站内通知 / 邮件推送（另立 ADR） | `cli/ops/tasks/tick.py` |
-| D14 | 前端入口 | 主页 rail 徽标 → `/inbox`；申请卡片就地指派与禁用审批 | 复用既有入口，不新增一级导航 | 新增一级导航项（信息架构膨胀） | `frontend/src/pages/inbox/`、`HomeNav.tsx` |
+| D14 | 前端入口 | 主页 rail 徽标 → `/inbox`；申请卡片就地指派与禁用审批 | 复用既有入口，不新增一级导航 | 新增一级导航项（信息架构膨胀） | `frontend/src/pages/inbox`、`HomeNav.tsx` |
 
 ## Consequences
 

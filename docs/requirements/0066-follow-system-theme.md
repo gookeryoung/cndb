@@ -17,7 +17,7 @@
 
 | # | 需求句（原文片段） | 可实施约束 | 涉及模块 | 验收方式 |
 |---|---|---|---|---|
-| C1 | 持久化 auto 模式 | `THEME_MODES` 增加 `'auto'` 作为可选持久化值；`loadThemeMode` 接受并返回它，`saveThemeMode` 可写入；localStorage 存 `auto` 本身（存解析结果则系统切换后失效） | `frontend/src/theme/`（meta.ts、theme.ts） | `theme.test.ts` 新增用例：写入/读回 `auto`；非法值仍兜底 |
+| C1 | 持久化 auto 模式 | `THEME_MODES` 增加 `'auto'` 作为可选持久化值；`loadThemeMode` 接受并返回它，`saveThemeMode` 可写入；localStorage 存 `auto` 本身（存解析结果则系统切换后失效） | `frontend/src/theme`（meta.ts、theme.ts） | `theme.test.ts` 新增用例：写入/读回 `auto`；非法值仍兜底 |
 | C2 | 虚拟主题 meta 标记 | `auto` 不进入 10 套实际主题集合：`THEME_META` 不含 `auto`（或含仅用于 UI 的虚拟条目），`getThemeConfig('auto')` 无效；body class / CSS 变量始终由解析后的实际主题驱动 | `frontend/src/theme/meta.ts`、`theme.ts`、`ThemeProvider.tsx` | `theme.test.ts`：`THEME_META` 键集合断言；`tokens.test.ts` 不受影响 |
 | C3 | 跟随系统明暗自动切换 | `ThemeProvider` 内部维护「持久化值」与「生效主题」两层状态：持久化值为 `auto` 时，按 `matchMedia('(prefers-color-scheme: dark)')` 实时解析为 `github-dark` / `github-light`，监听 change 事件实时重渲染；持久化值为具体主题时行为与现状完全一致 | `frontend/src/theme/ThemeProvider.tsx` | `ThemeProvider.test.tsx`：mock matchMedia，切换 change 事件断言 body class 跟随；显式主题用例回归 |
 | C4 | 浅色落点 | auto 解析的浅色主题 = `github-light`（非 modern：与深色落点同族，避免 auto 两态观感割裂） | `frontend/src/theme/ThemeProvider.tsx` | 单测断言浅色解析结果 |
@@ -36,7 +36,7 @@
 | 4 | 设置弹窗主题选择器 | `frontend/src/pages/settings/SettingsModal.tsx:267-313` | 增加 auto 档 + 「恢复默认」落 auto |
 | 5 | 用户菜单主题三档（本次 0b83cca3 新增） | `frontend/src/layouts/MainLayout.tsx:384-401` | 「跟随系统」改写 `auto`（C7） |
 | 6 | 兼容老值 | `theme.ts:64-66` `LEGACY_MAP` | `auto` 不影响 legacy 映射 |
-| 7 | e2e 关键路径 | `frontend/tests/e2e/` | 主题无 e2e 断言，预计不受影响（ADR 核实） |
+| 7 | e2e 关键路径 | `frontend/tests/e2e` | 主题无 e2e 断言，预计不受影响（ADR 核实） |
 
 ## 未决问题
 

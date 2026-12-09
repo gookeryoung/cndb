@@ -29,7 +29,7 @@
 | C6 | 断点体系 | 沿用 `useResponsive` 768 / 1024 / 1280 断点，不新增断点 | `frontend/src/hooks/useResponsive.ts` | `make check-fast` |
 | C7 | 适配实现口径收敛 | 样式型适配（间距 / 字号 / 显隐 / flex 占比）收敛到 `index.css` 媒体查询层；`useResponsive` 的 JS 分支只用于结构性切换（渲染不同组件 / 布局分支） | `frontend/src/index.css`、各页面 | 代码评审 |
 | C8 | 复杂交互兜底 | 3D 设计编辑器等复杂交互在移动端只读兜底（可查看 / 不承诺编辑），不做移动端编辑能力 | `frontend/src/pages/design/` | 页面单测 |
-| C9 | 测试门禁 | 专项触及的页面补移动端（375px 视口）单测；移动视口 e2e 冒烟（关键路径：登录 → 工作区列表 → 进入工作区）加入 critical 套件 | `frontend/tests/e2e/critical/` | `make flow` |
+| C9 | 测试门禁 | 专项触及的页面补移动端（375px 视口）单测；移动视口 e2e 冒烟（关键路径：登录 → 工作区列表 → 进入工作区）加入 critical 套件 | `frontend/tests/e2e/critical` | `make flow` |
 
 约束编号在 ADR 中原样引用；不重编号、不合并。
 
@@ -45,8 +45,8 @@
 | 6 | Modal / Drawer 移动端宽度未全量规约（部分已 `calc(100vw - 32px)`） | 各页 Modal（如 `WorkspaceList.tsx:356`、`:878`） | P1 规约 |
 | 7 | 设计 3D 编辑器移动端可用性未知 | `frontend/src/pages/design/DesignEditorPage.tsx` | C8 |
 | 8 | 模板结构化编辑器（ADR 0121，已随功能移除）移动端形态 | — | 不再实施 |
-| 9 | admin 管理台页面移动端未适配 | `frontend/src/pages/admin/` | P3 兜底 |
-| 10 | e2e 无移动视口用例 | `frontend/tests/e2e/` | C9 |
+| 9 | admin 管理台页面移动端未适配 | `frontend/src/pages/admin` | P3 兜底 |
+| 10 | e2e 无移动视口用例 | `frontend/tests/e2e` | C9 |
 
 > 编号与 ADR「Context」表对齐：ADR 逐条给「确认 / 排除 / 新增」并补齐 `file:line`。本阶段只粗查，精查归 ADR。
 

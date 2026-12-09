@@ -2,7 +2,7 @@
 
 Status: Implemented（2026-12-01 人工确认「均按照建议」，含 C1–C12 全部落地）
 Date: 2026-12-01
-Related: `src/cndb/plugins/files/models.py`、`src/cndb/plugins/files/services.py`、`src/cndb/alembic/versions/c9d8e7f6a5b4_attachment_content_hash.py`、`src/cndb/plugins/tables/routers/files.py`、`src/cndb/plugins/documents/services/attachments.py`、`src/cndb/plugins/documents/routers/attachments.py`、`src/cndb/plugins/workspaces/services/workspace_backup.py`、`src/cndb/plugins/workspaces/services/backup_io.py`、`src/cndb/cli/`、`frontend/src/pages/documents/DocumentAttachmentsPage.tsx`、`frontend/src/api/documents.ts`
+Related: `src/cndb/plugins/files/models.py`、`src/cndb/plugins/files/services.py`、`src/cndb/alembic/versions/c9d8e7f6a5b4_attachment_content_hash.py`、`src/cndb/plugins/tables/routers/files.py`、`src/cndb/plugins/documents/services/attachments.py`、`src/cndb/plugins/documents/routers/attachments.py`、`src/cndb/plugins/workspaces/services/workspace_backup.py`、`src/cndb/plugins/workspaces/services/backup_io.py`、`src/cndb/cli`、`frontend/src/pages/documents/DocumentAttachmentsPage.tsx`、`frontend/src/api/documents.ts`
 需求卡片: `docs/requirements/0201-attachment-content-hash.md`（需求原文与约束编号的唯一副本）
 上游：需求 0200 / `docs/requirements/0200-attachment-content-dedup.md`（上传内容去重，哈希此前现算不落库）
 

@@ -90,7 +90,7 @@ Related: `src/cndb/plugins/tables/routers/records.py`、`src/cndb/plugins/tables
 
 | 层 | 文件 | 改动 |
 |---|---|---|
-| 字段编辑 / 视图筛选下拉 | `frontend/src/pages/fields/FieldManager.tsx`、`frontend/src/pages/grid/view-config/ViewConfigDialog.tsx`、`grid/cells/buildColumns.tsx`（ColumnFilterDropdown） | 需要 options 全量的入口改调 `fields?full=1` |
+| 字段编辑 / 视图筛选下拉 | `frontend/src/pages/fields/`、`frontend/src/pages/grid/view-config/ViewConfigDialog.tsx`、`grid/cells/buildColumns.tsx`（ColumnFilterDropdown） | 需要 options 全量的入口改调 `fields?full=1` |
 | 单元格调色 | `frontend/src/utils/tagColors.ts`、`grid/cells/DisplayCell.tsx` | `options_truncated` 时 fallback 由「选项位置」改为「值稳定哈希」（`resolveTagColor` 的 `layout.truncated` 分支） |
 | 网格数据 | `frontend/src/api/records.ts`、`pages/grid/useGridData.ts` | 无改动（缓存为端点内行为；翻页计数已由后端分离缓存加速） |
 | 非 grid 视图 | `pages/grid/views/*` | 树 / WBS / 流程按 200 行/批分批挂载 +「加载更多」（`rowBatch.tsx`）；甘特已有行虚拟化，无需改；矩阵 / 日历 / 图表为聚合视图（计数来自全量行），不分批 |

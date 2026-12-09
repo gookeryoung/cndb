@@ -15,9 +15,9 @@
 
 | # | 需求句（原文片段） | 可实施约束 | 涉及模块 | 验收方式 |
 |---|---|---|---|---|
-| C1 | 整屏导出 | 一次导出**整个 dashboard 画布**（全部 widget 按当前布局同屏输出），不是逐卡分别导出 | `frontend/src/pages/grid/views/dashboard/` | 前端单测：捕获目标含全部卡片；e2e 下载文件非空 |
+| C1 | 整屏导出 | 一次导出**整个 dashboard 画布**（全部 widget 按当前布局同屏输出），不是逐卡分别导出 | `frontend/src/pages/grid/views/dashboard` | 前端单测：捕获目标含全部卡片；e2e 下载文件非空 |
 | C2 | 整屏导出 | 导出入口在画布工具栏内，**只读用户也可用**，不要求编辑视图权限 | `DashboardView.tsx`、`GridPage.tsx` | 只读身份下工具栏可见导出入口 |
-| C3 | 整屏导出 | 导出 PNG 图片与 PDF；沿用前端既有 `html2canvas-pro` / `jsPDF`，不新增后端导出依赖 | `frontend/src/pages/import-export/ImportExportDialog/` | 依赖清单无新增；导出路径动态导入 |
+| C3 | 整屏导出 | 导出 PNG 图片与 PDF；沿用前端既有 `html2canvas-pro` / `jsPDF`，不新增后端导出依赖 | `frontend/src/pages/import-export/ImportExportDialog` | 依赖清单无新增；导出路径动态导入 |
 | C4 | 整屏导出 | 导出内容为当前渲染结果（全局筛选后的数据、卡片标题与取数口径提示、空态 / 错误态照实输出）；排除应用导航与画布工具栏；不改变取数口径与权限 | `DashboardView.tsx`、`exportPdf.ts` | 捕获目标断言；导出前后权限行为不变 |
 | C5 | 只读分享 | 提供可复制的**只读链接**；接收者打开后进入只读展示，无编辑、配置、删除、新增组件入口 | `GridPage.tsx`、`GridViewBar.tsx`、`DashboardView.tsx` | 展示态组件单测 + e2e 角色回归 |
 | C6 | 只读分享 | **不新增匿名入口**（保持 ADR 0003 D5、ADR 0017 C10）；接收者仍须具备表 `READ` 与视图可见性，行级权限 / 字段隐藏照常生效 | `view_access.py`、`GridPage.tsx` | 未登录跳登录；越权视图不回落默认视图 |

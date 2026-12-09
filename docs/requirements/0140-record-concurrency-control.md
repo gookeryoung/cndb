@@ -26,7 +26,7 @@
 | C2 | 「健壮性」 | **错误契约一致**：409 走 `core/errors.py::ConflictError`，`code="record_stale"`，响应体仍是 `{"detail","code"}`，不新增顶层字段 | `core/errors.py`、`routers/records.py` | `tests/test_error_contract.py` 口径不破；新增 409 形状断言 |
 | C3 | 「健壮性」 | **所有写路径自增版本**：用户直编、批量更新、修改申请合并、评分矩阵 upsert、导入 / 数据同步 upsert、回收站恢复，全部让该行 `_rev` +1（插入默认 0） | `services/core/records.py`、`importing/`、`governance/merge.py`、`services/core/row_*` | 单测：每条写路径后 `_rev` 严格递增；导入更新后旧 etag 立即失效 |
 | C4 | （兼容） | 不带 `If-Match` 的客户端行为、`_rev` 不在字段列表 / 导出 / 公式中暴露、行载荷只多一个 `_etag` 字符串 | 全仓 | 存量 `tests/test_record*.py`、`tests/test_bulk_transfer.py` 全绿 |
-| C5 | 「功能性」 | **前端冲突提示**：单元格提交带上缓存行的 `_etag`；409 回滚乐观写入并给行内提示「该行已被他人修改」+ 「载入最新值」动作，**不自动覆盖** | `frontend/src/api/hooks.ts`、`frontend/src/pages/grid/` | 前端单测（409 回滚 + 提示 + 重新载入）+ e2e `critical/record-conflict.spec.ts` |
+| C5 | 「功能性」 | **前端冲突提示**：单元格提交带上缓存行的 `_etag`；409 回滚乐观写入并给行内提示「该行已被他人修改」+ 「载入最新值」动作，**不自动覆盖** | `frontend/src/api/hooks.ts`、`frontend/src/pages/grid` | 前端单测（409 回滚 + 提示 + 重新载入）+ e2e `critical/record-conflict.spec.ts` |
 | C6 | （迁移） | **无 alembic 迁移**：`_rev` 按需懒补（幂等 `ALTER TABLE ADD COLUMN _rev INTEGER NOT NULL DEFAULT 0`，复用 ADR 0131 `ensure_lookup_columns` 范式）；新表由 `build_sa_table` 直接建出 | `services/core/ddl.py` | 单测：旧表懒补后立即可用；重复调用幂等；`make test` 全绿 |
 | C7 | （数据出口） | `_rev` / `_etag` 不进 CSV / XLSX / JSON 导出、不进备份字段快照、不作为可筛选 / 可排序列 | `transfer/exporting.py`、`workspaces/services/workspace_backup.py` | 导出测试：表头不含 `_rev`；备份载荷不含 `_rev` |
 
