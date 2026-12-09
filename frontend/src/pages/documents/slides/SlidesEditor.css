@@ -1,0 +1,140 @@
+/* 演示文稿编辑器（ADR 0254 P0）：左页列表 / 中画布 / 右检查器。
+   配色只走 --cn-* 变量（H25 / H29 / H30），不在组件里写死颜色。
+   纸张色（deck 主题）由 SlideRenderer 的 SVG 自带，不属于产品 UI 语义色。 */
+
+.cn-slides {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cn-space-md);
+  height: 100%;
+  min-height: 0;
+}
+
+.cn-slides-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cn-space-md);
+  flex-wrap: wrap;
+}
+
+.cn-slides-body {
+  display: grid;
+  grid-template-columns: 148px minmax(0, 1fr) 300px;
+  gap: var(--cn-space-md);
+  flex: 1;
+  min-height: 0;
+}
+
+@media (max-width: 1023.98px) {
+  .cn-slides-body {
+    grid-template-columns: 120px minmax(0, 1fr);
+  }
+
+  .cn-slides-inspector {
+    display: none;
+  }
+}
+
+/* 左：页列表 */
+.cn-slides-pages {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cn-space-xs);
+  overflow-y: auto;
+  padding-right: var(--cn-space-xs);
+}
+
+.cn-slides-page-thumb {
+  display: flex;
+  align-items: center;
+  gap: var(--cn-space-sm);
+  padding: var(--cn-space-xs) var(--cn-space-sm);
+  border: 1px solid var(--cn-border);
+  border-radius: var(--cn-radius-sm);
+  background: var(--cn-bg-container);
+  color: var(--cn-text-secondary);
+  font-size: var(--cn-text-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.cn-slides-page-thumb:hover {
+  background: var(--cn-fill-hover);
+}
+
+.cn-slides-page-thumb.is-active {
+  border-color: var(--cn-brand-color);
+  color: var(--cn-text-primary);
+  background: var(--cn-fill-active);
+}
+
+.cn-slides-page-no {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--cn-radius-sm);
+  background: var(--cn-bg-subtle);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--cn-text-xs);
+}
+
+.cn-slides-page-meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 中：画布 —— 16:9 舞台，居中显示 */
+.cn-slides-canvas {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  border: 1px solid var(--cn-border);
+  border-radius: var(--cn-radius-base);
+  background: var(--cn-bg-subtle);
+  overflow: hidden;
+  padding: var(--cn-space-md);
+}
+
+.cn-slides-canvas > svg {
+  max-height: 100%;
+  max-width: 100%;
+  box-shadow: 0 12px 32px rgb(var(--cn-shadow-color) / 0.14);
+  border-radius: var(--cn-radius-sm);
+}
+
+/* 右：检查器 */
+.cn-slides-inspector {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cn-space-sm);
+  overflow-y: auto;
+  padding-right: var(--cn-space-xs);
+}
+
+.cn-slides-blocks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cn-space-sm);
+}
+
+.cn-slides-block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cn-space-xs);
+  padding: var(--cn-space-sm);
+  border: 1px solid var(--cn-border);
+  border-radius: var(--cn-radius-sm);
+  background: var(--cn-bg-container);
+}
+
+.cn-slides-add-block,
+.cn-slides-notes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cn-space-xs);
+}

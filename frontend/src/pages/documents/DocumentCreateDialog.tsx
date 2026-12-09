@@ -26,6 +26,7 @@ import {
   FileTextOutlined as MdIcon,
   HighlightOutlined as SceneIcon,
   PartitionOutlined as BpmnIcon,
+  PlaySquareOutlined as SlideIcon,
   SnippetsOutlined,
 } from '@ant-design/icons'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -39,6 +40,7 @@ import { useResponsive } from '@/hooks/useResponsive'
 import { createEmptyBpmn } from './bpmn/bpmnDocument'
 import { createEmptyScene } from './scene/sceneValidate'
 import { createMindmapDoc } from './docMindmap'
+import { createEmptyDeck, serializeDeck } from './slides/deckSchema'
 import {
   DEFAULT_DOC_CREATE_TYPE,
   DOC_CREATE_TYPES,
@@ -57,6 +59,7 @@ const TYPE_ICONS: Record<DocCreateType, React.ReactNode> = {
   markdown: <MdIcon />,
   scene: <SceneIcon />,
   bpmn: <BpmnIcon />,
+  slides: <SlideIcon />,
   mindmap: <MindmapIcon />,
 }
 
@@ -65,6 +68,7 @@ const SHORT_LABEL: Record<DocCreateType, string> = {
   markdown: '文档',
   scene: '白板',
   bpmn: '流程图',
+  slides: '演示文稿',
   mindmap: '思维导图',
 }
 
@@ -72,6 +76,7 @@ const TITLE_PLACEHOLDER: Record<DocCreateType, string> = {
   markdown: '文档标题',
   scene: '白板名称',
   bpmn: '流程图名称',
+  slides: '演示文稿标题',
   mindmap: '思维导图标题',
 }
 
@@ -304,9 +309,11 @@ export default function DocumentCreateDialog({
             ? createEmptyScene()
             : type === 'bpmn'
               ? createEmptyBpmn(finalTitle)
-              : type === 'mindmap'
-                ? createMindmapDoc(finalTitle)
-                : '',
+              : type === 'slides'
+                ? serializeDeck(createEmptyDeck(finalTitle))
+                : type === 'mindmap'
+                  ? createMindmapDoc(finalTitle)
+                  : '',
           content_type: contentTypeForCreate(type),
           export_template_ref: null,
           is_folder: false,
@@ -319,8 +326,10 @@ export default function DocumentCreateDialog({
         ? '白板'
         : doc.content_type === 'bpmn'
           ? '流程图'
-          : type === 'mindmap'
-            ? '思维导图'
+          : doc.content_type === 'slides'
+            ? '演示文稿'
+            : type === 'mindmap'
+              ? '思维导图'
             : '文档'
       message.success(`${label}已创建`)
       setTitle('')

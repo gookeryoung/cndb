@@ -131,6 +131,7 @@ import {
   formatMeta,
   isAssetContentType,
   isBpmnContentType,
+  isSlidesContentType,
   isSceneContentType,
 } from '@/components/Document/docFormat'
 
@@ -142,6 +143,8 @@ const BpmnViewer = lazy(() => import('./bpmn/BpmnViewer'))
 const SceneEditorView = lazy(() => import('./scene/SceneEditorView'))
 // 流程图编辑器（bpmn-js Modeler，约 170 KiB gzip）：与只读查看器分开打包，查看态不下载（ADR 0212 P2 / H31）
 const BpmnEditor = lazy(() => import('./bpmn/BpmnEditor'))
+// 演示文稿（ADR 0254）：独立 lazy chunk（H31 / H96），只读与编辑共用
+const SlidesEditor = lazy(() => import('./slides/SlidesEditor'))
 import { formatSize } from '@/utils/formatSize'
 import BacklinksDrawer from './BacklinksDrawer'
 import DocumentAssetView, { assetSuffix } from './DocumentAssetView'
@@ -671,6 +674,42 @@ export default function DocumentEditorPage() {
       message.error(detail ? `导出失败：${detail}` : '导出失败')
     },
   })
+
+  /**
+   * 演示文稿导出（ADR 0254 C6 / D8）。
+   *
+   * ``pptx`` / ``pdf`` 携带前端求解的 LayoutTree（几何唯一来源，H119）；``slides`` / ``md``
+   * 走既有 GET。文件名带时间戳，避免重复导出互相覆盖。
+   */
+  const handleSlidesExport = useCallback(
+    async (format: 'pptx' | 'pdf' | 'slides' | 'md', tree: unknown) => {
+      try {
+        const blob =
+          format === 'slides' || format === 'md'
+            ? await documentsApi.exportFile(
+                workspaceId,
+                id,
+                format as unknown as DocumentExportFormat,
+              )
+            : await documentsApi.exportSlides(workspaceId, id, format, tree)
+        const ts = new Date().toISOString().slice(0, 19).replace(/[-:T]/g, '')
+        const ext = format === 'slides' ? 'slides.json' : format
+        const url = URL.createObjectURL(blob)
+        const a = document.createElement('a')
+        a.href = url
+        a.download = `${docQuery.data?.title || 'slides'}_${ts}.${ext}`
+        document.body.appendChild(a)
+        a.click()
+        document.body.removeChild(a)
+        URL.revokeObjectURL(url)
+        message.success('已导出')
+      } catch (err) {
+        const detail = err instanceof Error ? err.message.trim() : ''
+        message.error(detail ? `导出失败：${detail}` : '导出失败')
+      }
+    },
+    [workspaceId, id, docQuery.data?.title],
+  )
 
   /** 设为 / 取消本文档默认排版模板（ADR 0177 C6）：null = 跟随工作区默认 */
   const bindTemplateMut = useMutation({
@@ -1503,6 +1542,13 @@ export default function DocumentEditorPage() {
    * 全部不出现，导出菜单换成 XML 一项。用户要改图，走「下载 XML → 本地工具 → 重新上传」。
    */
   const isBpmnDoc = !!doc && !doc.is_folder && isBpmnContentType(doc.content_type)
+  /**
+   * 演示文稿（ADR 0254 C1）：第三条体裁分支。
+   *
+   * 正文是 deck JSON，交给 Markdown 编辑器会把它当纯文本毁掉（与白板 / 流程图同口径）。
+   * P0 起即可编辑，几何由 `slidesLayout.ts` 求解（H119），导出走 POST + LayoutTree。
+   */
+  const isSlidesDoc = !!doc && !doc.is_folder && isSlidesContentType(doc.content_type)
 
   // 导出模板（ADR 0152）：只读列表，与「个人设置 → 模板」共用缓存；原件族不导出
   const exportTemplatesQuery = useQuery({
@@ -2270,6 +2316,18 @@ export default function DocumentEditorPage() {
             ) : (
               <BpmnViewer content={content} title={doc.title} />
             )}
+          </Suspense>
+        ) : isSlidesDoc ? (
+          /* 演示文稿（ADR 0254 P0）：同一组件承担编辑与只读（readOnly 由 viewMode / 权限决定）。
+             几何只由 `slidesLayout.ts` 求解；导出走 POST + LayoutTree（D8）。 */
+          <Suspense fallback={<div style={{ padding: 24 }}>加载演示文稿…</div>}>
+            <SlidesEditor
+              content={content}
+              title={doc.title}
+              readOnly={viewMode === 'view' || !editable}
+              onChange={next => setContent(next)}
+              onExport={(format, tree) => void handleSlidesExport(format, tree)}
+            />
           </Suspense>
         ) : isSceneDoc ? (
           /* 白板（ADR 0203 P2b）：编辑态用沙箱 iframe 引擎；查看态 / 引擎不可用用静态 SVG 只读视图 */

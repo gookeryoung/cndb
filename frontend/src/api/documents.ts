@@ -879,6 +879,21 @@ export const documentsApi = {
       })
       .then(r => r.data),
 
+  // 演示文稿导出（ADR 0254 D8）：pptx / pdf / png 需要携带前端求解的 LayoutTree，
+  // 因此走 POST；``slides`` / ``md`` 仍用上面的 GET 通道（与服务端语义一致）。
+  exportSlides: (
+    wid: number | string,
+    docId: number | string,
+    format: 'pptx' | 'pdf' | 'png',
+    layout: unknown,
+  ) =>
+    api
+      .post<Blob>(`${base(wid)}/${docId}/export`, { layout }, {
+        params: { format },
+        responseType: 'blob',
+      })
+      .then(r => r.data),
+
   // 个人置顶（仅影响当前用户的树/列表顺序）
   pinDocument: (wid: number | string, docId: number | string) =>
     api.post<{ document_id: number; pinned: boolean }>(`${base(wid)}/${docId}/pin`).then(r => r.data),

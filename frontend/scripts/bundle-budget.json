@@ -23,7 +23,8 @@
     "2026-12-06 perf(fonts): ADR 0222 Inter 改 variable 字体（首屏 -46.83 KiB）+ 首屏字体口径修正（unicode-range 非基本拉丁子集不计首屏）",
     "2026-12-06 perf(theme): ADR 0223 收口深色主题兜底层，删除 105 条 [style*=] 选择器（index.css 189.3→183.9 KiB）",
     "2026-12-08 [set-budget] 需求 0243 补「思维导图」右侧面板操作说明（双击改名 / 拖拽改父级 / Tab 调层级 / 非法结构转只读）、需求 0249 把 Word 原件预览改述为「优先保真 PDF + 简化网页兜底」。两段都是用户可见的功能事实，不是文案膨胀；实测 10.95 KiB，按 +15% 余量设 11.44 KiB → 取整 11.70 KiB 留一次小幅增补空间",
-    "2026-12-08 同上：0243 脑图面板 + 0249 保真 PDF 说明使教程正文由 9.51 KiB 增至 10.95 KiB，基线同步"
+    "2026-12-08 同上：0243 脑图面板 + 0249 保真 PDF 说明使教程正文由 9.51 KiB 增至 10.95 KiB，基线同步",
+    "2026-12-11 [set-budget] feat(0254) 新增演示文稿体裁，帮助教程补一节（已压到最短文案）；教程 chunk 正文即文案无可 lazy，实测 11.51 KiB，上限 11.70 → 12.01 KiB（+7%）"
   ],
   "chunks": [
     {
@@ -104,10 +105,10 @@
       "resolve": {
         "moduleMarker": "help/content/tutorials/documents"
       },
-      "baseline": 11216,
-      "budget": 11700,
-      "reason": "perf(help): 需求 0109 按 L2 主题细拆 tutorials chunk —— 原单段 chunk 33.70 KiB 触达上限，打开任意一篇教程都要下载全部 14 篇；拆后一主题一 chunk，各条目按实测 gzip 收口并留约 15% 余量。resolve 用 moduleMarker 而非 assetPattern：`analytics-*` / `documents-*` 等名字与其它页面 chunk 撞名。2026-12-08：需求 0243 补思维导图面板说明、0249 把 Word 预览改述为「保真 PDF + 简化网页兜底」，教程正文 9.51 → 10.95 KiB（用户可见功能事实，散文无按需可拆），基线同步、上限 11.43 KiB 留 4% 余量",
-      "updatedAt": "2026-12-08",
+      "baseline": 11786,
+      "budget": 12300,
+      "reason": "perf(help): 需求 0109 按 L2 主题细拆 tutorials chunk。2026-12-08：需求 0243 / 0249 使教程正文 9.51 → 10.95 KiB。2026-12-11：需求 0254 新增演示文稿体裁，教程补一节（页型 / 版面 / 内容块三层 + 导出 PPTX·PDF + 主题与放映），已压到 4 条最短文案；该 chunk 正文即文案，无可 lazy 的按需 UI、无重型依赖可拆，实测 11.51 KiB，按 +7% 余量设上限 12.01 KiB",
+      "updatedAt": "2026-12-11",
       "commit": "8cf106fa"
     },
     {

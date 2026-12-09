@@ -167,13 +167,27 @@ async function openCreateDialog() {
 }
 
 describe('docCreateTypes 常量', () => {
-  it('默认类别是白板（0250），四个类别各有一行短提示（0252 C2）', () => {
+  it('默认类别是白板（0250），每个类别各有一行短提示（0252 C2）', () => {
     expect(DEFAULT_DOC_CREATE_TYPE).toBe('scene')
-    expect(DOC_CREATE_TYPES.map(t => t.desc)).toEqual(['可双链 · 可导出', '自由画布', '流程建模', '层级大纲'])
+    expect(DOC_CREATE_TYPES.map(t => t.desc)).toEqual([
+      '可双链 · 可导出',
+      '自由画布',
+      '流程建模',
+      '幻灯片',
+      '层级大纲',
+    ])
   })
 
   it('取值与后端写入口白名单一致（ADR 0203 I2），模板来源按体裁判定', () => {
-    expect(DOC_CREATE_TYPES.map(t => t.value)).toEqual(['markdown', 'scene', 'bpmn', 'mindmap'])
+    expect(DOC_CREATE_TYPES.map(t => t.value)).toEqual([
+      'markdown',
+      'scene',
+      'bpmn',
+      'slides',
+      'mindmap',
+    ])
+    // 演示文稿是独立体裁（ADR 0254 C1），直通 slides
+    expect(contentTypeForCreate('slides')).toBe('slides')
     expect(contentTypeForCreate('mindmap')).toBe('markdown')
     expect(contentTypeForCreate('scene')).toBe('scene')
     expect(contentTypeForCreate('bpmn')).toBe('bpmn')

@@ -11,7 +11,7 @@
  * 新增体裁时两边同改；后端不在白名单内会直接 400，前端提前用不到的类型没有意义。
  */
 
-export type DocCreateType = 'markdown' | 'scene' | 'bpmn' | 'mindmap'
+export type DocCreateType = 'markdown' | 'scene' | 'bpmn' | 'slides' | 'mindmap'
 
 export interface DocCreateTypeOption {
   value: DocCreateType
@@ -39,6 +39,12 @@ export const DOC_CREATE_TYPES: readonly DocCreateTypeOption[] = [
   },
   // 需求 0241 延伸：思维导图**不是**独立体裁——正文仍是 Markdown，里面放 mindmap 围栏。
   // 好处是可 diff / 可检索 / 能导出 md·docx·pdf；代价是没有拖拽编辑（改缩进即改结构）。
+  // 演示文稿（ADR 0254）：正文是 deck JSON（结构化 block + 主题），导出 pptx / pdf。
+  {
+    value: 'slides',
+    label: '演示文稿',
+    desc: '幻灯片',
+  },
   {
     value: 'mindmap',
     label: '思维导图',
@@ -53,8 +59,11 @@ export const DEFAULT_DOC_CREATE_TYPE: DocCreateType = 'scene'
 /* 0252 C1 删除了 `hasMarkdownBody()`：弹窗不再收正文（「初始 Markdown 内容」框已移除），
  * 正文只在提交时按体裁生成（空白 Markdown 为空串，思维导图给 mindmap 骨架）。 */
 
-/** 提交给后端的 ``content_type``：思维导图落库为 markdown（不新增体裁） */
-export function contentTypeForCreate(type: DocCreateType): 'markdown' | 'scene' | 'bpmn' {
+/** 提交给后端的 ``content_type``：思维导图落库为 markdown（不新增体裁）；
+ *  演示文稿是独立体裁（ADR 0254 C1），直通 ``slides``。 */
+export function contentTypeForCreate(
+  type: DocCreateType,
+): 'markdown' | 'scene' | 'bpmn' | 'slides' {
   return type === 'mindmap' ? 'markdown' : type
 }
 
