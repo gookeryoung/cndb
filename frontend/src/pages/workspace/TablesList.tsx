@@ -7,14 +7,14 @@
 import { Suspense, createContext, lazy, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Button, Modal, Form, Input, Table, Typography, Empty, App as AntApp, Space, Tag, Upload, Dropdown,
-  Avatar, Badge, Tooltip, Pagination, Switch, Drawer,
+  Avatar, Tooltip, Pagination, Switch,
 } from 'antd'
 import type { MenuProps } from 'antd'
 import {
   PlusOutlined, TableOutlined, DeleteOutlined, ClockCircleOutlined, CopyOutlined, EditOutlined,
-  UploadOutlined, ApiOutlined, UserOutlined,
+  UploadOutlined, UserOutlined,
   LoginOutlined, MoreOutlined, HolderOutlined, DatabaseOutlined, FolderOutlined,
-  ArrowUpOutlined, ArrowDownOutlined, LinkOutlined, ApartmentOutlined,
+  ArrowUpOutlined, ArrowDownOutlined, ApartmentOutlined,
 } from '@ant-design/icons'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useParams, useNavigate, useLocation } from 'react-router-dom'
@@ -27,28 +27,24 @@ import {
   SortableContext, verticalListSortingStrategy, useSortable, arrayMove, sortableKeyboardCoordinates,
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { tableApi, tableGroupApi, workspaceApi, importApi, linksApi } from '@/api'
+import { tableApi, tableGroupApi, workspaceApi, importApi } from '@/api'
 import type { TableSummary, TableGroup, TableUpdate, FileAnalyzeResult } from '@/api'
 import { useTableHoverPrefetch } from './tablePrefetch'
 import PageHead from '@/components/PageHead'
 import SearchInput from '@/components/SearchInput'
-import WorkspaceLinksPanel from './WorkspaceLinksPanel'
 import { useAuthStore } from '@/store'
 import { useResponsive } from '@/hooks/useResponsive'
-import { useCapabilities } from '@/hooks/useCapabilities'
 import { useCreateParam } from '@/hooks/useCreateParam'
 import { usePersistedState } from '@/utils/persistedState'
 import { WEIGHT } from '@/theme/tokens'
 
-const ApiImportDialog = lazy(() => import('@/pages/import-export/ApiImportDialog'))
-
+const FileImportPreview = lazy(() => import('@/pages/import-export/FileImportPreview'))
 /** 表级读取门槛的角色文案（用于「受限」提示） */
 const READ_ROLE_LABEL: Record<string, string> = {
   viewer: '普通成员',
   editor: '编辑者',
   owner: '所有者',
 }
-const FileImportPreview = lazy(() => import('@/pages/import-export/FileImportPreview'))
 
 const { Text } = Typography
 
@@ -259,10 +255,7 @@ export default function TablesList() {
   // 命令面板「新建数据表」经 URL ?create=1 触发（0067 C3）
   useCreateParam(() => setCreateOpen(true))
   const [editOpen, setEditOpen] = useState<TableSummary | null>(null)
-  const [apiImportOpen, setApiImportOpen] = useState(false)
-  /** 外部链接（只读引用）改为按需抽屉：不再常驻在数据表列表顶部 */
-  const [linksOpen, setLinksOpen] = useState(false)
-  /** 隐藏的 Upload input 触发器：工具行的「导入」下拉第一项用它打开系统文件选择框 */
+  /** 隐藏的 Upload input 触发器：页头的「导入」按钮用它打开系统文件选择框 */
   const importFileBtnRef = useRef<HTMLButtonElement | null>(null)
   /** 深链定位（需求 0228 C17）：关联图「在数据列表中查看」跳到 `/tables#table-<id>`，
    *  列表页据此高亮目标行并把它滚进视口，2s 后自动回落，避免残留「被选中」错觉。 */
@@ -274,24 +267,6 @@ export default function TablesList() {
   // 切换筛选档位时回到第一页，避免停留在他页看到空列表
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(50)
-  // 外部链接摘要：给顶栏入口提供角标（生效中 + 待我批准），列表本身在抽屉里按需加载
-  const { can } = useCapabilities(wid ?? '')
-  const canManageLinks = can('MANAGE_LINKS')
-  const { data: linkSummary = [] } = useQuery({
-    queryKey: ['workspace-links', wid],
-    queryFn: () => linksApi.list(wid as string),
-    enabled: !!wid,
-    retry: false,
-  })
-  const { data: linkInbox = [] } = useQuery({
-    queryKey: ['workspace-links-inbox', wid],
-    queryFn: () => linksApi.inbox(wid as string),
-    enabled: !!wid && canManageLinks,
-    retry: false,
-  })
-  const linkBadge = linkSummary.filter(l => l.status === 'active').length
-    + linkInbox.filter(l => l.status === 'pending').length
-
   // 文件导入预览 Modal 状态
   const [previewOpen, setPreviewOpen] = useState(false)
   const [previewFile, setPreviewFile] = useState<File | null>(null)
@@ -866,35 +841,24 @@ export default function TablesList() {
 
   return (
     <div className="cn-page" data-testid="tables-page">
-      {/* 页头（需求 0228 C2）：只留身份信息 + 唯一主操作「新建表」，
-          其余动作全部下沉到下方的面板工具行，页头不再平铺 5 个按钮。 */}
+      {/* 页头：只留「新建表」（主操作）+「导入」，照用户指定的顺序；
+          面板内只留一条「搜索 + 分组显示 + 筛选」控件行。 */}
       <PageHead
         icon={<DatabaseOutlined />}
         title={workspace?.name ? `${workspace.name} · 数据表` : '数据表目录'}
         subtitle={workspace?.description || '管理当前工作区的所有数据表'}
         actions={
-          <Button
-            type="primary"
-            icon={<PlusOutlined />}
-            onClick={() => setCreateOpen(true)}
-            data-testid="table-create-entry"
-          >
-            新建表
-          </Button>
-        }
-        actionsTestId="tables-page-actions"
-      />
-
-      {/* 单面板（需求 0228 C1）：与「全部工作区 / 全部团队」共用 .cn-list-panel，
-          切页时左右边界与留白不跳。 */}
-      <div className="cn-list-panel" data-testid="tables-list-panel">
-        {/* 工具行（需求 0228 C3）：标题之外的动作收在这里，桌面一行、移动端纵向堆叠 */}
-        <div
-          className="cn-tables-toolbar"
-          data-testid="tables-toolbar"
-        >
-          <Space size={8} wrap>
-            {/* 导入：文件导入先触发隐藏的 Upload input，再交给既有预览弹窗 */}
+          <>
+            <Button
+              type="primary"
+              icon={<PlusOutlined />}
+              onClick={() => setCreateOpen(true)}
+              data-testid="table-create-entry"
+            >
+              新建表
+            </Button>
+            {/* 导入建表：文件导入先触发隐藏的 Upload input，再交给既有预览弹窗；
+                点击直接唤起文件选择器，不再经下拉菜单中转 */}
             <Upload
               accept=".csv,.tsv,.json,.xlsx"
               showUploadList={false}
@@ -921,7 +885,7 @@ export default function TablesList() {
                 style={{ display: 'none' }}
               />
             </Upload>
-            {/* 导入：点击直接唤起文件选择器，不再经下拉菜单中转 */}
+            {/* 导入建表：点击直接唤起文件选择器 */}
             <Tooltip title="从文件导入（CSV / Excel / JSON），先预览再建表">
               <Button
                 icon={<UploadOutlined />}
@@ -929,59 +893,21 @@ export default function TablesList() {
                 onClick={() => importFileBtnRef.current?.click()}
                 data-testid="tables-import-entry"
               >
-                导入
+                导入建表
               </Button>
             </Tooltip>
-            {/* 与「导入」并列的独立入口：API 抓取 + 自动建表 */}
-            <Tooltip title="用 API 抓取数据并自动建表">
-              <Button
-                icon={<ApiOutlined />}
-                onClick={() => setApiImportOpen(true)}
-                data-testid="api-import-entry"
-              >
-                API 抓取 · 自动建表
-              </Button>
-            </Tooltip>
-            <Badge count={linkBadge} size="small" offset={[-2, 2]}>
-              <Tooltip title="外部链接（只读引用）：查看已链接的表、申请或审批">
-                <Button
-                  icon={<LinkOutlined />}
-                  aria-label="外部链接"
-                  onClick={() => setLinksOpen(true)}
-                  data-testid="workspace-links-entry"
-                />
-              </Tooltip>
-            </Badge>
-            <span className="cn-tables-group-toggle">
-              <Switch
-                size="small"
-                checked={groupedView}
-                onChange={setGrouped}
-                disabled={!hasRealGroups}
-                data-testid="tables-group-toggle"
-              />
-              <Text type="secondary" style={{ fontSize: 'var(--cn-text-sm)' }}>分组显示</Text>
-              <Tooltip title={canReorder ? '分组管理：新建 / 重命名 / 排序 / 删除' : '只有编辑者及以上可以管理分组'}>
-                <Button
-                  type="text"
-                  size="small"
-                  icon={<FolderOutlined />}
-                  aria-label="分组管理"
-                  onClick={() => setGroupMgrOpen(true)}
-                  disabled={!canReorder}
-                  data-testid="table-groups-manage-btn"
-                />
-              </Tooltip>
-            </span>
-          </Space>
-          <Text type="secondary" style={{ whiteSpace: 'nowrap' }} data-testid="tables-count">
-            共 {filteredTables.length} / {tables.length} 张表
-          </Text>
-        </div>
+          </>
+        }
+        actionsTestId="tables-page-actions"
+      />
 
-        {/* 搜索 + 访问级别 chips（需求 0228 C4 / C5）：与「全部工作区 / 全部团队」
-            同一套 chips（`.cn-ws-team-chip`），带上计数、单选互斥、`aria-pressed`。 */}
-        <div className="cn-tables-filter">
+      {/* 单面板（需求 0228 C1）：与「全部工作区 / 全部团队」共用 .cn-list-panel，
+          切页时左右边界与留白不跳。 */}
+      <div className="cn-list-panel" data-testid="tables-list-panel">
+        {/* 控制行（一行收齐）：搜索框 + 分组显示 + 访问级别 chips + 计数。
+            三者同为 28px 级控件、同一条 flex 行垂直居中，搜索框与「全部」等 chips 顶底对齐；
+            计数靠右，窄屏自动换行。 */}
+        <div className="cn-tables-toolbar" data-testid="tables-toolbar">
           <SearchInput
             size="middle"
             placeholder="搜索表名 / 描述…"
@@ -990,6 +916,27 @@ export default function TablesList() {
             onChange={e => { setKeyword(e.target.value); setPage(1) }}
             data-testid="tables-search"
           />
+          <span className="cn-tables-group-toggle">
+            <Switch
+              size="small"
+              checked={groupedView}
+              onChange={setGrouped}
+              disabled={!hasRealGroups}
+              data-testid="tables-group-toggle"
+            />
+            <Text type="secondary" style={{ fontSize: 'var(--cn-text-sm)' }}>分组显示</Text>
+            <Tooltip title={canReorder ? '分组管理：新建 / 重命名 / 排序 / 删除' : '只有编辑者及以上可以管理分组'}>
+              <Button
+                type="text"
+                size="small"
+                icon={<FolderOutlined />}
+                aria-label="分组管理"
+                onClick={() => setGroupMgrOpen(true)}
+                disabled={!canReorder}
+                data-testid="table-groups-manage-btn"
+              />
+            </Tooltip>
+          </span>
           <div className="cn-ws-team-chips" role="group" aria-label="按我的访问级别筛选">
             {ACCESS_CHIPS.map(chip => {
               const active = filter === chip.value
@@ -1008,6 +955,9 @@ export default function TablesList() {
               )
             })}
           </div>
+          <Text type="secondary" className="cn-tables-count" data-testid="tables-count">
+            共 {filteredTables.length} / {tables.length} 张表
+          </Text>
         </div>
 
       {groupedView ? (
@@ -1096,7 +1046,7 @@ export default function TablesList() {
               {filteredTables.length === 0 ? (
                 <Empty
                   data-testid="tables-list-empty"
-                  description={isNarrowed ? '当前筛选条件下没有表' : '还没有表 —— 点击「新建表」或「导入数据表」开始'}
+                  description={isNarrowed ? '当前筛选条件下没有表' : '还没有表 —— 点击「新建表」或「导入建表」开始'}
                   style={{ padding: 32 }}
                 >
                   {isNarrowed && (
@@ -1149,7 +1099,7 @@ export default function TablesList() {
                       <span>
                         {isNarrowed ? '当前筛选条件下没有表' : (
                           <>
-                            还没有表 —— 点击右侧 <Text strong>&quot;新建表&quot;</Text> 或 <Text strong>&quot;导入数据表&quot;</Text> 开始
+                            还没有表 —— 点击右侧 <Text strong>&quot;新建表&quot;</Text> 或 <Text strong>&quot;导入建表&quot;</Text> 开始
                           </>
                         )}
                       </span>
@@ -1375,20 +1325,6 @@ export default function TablesList() {
         )}
       </Modal>
 
-      {/* API 建表 Dialog（建表模式） */}
-      <Suspense fallback={null}>
-        <ApiImportDialog
-          open={apiImportOpen}
-          wid={wid!}
-          onClose={() => setApiImportOpen(false)}
-          onSuccess={(res) => {
-            if (res.table_id) {
-              navigate(`/w/${wid}/tables/${res.table_id}`)
-            }
-          }}
-        />
-      </Suspense>
-
       {/* 文件导入预览 Modal */}
       <Suspense fallback={null}>
         <FileImportPreview
@@ -1410,19 +1346,6 @@ export default function TablesList() {
           }}
         />
       </Suspense>
-
-      {wid && (
-        <Drawer
-          title={<Space><LinkOutlined /> 外部链接（只读）</Space>}
-          placement="right"
-          open={linksOpen}
-          onClose={() => setLinksOpen(false)}
-          size={isMobile ? 'large' : 720}
-          styles={{ body: { padding: 16 } }}
-        >
-          <WorkspaceLinksPanel wid={wid} embedded />
-        </Drawer>
-      )}
     </div>
   )
 }

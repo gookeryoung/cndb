@@ -42,7 +42,7 @@ ADR 0153 决策记录 D11（2026-11-25 人工确认后定稿）据此把「跨�
 | 2 | 行级读范围与字段隐藏 | `src/cndb/plugins/tables/services/core/row_access.py`、`access.py` | 必须与普通表读取同一入口（H15/H17） |
 | 3 | 记录列表读缓存 | `src/cndb/plugins/tables/routers/records.py`、`core/cache` | 缓存键须区分「链接读」与「本工作区读」 |
 | 4 | 工作区备份（v16） | `src/cndb/plugins/workspaces/services/{workspace_backup,backup_io}.py` | 明确排除 link 表（D7 同款边界） |
-| 5 | 表列表 / 侧栏 | `frontend/src/pages/workspace/TablesList.tsx`、`frontend/src/layouts/MainLayout.tsx` | 增「外部链接」段（只读、无编辑入口） |
+| 5 | 表列表 / 侧栏 | `frontend/src/pages/workspace/TablesList.tsx` | 外链入口与面板已按简化要求移除（2026-12-10）；只读页 `/w/:wid/links/:linkId` 保留 |
 | 6 | 全局检索（ADR 0081 / 0012） | `src/cndb/plugins/workspaces/services/search.py` | MVP 不检索链接表（避免跨工作区泄露与性能放大） |
 | 7 | 分析 / 流水线 / lookup | `src/cndb/plugins/analytics/`、`plugins/pipeline/`、`tables/services/core/lookup_sync.py` | C7：MVP 一律不接 |
 

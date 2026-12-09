@@ -239,7 +239,7 @@ const workflow: HelpTopic = {
                     label: '2. 创建数据表或导入数据',
                     body: (
                         <P>
-                            进入工作区后，在「数据表」页面点击「新建表」手动定义字段，或点击「导入数据表」上传 CSV / Excel / JSON
+                            进入工作区后，在「数据表」页面点击「新建表」手动定义字段，或点击「导入建表」上传 CSV / Excel / JSON
                             文件，系统会自动推断字段类型；见 <HelpLink section="tutorials" topic="import-export" anchor="flow">数据导入导出 · 导入流程</HelpLink>。
                         </P>
                     ),
@@ -375,7 +375,7 @@ const uiTour: HelpTopic = {
             label: '常用入口速查',
             summary: '九个高频动作各自的位置，找不到入口时先看这里。',
             items: [
-                { key: 'new-table', label: '新建数据表 / 导入数据', body: <P>「数据表」页签右上角：「新建表」「导入数据表」。</P> },
+                { key: 'new-table', label: '新建数据表 / 导入数据', body: <P>「数据表」页签右上角：「新建表」「导入建表」。</P> },
                 {
                     key: 'new-view',
                     label: '新建视图',

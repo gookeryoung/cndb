@@ -2227,18 +2227,11 @@ button.ant-btn-primary:not([disabled]):not(.ant-btn-dangerous):active {
   background: var(--cn-bg-container);
 }
 
-/* 数据表目录页工具行（需求 0228 C3 / C4）：面板内第一行放页面次要动作，第二行放筛选；
- * 桌面横排、竖屏纵向堆叠（与全部工作区 / 全部团队的工具栏同一口径）。 */
+/* 数据表目录页控制行（需求 0228 C3 / C4）：页面动作已上提到页头，面板内只留一行
+ * 「搜索 + 分组显示 + 访问级别 chips + 计数」。四个控件同一条 flex 行、align-items: center，
+ * 搜索框（40px）与 chips（28px）按中线对齐，不再各占一行 / 各带外边距导致错位。
+ * 计数靠右；窄屏自动换行。 */
 .cn-tables-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--cn-space-md);
-  margin-bottom: var(--cn-space-md);
-}
-
-.cn-tables-filter {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -2246,11 +2239,23 @@ button.ant-btn-primary:not([disabled]):not(.ant-btn-dangerous):active {
   margin-bottom: var(--cn-space-lg);
 }
 
-/* 分组开关 + 分组管理入口收在一起，避免在工具行里散成两个互不相关的控件 */
+/* chips 原为独立一段（自带 margin-bottom 拉开与列表的距离）；收进控制行后
+ * 这段外边距会让它在 align-items: center 的行里整体上移，和搜索框错开半个行距 —— 必须清掉。 */
+.cn-tables-toolbar > .cn-ws-team-chips {
+  margin-bottom: 0;
+}
+
+.cn-tables-count {
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+/* 分组开关 + 分组管理入口收在一起，避免在控制行里散成两个互不相关的控件 */
 .cn-tables-group-toggle {
   display: inline-flex;
   align-items: center;
   gap: var(--cn-space-sm);
+  height: 28px;
   white-space: nowrap;
 }
 
@@ -2347,8 +2352,9 @@ button.ant-btn-primary:not([disabled]):not(.ant-btn-dangerous):active {
     align-items: stretch;
   }
 
-  .cn-tables-filter .ant-segmented {
-    width: 100%;
+  /* 窄屏计数独占一行（搜索框已是 100% 宽，计数跟着换行即可） */
+  .cn-tables-count {
+    margin-left: 0;
   }
 }
 
@@ -11619,23 +11625,6 @@ body.cn-doc-focus-view .cn-doc-stats {
   .cn-scope-panel {
     width: calc(100vw - 32px);
   }
-}
-
-/* ── 外部链接抽屉（需求 0157 入口重排） ──────────────────────────────────
-   链接是低频次要资源：从数据表列表顶部移到顶栏图标入口 + 右侧抽屉，
-   抽屉内去掉卡片外壳，标题由 Drawer 承担。 */
-.cn-links-embedded {
-  display: flex;
-  flex-direction: column;
-  gap: var(--cn-space-md);
-}
-
-.cn-links-embedded-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--cn-space-sm);
-  font-weight: var(--cn-weight-semibold);
 }
 
 /* ── 原件阅读器方向控件（ADR 0164）：浮在阅读区右上角 ─────────────── */

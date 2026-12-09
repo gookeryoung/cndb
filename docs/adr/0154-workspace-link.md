@@ -147,7 +147,7 @@ def resolve_link(db, user, link_id) -> ResolvedLink:      # 404 / 403 统一出�
 | 层 | 文件 | 期 | 改动 |
 |---|---|---|---|
 | API 封装 | `frontend/src/api/links.ts`（新增） | P0 | 申请 / 列表 / 批准 / 拒绝 / 撤回 / fields / rows / export |
-| 表列表 | `frontend/src/pages/workspace/TablesList.tsx` | P0 | 侧栏「外部链接」段：`pending` 待批准、`active` 可打开、过期置灰 |
+| 表列表 | ~~`frontend/src/pages/workspace/TablesList.tsx`~~ | P0 | 原侧栏「外部链接」段 / 入口与链接面板已于 2026-12-10 按产品简化要求移除（数据表页只留「新建表」「导入建表」）；链接表仍可由 `/w/:wid/links/:linkId` 直接访问，团队只读授权仍在工作区设置页 |
 | 只读网格 | `frontend/src/pages/grid/LinkedTablePage.tsx`（新增） | P1 | 路由 `/w/:wid/links/:linkId`；只读渲染 + 隐藏编辑入口；顶部展示来源 / `grant_mode` / 批准人 / 到期时间 / 可读状态 |
 | 批准入口 | 同上 + 工作区设置 | P0 | 「待我批准的链接」列表（源 owner 可见），批准时可改 `ttl_days` 与受众 |
 | 团队授权 | `frontend/src/pages/settings/WorkspaceSettingsContent.tsx` | P3.1 | 源工作区设置页新增「团队只读授权」分区（选择团队 + 到期时间 + 撤销） |
@@ -175,7 +175,7 @@ def resolve_link(db, user, link_id) -> ResolvedLink:      # 404 / 403 统一出�
 
 **前端单测 / e2e**
 - `LinkedTablePage.test.tsx`：只读、无编辑入口、过期与不可读文案；
-- `TablesList.test.tsx`：外部链接三态与批准入口；
+- `TablesList.test.tsx`：数据表页不再渲染链接入口与链接面板（2026-12-10 简化后）；
 - `frontend/tests/e2e/critical/workspace-link.spec.ts`：发起 → 批准 → 打开只读网格 → 到期后 404。
 
 ### 8. 分期
@@ -233,9 +233,9 @@ def resolve_link(db, user, link_id) -> ResolvedLink:      # 404 / 403 统一出�
 |---|---|---|---|---|
 | P0 | 已落地 | `src/cndb/plugins/workspaces/models.py`、`src/cndb/plugins/workspaces/routers/links.py`、`src/cndb/plugins/workspaces/routers/member_routes.py`、`src/cndb/plugins/workspaces/services/links.py`、`src/cndb/plugins/workspaces/schemas/models.py`、`src/cndb/alembic/versions/a9b8c7d6e5f4_add_workspace_links.py`、`src/cndb/cli/ops/tasks/tick.py` | `tests/test_workspace_links_api.py`、`tests/test_link_sweep.py`、`tests/test_cli_ops.py`、`tests/test_teams_migration.py` | `a4b82873` |
 | P1 | 已落地 | `src/cndb/plugins/workspaces/services/links.py`、`src/cndb/plugins/workspaces/routers/links.py` | `tests/test_workspace_links.py` | `5e781c9d` |
-| P2 | 已落地 | `frontend/src/pages/grid/LinkedTablePage.tsx`、`frontend/src/pages/workspace/WorkspaceLinksPanel.tsx`、`frontend/src/api/links.ts` | `frontend/src/pages/grid/LinkedTablePage.test.tsx`、`frontend/src/pages/workspace/WorkspaceLinksPanel.test.tsx` | `ad0ba22e` |
+| P2 | 已落地 | `frontend/src/pages/grid/LinkedTablePage.tsx`、`frontend/src/api/links.ts` | `frontend/src/pages/grid/LinkedTablePage.test.tsx` | `ad0ba22e` |
 | P3.1 | 已落地 | `src/cndb/plugins/workspaces/permissions.py`、`src/cndb/plugins/workspaces/models.py`、`src/cndb/plugins/workspaces/routers/team_access.py`、`src/cndb/plugins/workspaces/services/links.py`、`src/cndb/alembic/versions/b8c7d6e5f4a3_add_workspace_team_access.py`、`frontend/src/pages/settings/TeamAccessCard.tsx`、`frontend/src/api/links.ts` | `tests/test_workspace_team_access.py`、`tests/test_teams_migration.py`、`frontend/src/pages/settings/TeamAccessCard.test.tsx` | `9440ad8e` |
-| P3.1 前端收口 | 已落地 | `frontend/src/pages/workspace/WorkspaceLinksPanel.tsx`、`frontend/src/pages/settings/TeamAccessCard.tsx`、`frontend/src/api/links.ts`、`frontend/src/api/types/links.ts` | `frontend/src/pages/workspace/WorkspaceLinksPanel.test.tsx`、`frontend/src/pages/settings/TeamAccessCard.test.tsx` | `dab5dd2f` |
+| P3.1 前端收口 | 已落地 | `frontend/src/pages/settings/TeamAccessCard.tsx`、`frontend/src/api/links.ts`、`frontend/src/api/types/links.ts` | `frontend/src/pages/settings/TeamAccessCard.test.tsx` | `dab5dd2f` |
 
 ## 交接（会话结束更新）
 

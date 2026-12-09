@@ -156,7 +156,7 @@ describe('TablesList 页面版式（需求 0228）', () => {
     expect(panel.contains(screen.getByTestId('tables-toolbar'))).toBe(true)
   })
 
-  it('页头只留「新建表」一个动作，其余动作下沉到面板工具行', async () => {
+  it('页头只留导入与主操作新建表：API 抓取 / 外部链接入口已移除', async () => {
     setupWorkspace()
     renderPage()
     await screen.findByTestId('tables-page')
@@ -165,14 +165,43 @@ describe('TablesList 页面版式（需求 0228）', () => {
     await waitFor(() =>
       expect(document.querySelector('.cn-page-head-title')).toHaveTextContent('研发部工作区 · 数据表'))
     const head = document.querySelector('.cn-page-head') as HTMLElement
-    const buttons = head.querySelectorAll('.cn-page-head-actions button')
-    expect(buttons).toHaveLength(1)
-    expect(buttons[0]).toHaveAttribute('data-testid', 'table-create-entry')
-
-    for (const id of ['tables-import-entry', 'api-import-entry', 'workspace-links-entry', 'table-groups-manage-btn']) {
-      expect(head.querySelector(`[data-testid="${id}"]`)).toBeNull()
-      expect(screen.getByTestId('tables-toolbar').querySelector(`[data-testid="${id}"]`)).not.toBeNull()
+    const actions = head.querySelector('.cn-page-head-actions') as HTMLElement
+    expect(actions).not.toBeNull()
+    // 两个入口都在页头操作区，且顺序为「新建表 → 导入建表」
+    const ids = ['table-create-entry', 'tables-import-entry']
+    for (const id of ids) {
+      expect(actions.querySelector(`[data-testid="${id}"]`)).not.toBeNull()
     }
+    const buttons = Array.from(actions.querySelectorAll('button[data-testid]'))
+    expect(buttons.map(b => b.getAttribute('data-testid'))).toEqual(['table-create-entry', 'tables-import-entry'])
+    expect(screen.getByTestId('tables-import-entry')).toHaveTextContent('导入建表')
+    // 简化设计：API 抓取与外部链接入口及其功能整体移除（页头与工具行都不再出现）
+    expect(actions.querySelector('[data-testid="api-import-entry"]')).toBeNull()
+    expect(actions.querySelector('[data-testid="workspace-links-entry"]')).toBeNull()
+    expect(screen.queryByText('API 抓取 · 自动建表')).not.toBeInTheDocument()
+    // 面板控制行不承载这些动作
+    for (const id of ids) {
+      expect(screen.getByTestId('tables-toolbar').querySelector(`[data-testid="${id}"]`)).toBeNull()
+    }
+  })
+
+  it('搜索框与访问级别 chips、分组显示同处一行（同一控制行）', async () => {
+    setupWorkspace()
+    renderPage()
+    await screen.findByTestId('tables-page')
+
+    const toolbar = screen.getByTestId('tables-toolbar')
+    // 同一容器：搜索、分组显示、chips、计数都在控制行里，不再拆成两行
+    // （垂直对齐由 `.cn-tables-toolbar` 的 align-items: center + 清掉 chips 的段间
+    //  外边距保证，jsdom 不加载样式表，此处只断言结构归属）
+    expect(toolbar.querySelector('[data-testid="tables-search"]')).not.toBeNull()
+    expect(toolbar.querySelector('[data-testid="tables-group-toggle"]')).not.toBeNull()
+    expect(toolbar.contains(screen.getByRole('group', { name: '按我的访问级别筛选' }))).toBe(true)
+    expect(toolbar.querySelector('[data-testid="tables-count"]')).not.toBeNull()
+    // 搜索框在 chips 之前：从左到右「搜索 → 分组显示 → 筛选档位 → 计数」
+    const search = toolbar.querySelector('[data-testid="tables-search"]') as HTMLElement
+    const chips = toolbar.querySelector('.cn-ws-team-chips') as HTMLElement
+    expect(search.compareDocumentPosition(chips) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
   it('访问级别从 Segmented 改为带计数的 chips（需求 0228 C4）', async () => {
@@ -616,23 +645,6 @@ describe('TablesList 拥有者列与筛选边界', () => {
 })
 
 describe('TablesList 其他入口', () => {
-  it('API 建表按钮打开 API 抓取弹窗', async () => {
-    setupWorkspace()
-    renderPage()
-
-    const user = userEvent.setup()
-    const apiEntry = await screen.findByTestId('api-import-entry')
-    // 与「导入」并列的独立文字入口，不再是下拉菜单项
-    expect(apiEntry).toHaveTextContent('API 抓取 · 自动建表')
-    await user.click(apiEntry)
-
-    // ApiImportDialog 为懒加载组件，弹窗标题出现即视为打开
-    await waitFor(
-      () => expect(document.querySelector('.ant-modal-title')).toHaveTextContent('API 抓取 · 自动建表'),
-      { timeout: 3000 },
-    )
-  })
-
   it('导入不弹下拉框：点击直接唤起文件选择器', async () => {
     setupWorkspace()
     const { container } = renderPage()
@@ -1163,19 +1175,13 @@ describe('TablesList 未分组参与排序', () => {
   })
 })
 
-describe('TablesList 外部链接入口', () => {
-  it('不再常驻列表顶部：点击顶栏入口后抽屉内渲染链接面板', async () => {
+describe('TablesList 外部链接入口已移除', () => {
+  it('页头无外部链接入口，链接面板与抽屉都不再渲染', async () => {
     setupWorkspace()
     renderPage()
 
     expect(await screen.findByText('客户表')).toBeInTheDocument()
-    // 面板默认不渲染（只保留按需入口）
+    expect(screen.queryByTestId('workspace-links-entry')).not.toBeInTheDocument()
     expect(screen.queryByTestId('workspace-links-panel')).not.toBeInTheDocument()
-    expect(screen.getByTestId('workspace-links-entry')).toBeVisible()
-
-    fireEvent.click(screen.getByTestId('workspace-links-entry'))
-
-    expect(await screen.findByTestId('workspace-links-panel')).toBeVisible()
-    expect(await screen.findByTestId('link-apply-btn')).toBeVisible()
   })
 })

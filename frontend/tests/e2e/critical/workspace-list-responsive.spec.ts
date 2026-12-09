@@ -95,16 +95,15 @@ test.describe("顶栏与外部链接入口的响应式", () => {
     }
   })
 
-  test("外部链接不再常驻列表顶部：入口打开抽屉", async ({ page, request }) => {
+  test("页头只留导入与新建表：API 抓取 / 外部链接入口已移除", async ({ page, request }) => {
     test.skip(test.info().project.name === "chromium-anon", "anon 项目跳过")
     const wid = await getWorkspaceId(request)
     await page.goto(`/w/${wid}/tables`)
-    await expect(page.getByTestId("workspace-links-entry")).toBeVisible({ timeout: 20_000 })
-    // 列表顶部不再渲染链接面板
+    await expect(page.getByTestId("table-create-entry")).toBeVisible({ timeout: 20_000 })
+    await expect(page.getByTestId("tables-import-entry")).toBeVisible()
+    // 简化设计：API 抓取与外部链接入口及其弹窗 / 抽屉都不再出现
+    await expect(page.getByTestId("api-import-entry")).toHaveCount(0)
+    await expect(page.getByTestId("workspace-links-entry")).toHaveCount(0)
     await expect(page.getByTestId("workspace-links-panel")).toHaveCount(0)
-
-    await page.getByTestId("workspace-links-entry").click()
-    await expect(page.getByTestId("workspace-links-panel")).toBeVisible()
-    await expect(page.getByRole("dialog")).toContainText("外部链接")
   })
 })
