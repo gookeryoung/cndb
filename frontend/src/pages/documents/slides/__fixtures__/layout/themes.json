@@ -1,0 +1,194 @@
+{
+  "graphite": {
+    "id": "graphite",
+    "label": "石墨（默认）",
+    "dark": false,
+    "colors": {
+      "surface": "#FFFFFF",
+      "surfaceAlt": "#F4F5F7",
+      "text": "#17181A",
+      "muted": "#6E7276",
+      "brand": "#2F6FEB",
+      "accent2": "#E48B3C",
+      "accent3": "#3DA57A",
+      "accent4": "#B455A0",
+      "accent5": "#4AA8C8",
+      "accent6": "#C9A227",
+      "border": "#DDE1E7"
+    },
+    "headingFont": "'Inter Variable', 'Inter', system-ui, sans-serif",
+    "bodyFont": "'Inter Variable', 'Inter', system-ui, sans-serif",
+    "fontSizes": [
+      54,
+      28,
+      36,
+      24,
+      20,
+      18,
+      14,
+      12
+    ],
+    "radius": 8,
+    "density": "normal"
+  },
+  "paper": {
+    "id": "paper",
+    "label": "纸张",
+    "dark": false,
+    "colors": {
+      "surface": "#FBFAF5",
+      "surfaceAlt": "#F2EFE6",
+      "text": "#26221C",
+      "muted": "#6E6659",
+      "brand": "#8E2318",
+      "accent2": "#B4682A",
+      "accent3": "#4C7A4A",
+      "accent4": "#6B5B95",
+      "accent5": "#3E7C8C",
+      "accent6": "#A8842C",
+      "border": "#D8D2C1"
+    },
+    "headingFont": "'Source Serif 4', Georgia, serif",
+    "bodyFont": "'Source Serif 4', Georgia, serif",
+    "fontSizes": [
+      52,
+      26,
+      34,
+      22,
+      19,
+      17,
+      14,
+      12
+    ],
+    "radius": 2,
+    "density": "airy"
+  },
+  "ocean": {
+    "id": "ocean",
+    "label": "海洋",
+    "dark": false,
+    "colors": {
+      "surface": "#F3FAFD",
+      "surfaceAlt": "#E3F2F8",
+      "text": "#10262E",
+      "muted": "#4E6B75",
+      "brand": "#0E7490",
+      "accent2": "#1E9E8A",
+      "accent3": "#3B82C4",
+      "accent4": "#7C6FC4",
+      "accent5": "#D97706",
+      "accent6": "#0F766E",
+      "border": "#C9E2EA"
+    },
+    "headingFont": "'Inter Variable', 'Inter', system-ui, sans-serif",
+    "bodyFont": "'Inter Variable', 'Inter', system-ui, sans-serif",
+    "fontSizes": [
+      56,
+      28,
+      36,
+      24,
+      20,
+      18,
+      14,
+      12
+    ],
+    "radius": 12,
+    "density": "normal"
+  },
+  "sunrise": {
+    "id": "sunrise",
+    "label": "日出",
+    "dark": false,
+    "colors": {
+      "surface": "#FFFBF5",
+      "surfaceAlt": "#FEEDD8",
+      "text": "#2A1F17",
+      "muted": "#7A6250",
+      "brand": "#C2410C",
+      "accent2": "#E48B3C",
+      "accent3": "#9A6700",
+      "accent4": "#9D4E7C",
+      "accent5": "#4E7C6B",
+      "accent6": "#B45309",
+      "border": "#F0DCC2"
+    },
+    "headingFont": "'Inter Variable', 'Inter', system-ui, sans-serif",
+    "bodyFont": "'Inter Variable', 'Inter', system-ui, sans-serif",
+    "fontSizes": [
+      58,
+      28,
+      36,
+      24,
+      20,
+      18,
+      14,
+      12
+    ],
+    "radius": 16,
+    "density": "airy"
+  },
+  "forest": {
+    "id": "forest",
+    "label": "森林",
+    "dark": false,
+    "colors": {
+      "surface": "#F6FAF6",
+      "surfaceAlt": "#E6F1E6",
+      "text": "#16241A",
+      "muted": "#4F6B52",
+      "brand": "#2F7D46",
+      "accent2": "#7C9A2F",
+      "accent3": "#3E7C8C",
+      "accent4": "#9A6B2F",
+      "accent5": "#6B5B95",
+      "accent6": "#2F7D6B",
+      "border": "#CFE3CF"
+    },
+    "headingFont": "'Inter Variable', 'Inter', system-ui, sans-serif",
+    "bodyFont": "'Inter Variable', 'Inter', system-ui, sans-serif",
+    "fontSizes": [
+      54,
+      28,
+      36,
+      24,
+      20,
+      18,
+      14,
+      12
+    ],
+    "radius": 10,
+    "density": "normal"
+  },
+  "midnight": {
+    "id": "midnight",
+    "label": "午夜",
+    "dark": true,
+    "colors": {
+      "surface": "#131A24",
+      "surfaceAlt": "#1C2531",
+      "text": "#F2F5F9",
+      "muted": "#9AA7B6",
+      "brand": "#5B9CFF",
+      "accent2": "#F0A45C",
+      "accent3": "#4FD1A5",
+      "accent4": "#D48AD4",
+      "accent5": "#5EC8E0",
+      "accent6": "#E8C468",
+      "border": "#2B3644"
+    },
+    "headingFont": "'Inter Variable', 'Inter', system-ui, sans-serif",
+    "bodyFont": "'Inter Variable', 'Inter', system-ui, sans-serif",
+    "fontSizes": [
+      56,
+      28,
+      36,
+      24,
+      20,
+      18,
+      14,
+      12
+    ],
+    "radius": 12,
+    "density": "compact"
+  }
+}
