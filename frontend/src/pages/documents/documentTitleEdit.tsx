@@ -7,7 +7,7 @@
  *  - 成功后只失效 `['documents', wid]`，树与列表由 React Query 统一刷新。
  */
 
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { App as AntApp, Button, Input } from 'antd'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { documentsApi } from '@/api/documents'
@@ -140,7 +140,13 @@ export interface DocumentTitleEditProps {
   ariaLabel?: string
 }
 
-/** 内联标题输入框：阻止冒泡，避免触发整行点击（打开 / 下钻） */
+/** 内联标题输入框：阻止冒泡，避免触发整行点击（打开 / 下钻）
+ *
+ * 结束态只结算一次（需求 0197 回归）：Enter / Escape 之后组件会卸载，卸载同时触发
+ * `onBlur`，若三个入口都无条件调回调就会出现「Enter 已提交、blur 又提交一次」或
+ * 「Escape 已取消、blur 却把原值提交」的竞态——表现是输入框消失但行标题没变。
+ * 这里用 ref 把「已有结局」钉住，blur 只在用户真的点走（未按 Enter/Escape）时提交。
+ */
 export function DocumentTitleEdit({
   value,
   onChange,
@@ -150,6 +156,20 @@ export function DocumentTitleEdit({
   testId = 'doc-rename-input',
   ariaLabel = '文档标题',
 }: DocumentTitleEditProps) {
+  /** 已由 Enter / Escape 结算过；此时到达的 blur 是卸载副作用，必须忽略 */
+  const settledRef = useRef(false)
+
+  // 换一个编辑对象就重置结算标记（同一组件实例可能被连续复用）
+  useEffect(() => {
+    settledRef.current = false
+  }, [testId])
+
+  const settle = (action: () => void) => {
+    if (settledRef.current) return
+    settledRef.current = true
+    action()
+  }
+
   return (
     // 外层 span 吞掉焦点 / 按键 / 鼠标事件：内联输入框嵌在 rc-tree 节点标题里，
     // 焦点与 Enter 冒泡上去会触发树的 activeKey 逻辑（rc-tree 会对已卸载的列表调 scrollTo）。
@@ -170,10 +190,10 @@ export function DocumentTitleEdit({
         aria-label={ariaLabel}
         data-testid={testId}
         onChange={event => onChange(event.target.value)}
-        onPressEnter={onCommit}
-        onBlur={onCommit}
+        onPressEnter={() => settle(onCommit)}
+        onBlur={() => settle(onCommit)}
         onKeyDown={event => {
-          if (event.key === 'Escape') onCancel()
+          if (event.key === 'Escape') settle(onCancel)
         }}
       />
     </span>

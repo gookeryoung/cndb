@@ -13,9 +13,8 @@
 import { expect, test } from "../fixtures/auth";
 import type { APIRequestContext } from "@playwright/test";
 
-import { apiCall, getAdminToken, getWorkspaceId } from "../helpers/api";
+import { apiCall, getAdminToken } from "../helpers/api";
 
-const WS = "科研项目管理";
 const stamp = Date.now();
 
 test.describe.configure({ timeout: 120_000 });
@@ -23,9 +22,26 @@ test.describe.configure({ timeout: 120_000 });
 let wsId: number;
 let token: string;
 
+/** 独立的专属工作区（不复用 seed 工作区）：
+ *
+ * 本文件含 4 条重命名用例，每条都建文档并断言列表行 / 左树同步更新。
+ * 原先共用 seed 的「科研项目管理」，而 8+ 个 critical spec 都落在该工作区上：
+ * CI 并行（4 worker）时其它用例的写入会触发本页 `['documents', wid]` 失效重拉，
+ * 把编辑态与断言窗口冲掉——表现为「输入框已隐藏、行标题仍是旧值」的 flaky
+ * （实测并行约 2%、串行 61/61 全过）。改为本文件独占一个工作区后，用例之间
+ * 与文件之间都没有共享写入面。 */
 test.beforeAll(async ({ request }: { request: APIRequestContext }) => {
   token = await getAdminToken(request);
-  wsId = await getWorkspaceId(request, WS);
+  const created = await apiCall(request, token, "post", "/workspaces", {
+    name: `重命名回归 ${stamp}`,
+    modules: ["tables", "documents"],
+  });
+  expect(created.status, JSON.stringify(created.body)).toBe(201);
+  wsId = (created.body as { id: number }).id;
+});
+
+test.afterAll(async ({ request }: { request: APIRequestContext }) => {
+  if (wsId) await apiCall(request, token, "delete", `/workspaces/${wsId}`).catch(() => undefined);
 });
 
 async function createDoc(request: APIRequestContext, title: string): Promise<number> {
