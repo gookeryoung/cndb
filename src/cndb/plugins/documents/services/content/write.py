@@ -13,6 +13,7 @@ from cndb.core.errors import ConflictError, NotFoundError
 from cndb.plugins.documents.kinds import (
     KIND_BPMN,
     KIND_SCENE,
+    KIND_SLIDES,
     KIND_TEXT,
     assert_writable_content_type,
     kind_of,
@@ -28,6 +29,7 @@ from cndb.plugins.documents.models import (
 from cndb.plugins.documents.services import bpmn as _bpmn
 from cndb.plugins.documents.services import parse
 from cndb.plugins.documents.services import scene as _scene
+from cndb.plugins.documents.services import slides as _slides
 
 if TYPE_CHECKING:
     from cndb.plugins.accounts.models import User
@@ -83,6 +85,9 @@ def create_document(
     # 坏 XML / 外部实体 / 超体积一律 400，不留文档行与版本。
     elif kind == KIND_BPMN:
         _bpmn.validate_diagram(content)
+    # ADR 0254 C2 / D13：演示文稿正文必须是合法 deck JSON（禁项 / 上限 / 容错同 §4）。
+    elif kind == KIND_SLIDES:
+        _slides.validate_deck(content)
     doc = Document(
         workspace_id=workspace_id,
         parent_id=parent_id,
@@ -93,7 +98,9 @@ def create_document(
         sort_order=sort_order,
         # 文件夹没有导出物：忽略绑定（ADR 0177 边界 1）；
         # 场景（白板）不走 docx / pdf 渲染，绑排版模板无意义（ADR 0203 §4 边界 3）
-        export_template_ref=(None if (is_folder or kind in (KIND_SCENE, KIND_BPMN)) else export_template_ref),
+        export_template_ref=(
+            None if (is_folder or kind in (KIND_SCENE, KIND_BPMN, KIND_SLIDES)) else export_template_ref
+        ),
         asset_file_key=asset_file_key,
         asset_mime=asset_mime if asset else "",
         created_by_id=user.id,
@@ -205,6 +212,8 @@ def update_content(
         _scene.ensure_scene(content)
     elif current_kind == KIND_BPMN:
         _bpmn.validate_diagram(content)
+    elif current_kind == KIND_SLIDES:
+        _slides.validate_deck(content)
 
     if base_updated_at is not None and _pkg._normalize_ts(base_updated_at) != _pkg._normalize_ts(
         doc.updated_at.isoformat() if doc.updated_at else ""

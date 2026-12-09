@@ -6,7 +6,7 @@ import logging
 
 from sqlalchemy.orm import Session
 
-from cndb.plugins.documents.kinds import KIND_BPMN, KIND_SCENE, kind_of
+from cndb.plugins.documents.kinds import KIND_BPMN, KIND_SCENE, KIND_SLIDES, kind_of
 from cndb.plugins.documents.models import (
     Document,
 )
@@ -49,6 +49,10 @@ def _indexed_text(doc: Document, content: str) -> str:
     kind = kind_of(doc.content_type, doc.is_folder)
     if kind == KIND_BPMN:
         return ""
+    if kind == KIND_SLIDES:
+        # ADR 0254 D11：slides 进全文检索（讲稿 + 页文本），但不把 deck JSON
+        # 的结构键灌进去（与场景同理，只抽可读文本）。
+        return slides_index_text(content)
     if kind != KIND_SCENE:
         return content
     return scene_index_text(content)
@@ -78,6 +82,47 @@ def scene_index_text(content: str) -> str:
         text = str(element.get("text") or "").strip()
         if text:
             parts.append(text)
+    return "\n".join(parts)
+
+
+def slides_index_text(content: str) -> str:
+    """从 deck JSON 抽出可检索文本：讲稿 + 各 block 的纯文本（ADR 0254 D11）.
+
+    只取**用户看得见 / 说得出的文字**（讲稿、标题、正文、要点、引用、代码、KPI 标签），
+    不把结构键（``kind`` / ``layout`` / ``slot``）灌进索引。解析失败返回空串：
+    索引失败不阻断保存，坏数据由写路径的 schema 校验拦。
+    """
+    import json
+
+    try:
+        payload = json.loads(content or "{}")
+    except (ValueError, TypeError):
+        return ""
+    if not isinstance(payload, dict):
+        return ""
+    parts: list[str] = []
+    slides = payload.get("slides")
+    if not isinstance(slides, list):
+        return ""
+    for slide in slides:
+        if not isinstance(slide, dict):
+            continue
+        notes = str(slide.get("notes") or "").strip()
+        if notes:
+            parts.append(notes)
+        blocks = slide.get("blocks")
+        if not isinstance(blocks, list):
+            continue
+        for block in blocks:
+            if not isinstance(block, dict):
+                continue
+            for field in ("text", "title", "caption", "quote", "label", "value", "code"):
+                value = block.get(field)
+                if isinstance(value, str) and value.strip():
+                    parts.append(value.strip())
+            items = block.get("items")
+            if isinstance(items, list):
+                parts.extend(str(item).strip() for item in items if str(item).strip())
     return "\n".join(parts)
 
 

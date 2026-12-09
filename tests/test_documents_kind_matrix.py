@@ -25,6 +25,7 @@ from cndb.plugins.documents.models import (
     CONTENT_TYPE_FOLDER,
     CONTENT_TYPE_MARKDOWN,
     CONTENT_TYPE_SCENE,
+    CONTENT_TYPE_SLIDES,
     CONTENT_TYPE_VSDX,
 )
 from cndb.plugins.documents.services import content as content_service
@@ -80,6 +81,7 @@ class TestWritableWhitelist:
             CONTENT_TYPE_MARKDOWN,
             CONTENT_TYPE_SCENE,
             CONTENT_TYPE_BPMN,
+            CONTENT_TYPE_SLIDES,
         )
 
     def test_accepts_markdown_and_scene(self) -> None:
@@ -110,7 +112,8 @@ class TestNoCapabilityLoss:
         assert CONTENT_TYPE_VSDX in ASSET_CONTENT_TYPES
         assert kinds.kind_of(CONTENT_TYPE_VSDX) == kinds.KIND_ASSET
         assert kinds.is_text_writable(CONTENT_TYPE_VSDX) is False
-        assert CONTENT_TYPE_VSDX not in kinds.excluded_types()
+        assert CONTENT_TYPE_VSDX not in kinds.excluded_from_links()
+        assert CONTENT_TYPE_VSDX not in kinds.excluded_from_fts()
 
     def test_scene_is_not_asset(self) -> None:
         assert CONTENT_TYPE_SCENE not in ASSET_CONTENT_TYPES
@@ -119,8 +122,18 @@ class TestNoCapabilityLoss:
         assert CONTENT_TYPE_MARKDOWN == "markdown"
         assert CONTENT_TYPE_FOLDER == "folder"
 
-    def test_excluded_types(self) -> None:
-        assert kinds.excluded_types() == (CONTENT_TYPE_SCENE, CONTENT_TYPE_BPMN)
+    def test_excluded_from_links(self) -> None:
+        """ADR 0254 D9：链接面排除场景 / 流程图 / 演示文稿."""
+        assert kinds.excluded_from_links() == (
+            CONTENT_TYPE_SCENE,
+            CONTENT_TYPE_BPMN,
+            CONTENT_TYPE_SLIDES,
+        )
+
+    def test_excluded_from_fts(self) -> None:
+        """ADR 0254 D11：全文索引只排除场景 / 流程图；演示文稿进索引."""
+        assert kinds.excluded_from_fts() == (CONTENT_TYPE_SCENE, CONTENT_TYPE_BPMN)
+        assert CONTENT_TYPE_SLIDES not in kinds.excluded_from_fts()
 
 
 # ── I4：检索只索引文本卡片 ────────────────────────────────────────

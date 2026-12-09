@@ -65,6 +65,7 @@ from cndb.plugins.documents.schemas import (
     LinkRepairRequest,
     ReferenceRepairRequest,
     RollbackRequest,
+    SlideExportRequest,
     TagIdsRequest,
 )
 from cndb.plugins.llm.services import gateway as llm_gateway
@@ -291,7 +292,8 @@ def create_document(
 ) -> dict[str, Any]:
     """创建文档或文件夹（editor+）。
 
-    ``content_type``（ADR 0203 C2）：白名单 ``markdown`` / ``scene``，文件夹忽略该字段。
+    ``content_type``（ADR 0203 C2 / ADR 0254 C1）：白名单 ``markdown`` / ``scene`` /
+    ``bpmn`` / ``slides``，文件夹忽略该字段。
     """
     services.content.require_editor(db, workspace_id, current_user)
     # 写入口校验绑定引用（ADR 0177 C7）：非法 / 跨区 → 400；文件夹没有导出物
@@ -872,6 +874,41 @@ def run_document_ai_action(
     }
 
 
+@router.post("/{doc_id}/export")
+def export_document_with_layout(
+    workspace_id: int,
+    doc_id: int,
+    payload: SlideExportRequest,
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+    fmt: Annotated[str, Query(alias="format")] = "pptx",
+) -> StreamingResponse:
+    """演示文稿导出（携带版式数据）：``pptx`` / ``pdf``（ADR 0254 C6 / D8）.
+
+    为什么是 ``POST``：``pptx`` / ``pdf`` / ``png`` 需要前端求解出的
+    ``SlideLayoutTree``（D3 / H119：几何只由前端求解），它的体量随页数增长，
+    塞不进 URL。既有 ``GET …/export`` 的文本 / 场景 / 流程图语义完全不变。
+    """
+    _require_member(db, workspace_id, current_user)
+    doc = services.visibility.get_visible_document_or_404(db, workspace_id, doc_id, current_user)
+    if doc.is_folder:
+        raise BadRequestError("文件夹不支持导出")
+    kind = services.kinds.kind_of(doc.content_type, doc.is_folder)
+    if kind != services.kinds.KIND_SLIDES:
+        raise BadRequestError(
+            "该文档不是演示文稿，不支持携带版式数据导出；请用 GET 导出对应格式",
+            code="slides_not_applicable",
+        )
+    slide_format = services.slides_export.normalize_slide_format(fmt)
+    if slide_format is None or not services.slides_export.requires_layout(slide_format):
+        raise BadRequestError(
+            f"该端点只接受需要版式数据的格式（{'/'.join(services.slides_export.LAYOUT_FORMATS)}）；"
+            f"``slides`` / ``md`` 请用 GET 导出",
+            code="slides_format_needs_get",
+        )
+    return _export_slides(db, doc, slide_format, layout_tree=payload.layout)
+
+
 @router.get("/{doc_id}/export")
 def export_document(
     workspace_id: int,
@@ -904,16 +941,40 @@ def export_document(
     scene_format = services.scene_export.normalize_scene_format(fmt)
     # ADR 0212 D7：流程图格式同理单列（``xml`` 与文本 ``md`` 同形，靠体裁分派）
     diagram_format = services.bpmn.normalize_diagram_format(fmt)
-    if normalized is None and scene_format is None and diagram_format is None:
+    # ADR 0254 D8：slides 格式同样单列（``pptx`` / ``pdf`` / ``png`` / ``slides`` / ``md``），
+    # 不混进文本导出白名单——两者的语义完全不同。
+    slide_format = services.slides_export.normalize_slide_format(fmt)
+    if normalized is None and scene_format is None and diagram_format is None and slide_format is None:
         raise BadRequestError(
             f"不支持的导出格式: {fmt}，可选 "
             f"{'/'.join(services.export.SUPPORTED_FORMATS)} / {'/'.join(services.scene_export.SUPPORTED_SCENE_FORMATS)}"
             f" / {'/'.join(services.bpmn.SUPPORTED_DIAGRAM_FORMATS)}"
+            f" / {'/'.join(services.slides_export.SUPPORTED_SLIDE_FORMATS)}"
         )
     doc = services.visibility.get_visible_document_or_404(db, workspace_id, doc_id, current_user)
     if doc.is_folder:
         raise BadRequestError("文件夹不支持导出")
     kind = services.kinds.kind_of(doc.content_type, doc.is_folder)
+    # ADR 0254 C6 / D8：演示文稿按自己的格式集分派（pptx / pdf / png / slides / md）。
+    # 注意 ``pdf`` / ``md`` 与文本导出口径**同名**：只在体裁是 slides 时把请求格式解释成
+    # slides 格式；反过来只有 slides 独有的格式（``pptx`` / ``png`` / ``slides``）才判不适用。
+    if kind == services.kinds.KIND_SLIDES:
+        if slide_format is None:
+            raise BadRequestError(
+                f"演示文稿只支持导出 {'/'.join(services.slides_export.SUPPORTED_SLIDE_FORMATS)}",
+                code="slides_not_exportable",
+            )
+        return _export_slides(db, doc, slide_format)
+    if slide_format in (
+        services.slides_export.FORMAT_PPTX,
+        services.slides_export.FORMAT_SLIDES,
+    ):
+        # 只有 slides 独有的格式名才判不适用；``pdf`` / ``png`` / ``md`` 与文本 / 场景 /
+        # 流程图口径同名，交给它们各自的体裁分支（否则白板的 png 会被这里抢走）。
+        raise BadRequestError(
+            f"该文档不是演示文稿，不能导出为 {slide_format}；可选 {'/'.join(services.export.SUPPORTED_FORMATS)}",
+            code="slides_not_applicable",
+        )
     # ADR 0212 D7：正式流程图只出 BPMN XML；文本三格式与浏览器侧格式显式拒绝。
     # 注意 ``svg`` / ``png`` 与白板口径同名，因此**先按体裁分派**再判格式，
     # 否则白板的 svg 会被流程图的「非流程图不能用 xml」分支抢走。
@@ -1042,6 +1103,60 @@ def _export_scene(db: Session, doc: Document, fmt: str, current_user: User) -> S
         io.BytesIO(payload),
         media_type=services.scene_export.export_content_type(fmt),
         headers={"Content-Disposition": f"attachment; filename=\"scene.{ext}\"; filename*=UTF-8''{quoted}"},
+    )
+
+
+def _export_slides(
+    db: Session,
+    doc: Document,
+    fmt: str,
+    layout_tree: dict[str, Any] | None = None,
+) -> StreamingResponse:
+    """演示文稿导出（ADR 0254 C6 / D8）。
+
+    两个形态：
+
+    - ``slides`` / ``md``：只读**最新版本**正文即可（源 JSON 自往返 / 大纲降级），与
+      白板、流程图同口径（导出的是工作版本，不是个人草稿）；
+    - ``pptx`` / ``pdf`` / ``png``：需要前端上传已求解的 ``SlideLayoutTree``
+      （D3 / H119：几何只由前端求解，服务端只做机械翻译）。缺布局 → 400。
+
+    ``png`` 依赖浏览器逐页快照，服务端**没有**无头渲染能力（D6 / §4 边界 5），
+    因此在这里显式 400 并指路 PPTX / PDF，而不是假装成功。
+    """
+    version = services.content.latest_version(db, doc.id)
+    content = services.content.load_content(version, doc) if version else ""
+    deck = services.slides.parse_deck(content)
+
+    if fmt == services.slides_export.FORMAT_SLIDES:
+        payload = (content or "{}").encode("utf-8")
+    elif fmt == services.slides_export.FORMAT_MD:
+        payload = services.slides_export.render_deck_markdown(deck, title=doc.title).encode("utf-8")
+    else:
+        if fmt == services.slides_export.FORMAT_PNG:
+            # D6 / §4 边界 5：服务端不做无头 DOM 渲染
+            raise BadRequestError(
+                "演示文稿的 PNG 导出在浏览器侧逐页快照；无头环境请改用 PPTX 或 PDF",
+                code="png_requires_browser",
+            )
+        if layout_tree is None:
+            raise BadRequestError(
+                "PPTX / PDF 导出需要前端提交版式数据（LayoutTree）",
+                code="layout_missing",
+            )
+        services.slides.validate_layout_tree(layout_tree, deck)
+        if fmt == services.slides_export.FORMAT_PPTX:
+            payload = services.slides.pptx.render_pptx(layout_tree, title=doc.title)
+        else:
+            payload = services.slides.pdf.render_pdf(layout_tree, title=doc.title)
+
+    filename = services.slides_export.export_filename(doc.title, fmt)
+    quoted = quote(filename)
+    ext = services.slides_export.EXTENSIONS[fmt]
+    return StreamingResponse(
+        io.BytesIO(payload),
+        media_type=services.slides_export.CONTENT_TYPES[fmt],
+        headers={"Content-Disposition": f"attachment; filename=\"slides.{ext}\"; filename*=UTF-8''{quoted}"},
     )
 
 

@@ -30,6 +30,8 @@ from . import (
     scene_export,
     scene_templates,
     search,
+    slides,
+    slides_export,
     storage,
     visibility,
 )
@@ -61,6 +63,8 @@ __all__ = [
     "scene_export",
     "scene_templates",
     "search",
+    "slides",
+    "slides_export",
     "storage",
     "visibility",
 ]

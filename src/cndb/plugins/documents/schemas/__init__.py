@@ -17,8 +17,9 @@ class DocumentCreate(BaseModel):
     parent_id: int | None = None
     content: str = ""  # markdown 原文（scene 时为场景 JSON）；创建文件夹时忽略
     is_folder: bool = False
-    # 文档体裁（ADR 0203 C2）：白名单 ``markdown`` / ``scene``，缺省 markdown。
-    # 文件夹忽略该字段；非法取值由写入口 assert_writable_content_type 返回 400。
+    # 文档体裁（ADR 0203 C2 / ADR 0254 C1）：白名单 ``markdown`` / ``scene`` / ``bpmn`` /
+    # ``slides``，缺省 markdown。文件夹忽略该字段；非法取值由写入口
+    # assert_writable_content_type 返回 400。
     content_type: str = Field(default="markdown", max_length=32)
     status: str = Field(default="draft", pattern="^(draft|published|archived)$")
     tag_ids: list[int] = Field(default_factory=list)
@@ -83,6 +84,17 @@ class DocumentBatchRequest(BaseModel):
     rename_mode: Literal["prefix", "suffix", "replace"] | None = None
     rename_value: str | None = Field(default=None, max_length=500)
     rename_find: str | None = Field(default=None, max_length=500)
+
+
+class SlideExportRequest(BaseModel):
+    """演示文稿导出载荷（ADR 0254 D8）：携带前端求解出的版式数据.
+
+    为什么不是队列 / 会话里的临时态：导出是幂等的一次性动作，几何只由
+    ``slidesLayout.ts`` 求解（H119），服务端只校验 + 机械翻译。校验失败
+    （页数不符 / 元素越界）由 ``slides.validate_layout_tree`` 返回 400。
+    """
+
+    layout: dict[str, Any] = Field(description="SlideLayoutTree：size / slides[].elements[]")
 
 
 class ContentUpdate(BaseModel):

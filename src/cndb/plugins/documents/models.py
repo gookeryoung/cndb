@@ -48,6 +48,9 @@ CONTENT_TYPE_SCENE = "scene"
 #: 正式流程图（ADR 0212）：正文存 BPMN 2.0 XML，不进文本管线。
 #: 同样用中性格式名——bpmn-js 只是渲染 / 编辑引擎，存的是标准交换格式。
 CONTENT_TYPE_BPMN = "bpmn"
+#: 演示文稿（ADR 0254）：正文存 deck JSON（结构化 block + 主题），不进双链 / 图谱，
+#: 但**进全文检索**（标题 + 讲稿 + 页文本）。中性格式名（ADR 0203 D14）。
+CONTENT_TYPE_SLIDES = "slides"
 # 原件族（ADR 0025）：PDF / 图片 / Excel / PowerPoint 原样存档，正文只读
 CONTENT_TYPE_PDF = "pdf"
 CONTENT_TYPE_IMAGE = "image"

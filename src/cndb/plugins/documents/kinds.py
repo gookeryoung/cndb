@@ -32,12 +32,16 @@ from cndb.plugins.documents.models import (
     CONTENT_TYPE_BPMN,
     CONTENT_TYPE_MARKDOWN,
     CONTENT_TYPE_SCENE,
+    CONTENT_TYPE_SLIDES,
 )
 
 KIND_TEXT = "text"
 KIND_SCENE = "scene"
 #: 正式流程图（ADR 0212）：BPMN 2.0 XML，与白板同为「有正文、可重建、不进文本管线」。
 KIND_BPMN = "bpmn"
+#: 演示文稿（ADR 0254）：deck JSON，与白板 / 流程图同为「有正文、可重建」，
+#: 但口径有差异——它**进全文检索**（标题 + 讲稿 + 页文本）、不进双链 / 图谱（D11）。
+KIND_SLIDES = "slides"
 KIND_ASSET = "asset"
 KIND_FOLDER = "folder"
 
@@ -46,6 +50,7 @@ WRITABLE_CONTENT_TYPES: tuple[str, ...] = (
     CONTENT_TYPE_MARKDOWN,
     CONTENT_TYPE_SCENE,
     CONTENT_TYPE_BPMN,
+    CONTENT_TYPE_SLIDES,
 )
 
 
@@ -68,6 +73,8 @@ def kind_of(content_type: str | None, is_folder: bool = False) -> str:
         return KIND_SCENE
     if key == CONTENT_TYPE_BPMN:
         return KIND_BPMN
+    if key == CONTENT_TYPE_SLIDES:
+        return KIND_SLIDES
     if key in ASSET_CONTENT_TYPES:
         return KIND_ASSET
     return KIND_TEXT
@@ -90,15 +97,29 @@ def assert_writable_content_type(content_type: str | None) -> str:
     return key
 
 
-def excluded_types() -> tuple[str, ...]:
-    """不参与文本管线（双链 / 图谱 / 摘要 / TOC / 全文索引原文）的 ``content_type``.
+def excluded_from_links() -> tuple[str, ...]:
+    """不参与**双链 / 知识图谱 / 反链 / 引用**的 ``content_type``.
 
-    用于 SQL 过滤：``Document.content_type.not_in(excluded_types())``。
-    目前是场景与正式流程图（原件族本就无正文，由 ``is_folder`` + ``asset_file_key``
-    天然排除）。
+    用于 SQL 过滤：``Document.content_type.not_in(excluded_from_links())``。
 
-    为什么不按 kind 拆成两个函数：``scene`` 与 ``bpmn`` 的排除口径完全一致
-    （ADR 0212 I3），分开维护只会让新增体裁时漏改一处。
+    口径（ADR 0254 D9）：场景 / 流程图 / 演示文稿都不进链接面——它们的正文里没有
+    可稳定寻址的跨文档锚点语义（场景是坐标、流程图是 XML、slides 是页内 block），
+    硬扫只会产出指向不了的目标。原件族本就无正文，由 ``is_folder`` +
+    ``asset_file_key`` 天然排除。
+    """
+    return (CONTENT_TYPE_SCENE, CONTENT_TYPE_BPMN, CONTENT_TYPE_SLIDES)
+
+
+def excluded_from_fts() -> tuple[str, ...]:
+    """不参与**全文索引原文**的 ``content_type``.
+
+    与 :func:`excluded_from_links` 的差别就是演示文稿（ADR 0254 D11）：slides 的
+    讲稿与页文本是有效检索面，必须进索引；而场景 JSON / BPMN XML 灌进索引既不可读
+    也不可定位。
+
+    注意这不是「SQL 过滤」口径——FTS 的正文化在
+    ``services/content/fts.py::_indexed_text`` 按 kind 处理；本函数只用于需要
+    「原文不可入索引」那一层的 SQL 过滤。
     """
     return (CONTENT_TYPE_SCENE, CONTENT_TYPE_BPMN)
 
@@ -108,10 +129,12 @@ __all__ = [
     "KIND_BPMN",
     "KIND_FOLDER",
     "KIND_SCENE",
+    "KIND_SLIDES",
     "KIND_TEXT",
     "WRITABLE_CONTENT_TYPES",
     "assert_writable_content_type",
-    "excluded_types",
+    "excluded_from_fts",
+    "excluded_from_links",
     "is_text_writable",
     "kind_of",
     "normalize_content_type",
