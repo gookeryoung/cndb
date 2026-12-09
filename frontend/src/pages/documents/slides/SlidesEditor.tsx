@@ -9,7 +9,7 @@
  *    `SlideLayoutTree`；导出时把它 POST 给服务端（D8）；
  * 3. **独立 lazy chunk**（H31 / H96）：编辑器整体按需加载，不进文档页主 chunk。
  */
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { Alert, Button, Input, Select, Space, Tooltip, Typography } from 'antd'
 import {
   DeleteOutlined,
@@ -77,8 +77,16 @@ export interface SlidesEditorProps {
   /** 只读（查看模式） */
   readOnly?: boolean
   title?: string
-  /** 导出（由宿主注入：负责 POST LayoutTree 并保存文件） */
-  onExport?: (format: 'pptx' | 'pdf' | 'slides' | 'md', tree: ReturnType<typeof layoutDeck>) => void
+  /**
+   * 导出（由宿主注入：负责 POST LayoutTree / 逐页 PNG 并保存文件）。
+   *
+   * `png` 时额外传 `pages`：浏览器侧逐页快照（D6），因为服务端没有 DOM。
+   */
+  onExport?: (
+    format: 'pptx' | 'pdf' | 'slides' | 'md' | 'png',
+    tree: ReturnType<typeof layoutDeck>,
+    pages?: Array<{ name: string; blob: Blob }>,
+  ) => void
 }
 
 /** 新建一个空 block（只填语义字段，不含几何） */
@@ -98,6 +106,9 @@ export default function SlidesEditor({ content, onChange, readOnly, title, onExp
   const deck = useMemo(() => parseDeck(content, title), [content, title])
   const [activeIndex, setActiveIndex] = useState(0)
   const [presenting, setPresenting] = useState(false)
+  const [pngExporting, setPngExporting] = useState(false)
+  /** 逐页快照的宿主容器（导出时把当前页切到每一页，再快照这个 ref） */
+  const canvasRef = useRef<HTMLDivElement | null>(null)
 
   const safeDeck = deck ?? createEmptyDeck(title ?? '演示文稿')
   const tree = useMemo(() => layoutDeck(safeDeck), [safeDeck])
@@ -130,6 +141,38 @@ export default function SlidesEditor({ content, onChange, readOnly, title, onExp
     (blocks: SlideBlock[]) => updatePage({ blocks }),
     [updatePage],
   )
+
+  /**
+   * PNG 逐页导出（D6）：把「当前页」依次切到每一页，等 React 提交 + 一帧绘制后再快照。
+   *
+   * 为什么必须切页而不是一次截全部：`SlideRenderer` 一次只渲染一页（设计如此，
+   * 几何与导出同源），所以逐页切换是唯一的「所见即所得」路径。
+   */
+  const exportPng = useCallback(async () => {
+    if (!onExport || !canvasRef.current) return
+    setPngExporting(true)
+    const previous = safeIndex
+    try {
+      const shots: Array<{ name: string; blob: Blob }> = []
+      for (let index = 0; index < safeDeck.slides.length; index += 1) {
+        setActiveIndex(index)
+        // 等一帧：让 React 提交新的 activeIndex 并完成 SVG 绘制
+        await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
+        const target = canvasRef.current?.querySelector('svg') as SVGElement | null
+        if (!target) throw new Error(`第 ${index + 1} 页没有渲染结果`)
+        const { renderElementPng, pageFileName } = await import('./exportPng')
+        const blob = await renderElementPng({
+          element: target.parentElement ?? (target as unknown as HTMLElement),
+          background: tree.slides[index]?.background,
+        })
+        shots.push({ name: pageFileName(index), blob })
+      }
+      onExport('png', tree, shots)
+    } finally {
+      setActiveIndex(previous)
+      setPngExporting(false)
+    }
+  }, [onExport, safeDeck.slides.length, safeIndex, tree])
 
   const addSlide = useCallback(() => {
     const next = normalizeDeck({
@@ -227,6 +270,16 @@ export default function SlidesEditor({ content, onChange, readOnly, title, onExp
                   PDF
                 </Button>
               </Tooltip>
+              <Tooltip title="导出逐页 PNG（zip）">
+                <Button
+                  size="small"
+                  data-testid="slides-export-png"
+                  loading={pngExporting}
+                  onClick={() => void exportPng()}
+                >
+                  PNG
+                </Button>
+              </Tooltip>
               <Tooltip title="导出源 JSON（可再导入）">
                 <Button size="small" data-testid="slides-export-json" onClick={() => onExport('slides', tree)}>
                   JSON
@@ -268,7 +321,7 @@ export default function SlidesEditor({ content, onChange, readOnly, title, onExp
         </div>
 
         {/* 中：画布（唯一渲染入口） */}
-        <div className="cn-slides-canvas" data-testid="slides-canvas">
+        <div className="cn-slides-canvas" data-testid="slides-canvas" ref={canvasRef}>
           <SlideRenderer tree={tree} index={safeIndex} testId="slides-preview" />
         </div>
 

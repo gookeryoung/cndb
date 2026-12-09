@@ -581,6 +581,14 @@ body {
 
 /* 思维导图多类别渲染（ADR 0256 C1）：配色只走 --cn-* 变量（H25 / H29 / H30），
    组件里只出类名。`mindmap` 类别仍由 Mermaid 渲染，这里只覆盖另外 6 类。 */
+/* 演示文稿模板预览（ADR 0254 C5）：按弹窗宽度铺满，保持 16:9 */
+.cn-dcn-preview-slides {
+  width: 100%;
+  border: 1px solid var(--cn-border);
+  border-radius: var(--cn-radius-sm);
+  overflow: hidden;
+}
+
 .cn-mindmap-block {
   margin: var(--cn-space-lg) 0;
   border: 1px solid var(--cn-border);

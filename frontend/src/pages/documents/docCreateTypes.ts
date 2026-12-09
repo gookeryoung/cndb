@@ -73,5 +73,5 @@ export function contentTypeForCreate(
  * 弹窗据此决定是否渲染搜索框与模板区，避免「搜索一个永远为空的列表」。
  */
 export function hasTemplateSource(type: DocCreateType): boolean {
-  return type === 'markdown' || type === 'scene' || type === 'bpmn'
+  return type === 'markdown' || type === 'scene' || type === 'bpmn' || type === 'slides'
 }

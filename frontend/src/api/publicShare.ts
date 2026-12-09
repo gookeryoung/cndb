@@ -13,8 +13,9 @@ export interface PublicShareDocument {
   title: string
   updated_at: string
   content?: string
-  /** 体裁（ADR 0203 P4）：scene = 白板，用只读白板渲染器而不是 Markdown */
-  kind?: 'text' | 'scene' | 'bpmn' | 'asset' | 'folder' | 'unknown'
+  /** 体裁（ADR 0203 P4 / ADR 0254 D14）：scene = 白板、bpmn = 流程图、
+   *  slides = 演示文稿，各自用只读渲染器而不是 Markdown */
+  kind?: 'text' | 'scene' | 'bpmn' | 'slides' | 'asset' | 'folder' | 'unknown'
 }
 
 const base = (token: string) => `/v1/documents/share/${encodeURIComponent(token)}`

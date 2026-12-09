@@ -158,6 +158,63 @@ test.describe("演示文稿（ADR 0254）", () => {
     await expect(page.getByTestId("slides-preview")).toContainText(title);
   });
 
+  test("PNG 逐页打包：浏览器快照上传 → 服务端 zip（零新依赖）", async ({ request }) => {
+    const token = await getAdminToken(request);
+    const title = `e2e逐页-${uniq}`;
+    const deck = {
+      kind: "cndb-slides",
+      version: 1,
+      size: { w: 1280, h: 720 },
+      theme: "graphite",
+      slides: [
+        {
+          id: "s1",
+          master: "cover",
+          layout: "title",
+          blocks: [{ id: "b1", slot: "title", type: "text", text: title }],
+        },
+        {
+          id: "s2",
+          master: "content",
+          layout: "bullets-only",
+          blocks: [{ id: "b2", slot: "title", type: "text", text: "第二页" }],
+        },
+      ],
+    };
+    const created = await apiCall(request, token, "post", `/workspaces/${wid}/documents`, {
+      title,
+      content: JSON.stringify(deck),
+      content_type: "slides",
+      status: "draft",
+    });
+    expect(created.status).toBe(201);
+    const docId = (created.body as { id: number }).id;
+    createdIds.push(docId);
+
+    // 一张最小合法 PNG（1×1）：只验打包链路，像素由前端单测 / 人工验收覆盖
+    const png1px = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADUlEQVR42mP8z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==",
+      "base64",
+    );
+    const res = await request.post(
+      `/api/v1/workspaces/${wid}/documents/${docId}/export/pages`,
+      {
+        headers: { Authorization: `Bearer ${token}` },
+        multipart: {
+          files: [
+            { name: "slides-01.png", mimeType: "image/png", buffer: png1px },
+            { name: "slides-02.png", mimeType: "image/png", buffer: png1px },
+          ],
+        },
+      },
+    );
+    expect(res.status()).toBe(200);
+    expect(String(res.headers()["content-type"] ?? "")).toContain("zip");
+    const body = await res.body();
+    // zip 魔数 PK\x03\x04
+    expect(body.subarray(0, 2).toString()).toBe("PK");
+  });
+
   test("普通 Markdown 文档不能导出为 pptx（体裁隔离）", async ({ request }) => {
     const token = await getAdminToken(request);
     const created = await apiCall(request, token, "post", `/workspaces/${wid}/documents`, {

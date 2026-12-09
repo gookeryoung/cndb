@@ -894,6 +894,22 @@ export const documentsApi = {
       })
       .then(r => r.data),
 
+  /** 演示文稿 PNG 逐页打包（ADR 0254 C6 / D6）：浏览器侧快照 → 服务端 zip（零新依赖） */
+  exportSlidesPages: (
+    wid: number | string,
+    docId: number | string,
+    pages: Array<{ name: string; blob: Blob }>,
+  ) => {
+    const form = new FormData()
+    for (const page of pages) form.append('files', page.blob, page.name)
+    return api
+      .post<Blob>(`${base(wid)}/${docId}/export/pages`, form, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+        responseType: 'blob',
+      })
+      .then(r => r.data)
+  },
+
   // 个人置顶（仅影响当前用户的树/列表顺序）
   pinDocument: (wid: number | string, docId: number | string) =>
     api.post<{ document_id: number; pinned: boolean }>(`${base(wid)}/${docId}/pin`).then(r => r.data),

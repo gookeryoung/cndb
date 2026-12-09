@@ -15,12 +15,14 @@ import { sceneSvgDataUrl } from './scene/sceneSvg'
 
 const MarkdownPreview = lazy(() => import('@/components/Document/MarkdownPreview'))
 const BpmnViewer = lazy(() => import('./bpmn/BpmnViewer'))
+/* 演示文稿预览（ADR 0254 C5）：只取渲染器，不拉编辑 chunk */
+const SlidesPreview = lazy(() => import('./slides/SlidesPreview'))
 
 export interface DocumentTemplatePreviewProps {
   /** 模板名（下载 / 无障碍文案用） */
   name: string
   /** 模板体裁：决定用哪个渲染器 */
-  contentType: 'markdown' | 'scene' | 'bpmn'
+  contentType: 'markdown' | 'scene' | 'bpmn' | 'slides'
   /** 模板正文（Markdown / 场景 JSON / BPMN XML） */
   content: string
   /** 工作区 ID：Markdown 预览里的 `{{table:…}}` / 图表块需要 */
@@ -63,6 +65,16 @@ export default function DocumentTemplatePreview({
       <div className="cn-dcn-preview-scene">
         <img src={sceneUrl} alt={`${name} 预览`} />
       </div>
+    )
+  }
+
+  if (contentType === 'slides') {
+    return (
+      <Suspense fallback={<Loading />}>
+        <div className="cn-dcn-preview-slides">
+          <SlidesPreview content={content} title={name} />
+        </div>
+      </Suspense>
     )
   }
 

@@ -682,18 +682,24 @@ export default function DocumentEditorPage() {
    * 走既有 GET。文件名带时间戳，避免重复导出互相覆盖。
    */
   const handleSlidesExport = useCallback(
-    async (format: 'pptx' | 'pdf' | 'slides' | 'md', tree: unknown) => {
+    async (
+      format: 'pptx' | 'pdf' | 'slides' | 'md' | 'png',
+      tree: unknown,
+      pages?: Array<{ name: string; blob: Blob }>,
+    ) => {
       try {
         const blob =
-          format === 'slides' || format === 'md'
-            ? await documentsApi.exportFile(
-                workspaceId,
-                id,
-                format as unknown as DocumentExportFormat,
-              )
-            : await documentsApi.exportSlides(workspaceId, id, format, tree)
+          format === 'png'
+            ? await documentsApi.exportSlidesPages(workspaceId, id, pages ?? [])
+            : format === 'slides' || format === 'md'
+              ? await documentsApi.exportFile(
+                  workspaceId,
+                  id,
+                  format as unknown as DocumentExportFormat,
+                )
+              : await documentsApi.exportSlides(workspaceId, id, format, tree)
         const ts = new Date().toISOString().slice(0, 19).replace(/[-:T]/g, '')
-        const ext = format === 'slides' ? 'slides.json' : format
+        const ext = format === 'slides' ? 'slides.json' : format === 'png' ? 'zip' : format
         const url = URL.createObjectURL(blob)
         const a = document.createElement('a')
         a.href = url

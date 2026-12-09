@@ -34,6 +34,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { contentTemplateApi } from '@/api'
 import { documentsApi } from '@/api/documents'
 import { bpmnTemplateApi } from '@/api/bpmnTemplates'
+import { slidesTemplateApi } from '@/api/slidesTemplates'
 import { sceneTemplateApi } from '@/api/sceneTemplates'
 import type { DocumentItem } from '@/api/documents'
 import { useResponsive } from '@/hooks/useResponsive'
@@ -91,7 +92,7 @@ interface CreateTemplate {
   group: string
   builtin: boolean
   content: string
-  contentType: 'markdown' | 'scene' | 'bpmn'
+  contentType: 'markdown' | 'scene' | 'bpmn' | 'slides'
   exportTemplateRef: string | null
   searchText: string
 }
@@ -164,6 +165,12 @@ export default function DocumentCreateDialog({
     enabled: wantTemplates && type === 'bpmn',
     staleTime: Infinity,
   })
+  const slidesBuiltinQuery = useQuery({
+    queryKey: ['slides-templates-builtin', workspaceId],
+    queryFn: () => slidesTemplateApi.listBuiltin(workspaceId),
+    enabled: wantTemplates && type === 'slides',
+    staleTime: Infinity,
+  })
 
   /** 当前类别的模板分组：内置分类在前，「我的模板」在后（与既有模板弹层顺序一致） */
   const groups = useMemo<TemplateGroup[]>(() => {
@@ -223,6 +230,24 @@ export default function DocumentCreateDialog({
         })),
       }))
     }
+    if (type === 'slides') {
+      return (slidesBuiltinQuery.data?.categories ?? []).map(category => ({
+        key: `builtin-${category.key}`,
+        name: category.name,
+        items: category.templates.map(t => ({
+          key: `slides-${t.ref}`,
+          name: t.name,
+          description: t.description,
+          icon: t.icon,
+          group: category.name,
+          builtin: true,
+          content: t.deck_json,
+          contentType: 'slides' as const,
+          exportTemplateRef: null,
+          searchText: `${t.name} ${t.description} ${t.key}`.toLowerCase(),
+        })),
+      }))
+    }
     if (type === 'bpmn') {
       return (bpmnBuiltinQuery.data?.categories ?? []).map(category => ({
         key: `builtin-${category.key}`,
@@ -243,7 +268,14 @@ export default function DocumentCreateDialog({
     }
     // 思维导图没有模板库：只有「空白思维导图」骨架
     return []
-  }, [type, contentQuery.data, contentBuiltinQuery.data, sceneBuiltinQuery.data, bpmnBuiltinQuery.data])
+  }, [
+    type,
+    contentQuery.data,
+    contentBuiltinQuery.data,
+    sceneBuiltinQuery.data,
+    bpmnBuiltinQuery.data,
+    slidesBuiltinQuery.data,
+  ])
 
   const filteredGroups = useMemo(() => {
     const kw = keyword.trim().toLowerCase()
@@ -262,9 +294,11 @@ export default function DocumentCreateDialog({
   const loading = (type === 'markdown' && (contentQuery.isLoading || contentBuiltinQuery.isLoading))
     || (type === 'scene' && sceneBuiltinQuery.isLoading)
     || (type === 'bpmn' && bpmnBuiltinQuery.isLoading)
+    || (type === 'slides' && slidesBuiltinQuery.isLoading)
   const failed = (type === 'markdown' && (contentQuery.isError || contentBuiltinQuery.isError))
     || (type === 'scene' && sceneBuiltinQuery.isError)
     || (type === 'bpmn' && bpmnBuiltinQuery.isError)
+    || (type === 'slides' && slidesBuiltinQuery.isError)
   const retry = () => {
     if (type === 'markdown') {
       void contentQuery.refetch()
@@ -273,6 +307,8 @@ export default function DocumentCreateDialog({
       void sceneBuiltinQuery.refetch()
     } else if (type === 'bpmn') {
       void bpmnBuiltinQuery.refetch()
+    } else if (type === 'slides') {
+      void slidesBuiltinQuery.refetch()
     }
   }
 

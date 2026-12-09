@@ -14,6 +14,10 @@ import MarkdownPreview from '@/components/Document/MarkdownPreview'
 const SceneReadonlyView = lazy(() => import('@/pages/documents/scene/SceneReadonlyView'))
 // 流程图只读视图（ADR 0212 P1）：同样按需加载，bpmn-js 不参与 Markdown 分享页首屏（H31）
 const BpmnViewer = lazy(() => import('@/pages/documents/bpmn/BpmnViewer'))
+/* 演示文稿（ADR 0254 D14）：分享页加载**只读渲染器**，不加载编辑器 chunk。
+   连布局求解器也在这个 lazy chunk 里（`ShareSlidesView` 自己组合），
+   避免编辑态代码进公开页（H31 / H96）。 */
+const ShareSlidesView = lazy(() => import('./ShareSlidesView'))
 import publicShareApi, { type PublicShareDocument } from '@/api/publicShare'
 
 /** axios 错误 → HTTP 状态码（公开页据此区分「已失效」与「加载失败」） */
@@ -142,6 +146,11 @@ export default function PublicSharePage() {
           /* 白板（ADR 0203 P4）：只读静态渲染，不给下载（分享是只读浏览场景） */
           <Suspense fallback={<div style={{ padding: 24 }}>加载白板…</div>}>
             <SceneReadonlyView content={doc.content ?? ''} title={doc.title} allowDownload={false} testIdPrefix="share-scene" />
+          </Suspense>
+        ) : doc.kind === 'slides' ? (
+          /* 演示文稿（ADR 0254 D14）：只读逐页渲染，无写入口、无编辑器 */
+          <Suspense fallback={<div style={{ padding: 24 }}>加载演示文稿…</div>}>
+            <ShareSlidesView content={doc.content ?? ''} title={doc.title} />
           </Suspense>
         ) : doc.kind === 'bpmn' ? (
           /* 流程图（ADR 0212 P1）：只读渲染，不给下载（分享是只读浏览场景） */
