@@ -122,14 +122,18 @@ Related: `src/cndb/plugins/documents/kinds.py`、`src/cndb/plugins/documents/mod
 KIND_SLIDES = "slides"
 WRITABLE_CONTENT_TYPES = (..., CONTENT_TYPE_SLIDES)
 
-def kind_of(content_type, is_folder=False) -> str:  # 追加分支
-    if key == CONTENT_TYPE_SLIDES: return KIND_SLIDES
 
-def excluded_from_links() -> tuple[str, ...]:   # 双链 / 图谱 / 引用
+def kind_of(content_type, is_folder=False) -> str:  # 追加分支
+    if key == CONTENT_TYPE_SLIDES:
+        return KIND_SLIDES
+
+
+def excluded_from_links() -> tuple[str, ...]:  # 双链 / 图谱 / 引用
     return (CONTENT_TYPE_SCENE, CONTENT_TYPE_BPMN, CONTENT_TYPE_SLIDES)
 
-def excluded_from_fts() -> tuple[str, ...]:     # 全文索引（正文不能进文本管线的）
-    return (CONTENT_TYPE_SCENE, CONTENT_TYPE_BPMN)   # slides 不在内（C10）
+
+def excluded_from_fts() -> tuple[str, ...]:  # 全文索引（正文不能进文本管线的）
+    return (CONTENT_TYPE_SCENE, CONTENT_TYPE_BPMN)  # slides 不在内（C10）
 ```
 
 > `excluded_types()` 保留为**兼容别名**（`return excluded_from_links()`）并标注 deprecated？**不保留** —— 保持单一权威（H72 精神）：拆分时把 4 处调用方按语义各改到正确的那个函数，删掉旧函数，避免「两个名字一个语义」的新歧义。
@@ -284,7 +288,7 @@ export interface SlideLayoutTree {
 | 期 | 状态 | 代码落点 | 测试 | 提交 |
 |---|---|---|---|---|
 | P0 | 已落地 | `src/cndb/plugins/documents/models.py`、`src/cndb/plugins/documents/kinds.py`、`src/cndb/plugins/documents/services/slides/validate.py`、`src/cndb/plugins/documents/services/slides/pptx.py`、`src/cndb/plugins/documents/services/slides/pdf.py`、`src/cndb/plugins/documents/services/slides_export.py`、`src/cndb/plugins/documents/services/content/write.py`、`src/cndb/plugins/documents/services/content/fts.py`、`src/cndb/plugins/documents/routers/documents.py`、`src/cndb/plugins/documents/schemas/__init__.py`、`frontend/src/pages/documents/slides/deckSchema.ts`、`frontend/src/pages/documents/slides/theme.ts`、`frontend/src/pages/documents/slides/slidesLayout.ts`、`frontend/src/pages/documents/slides/SlideRenderer.tsx`、`frontend/src/pages/documents/slides/SlidesEditor.tsx`、`frontend/src/components/Document/docFormat.ts`、`frontend/src/pages/documents/DocumentEditorPage.tsx`、`frontend/src/pages/documents/DocumentCreateDialog.tsx`、`frontend/src/pages/documents/docCreateTypes.ts`、`frontend/src/api/documents.ts` | `tests/test_documents_slides_schema.py`、`tests/test_documents_slides_export.py`、`tests/test_documents_slides_api.py`、`tests/test_documents_kind_matrix.py`、`frontend/src/pages/documents/slides/deckSchema.test.ts`、`frontend/src/pages/documents/slides/slidesLayout.test.ts`、`frontend/src/pages/documents/slides/SlideRenderer.test.tsx`、`frontend/src/pages/documents/slides/SlidesEditor.test.tsx`、`frontend/tests/e2e/critical/document-slides.spec.ts` | 未发布 |
-| P1 | 未开始 | 同上 + `slides/theme.ts`、`builtins.ts`、`services/slides_builtins.py`、`slides/snapshot.py`、`kinds.py`（拆 `excluded_from_*`）、`routers/public.py` | `tests/test_documents_slides_snapshot.py`、`tests/test_documents_kind_matrix.py`、`SlidesEditor.test.tsx` | — |
+| P1 | 已落地 | `src/cndb/plugins/documents/services/slides/snapshot.py`、`src/cndb/plugins/documents/services/slides_builtins.py`、`src/cndb/plugins/documents/services/slides_templates.py`、`src/cndb/plugins/documents/routers/slides_templates.py`、`src/cndb/plugins/documents/routers/documents.py`、`frontend/src/pages/documents/slides/exportPng.ts`、`frontend/src/pages/documents/slides/SlidesPreview.tsx`、`frontend/src/pages/public/ShareSlidesView.tsx`、`frontend/src/pages/public/PublicSharePage.tsx`、`frontend/src/api/slidesTemplates.ts`、`frontend/src/api/documents.ts` | `tests/test_documents_slides_snapshot.py`、`tests/test_documents_slides_builtins.py`、`frontend/src/pages/documents/slides/exportPng.test.ts`、`frontend/src/pages/public/ShareSlidesView.test.tsx`、`frontend/tests/e2e/critical/document-slides.spec.ts` | 未发布 |
 | P2 | 未开始 | 待定（自定义主题 / 模板落表、结构化 diff、权限矩阵补全） | — | — |
 | P3 | 未开始 | 待定（Python 求解器 + golden 对拍、无头 PNG） | — | — |
 
@@ -292,8 +296,8 @@ export interface SlideLayoutTree {
 
 ## 交接（会话结束更新）
 
-- 当前阶段：`Accepted`（2026-12-11 评审通过），**P0 已落地**；P1 未开始。
-- 已完成：P0 全部——体裁与 `kind_of()` 分支、`excluded_types()` 拆成 `excluded_from_links()` / `excluded_from_fts()`（4 处调用方按语义改完）、deck schema 双侧校验（禁项 / 上限 / 容错）、前端布局求解器（唯一几何来源）、`SlideRenderer` + `SlidesEditor`（编辑 / 放映 / 导出）、受控 OOXML emitter（PPTX 原生形状）、reportlab PDF、`slides` / `md` 降级出口、POST 携带 LayoutTree 的导出契约、新建入口与体裁分派、讲稿进全文检索、帮助文案与 e2e。
-- 下一步：P1（PNG 逐页快照打包、分享页只读渲染、6 套内置模板 preset、讲稿面板增强、`snapshot.py` 的表 / 图表权限冻结）。
+- 当前阶段：`Accepted`（2026-12-11 评审通过），**P0 / P1 已落地**；P2 未开始。
+- 已完成：P1 全部——`snapshot.py`（导出瞬间按导出者权限冻结 tableRef / chartRef，fail-closed + `X-Export-Degraded`；PPTX 用**原生表格**、PDF 画真网格、图表贴冻结位图）、6 套内置模板（代码常量 + 导入期自检 + 只读端点）、PNG 逐页导出（浏览器快照 → 服务端标准库 zip，零新依赖）、分享页只读渲染（独立 chunk，不拉编辑器）、新建弹窗模板预览与来源接入。P0 全部——体裁与 `kind_of()` 分支、`excluded_types()` 拆成 `excluded_from_links()` / `excluded_from_fts()`（4 处调用方按语义改完）、deck schema 双侧校验（禁项 / 上限 / 容错）、前端布局求解器（唯一几何来源）、`SlideRenderer` + `SlidesEditor`（编辑 / 放映 / 导出）、受控 OOXML emitter（PPTX 原生形状）、reportlab PDF、`slides` / `md` 降级出口、POST 携带 LayoutTree 的导出契约、新建入口与体裁分派、讲稿进全文检索、帮助文案与 e2e。
+- 下一步：P2（自定义主题 / 模板落表并随备份往返、结构化版本 diff、权限矩阵补全）、P3（Python 求解器 + golden 对拍，支持无头 PNG）。
 - 已知坑：① 导出端点里 `pdf` / `png` / `md` 与**文本导出 / 场景 / 流程图**同名，必须**先按体裁分派**再判格式，否则白板的 `png` 会被 slides 分支抢走（已实测踩到）；② OOXML 的 `p:grpSpPr` 里也有一个 `a:off`（恒 0,0），断言形状坐标时必须走 `p:sp/p:spPr/a:xfrm/a:off`；③ `p:nvSpPr` 必须闭合（漏了 `<p:nvPr/>` + `</p:nvSpPr>` 会让 slide XML 变异步格式错误）；④ PPTX 兼容性（PowerPoint 打开是否提示修复）自动测试覆盖不到，需人工验收；⑤ `parseDeck` 的空白 deck 要传文档标题，否则新建页显示「演示文稿」。
 - 最近一次全绿：`make check-fast` + 后端 slides/kind 矩阵 4 文件 + 前端 `src/pages/documents` 75 文件 1013 例 @ 2026-12-11。
