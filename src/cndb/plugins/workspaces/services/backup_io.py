@@ -202,6 +202,7 @@ def import_backup_into_workspace(
     imported_charts = 0
     imported_templates = 0
     imported_content_templates = 0
+    imported_slides_templates = 0
     imported_pipelines = 0
     imported_change_requests = 0
     errors: list[str] = []
@@ -621,6 +622,13 @@ def import_backup_into_workspace(
         imported_content_templates += content_template_imported
         errors.extend(content_template_errors)
 
+        # ── ADR 0254 P2：演示文稿自定义模板（旧备份无该键时按空导入） ──
+        slides_template_imported, slides_template_errors = _import_slides_templates(
+            workspace_id, json_data, current_user, db
+        )
+        imported_slides_templates += slides_template_imported
+        errors.extend(slides_template_errors)
+
         # ── v9+（ADR 0229 C12）：表修改申请（旧备份无该键时按空处理） ──
         cr_imported, cr_errors = _import_change_requests(
             workspace_id, json_data, current_user, db, table_id_map=table_id_map, old_row_id_map=old_row_id_map
@@ -667,6 +675,7 @@ def import_backup_into_workspace(
         imported_charts=imported_charts,
         imported_templates=imported_templates,
         imported_content_templates=imported_content_templates,
+        imported_slides_templates=imported_slides_templates,
         imported_pipelines=imported_pipelines,
         imported_change_requests=imported_change_requests,
         errors=errors,
@@ -1395,6 +1404,68 @@ def _import_export_templates(
         except Exception as exc:  # pragma: no cover - 唯一约束兜底
             db.rollback()
             errors.append(f"导出模板导入失败: {exc}")
+            return 0, errors
+    return imported, errors
+
+
+def _import_slides_templates(
+    workspace_id: int,
+    json_data: dict[str, Any],
+    current_user: User,
+    db: Session,
+) -> tuple[int, list[str]]:
+    """还原演示文稿自定义模板（ADR 0254 P2），返回 (成功数, 错误明细).
+
+    - 旧备份没有 ``slides_templates`` 键 → 0 条（新增键不升版本号，保持往返兼容）；
+    - 名称为空 / 同工作区重复 → 跳过并记错误，不阻断整体导入；
+    - **deck 正文非法直接跳过并记错误**：模板必须能新建出文档，坏数据不落表。
+    """
+    from cndb.core.errors import BadRequestError
+    from cndb.plugins.documents.models import SlidesTemplate
+    from cndb.plugins.documents.services import slides as _slides
+
+    items = json_data.get("slides_templates") or []
+    if not items:
+        return 0, []
+
+    errors: list[str] = []
+    imported = 0
+    seen_names: set[str] = set()
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        name = str(item.get("name") or "").strip()
+        if not name:
+            errors.append("演示文稿模板跳过（名称为空）")
+            continue
+        if name in seen_names:
+            errors.append(f"演示文稿模板 {name} 跳过（同工作区重复名称）")
+            continue
+        deck_json = str(item.get("deck_json") or "")
+        try:
+            _slides.validate_deck(deck_json)
+        except BadRequestError:
+            errors.append(f"演示文稿模板 {name} 跳过（正文不是合法 deck）")
+            continue
+        seen_names.add(name)
+        db.add(
+            SlidesTemplate(
+                workspace_id=workspace_id,
+                name=name[:80],
+                deck_json=deck_json,
+                description=str(item.get("description") or "")[:200],
+                icon=str(item.get("icon") or "")[:32],
+                sort_order=int(item.get("sort_order") or 0),
+                created_by_id=current_user.id,
+            )
+        )
+        imported += 1
+    if imported:
+        try:
+            db.commit()
+        except Exception as exc:  # pragma: no cover - 唯一约束兜底
+            db.rollback()
+            errors.append(f"演示文稿模板提交失败：{exc}")
             return 0, errors
     return imported, errors
 

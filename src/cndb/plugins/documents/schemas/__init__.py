@@ -191,7 +191,12 @@ class VersionDetail(VersionOut):
 
 
 class DiffResponse(BaseModel):
-    """两版本差异（unified diff 文本）."""
+    """两版本差异（unified diff 文本）.
+
+    ``base_content`` / ``head_content``（ADR 0254 P2）：**仅** ``kind=slides`` 时填充，
+    供前端做**结构化** diff（页 / 块级）。文本体裁继续只吃 ``diff``，字段保持缺省，
+    因此是纯增量、向后兼容。
+    """
 
     document_id: int
     base_version: int
@@ -199,6 +204,8 @@ class DiffResponse(BaseModel):
     diff: str
     added: int = 0
     removed: int = 0
+    base_content: str | None = None
+    head_content: str | None = None
 
 
 class RollbackRequest(BaseModel):
@@ -451,6 +458,30 @@ class ExportTemplatePreview(BaseModel):
 
     config: dict[str, Any] | None = None
     ref: str | None = Field(default=None, max_length=64)
+
+
+class SlidesTemplateCreate(BaseModel):
+    """新建演示文稿模板（ADR 0254 P2）：工作区内名称唯一，正文必须是合法 deck."""
+
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    name: str = Field(min_length=1, max_length=80)
+    deck_json: str = ""
+    description: str = Field(default="", max_length=200)
+    icon: str = Field(default="", max_length=32)
+    sort_order: int = 0
+
+
+class SlidesTemplateUpdate(BaseModel):
+    """更新演示文稿模板：只改显式传的键（None = 不修改）."""
+
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    name: str | None = Field(default=None, min_length=1, max_length=80)
+    deck_json: str | None = None
+    description: str | None = Field(default=None, max_length=200)
+    icon: str | None = Field(default=None, max_length=32)
+    sort_order: int | None = None
 
 
 class ContentTemplateCreate(BaseModel):

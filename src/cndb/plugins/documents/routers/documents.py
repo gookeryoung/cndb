@@ -2148,8 +2148,10 @@ def diff_versions(
             raise NotFoundError(f"版本 v{num} 不存在")
         return services.content.load_content(v, doc)
 
-    diff_text, added, removed = unified_diff(_load(base), _load(head))
-    return {
+    base_content = _load(base)
+    head_content = _load(head)
+    diff_text, added, removed = unified_diff(base_content, head_content)
+    payload: dict[str, Any] = {
         "document_id": doc_id,
         "base_version": base,
         "head_version": head,
@@ -2157,6 +2159,12 @@ def diff_versions(
         "added": added,
         "removed": removed,
     }
+    # ADR 0254 P2：幻灯片正文是 JSON，unified diff 对人不可读；附带原文让前端做
+    # 结构化比对（页 / 块级）。只对 slides 填充，文本体裁不增加载荷。
+    if services.kinds.kind_of(doc.content_type, doc.is_folder) == services.kinds.KIND_SLIDES:
+        payload["base_content"] = base_content
+        payload["head_content"] = head_content
+    return payload
 
 
 @router.post("/{doc_id}/rollback")

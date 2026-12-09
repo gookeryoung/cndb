@@ -297,3 +297,71 @@ class TestFtsIndexText:
 
         assert slides_index_text("not json") == ""
         assert slides_index_text("{}") == ""
+
+
+class TestStructuredDiffPayload:
+    """ADR 0254 P2：diff 端点只对 slides 体裁附带两端原文（结构化比对用）."""
+
+    def test_version_diff_includes_contents_for_slides(self, client, ws, owner, db):
+        auth = _login(client, owner.username)
+        doc_id = _create(client, auth, ws)
+        updated = json.loads(deck_json())
+        updated["slides"][0]["blocks"][0]["text"] = "改过的标题"
+        r = client.put(
+            f"{DOCS.format(ws=ws.id)}/{doc_id}/content",
+            json={"content": json.dumps(updated, ensure_ascii=False)},
+            headers=auth,
+        )
+        assert r.status_code == 200, r.text
+        res = client.get(
+            f"{DOCS.format(ws=ws.id)}/{doc_id}/diff",
+            params={"base": 1, "head": 2},
+            headers=auth,
+        )
+        assert res.status_code == 200, res.text
+        body = res.json()
+        assert body["base_content"] and body["head_content"]
+        assert "改过的标题" in body["head_content"]
+        assert "改过的标题" not in body["base_content"]
+
+    def test_version_diff_omits_contents_for_markdown(self, client, ws, owner, db):
+        """文本体裁不加载荷（纯增量、向后兼容）."""
+        auth = _login(client, owner.username)
+        created = client.post(
+            DOCS.format(ws=ws.id),
+            json={"title": "普通文档", "content_type": "markdown", "content": "# A"},
+            headers=auth,
+        )
+        doc_id = created.json()["id"]
+        client.put(
+            f"{DOCS.format(ws=ws.id)}/{doc_id}/content",
+            json={"content": "# B"},
+            headers=auth,
+        )
+        res = client.get(
+            f"{DOCS.format(ws=ws.id)}/{doc_id}/diff",
+            params={"base": 1, "head": 2},
+            headers=auth,
+        )
+        assert res.status_code == 200, res.text
+        body = res.json()
+        assert body.get("base_content") is None
+        assert body.get("head_content") is None
+
+    def test_draft_diff_includes_contents_for_slides(self, client, ws, owner, db):
+        auth = _login(client, owner.username)
+        doc_id = _create(client, auth, ws)
+        # 保存草稿（不落版本）
+        draft = json.loads(deck_json())
+        draft["slides"][0]["blocks"][0]["text"] = "草稿标题"
+        saved = client.put(
+            f"{DOCS.format(ws=ws.id)}/{doc_id}/draft",
+            json={"content": json.dumps(draft, ensure_ascii=False), "base_version_number": 1},
+            headers=auth,
+        )
+        assert saved.status_code in (200, 201), saved.text
+        res = client.get(f"{DOCS.format(ws=ws.id)}/{doc_id}/draft/diff", headers=auth)
+        assert res.status_code == 200, res.text
+        body = res.json()
+        assert body["head_content"] and "草稿标题" in body["head_content"]
+        assert "草稿标题" not in body["base_content"]

@@ -142,13 +142,22 @@ class TestApi:
         keys = [t["key"] for c in body["categories"] for t in c["templates"]]
         assert "pitch-deck" in keys
 
-    def test_no_write_endpoints(self, client, ws, member) -> None:
-        """I1：只读——POST / PATCH / DELETE 一律 405."""
+    def test_builtin_library_is_read_only(self, client, ws, member) -> None:
+        """I1：内置库只读.
+
+        注意 P2 起**自定义模板**有写端点（``POST ""``），但内置库本身仍不可写：
+        对 ``/builtin`` 的写调用要么 405（没有该路由），要么 422（``builtin`` 被当
+        ``{template_id}`` 的 int 解析失败）——两种都不会改到内置库。
+        """
         auth = _login(client, member.username)
         base = PATH.format(ws=ws.id)
         for method in ("post", "patch", "delete"):
             res = getattr(client, method)(f"{base}/builtin", headers=auth)
-            assert res.status_code in (404, 405), f"{method} 不应存在"
+            assert res.status_code in (404, 405, 422), f"{method} 不应改到内置库"
+        # 内置库内容不受影响
+        listing = client.get(f"{base}/builtin", headers=auth)
+        assert listing.status_code == 200
+        assert listing.json()["total"] == 6
 
     def test_requires_membership(self, client, db, ws) -> None:
         outsider = User(username="slides_tpl_outsider", nickname="outsider")

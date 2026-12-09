@@ -550,6 +550,40 @@ class ContentTemplate(TimestampMixin, Base):
         return f"ContentTemplate(id={self.id}, name={self.name!r})"
 
 
+class SlidesTemplate(TimestampMixin, Base):
+    """演示文稿模板（ADR 0254 C12 / P2）：工作区级自定义 deck 骨架.
+
+    与内置库（``services/slides_builtins.py``，代码常量）分工：内置库只读、随发版走；
+    本表存用户「另存为模板」的产物，随工作区备份往返。
+
+    **只存 deck 正文**：主题 / 页型 / 版面都在 deck JSON 里（C2 的单一真相），
+    不再拆列，避免「表里的 theme 与正文里的 theme 打架」这类双源问题。
+    """
+
+    __tablename__ = "documents_slidestemplate"
+    __table_args__ = (
+        UniqueConstraint("workspace_id", "name", name="uq_documents_slidestemplate_ws_name"),
+        {"extend_existing": True},
+    )
+
+    workspace_id: Mapped[int] = mapped_column(
+        ForeignKey("workspaces_workspace.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    name: Mapped[str] = mapped_column(String(80), nullable=False)
+    description: Mapped[str] = mapped_column(String(200), nullable=False, default="")
+    icon: Mapped[str] = mapped_column(String(32), nullable=False, default="")
+    #: deck JSON 正文（已过 slides.validate_deck，写入口校验）
+    deck_json: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    created_by_id: Mapped[int | None] = mapped_column(
+        ForeignKey("accounts_user.id", ondelete="SET NULL"), nullable=True
+    )
+
+    def __repr__(self) -> str:  # pragma: no cover - 调试辅助
+        return f"SlidesTemplate(id={self.id}, name={self.name!r})"
+
+
 __all__ = [
     "ASSET_CONTENT_TYPES",
     "CHANGE_TYPES",
@@ -599,5 +633,6 @@ __all__ = [
     "DocumentTag",
     "DocumentVersion",
     "ExportTemplate",
+    "SlidesTemplate",
     "Tag",
 ]

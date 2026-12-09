@@ -74,6 +74,7 @@ def clear_workspace_content(workspace_id: int, db: Session) -> None:
         DocumentShare,
         DocumentTag,
         DocumentVersion,
+        SlidesTemplate,
         Tag,
     )
     from cndb.plugins.files.models import FileOwner
@@ -109,7 +110,7 @@ def clear_workspace_content(workspace_id: int, db: Session) -> None:
         if issue_id_list:
             db.execute(delete(DocumentIssueComment).where(DocumentIssueComment.issue_id.in_(issue_id_list)))
             db.execute(delete(DocumentIssueEvent).where(DocumentIssueEvent.issue_id.in_(issue_id_list)))
-    for model in (DocumentIssue, DocumentChart, Document, Tag, ContentTemplate):
+    for model in (DocumentIssue, DocumentChart, Document, Tag, ContentTemplate, SlidesTemplate):
         db.execute(delete(model).where(model.workspace_id == workspace_id))
 
     for model in (DatasourceSyncRun, DatasourceSyncJob, DatasourceSession):

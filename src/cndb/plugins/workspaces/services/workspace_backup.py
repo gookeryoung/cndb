@@ -766,6 +766,23 @@ def _build_backup(
         for t in content_template_rows
     ]
 
+    # 演示文稿自定义模板（ADR 0254 P2）：新增键，旧包缺该键按空导入（不升版本号）
+    from cndb.plugins.documents.models import SlidesTemplate
+
+    slides_template_rows = (
+        db.query(SlidesTemplate).filter(SlidesTemplate.workspace_id == workspace_id).order_by(SlidesTemplate.id).all()
+    )
+    slides_templates_data = [
+        {
+            "name": t.name,
+            "deck_json": t.deck_json or "",
+            "description": t.description or "",
+            "icon": t.icon or "",
+            "sort_order": int(t.sort_order or 0),
+        }
+        for t in slides_template_rows
+    ]
+
     # ── 流水线定义（v10，ADR 0076 D12）：只导出配置，运行 / 发现物属流水 ──
     # v13 起带版本历史（ADR 0114 C11）：只导出版本原文与备注，compiled 不导出
     from cndb.plugins.pipeline.models import PipelineWorkflow, PipelineWorkflowVersion
@@ -824,6 +841,7 @@ def _build_backup(
         "charts": charts_data,
         "templates": templates_data,
         "content_templates": content_templates_data,
+        "slides_templates": slides_templates_data,
         "pipelines": pipelines_data,
         "include_secrets": include_secrets,
     }

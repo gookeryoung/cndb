@@ -23,6 +23,7 @@ from sqlalchemy.orm import Session
 from cndb.core.errors import BadRequestError, ConflictError, NotFoundError
 from cndb.core.textdiff import unified_diff
 from cndb.plugins.accounts.models import User
+from cndb.plugins.documents.kinds import KIND_SLIDES, kind_of
 from cndb.plugins.documents.models import Document, DocumentDraft, DocumentVersion
 from cndb.plugins.documents.services import change_requests as change_request_service
 from cndb.plugins.documents.services import content as content_service
@@ -153,13 +154,19 @@ def draft_diff(db: Session, workspace_id: int, doc_id: int, user: User) -> dict[
         base_text, base_num = latest_text, latest_num
 
     diff_text, added, removed = unified_diff(base_text, draft.content)
-    return {
+    payload: dict[str, Any] = {
         "base_version": base_num,
         "diff": diff_text,
         "added": added,
         "removed": removed,
         "stale": draft.base_version_number < latest_num,
     }
+    # ADR 0254 P2：幻灯片正文是 JSON，unified diff 对人不可读；附带两端原文让前端
+    # 做结构化比对（页 / 块级）。只对 slides 填充，其它体裁载荷零变化。
+    if kind_of(doc.content_type, doc.is_folder) == KIND_SLIDES:
+        payload["base_content"] = base_text
+        payload["head_content"] = draft.content
+    return payload
 
 
 def delete_draft(db: Session, workspace_id: int, doc_id: int, user: User) -> None:
