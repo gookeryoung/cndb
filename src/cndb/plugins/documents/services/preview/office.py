@@ -14,16 +14,12 @@
 
 from __future__ import annotations
 
-import base64
 import datetime as dt
 import html
 import io
-import re
 from typing import Any
 
 from cndb.plugins.documents.models import CONTENT_TYPE_WORD, CONTENT_TYPE_XLSX
-from cndb.plugins.documents.services.importers.docx import _iter_run_images
-from cndb.plugins.documents.services.importers.mhtml import _sniff_image_mime
 
 
 class UnsupportedPreview(Exception):
@@ -42,8 +38,6 @@ MAX_TOTAL_CELLS = 50_000
 #: 单元格文本最大长度（超出截断）
 MAX_CELL_CHARS = 2000
 #: 预览最多内联的图片张数与总字节
-MAX_IMAGES = 200
-MAX_IMAGE_BYTES = 16 * 1024 * 1024
 #: 输出 HTML 体积上限（字符数）
 MAX_HTML_CHARS = 4 * 1024 * 1024
 
@@ -110,8 +104,6 @@ body.cn-preview-sheet-page { display: flex; flex-direction: column; padding: 12p
 .cn-sheet-panels.is-single .cn-sheet-panel { display: block; }
 body.cn-preview-sheet-page .cn-preview-note { flex: 0 0 auto; margin-top: 8px; }
 """
-
-_HEADING_RE = re.compile(r"^(?:Heading|标题)\s*(\d)$", re.IGNORECASE)
 
 
 def _page(body: str, *, kind: str, extra_css: str = "", body_class: str = "") -> str:
@@ -322,87 +314,6 @@ def build_spreadsheet_html(data: bytes) -> str:
         extra_css=_SHEET_PAGE_STYLE + extra_css,
         body_class="cn-preview-sheet-page",
     )
-
-
-# ── 文档（docx）──
-
-
-def _heading_level(style_name: str) -> int | None:
-    """段落样式 → 标题层级（中英文 Word 样式名都识别）."""
-    name = style_name.strip()
-    lower = name.lower()
-    if lower in {"title", "标题"}:
-        return 1
-    if lower in {"subtitle", "副标题"}:
-        return 2
-    match = _HEADING_RE.match(name)
-    if match is not None:
-        return min(max(int(match.group(1)), 1), 6)
-    return None
-
-
-def _list_kind(style_name: str) -> str | None:
-    """列表样式 → ``ul`` / ``ol``（未识别返回 None）."""
-    name = style_name.strip()
-    lower = name.lower()
-    if lower.startswith("list number") or name.startswith("列表编号"):
-        return "ol"
-    if lower.startswith("list bullet") or name in {"列表段落", "list paragraph"}:
-        return "ul"
-    return None
-
-
-def _image_budget() -> dict[str, int]:
-    return {"count": 0, "bytes": 0}
-
-
-def _img_tag(blob: bytes, images: dict[str, int]) -> str:
-    """内嵌图片 → ``<img data:>``（超过张数 / 字节上限后返回空串）."""
-    if images["count"] >= MAX_IMAGES or images["bytes"] + len(blob) > MAX_IMAGE_BYTES:
-        return ""
-    images["count"] += 1
-    images["bytes"] += len(blob)
-    mime = _sniff_image_mime(blob)
-    encoded = base64.b64encode(blob).decode("ascii")
-    return f'<img src="data:{mime};base64,{encoded}" alt="">'
-
-
-def _runs_html(run: Any, part: Any, images: dict[str, int]) -> str:
-    """一个 run → 文本 + 图片（加粗 / 斜体 / 下划线），文本全部转义."""
-    pieces: list[str] = []
-    text = (run.text or "").replace("\t", "    ").replace("\x0b", "\n")
-    if text:
-        escaped = html.escape(text).replace("\n", "<br>")
-        if getattr(run, "bold", None):
-            escaped = f"<strong>{escaped}</strong>"
-        if getattr(run, "italic", None):
-            escaped = f"<em>{escaped}</em>"
-        if getattr(run, "underline", None):
-            escaped = f"<ins>{escaped}</ins>"
-        pieces.append(escaped)
-    for blob, _suffix in _iter_run_images(run, part):
-        tag = _img_tag(blob, images)
-        if tag:
-            pieces.append(tag)
-    return "".join(pieces)
-
-
-def _table_html(table: Any) -> str:
-    """表格 → ``<table>``（首行作表头，单元格内多段落以 ``<br>`` 连接）."""
-    rows = list(table.rows)
-    if not rows:
-        return ""
-
-    def row_html(row: Any, tag: str) -> str:
-        cells = []
-        for cell in row.cells:
-            text = "\n".join(paragraph.text for paragraph in cell.paragraphs).strip()
-            cells.append(f"<{tag}>{html.escape(text).replace(chr(10), '<br>')}</{tag}>")
-        return f"<tr>{''.join(cells)}</tr>"
-
-    head = f"<thead>{row_html(rows[0], 'th')}</thead>"
-    body = "".join(row_html(row, "td") for row in rows[1:])
-    return f'<table class="docx">{head}<tbody>{body}</tbody></table>'
 
 
 def build_document_html(data: bytes) -> str:

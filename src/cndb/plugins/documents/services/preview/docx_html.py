@@ -155,7 +155,10 @@ def _paragraph_style(paragraph: Paragraph) -> str:
     if paragraph.indent_right_pt:
         pairs.append(("margin-right", _pt(paragraph.indent_right_pt) or ""))
     if paragraph.line_spacing:
-        pairs.append(("line-height", f"{round(paragraph.line_spacing, 2)}"))
+        # 用百分比而不是无单位倍数：H110 白名单只收「数值 + 固定单位」，
+        # 旧的 `1.5` 会被 `_SAFE_STYLE_VALUE` 丢掉 —— 行距在简化预览里因此从未生效
+        # （PDF 侧是生效的，两边观感不一致）。`150%` 与 `1.5` 在 CSS 里等价。
+        pairs.append(("line-height", f"{round(paragraph.line_spacing * 100)}%"))
     return _style(pairs)
 
 

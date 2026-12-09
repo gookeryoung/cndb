@@ -314,3 +314,167 @@ class TestLayering:
             code = re.sub(r"#[^\n]*", "", code)
             assert "from docx import" not in code, f"{name} 不得自行解析 OOXML（ADR 0249 I2）"
             assert "docx.oxml" not in code, f"{name} 不得触碰 XML（ADR 0249 I2）"
+
+
+class TestInlineContainerCoverage:
+    """段落子元素里的容器与少见引用（ADR 0249 C3：宁可不排版，不可丢内容）.
+
+    这些分支此前从未被覆盖：脚注 / 尾注引用、smartTag、块级内容控件（sdt）、
+    域（fldSimple），以及"还没识别的容器"兜底。它们共同的风险是同一个——新增
+    一类 OOXML 容器时悄悄丢字，而 H109 的硬指标是「原件文本量 ≤ 模型文本量」。
+    """
+
+    def test_footnote_and_endnote_references_become_superscript_marks(self) -> None:
+        data = _inject(
+            lambda xml: xml.replace(
+                "<w:r><w:t>正文段落</w:t></w:r>",
+                "<w:r><w:t>正文段落</w:t></w:r>"
+                '<w:r><w:footnoteReference w:id="3"/></w:r>'
+                '<w:r><w:endnoteReference w:id="7"/></w:r>',
+            )
+        )
+        model = parse_docx(data)
+        paragraph = next(b for b in model.blocks if isinstance(b, Paragraph))
+        marks = [r for r in paragraph.runs if r.footnote]
+        assert [m.text for m in marks] == ["[3]", "[7]"]
+        assert all(m.superscript for m in marks), "脚注 / 尾注标记必须是上标"
+
+    def test_smart_tag_sdt_and_field_simple_keep_text(self) -> None:
+        data = _inject(
+            lambda xml: xml.replace(
+                "<w:r><w:t>正文段落</w:t></w:r>",
+                "<w:r><w:t>正文段落</w:t></w:r>"
+                '<w:smartTag w:element="place"><w:r><w:t>智能标记字</w:t></w:r></w:smartTag>'
+                "<w:sdt><w:sdtContent><w:r><w:t>控件里的字</w:t></w:r></w:sdtContent></w:sdt>"
+                '<w:fldSimple w:instr="DATE"><w:r><w:t>域结果</w:t></w:r></w:fldSimple>',
+            )
+        )
+        text = _model_text(data)
+        assert "智能标记字" in text
+        assert "控件里的字" in text
+        assert "域结果" in text
+
+    def test_unknown_container_falls_back_to_text_salvage(self) -> None:
+        # 兜底分支：任何没识别的容器，也要把里面的 w:t 挖出来（I3）
+        data = _inject(
+            lambda xml: xml.replace(
+                "<w:r><w:t>正文段落</w:t></w:r>",
+                "<w:r><w:t>正文段落</w:t></w:r><w:customXml><w:r><w:t>陌生容器里的字</w:t></w:r></w:customXml>",
+            )
+        )
+        assert "陌生容器里的字" in _model_text(data)
+
+    def test_math_paragraph_wrapper_is_kept(self) -> None:
+        # oMathPara（独立公式段）与 oMath 共用同一分支，覆盖它避免只测到一半
+        data = _inject(
+            lambda xml: xml.replace(
+                "</w:body>",
+                '<w:p xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math">'
+                "<m:oMathPara><m:oMath><m:r><m:t>y=3</m:t></m:r></m:oMath></m:oMathPara></w:p></w:body>",
+            )
+        )
+        assert "y=3" in _model_text(data)
+
+
+class TestParagraphPropertiesEdges:
+    """段落排版属性的边界取值（D5：全部归一化为 pt / 枚举）."""
+
+    def _paragraph(self, ppr_xml: str) -> Paragraph:
+        data = _inject(
+            lambda xml: xml.replace(
+                "<w:r><w:t>正文段落</w:t></w:r>",
+                f"<w:pPr>{ppr_xml}</w:pPr><w:r><w:t>正文段落</w:t></w:r>",
+            )
+        )
+        model = parse_docx(data)
+        return next(b for b in model.blocks if isinstance(b, Paragraph))
+
+    def test_line_spacing_with_exact_rule_is_twips(self) -> None:
+        # rule != auto 时 w:line 是 twips（360 twips = 18pt）
+        block = self._paragraph('<w:spacing w:line="360" w:lineRule="exact"/>')
+        assert block.line_spacing is not None
+        assert block.line_spacing == pytest.approx(18, abs=0.5)
+
+    def test_line_spacing_with_auto_rule_is_multiple(self) -> None:
+        # rule = auto 时 w:line 是 1/240 倍（360 → 1.5 倍）
+        block = self._paragraph('<w:spacing w:line="360" w:lineRule="auto"/>')
+        assert block.line_spacing == pytest.approx(1.5, abs=0.05)
+
+    def test_page_break_before_respects_explicit_false(self) -> None:
+        assert self._paragraph('<w:pageBreakBefore w:val="1"/>').page_break_before is True
+        assert self._paragraph('<w:pageBreakBefore w:val="0"/>').page_break_before is False
+
+    def test_outline_level_maps_to_heading_and_ignores_out_of_range(self) -> None:
+        assert self._paragraph('<w:outlineLvl w:val="1"/>').heading_level == 2
+        # 超范围（9 → 10 级）不采用，回落样式判定（此处无样式 → None）
+        assert self._paragraph('<w:outlineLvl w:val="9"/>').heading_level is None
+
+
+class TestHeadingFromStyle:
+    """样式名 → 标题层级（中英文样式名都要认）."""
+
+    @pytest.mark.parametrize(
+        ("style", "expected"),
+        [("Title", 1), ("标题", 1), ("Subtitle", 2), ("副标题", 2), ("Heading 3", 3), ("正文", None)],
+    )
+    def test_style_name_mapping(self, style: str, expected: int | None) -> None:
+        from cndb.plugins.documents.services.preview.docx_model import _heading_from_style
+
+        assert _heading_from_style(style) == expected
+
+
+class TestValueNormalization:
+    """字号 / 长度 / 颜色 / 字体名的归一与容错（D5 / D8）."""
+
+    @pytest.mark.parametrize(
+        ("raw", "expected"),
+        [("FF0000", "#ff0000"), ("ff0000", "#ff0000"), ("auto", None), ("F00", None), ("GGGGGG", None), ("", None)],
+    )
+    def test_color_normalization(self, raw: str, expected: str | None) -> None:
+        from cndb.plugins.documents.services.preview.docx_model import _normalize_color
+
+        assert _normalize_color(raw) == expected
+
+    @pytest.mark.parametrize("raw", ["abc", "", None, "12pt"])
+    def test_invalid_numeric_values_do_not_raise(self, raw) -> None:
+        from cndb.plugins.documents.services.preview.docx_model import _emu, _half_points
+
+        assert _half_points(raw) is None
+        assert _emu(raw) is None
+
+    def test_font_alias_mapping_and_empty(self) -> None:
+        from cndb.plugins.documents.services.preview.docx_model import _map_font
+
+        assert _map_font("") is None
+        assert _map_font(None) is None
+        # 未命中别名时保留原名，交由渲染层回落
+        assert _map_font("Some Unknown Font") == "Some Unknown Font"
+
+
+class TestNumberingTolerance:
+    """numbering.xml 的畸形取值不得让解析失败（真实 Word 文件里确实存在）."""
+
+    def test_malformed_ilvl_and_start_fall_back(self) -> None:
+        from docx import Document
+
+        document = Document()
+        document.add_paragraph("列表项", style="List Bullet")
+        buffer = io.BytesIO()
+        document.save(buffer)
+
+        raw = buffer.getvalue()
+        with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+            files = {name: archive.read(name) for name in archive.namelist()}
+        numbering = files["word/numbering.xml"].decode("utf-8")
+        # ilvl 非整数 + start 非整数：都必须被容错，不得抛错
+        numbering = numbering.replace('w:ilvl="0"', 'w:ilvl="x"', 1)
+        numbering = numbering.replace('w:start w:val="1"', 'w:start w:val="oops"', 1)
+        files["word/numbering.xml"] = numbering.encode("utf-8")
+
+        out = io.BytesIO()
+        with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as writer:
+            for name, blob in files.items():
+                writer.writestr(name, blob)
+
+        model = parse_docx(out.getvalue())
+        assert any(isinstance(b, Paragraph) for b in model.blocks)

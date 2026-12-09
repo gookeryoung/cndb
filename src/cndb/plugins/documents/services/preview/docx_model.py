@@ -376,10 +376,16 @@ def _run_from_element(run: Any, *, deleted: bool = False) -> Run | None:
     """``w:r`` → Run（文本 + 字体 + 颜色 + 高亮 + 上下标）."""
     text_parts: list[str] = []
     page_break = False
+    # 脚注 / 尾注引用：Word 总是把它放在 run 里（`<w:r><w:footnoteReference/></w:r>`），
+    # 旧实现只在「段落直接子元素」分支里认它，真实文档的标记因此被静默丢弃（H109）。
+    footnote_ref: str | None = None
     for child in run:
         tag = child.tag
         if tag == qn("w:t") or tag == qn("w:delText"):
             text_parts.append(child.text or "")
+        elif tag in (qn("w:footnoteReference"), qn("w:endnoteReference")):
+            footnote_ref = child.get(qn("w:id")) or ""
+            text_parts.append(f"[{footnote_ref}]")
         elif tag == qn("w:tab"):
             text_parts.append("\t")
         elif tag == qn("w:br"):
@@ -401,7 +407,7 @@ def _run_from_element(run: Any, *, deleted: bool = False) -> Run | None:
             if nested:
                 text_parts.append(nested)
     text = "".join(text_parts)
-    if not text and not page_break:
+    if not text and not page_break and footnote_ref is None:
         return None
     rpr = run.find(qn("w:rPr"))
     font_name = None
@@ -423,13 +429,15 @@ def _run_from_element(run: Any, *, deleted: bool = False) -> Run | None:
         italic=_on(rpr, "w:i"),
         underline=_on(rpr, "w:u") or (rpr is not None and rpr.find(qn("w:u")) is not None),
         strike=_on(rpr, "w:strike") or _on(rpr, "w:dstrike"),
-        superscript=_is_vert_align(rpr, "superscript"),
+        # 脚注 / 尾注标记必须是上标（与段落级分支同口径）
+        superscript=_is_vert_align(rpr, "superscript") or footnote_ref is not None,
         subscript=_is_vert_align(rpr, "subscript"),
         size_pt=size_pt,
         font_name=font_name,
         color=color,
         highlight=highlight if highlight and highlight != "none" else None,
         deleted=deleted,
+        footnote=footnote_ref,
         page_break=page_break,
     )
 
