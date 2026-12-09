@@ -9,11 +9,15 @@
  *   差异渲染交给 DiffView（统一 / 并排 + 行内高亮）。
  */
 
+import { lazy, Suspense } from 'react'
 import { Button, Drawer, Empty, Popconfirm, Skeleton, Tag, Tooltip } from 'antd'
 import { DownOutlined, HistoryOutlined, RollbackOutlined, UpOutlined } from '@ant-design/icons'
 
 import type { VersionItem } from '@/api/documents'
 import { DocumentDiffView } from '@/components/DiffView'
+
+/* 演示文稿结构化差异（ADR 0254 P2）：只在 slides 文档展开对比时才加载 */
+const SlidesDiff = lazy(() => import('./slides/SlidesDiff'))
 import { useResponsive } from '@/hooks/useResponsive'
 import { formatDateTime, formatRelativeTime } from '@/utils/datetime'
 import { formatSize } from '@/utils/formatSize'
@@ -88,7 +92,16 @@ export default function VersionsDrawer({
   /** 传 null 表示收起当前展开项 */
   onToggleDiff: (pair: VersionDiffPair | null) => void
   diffLoading: boolean
-  diff: { added: number; removed: number; diff: string } | undefined
+  diff:
+    | {
+        added: number
+        removed: number
+        diff: string
+        /** 仅 slides 体裁返回（ADR 0254 P2）：两端原文，供结构化比对 */
+        base_content?: string | null
+        head_content?: string | null
+      }
+    | undefined
   diffError?: boolean
   onRollback: (versionNumber: number) => void
   /** 正在回滚的目标版本号，用于按钮 loading */
@@ -126,6 +139,16 @@ export default function VersionsDrawer({
         </div>
       ) : diffError ? (
         <div className="cn-vh-diff-error">差异计算失败，请重试</div>
+      ) : diff?.base_content != null && diff?.head_content != null ? (
+        /* 幻灯片（ADR 0254 P2）：JSON 的 unified diff 不可读，改渲染页 / 块级差异 */
+        <Suspense fallback={<div className="cn-vh-diff-loading"><Skeleton active title={false} paragraph={{ rows: 4 }} /></div>}>
+          <SlidesDiff
+            baseContent={diff.base_content}
+            headContent={diff.head_content}
+            baseLabel={`v${pair.base}`}
+            headLabel={pair.head === 0 ? '草稿' : `v${pair.head}`}
+          />
+        </Suspense>
       ) : (
         <DocumentDiffView
           diff={diff?.diff ?? ''}

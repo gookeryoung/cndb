@@ -159,6 +159,7 @@ import LinksDrawer from './LinksDrawer'
 import OutlineDrawer from './OutlineDrawer'
 import MindmapPanel from '@/components/Document/MindmapPanel'
 import { docPanelsFor } from './docPanels'
+import { slidesTemplateApi } from '@/api/slidesTemplates'
 import OutlinePanel from './OutlinePanel'
 import {
   clampOutlineWidth,
@@ -715,6 +716,29 @@ export default function DocumentEditorPage() {
       }
     },
     [workspaceId, id, docQuery.data?.title],
+  )
+
+  /**
+   * 另存为工作区模板（ADR 0254 P2）：只存 deck 正文，名称默认取文档标题。
+   *
+   * 模板落表后随备份往返；同名已在后端返回 400，前端提示「换个名字」而不是
+   * 静默失败（用户会以为保存成功）。
+   */
+  const handleSlidesSaveAsTemplate = useCallback(
+    async (deckJson: string) => {
+      try {
+        await slidesTemplateApi.create(workspaceId, {
+          name: docQuery.data?.title || '演示文稿模板',
+          deck_json: deckJson,
+        })
+        message.success('已保存为工作区模板')
+        void qc.invalidateQueries({ queryKey: ['slides-templates', workspaceId] })
+      } catch (err) {
+        const detail = err instanceof Error ? err.message.trim() : ''
+        message.error(detail ? `保存模板失败：${detail}` : '保存模板失败（名称可能重复，请换个名字）')
+      }
+    },
+    [workspaceId, docQuery.data?.title, qc],
   )
 
   /** 设为 / 取消本文档默认排版模板（ADR 0177 C6）：null = 跟随工作区默认 */
@@ -2332,7 +2356,8 @@ export default function DocumentEditorPage() {
               title={doc.title}
               readOnly={viewMode === 'view' || !editable}
               onChange={next => setContent(next)}
-              onExport={(format, tree) => void handleSlidesExport(format, tree)}
+              onExport={(format, tree, pages) => void handleSlidesExport(format, tree, pages)}
+              onSaveAsTemplate={deckJson => void handleSlidesSaveAsTemplate(deckJson)}
             />
           </Suspense>
         ) : isSceneDoc ? (

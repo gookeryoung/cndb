@@ -169,3 +169,38 @@ describe('SlidesEditor', () => {
     expect(parseDeck(raw)!.slides[0].blocks[0].text).toBe('往返')
   })
 })
+
+describe('SlidesEditor：另存为模板（ADR 0254 P2）', () => {
+  it('按钮把当前 deck 正文交给宿主', () => {
+    const onChange = vi.fn()
+    const onSaveAsTemplate = vi.fn()
+    renderProviders(
+      <SlidesEditor
+        content={deckContent()}
+        onChange={onChange}
+        onSaveAsTemplate={onSaveAsTemplate}
+      />,
+    )
+    fireEvent.click(screen.getByTestId('slides-save-as-template'))
+    expect(onSaveAsTemplate).toHaveBeenCalledTimes(1)
+    const deckJson = onSaveAsTemplate.mock.calls[0][0] as string
+    const parsed = parseDeck(deckJson)!
+    expect(parsed.kind).toBe(DECK_KIND)
+    expect(parsed.slides).toHaveLength(2)
+  })
+
+  it('不传回调时不显示入口（分享 / 只读场景）', () => {
+    const onChange = vi.fn()
+    renderProviders(<SlidesEditor content={deckContent()} onChange={onChange} />)
+    expect(screen.queryByTestId('slides-save-as-template')).not.toBeInTheDocument()
+  })
+
+  it('只读态不显示入口', () => {
+    const onChange = vi.fn()
+    const onSaveAsTemplate = vi.fn()
+    renderProviders(
+      <SlidesEditor content={deckContent()} onChange={onChange} readOnly onSaveAsTemplate={onSaveAsTemplate} />,
+    )
+    expect(screen.queryByTestId('slides-save-as-template')).not.toBeInTheDocument()
+  })
+})

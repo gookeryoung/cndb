@@ -87,6 +87,11 @@ export interface SlidesEditorProps {
     tree: ReturnType<typeof layoutDeck>,
     pages?: Array<{ name: string; blob: Blob }>,
   ) => void
+  /**
+   * 另存为工作区模板（ADR 0254 P2）：不传则不显示入口（如分享 / 只读场景）。
+   * 传的是**当前 deck 正文**——模板只存正文，主题与版式都在里面。
+   */
+  onSaveAsTemplate?: (deckJson: string) => Promise<void> | void
 }
 
 /** 新建一个空 block（只填语义字段，不含几何） */
@@ -102,7 +107,14 @@ function emptyBlock(type: BlockType, slot: string): SlideBlock {
   return { ...base, text: '新正文' }
 }
 
-export default function SlidesEditor({ content, onChange, readOnly, title, onExport }: SlidesEditorProps) {
+export default function SlidesEditor({
+  content,
+  onChange,
+  readOnly,
+  title,
+  onExport,
+  onSaveAsTemplate,
+}: SlidesEditorProps) {
   const deck = useMemo(() => parseDeck(content, title), [content, title])
   const [activeIndex, setActiveIndex] = useState(0)
   const [presenting, setPresenting] = useState(false)
@@ -253,6 +265,17 @@ export default function SlidesEditor({ content, onChange, readOnly, title, onExp
               放映
             </Button>
           </Tooltip>
+          {onSaveAsTemplate && !readOnly && (
+            <Tooltip title="把当前演示文稿另存为工作区模板（随备份往返）">
+              <Button
+                size="small"
+                data-testid="slides-save-as-template"
+                onClick={() => void onSaveAsTemplate(serializeDeck(safeDeck))}
+              >
+                存为模板
+              </Button>
+            </Tooltip>
+          )}
           {onExport && (
             <Space.Compact size="small">
               <Tooltip title="导出可编辑 PPTX">

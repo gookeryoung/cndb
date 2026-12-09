@@ -758,6 +758,9 @@ export const documentsApi = {
         added: number
         removed: number
         stale: boolean
+        /** 仅 slides 体裁返回（ADR 0254 P2）：基准正文与草稿正文，供结构化比对 */
+        base_content?: string | null
+        head_content?: string | null
       }>(`${base(wid)}/${docId}/draft/diff`)
       .then(r => r.data),
 
@@ -948,9 +951,19 @@ export const documentsApi = {
   getVersion: (wid: number | string, docId: number | string, num: number) =>
     api.get<VersionItem & { content: string }>(`${base(wid)}/${docId}/versions/${num}`).then(r => r.data),
 
+  /**
+   * 两版本差异。`base_content` / `head_content` **仅在 `kind=slides` 时返回**
+   * （ADR 0254 P2）：幻灯片正文是 JSON，unified diff 不可读，前端据此做结构化比对。
+   */
   diff: (wid: number | string, docId: number | string, baseNum: number, headNum: number) =>
     api
-      .get<{ diff: string; added: number; removed: number }>(`${base(wid)}/${docId}/diff`, {
+      .get<{
+        diff: string
+        added: number
+        removed: number
+        base_content?: string | null
+        head_content?: string | null
+      }>(`${base(wid)}/${docId}/diff`, {
         params: { base: baseNum, head: headNum },
       })
       .then(r => r.data),

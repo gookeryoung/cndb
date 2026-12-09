@@ -171,6 +171,13 @@ export default function DocumentCreateDialog({
     enabled: wantTemplates && type === 'slides',
     staleTime: Infinity,
   })
+  /** 自定义演示文稿模板（ADR 0254 P2）：与内置库分开取，底部并入「我的模板」分组 */
+  const slidesCustomQuery = useQuery({
+    queryKey: ['slides-templates', workspaceId],
+    queryFn: () => slidesTemplateApi.list(workspaceId),
+    enabled: wantTemplates && type === 'slides',
+    staleTime: 0,
+  })
 
   /** 当前类别的模板分组：内置分类在前，「我的模板」在后（与既有模板弹层顺序一致） */
   const groups = useMemo<TemplateGroup[]>(() => {
@@ -231,7 +238,7 @@ export default function DocumentCreateDialog({
       }))
     }
     if (type === 'slides') {
-      return (slidesBuiltinQuery.data?.categories ?? []).map(category => ({
+      const builtinGroups: TemplateGroup[] = (slidesBuiltinQuery.data?.categories ?? []).map(category => ({
         key: `builtin-${category.key}`,
         name: category.name,
         items: category.templates.map(t => ({
@@ -247,6 +254,29 @@ export default function DocumentCreateDialog({
           searchText: `${t.name} ${t.description} ${t.key}`.toLowerCase(),
         })),
       }))
+      const customSlides = slidesCustomQuery.data ?? []
+      const customGroups: TemplateGroup[] =
+        customSlides.length > 0
+          ? [
+              {
+                key: 'custom-slides',
+                name: '我的模板',
+                items: customSlides.map(t => ({
+                  key: `slides-custom-${t.id}`,
+                  name: t.name,
+                  description: t.description,
+                  icon: t.icon,
+                  group: '我的模板',
+                  builtin: false,
+                  content: t.deck_json,
+                  contentType: 'slides' as const,
+                  exportTemplateRef: null,
+                  searchText: `${t.name} ${t.description}`.toLowerCase(),
+                })),
+              },
+            ]
+          : []
+      return [...builtinGroups, ...customGroups]
     }
     if (type === 'bpmn') {
       return (bpmnBuiltinQuery.data?.categories ?? []).map(category => ({
@@ -275,6 +305,7 @@ export default function DocumentCreateDialog({
     sceneBuiltinQuery.data,
     bpmnBuiltinQuery.data,
     slidesBuiltinQuery.data,
+    slidesCustomQuery.data,
   ])
 
   const filteredGroups = useMemo(() => {

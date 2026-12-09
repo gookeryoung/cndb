@@ -1,0 +1,63 @@
+/* 演示文稿结构化差异面板（ADR 0254 P2）：只出类名，配色走 --cn-*（H25 / H29 / H30） */
+
+.cn-slides-diff {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cn-space-sm);
+  padding: var(--cn-space-sm) var(--cn-space-md);
+  font-size: var(--cn-text-sm);
+}
+
+.cn-slides-diff-head {
+  padding-bottom: var(--cn-space-xs);
+  border-bottom: 1px solid var(--cn-border);
+}
+
+.cn-slides-diff-meta,
+.cn-slides-diff-pages,
+.cn-slides-diff-blocks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.cn-slides-diff-pages {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cn-space-sm);
+}
+
+.cn-slides-diff-page-head {
+  display: flex;
+  align-items: center;
+  gap: var(--cn-space-xs);
+}
+
+.cn-slides-diff-page-meta {
+  padding-left: var(--cn-space-md);
+}
+
+.cn-slides-diff-blocks {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding-left: var(--cn-space-md);
+  border-left: 2px solid var(--cn-border);
+  margin-top: var(--cn-space-xs);
+}
+
+.cn-slides-diff-block {
+  display: flex;
+  align-items: baseline;
+  gap: var(--cn-space-xs);
+  flex-wrap: wrap;
+}
+
+/* 修改前后对照：删除项降一档、新增项保持正文色，避免两个彩色块互相抢注意力 */
+.cn-slides-diff-before {
+  text-decoration: line-through;
+}
+
+.cn-slides-diff-after {
+  color: var(--cn-text-primary);
+}

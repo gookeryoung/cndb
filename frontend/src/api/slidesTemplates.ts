@@ -33,8 +33,38 @@ export interface BuiltinSlidesLibrary {
   total: number
 }
 
+/** 自定义模板（ADR 0254 P2）：工作区级，随备份往返 */
+export interface CustomSlidesTemplate {
+  id: number
+  name: string
+  description: string
+  icon: string
+  deck_json: string
+  sort_order: number
+}
+
 export const slidesTemplateApi = {
   /** 内置库（只读；成员可读） */
   listBuiltin: (wid: number | string) =>
     api.get<BuiltinSlidesLibrary>(`${base(wid)}/builtin`).then(r => r.data),
+
+  /** 自定义模板列表（成员可读） */
+  list: (wid: number | string) =>
+    api
+      .get<{ items: CustomSlidesTemplate[]; total: number }>(base(wid))
+      .then(r => r.data.items),
+
+  /** 另存为模板（editor+）：正文必须是合法 deck */
+  create: (
+    wid: number | string,
+    data: { name: string; deck_json: string; description?: string; icon?: string },
+  ) => api.post<CustomSlidesTemplate>(base(wid), data).then(r => r.data),
+
+  update: (wid: number | string, id: number, data: Partial<CustomSlidesTemplate>) =>
+    api.patch<CustomSlidesTemplate>(`${base(wid)}/${id}`, data).then(r => r.data),
+
+  duplicate: (wid: number | string, id: number) =>
+    api.post<CustomSlidesTemplate>(`${base(wid)}/${id}/duplicate`).then(r => r.data),
+
+  remove: (wid: number | string, id: number) => api.delete(`${base(wid)}/${id}`).then(r => r.data),
 }
