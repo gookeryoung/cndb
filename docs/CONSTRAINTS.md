@@ -104,6 +104,10 @@
 | H116 | 思维导图指令行不丢：`%% cndb:type=…` 必须被任何面板写路径（改文本 / 增删 / 拖拽 / 升降级 / 切类别）逐字节保留；解析失败一律不回写正文 | `make test-frontend DIR=frontend/src/components/Document` | ADR 0256 I3 |
 | H117 | 思维导图布局规格唯一：常量表与 `roundHalfUp` 取整单源（ADR 0256 §2），TS 预览与 Python 导出两份实现必须读同一批 golden fixtures 对拍、容差 0；差异按缺陷处理，禁止只改一侧或放宽容差 | `make go` + `make test-frontend DIR=frontend/src/components/Document` | ADR 0256 I4 |
 | H118 | 思维导图服务端出图零增量：docx / pdf 内嵌位图只经既有依赖（Pillow 光栅 + `pdf_fonts` 字体链 + python-docx / reportlab 插图），不得新增依赖 / 容器 / 字族，不得复用 pdf-worker，不得新增单图导出端点 | `make test` + 提交 diff 审查 | ADR 0256 I5 |
+| H119 | 演示文稿几何单一来源：slides 的页面几何只由 `frontend/src/pages/documents/slides/slidesLayout.ts` 求解，服务端只校验 + 机械翻译，不得做排版决策；同一份 `SlideLayoutTree` 经 pptx 与 pdf 两条出口，元素数量 / 位置 / 字号必须一致 | `make test` + `make test-frontend DIR=frontend/src/pages/documents/slides` | ADR 0254 I2 |
+| H120 | 演示文稿 PPTX 必须原生可编辑：标题 / 正文 / 图片 / 表格必须是 PPTX 原生形状，禁止整页位图化（禁止把预览快照当作 PPTX 页面内容） | `make test` | ADR 0254 I3 |
+| H121 | 演示文稿导出瞬间冻结数据：`tableRef` / `chartRef` 按**导出者**权限取数并冻结为静态快照，产物内不得残留活引用；无权 / 已删 / 失效一律 fail-closed 落占位并记 `degraded`，禁止回退创建者权限（H59 / H64 口径） | `make test` | ADR 0254 I4 |
+| H122 | 演示文稿零容器零新增依赖：不新增运行依赖、不新增容器、不新装字族（H107 延伸）；PPTX 由自研受控 OOXML emitter 生成，PDF 走进程内 reportlab，PNG 走浏览器侧快照，禁止引入第三方幻灯片引擎或复用 pdf-worker | `make test` + 提交 diff 审查 | ADR 0254 I5 |
 
 ## 权限与安全
 
