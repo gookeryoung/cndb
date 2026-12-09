@@ -40,7 +40,7 @@ def test_list_examples_returns_manifest(client, auth_headers):
     assert resp.status_code == 200, resp.text
 
     items = resp.json()["items"]
-    # 「机械设计示例」场景随 ADR 0211 移除设计模块一并下线
+    # 「机械设计示例」场景随 设计模块移除 移除设计模块一并下线
     assert [item["key"] for item in items] == ["sales", "research"]
     for item in items:
         assert item["name"] and item["summary"]

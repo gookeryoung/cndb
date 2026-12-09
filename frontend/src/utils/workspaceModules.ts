@@ -2,7 +2,7 @@
  *
  * 创建弹窗、工作区设置、顶部页签与侧栏门控共用，与后端
  * `workspaces/modules.py` 语义逐项一致（I2/I3）。
- * 两个模块可任意勾选组合（ADR 0211 移除 design 后由三模块收敛为两模块）；
+ * 两个模块可任意勾选组合（设计模块移除 移除 design 后由三模块收敛为两模块）；
  * 数据分析强绑定数据表（派生功能，
  * 不出现在勾选 UI 与 API 字段）；采集策略要求「有表或文档」二者其一；
  * 质量检查恒开放（D4）。
@@ -26,7 +26,7 @@ export const WORKSPACE_MODULE_LABEL: Record<WorkspaceModule, string> = {
  * 模块成熟度徽标（创建 / 设置卡片上跟在模块名后的小标记）.
  *
  * 只有进入 public 之前的模块才登记在这里；当前所有模块都已稳定，故为空表
- * （ADR 0211 移除 design 后不再有 beta 模块）。未列出的模块不显示徽标。
+ * （设计模块移除 移除 design 后不再有 beta 模块）。未列出的模块不显示徽标。
  */
 export const WORKSPACE_MODULE_BADGE: Partial<Record<WorkspaceModule, string>> = {}
 

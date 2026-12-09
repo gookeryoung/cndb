@@ -156,7 +156,7 @@ function renderLayout(authUser: UserResponse, route = '/w/10/tables') {
                 <Route path="w/:wid/pipelines" element={<WsSectionStub />} />
                 {/* 工作区根：旧深链被 App.tsx 的 Navigate 回这里后，再由落地段接力（I6） */}
                 <Route path="w/:wid" element={<WorkspaceRootStub />} />
-                {/* 设计模块已随 ADR 0211 移除：旧深链由 App.tsx 的 Navigate 回工作区根（I6） */}
+                {/* 设计模块已随 设计模块移除 移除：旧深链由 App.tsx 的 Navigate 回工作区根（I6） */}
                 <Route path="w/:wid/design" element={<RemovedModuleRedirect />} />
                 <Route path="w/:wid/design/*" element={<RemovedModuleRedirect />} />
                 <Route path="w" element={<HomeStub />} />
@@ -442,7 +442,7 @@ describe('MainLayout 顶栏导航重构（需求 0081）', () => {
         expect(screen.getByRole('tab', { name: /数据分析/ })).toBeInTheDocument()
         expect(screen.getByRole('tab', { name: /质量检查/ })).toBeInTheDocument()
         expect(screen.getByRole('tab', { name: /关联图/ })).toBeInTheDocument()
-        // 页签顺序（需求 0209 C1 前置；ADR 0264 移除「数据同步」后）：
+        // 页签顺序（需求 0209 C1 前置；数据同步功能移除 移除「数据同步」后）：
         // 数据列表 → 关联图 → 数据分析 → 质量检查 → 修改申请 → 问题清单
         const tabLabels = within(document.querySelector('.cn-ws-tabs') as HTMLElement)
             .getAllByRole('tab')
@@ -1109,7 +1109,7 @@ describe('MainLayout 工作区模块门控', () => {
         expect(screen.queryByTestId('tables-page-stub')).toBeNull()
     })
 
-    it('仅勾选文档的工作区落在已移除的设计路径时回落到文档页（ADR 0211 I6）', async () => {
+    it('仅勾选文档的工作区落在已移除的设计路径时回落到文档页（设计模块移除 I6）', async () => {
         useWorkspaceModules(['documents'])
         renderLayout(mockUser, '/w/10/design')
 

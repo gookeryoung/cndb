@@ -1,4 +1,4 @@
-"""remove_wechat_login — 取消微信登录与账号绑定（ADR 0262 P0）.
+"""remove_wechat_login — 取消微信登录与账号绑定（微信登录取消 P0）.
 
 Revision ID: 5e2b7c9d1a34
 Revises: 2c9f4d8a7b61

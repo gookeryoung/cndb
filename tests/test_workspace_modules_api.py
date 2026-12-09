@@ -44,7 +44,7 @@ class TestWorkspaceModulesCrud:
         assert r.status_code == 422, r.text
 
     def test_create_removed_design_module_422(self, client: TestClient, auth_headers: dict[str, str]) -> None:
-        """design 已随 ADR 0211 移除：写路径严格拒绝（D6）."""
+        """design 已随 设计模块移除 移除：写路径严格拒绝（D6）."""
         r = client.post(WS, json={"name": "已移除模块", "modules": ["tables", "design"]}, headers=auth_headers)
         assert r.status_code == 422, r.text
 
@@ -80,7 +80,7 @@ class TestChecksCatalogFilter:
         assert all(u.startswith("document/") for u in uses)
 
     def test_design_domain_query_rejected(self, client: TestClient, auth_headers: dict[str, str]) -> None:
-        """design 域已随 ADR 0211 移除：`?domain=design` 返回 400（D8）."""
+        """design 域已随 设计模块移除 移除：`?domain=design` 返回 400（D8）."""
         ws = _new_workspace(client, auth_headers, "已移除域", ["tables"])
         r = client.get(f"{WS}/{ws['id']}/pipelines?domain=design", headers=auth_headers)
         assert r.status_code == 400, r.text

@@ -65,7 +65,7 @@ describe('SettingsModal 个人设置', () => {
   it('渲染六个 Tab 与全部主题卡片（10 张），主题页含配色与字体、编辑器独立成页', () => {
     renderProviders(<SettingsModal open onClose={() => { }} />)
 
-    // 页签顺序：修改密码并入用户资料（无独立「账号安全」页签，ADR 0262）；
+    // 页签顺序：修改密码并入用户资料（无独立「账号安全」页签，微信登录取消）；
     // 「默认页」紧跟「主题」（需求 0161）
     expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual([
       '用户资料', '主题', '默认页', '表格', '文档', '编辑器',

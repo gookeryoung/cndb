@@ -142,7 +142,7 @@ Related: `src/cndb/plugins/workspaces/services/home_summary.py`、`src/cndb/plug
 单条 alembic 迁移（`add_review_dispatch_columns`）：
 
 - 六张表的列增量（见 §1）；`op.add_column` 逐列执行，`server_default` 仅用于 `priority`（`'normal'`）。
-- `downgrade` 逐列 `op.drop_column`（SQLite 走 `batch_alter_table`，与 ADR 0211 的 drop 迁移同范式，H75）。
+- `downgrade` 逐列 `op.drop_column`（SQLite 走 `batch_alter_table`，与设计模块移除时的 drop 迁移同范式，H75）。
 - 幂等：执行前 `sa.inspect(op.get_bind()).get_columns()` 判断列是否存在（与 ADR 0188 `a7b8c9d0e1f2` 同范式）。
 - 备份：`workspace_backup` 的 `change_requests[]` / `documents_change_requests[]` / `documents[]` 各增键；`backup_io` 导入时缺键按 NULL / `normal` 还原；**备份版本号不变**（旧程序按缺键容忍，H74）。
 

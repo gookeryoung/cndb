@@ -305,7 +305,7 @@ class TestRestoreRoundtrip:
         assert db.query(Document).filter(Document.workspace_id == new_wid).count() == 2
 
     def test_include_secrets_false_omits_datasource_keys(self, client, auth_headers, db, tmp_path: Path):
-        """ADR 0264：数据同步下线后导出不再产生 ``datasource_sessions`` 键（任何 include_secrets）."""
+        """数据同步功能移除：数据同步下线后导出不再产生 ``datasource_sessions`` 键（任何 include_secrets）."""
         wid = _new_workspace(client, auth_headers, "无密钥")
         _seed_workspace(client, auth_headers, db, wid)
         raw = _export_archive(client, auth_headers, wid, include_secrets=False)

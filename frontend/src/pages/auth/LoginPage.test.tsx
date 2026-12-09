@@ -36,7 +36,7 @@ async function fillAndSubmit(login: string, password: string) {
   fireEvent.click(screen.getByRole('button', { name: /^登\s*录$/ }))
 }
 
-describe('LoginPage 入口（ADR 0262：微信扫码登录已取消）', () => {
+describe('LoginPage 入口（微信登录取消：微信扫码登录已取消）', () => {
   it('不再渲染任何第三方扫码登录入口', async () => {
     renderLogin()
     expect(await screen.findByPlaceholderText('用户名或邮箱')).toBeInTheDocument()

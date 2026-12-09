@@ -168,7 +168,7 @@ def _governance_steps() -> list[Step]:
         return check_constraints.main([])
 
     def deps_policy() -> int:
-        # H78 / ADR 0225 I2：禁止「同包双行 + sys_platform marker」的依赖声明回流
+        # H78 / 放弃旧平台兼容 I2：禁止「同包双行 + sys_platform marker」的依赖声明回流
         return check_deps_policy.main([])
 
     def docs() -> int:

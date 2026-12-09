@@ -1,4 +1,4 @@
-"""流水线定时触发的 cron 解析（ADR 0264 D5：从 datasource 内联，语义不变）.
+"""流水线定时触发的 cron 解析（数据同步功能移除 D5：从 datasource 内联，语义不变）.
 
 只保留 pipeline 定时调度真正用到的部分：5 段 cron（分 时 日 月 周）的校验与
 分钟级命中判定。**不**包含数据同步的 ``ScheduleConfig`` / ``is_due`` / 重试退避

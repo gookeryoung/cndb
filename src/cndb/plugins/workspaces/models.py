@@ -86,7 +86,7 @@ class WorkspaceModule(enum.StrEnum):
 WORKSPACE_MODULES: tuple[str, ...] = ("tables", "documents")
 
 
-# 新建工作区默认模块：两个模块全选（ADR 0080 D8；ADR 0211 移除 design 后等价旧默认 data_doc）。
+# 新建工作区默认模块：两个模块全选（ADR 0080 D8；设计模块移除 移除 design 后等价旧默认 data_doc）。
 # 字面量工厂（不走 list() 拷贝），schema 自愈层可据此合成 server_default 字面量。
 def default_workspace_modules() -> list[str]:
     """Workspace.modules 列的 Python 端默认值（全部模块）."""

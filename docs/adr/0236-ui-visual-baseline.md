@@ -172,7 +172,7 @@ export function lineColor(mode: ThemeMode): string // 兼容既有 import，返�
 |---|---|---|---|---|---|
 | D1 | 线色模型 | 拆两档（结构 / 控件），`--cn-border` 与 `--cn-border-soft` 同取结构档，新增 `--cn-border-control` | Primer 的 `border-default` / `border-control` 本就是两级；单档无法同时表达「卡片分界要弱」与「输入框边界要清」 | ① 三档（结构 / 控件 / 强调）：第三档无人能稳定判定归属，必然长出第四档；② 保持单档、只整体调浅：输入框与页面底只剩 1.43:1，控件边界消失 | `frontend/src/theme/theme.ts` |
 | D2 | 主色修正范围 | 只改 `modern` → `#2563eb`（5.17）、`ocean` → `#0e7490`（5.36）、`forest` → `#15803d`（5.02）；其余主题不动 | 仅这 3 套低于 4.5:1；改达标主题等于无收益的视觉扰动 | ① 全 10 套重排色板：变动面最大、评审成本最高；② 保留原主色、按钮文字改深色：`#1f2937` 压 `#16a34a` 仅 4.45:1，仍不达标 | `frontend/src/theme/presets/light.ts` |
-| D3 | 结构档取值 | 浅色 `#d1d9e0`（`minimal` 保留 `#d4d4d4`、`sepia` 用暖调 `#d6cfc0`）、深色 `#30363d` | 相对容器 1.42–1.43:1，落在 I3 的 1.35–1.6:1 区间，且与 GitHub 实际卡片线一致；`sepia` 容器底偏暖（`#fbf6ea`），冷灰 `#d1d9e0` 实测仅 1.32:1 低于 I3 下限，故与 `minimal` 同例保留自身暖调结构档 `#d6cfc0`（1.44:1） | ① 复用各主题色相派生（ocean 青 / forest 绿）：10 套线色冷暖不一，正是既有 ADR 0223 之外的旧问题；② 直接用 `--cn-bg-subtle` 之外的中性灰 `#e5e7eb`：相对容器仅 1.2:1，弱到看不见 | `frontend/src/theme/theme.ts`、`frontend/src/index.css` |
+| D3 | 结构档取值 | 浅色 `#d1d9e0`（`minimal` 保留 `#d4d4d4`、`sepia` 用暖调 `#d6cfc0`）、深色 `#30363d` | 相对容器 1.42–1.43:1，落在 I3 的 1.35–1.6:1 区间，且与 GitHub 实际卡片线一致；`sepia` 容器底偏暖（`#fbf6ea`），冷灰 `#d1d9e0` 实测仅 1.32:1 低于 I3 下限，故与 `minimal` 同例保留自身暖调结构档 `#d6cfc0`（1.44:1） | ① 复用各主题色相派生（ocean 青 / forest 绿）：10 套线色冷暖不一，正是既有 属性选择器兜底清理 之外的旧问题；② 直接用 `--cn-bg-subtle` 之外的中性灰 `#e5e7eb`：相对容器仅 1.2:1，弱到看不见 | `frontend/src/theme/theme.ts`、`frontend/src/index.css` |
 | D4 | 表面层次手段 | 只靠底色三级 + 结构线，静态卡片不加投影 | H25 禁止静态重投影；底色差 1.065:1 足以分离，投影会把密集表格页变脏 | 卡片加 `0 1px 2px` 轻投影：与 H25 冲突且 500 行表格的滚动性能与视觉噪声都变差 | `frontend/src/index.css` |
 | D5 | 死值处理 | 直接删除 presets 与主题块里被覆盖的线色声明，只留两档取值 | I4：同一语义只能有一个人写；保留死值会让下一个人以为改它就能改视觉 | 保留死值并加注释：注释会随下一次改动失效，属于同一类历史债 | `frontend/src/theme/presets`、`frontend/src/index.css` |
 | D6 | 折叠条修法 | 10 套主题的 `Layout` 显式声明 `triggerBg`（= 该主题 `siderBg`）与 `triggerColor` | antd 默认 `#002140` 与 10 套主题全不匹配；显式声明后由主题决定 | 用 CSS 兜底覆盖 `.ant-layout-sider-trigger`：会在 10 套主题里各写一遍，且属新增 `[style*]` 式补丁 | `frontend/src/theme/presets/light.ts`、`frontend/src/theme/presets/dark.ts` |
@@ -205,7 +205,7 @@ export function lineColor(mode: ThemeMode): string // 兼容既有 import，返�
 | 线宽与静态投影 | `docs/CONSTRAINTS.md` H25 | 保持 1px、禁 1.5px、禁静态重投影；本期只改线色档位 | ADR 0236 D8（改写 H25 的线色子句） |
 | 选中态阈值 | `docs/CONSTRAINTS.md` H24 | 不变，本 ADR 不触碰 `--cn-bg-selected*` | 既有 H24 |
 | 设计标尺双写 | `frontend/src/theme/tokens.ts` ↔ `index.css` `:root` | 新增 `--cn-border-control` 走同一双写与 `tokens.test.ts` 校验 | ADR 0031 的标尺范式 |
-| 主题覆盖选择器清理 | `frontend/src/index.css` 的 `[style*]` 兜底 | 本期不新增属性选择器兜底（D6 走 token） | ADR 0223 |
+| 属性选择器兜底清理 | `frontend/src/index.css` 的 `[style*]` 兜底 | 本期不新增属性选择器兜底（D6 走 token） | 属性选择器兜底清理 |
 
 ## 落地状态（随实现更新）
 

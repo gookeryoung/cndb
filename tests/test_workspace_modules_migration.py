@@ -81,7 +81,7 @@ class TestWorkspaceModulesMigration:
         _upgrade(url)
 
         modules = _modules_by_name(db_path)
-        # b6c7d8e9f0a1 的历史回填口径含 design；ADR 0211 的 drop 迁移再清洗一层
+        # b6c7d8e9f0a1 的历史回填口径含 design；设计模块移除 的 drop 迁移再清洗一层
         assert modules["全开"] == ["tables", "documents", "design"]
         assert modules["仅数据"] == ["tables"]
         assert modules["仅文档"] == ["documents", "design"]

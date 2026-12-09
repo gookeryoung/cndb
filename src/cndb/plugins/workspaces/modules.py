@@ -9,7 +9,7 @@
 - ``normalize_modules`` / ``workspace_modules_from_meta``：写路径校验与备份
   元数据解析（创建 / 更新 / 恢复 / 导入全部经此，空集与未知值拒绝或回退）。
 
-后续新增子模块时只改 ``MODULE_FEATURES`` 绑定表，不改模型（ADR 0211 已移除 design）。
+后续新增子模块时只改 ``MODULE_FEATURES`` 绑定表，不改模型（设计模块移除 已移除 design）。
 """
 
 from __future__ import annotations
@@ -33,7 +33,7 @@ _FEATURE_KEYS: tuple[str, ...] = (
 )
 
 # 旧 workspace_type 枚举 → 模块集合（ADR 0080 D5：按现行 feature 矩阵逐项平移；
-# ADR 0211 移除 design 后 data_doc / doc 不再映射出 design）
+# 设计模块移除 移除 design 后 data_doc / doc 不再映射出 design）
 _LEGACY_TYPE_TO_MODULES: dict[str, list[str]] = {
     "data_doc": ["tables", "documents"],
     "data": ["tables"],
@@ -83,7 +83,7 @@ def workspace_modules_from_meta(meta: dict[str, Any]) -> tuple[list[str], str | 
     ``errors``，不静默）。返回 ``(modules, warning)``，``warning`` 为 ``None``
     表示无异常。
 
-    读路径容缺（ADR 0211 D6）：备份里出现已移除模块（如 ``design``）时丢弃该值
+    读路径容缺（设计模块移除 D6）：备份里出现已移除模块（如 ``design``）时丢弃该值
     而不是整份回退，其余合法模块照常生效；丢弃后为空再回退全部模块。
     """
     if "modules" in meta:

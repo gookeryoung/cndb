@@ -40,7 +40,7 @@
 |---|---|---|---|---|
 | 1 | `LoginRateLimiter` 用进程内 `TTLCache[str, deque[float]]` | `core/ratelimit.py:33` | 每 worker 独立计数 → 实际阈值 × N | 🔴 高 |
 | 2 | `_login_limiter` 模块级单例 | `plugins/accounts/routers/auth.py:54` | 同上 | 🔴 高 |
-| 3 | `_exchange_limiter` 模块级单例（微信；已随 ADR 0262 随端点一并删除） | ~~`plugins/accounts/routers/wechat.py:47`~~ | 同上 | 🔴 高 |
+| 3 | `_exchange_limiter` 模块级单例（微信；随端点一并删除） | ~~`plugins/accounts/routers/wechat.py:47`~~ | 同上 | 🔴 高 |
 | 4 | `_write_guard_lock = threading.Lock()` + `_write_guard_owner: dict` | `importing/import_tasks.py:85-86` | 跨进程失效 → 同表并发导入 | 🔴 高 |
 | 5 | `_exclusive_table_write` 两处调用均已有 `db_session` 在手 | `import_tasks.py:392,422` | 改成 DB 级互斥**无阻碍** | — |
 | 6 | `login` 端点已有 `db: Session = Depends(get_db)` | `routers/auth.py:207` | 改成 DB 计数**无阻碍** | — |
@@ -85,4 +85,4 @@ fts_refresher、help_figure_refresher、table_write_gate、slow_query_registry
 - **ADR 0218**（并发模型）：立项了自检与单例清单，但按当时决定「只告警不阻断」。
   本需求是它的**续作** —— 把「带病运行」变成「真支持」。
 - **ADR 0226**（写路径连接）：已修完写并发崩塌。本需求的读吞吐收益与之独立、可叠加。
-- **ADR 0225**（依赖抬版）：阶段二（fastapi/starlette）已否决，本需求不受其影响。
+- **依赖抬版**：阶段二（fastapi/starlette）已否决，本需求不受其影响。

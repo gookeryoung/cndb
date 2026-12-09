@@ -183,7 +183,7 @@ context-split: ## Regenerate docs/context/*.md glossary shards from CONTEXT.md (
 constraint-check: ## Verify hard-constraint ledger format, unique ids, source ADR and make targets (ADR 0119)
 	uv run python scripts/check_constraints.py
 
-deps-policy-check: ## Verify dependency declarations have no duplicate/marker-split lines (H78 / ADR 0225)
+deps-policy-check: ## Verify dependency declarations have no duplicate/marker-split lines (H78 / 放弃旧平台兼容（2026-12-06，长期口径见 H78–H79）)
 	uv run python scripts/check_deps_policy.py
 
 # 超长文件清单：按需生成，**不落盘成文档**。曾手工维护在 .agents/backlog.md，

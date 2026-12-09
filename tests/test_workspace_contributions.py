@@ -165,7 +165,7 @@ class TestWorkspaceContributions:
         editor = items[users["editor"].id]
         assert editor["rows_created"] == 1
         assert editor["documents_edited"] == 1
-        assert "designs_edited" not in editor, "ADR 0211 移除设计模块后字段不再返回"
+        assert "designs_edited" not in editor, "设计模块移除 移除设计模块后字段不再返回"
         assert editor["total"] == 2
         assert editor["is_former_editor"] is False
 
@@ -184,7 +184,7 @@ class TestWorkspaceContributions:
         assert former["documents_created"] == 1
         assert former["total"] == 3
 
-        # 已移出且无直接写活动（其设计活动已随 ADR 0211 移除）：不出现
+        # 已移出且无直接写活动（其设计活动已随 设计模块移除 移除）：不出现
         assert users["removed"].id not in items
 
         # 非成员且无活动：不出现

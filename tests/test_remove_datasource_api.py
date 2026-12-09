@@ -1,4 +1,4 @@
-"""数据同步下线后的接口面（ADR 0264 C1 / C3 / C7）.
+"""数据同步下线后的接口面（数据同步功能移除 C1 / C3 / C7）.
 
 锁定口径：
 - ``/api/v1/workspaces/{wid}/datasource/*`` 全部 404（不保留 410 / 空壳路由）；
@@ -96,7 +96,7 @@ class TestImportResponseShape:
         assert "imported_sync_jobs" not in WorkspaceImportResponse.model_fields
 
     def test_backup_version_unchanged(self):
-        """备份版本号不升（ADR 0264 D8 / I5）."""
+        """备份版本号不升（数据同步功能移除 D8 / I5）."""
         from cndb.plugins.workspaces.services.workspace_backup import BACKUP_VERSION, CHUNKED_BACKUP_VERSION
 
         assert BACKUP_VERSION == "15"

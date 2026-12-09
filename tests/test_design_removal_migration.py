@@ -1,4 +1,4 @@
-"""ADR 0211 P2：drop_design_module 迁移往返（8 表删除 / 重建 + modules 清洗）.
+"""设计模块移除 P2：drop_design_module 迁移往返（8 表删除 / 重建 + modules 清洗）.
 
 覆盖：
 - upgrade 删 8 张 ``design_*`` 表并清洗 ``workspaces.modules``（去掉 design，

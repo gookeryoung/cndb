@@ -337,7 +337,7 @@ class TestAdminRegister:
 
 
 class TestWechatLoginRemoved:
-    """ADR 0262：微信登录 / 绑定取消后，全部端点不存在，密码通道不受影响."""
+    """微信登录取消：微信登录 / 绑定取消后，全部端点不存在，密码通道不受影响."""
 
     @pytest.mark.parametrize(
         "method,path",

@@ -46,7 +46,7 @@ _DROPPED_TABLES = {
     "reports_template",
     "documents_permission",
     "accounts_notification",
-    # ADR 0211：设计模块的 8 张表由 drop 迁移删除
+    # 设计模块移除：设计模块的 8 张表由 drop 迁移删除
     "design_design",
     "design_designversion",
     "design_designdraft",
@@ -55,13 +55,13 @@ _DROPPED_TABLES = {
     "design_library_version",
     "design_libraryref",
     "design_library_vendor",
-    # ADR 0261：LLM / AI 能力移除，两张个人表由 drop 迁移删除
+    # LLM / AI 能力移除：LLM / AI 能力移除，两张个人表由 drop 迁移删除
     "llm_run",
     "llm_user_config",
-    # ADR 0262：微信登录取消，绑定 / state 两张表由 drop 迁移删除
+    # 微信登录取消：微信登录取消，绑定 / state 两张表由 drop 迁移删除
     "auth_wechat_binding",
     "auth_wechat_state",
-    # ADR 0264：数据同步功能移除，三张表由 drop 迁移删除
+    # 数据同步功能移除：数据同步功能移除，三张表由 drop 迁移删除
     "datasource_session",
     "datasource_sync_job",
     "datasource_sync_run",

@@ -34,7 +34,7 @@ def _indexes(table: str) -> set[str]:
 def _drop_fk_column(table: str, column: str) -> None:
     """删除被本表 FK 定义引用的列（SQLite 原生 DROP COLUMN 不支持，改 batch 重建）.
 
-    ADR 0264：`session_id` 同时是列与 `FOREIGN KEY(session_id)` 的左值，SQLite 的
+    数据同步功能移除：`session_id` 同时是列与 `FOREIGN KEY(session_id)` 的左值，SQLite 的
     原生 ``ALTER TABLE ... DROP COLUMN`` 会报 ``unknown column ... in foreign key
     definition``。batch 模式 reflect 全表后重建，能真正把列与 FK 一起去掉。
     仅在引用表仍存在时重建；引用表已删（把已下线功能的重放迁移再往下回退）则跳过，
@@ -124,7 +124,7 @@ def upgrade() -> None:
 def downgrade() -> None:
     """Downgrade schema: 移除任务两列并删除会话表（缺表缺列跳过）.
 
-    ADR 0264：数据同步下线后这两张表可能已被 drop 迁移删除；``session_id`` 带外键，
+    数据同步功能移除：数据同步下线后这两张表可能已被 drop 迁移删除；``session_id`` 带外键，
     在「存根表」上原生 ALTER DROP COLUMN 会因 FK 目标缺失而报错——因此先探测
     FK 定义，只在结构与模型一致时删列。
     """

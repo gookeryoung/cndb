@@ -6,7 +6,7 @@
 ## 前端
 
 当前直接依赖中**没有**需要保留声明（Apache-2.0 / BSD / MPL 等）的组件，故无登记项。
-设计模块（three / manifold-3d / three-mesh-bvh）随 ADR 0211 移除后，对应声明一并删除。
+设计模块（three / manifold-3d / three-mesh-bvh）随之移除后，对应声明一并删除。
 
 已按口径核验但**不入表**的依赖（ADR 0212 流程图，2026-12-03）：
 

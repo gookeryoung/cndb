@@ -1,4 +1,4 @@
-"""remove_datasource_sync — 移除数据同步功能（ADR 0264 P0）.
+"""remove_datasource_sync — 移除数据同步功能（数据同步功能移除 P0）.
 
 Revision ID: 3f7a1c9e5b20
 Revises: 5e2b7c9d1a34
@@ -12,7 +12,7 @@ Create Date: 2026-12-10 00:00:00.000000
 ``c4d5e6f7a8b9`` / ``a9d4e8f1c2b6`` / ``19d835337b45`` / ``2a4c6e8f0b1d``）保留不动，
 否则现存库的 ``alembic_version`` 会指向不存在的 revision。
 
-物理表上由同步链路建的 ``ix_{table}_match_{sig}`` 索引**不在本迁移清理**（ADR 0264 D1）：
+物理表上由同步链路建的 ``ix_{table}_match_{sig}`` 索引**不在本迁移清理**（数据同步功能移除 D1）：
 它们对人工导入的幂等匹配同样有效，孤儿回收走 ``cndb ops repair --task tables.indexes``。
 """
 

@@ -43,7 +43,7 @@ class UserRole(StrEnum):
 
 
 #: 默认落地页顺序（需求 0161）：数据表 → 文档，与 ADR 0080 D9 的落地段顺序一致
-#: （ADR 0211 移除 design 后由三模块收敛为两模块）。
+#: （设计模块移除 移除 design 后由三模块收敛为两模块）。
 #: 存的是全部模块的**完整排列**，读者（前端 `workspaceModules.ts`）按同一顺序解析。
 DEFAULT_LANDING_ORDER: tuple[str, ...] = ("tables", "documents")
 

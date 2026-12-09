@@ -47,11 +47,11 @@ test.describe("MainLayout Header 导航按钮", () => {
     expect(idx("文档")).toBe(1)
     expect(idx("统计")).toBe(2)
     expect(idx("工作区设置")).toBe(3)
-    // 设计模块已随 ADR 0211 移除：导航里不再有该页签
+    // 设计模块已随 设计模块移除 移除：导航里不再有该页签
     expect(idx("设计")).toBe(-1)
 
     // 二级页签顺序（需求 0209 C1 起：关联图前移到数据分析之前）：
-    // 数据列表 → 关联图 → 数据分析 → 质量检查 → 修改申请 → 问题清单（ADR 0264 移除「数据同步」）
+    // 数据列表 → 关联图 → 数据分析 → 质量检查 → 修改申请 → 问题清单（数据同步功能移除 移除「数据同步」）
     const tabs = page.getByRole("tablist").first().getByRole("tab")
     const expectedOrder = ["数据列表", "关联图", "数据分析", "质量检查", "修改申请", "问题清单"]
     for (const label of expectedOrder) {
@@ -136,7 +136,7 @@ test.describe("MainLayout Header 导航按钮", () => {
     await expect(page.getByTestId("document-tab-issues")).toBeVisible()
   })
 
-  test("已移除的设计深链回落到工作区落地页，不白屏（ADR 0211 I6）", async ({ page }) => {
+  test("已移除的设计深链回落到工作区落地页，不白屏（设计模块移除 I6）", async ({ page }) => {
     test.skip(ANON.includes(test.info().project.name), "anon 项目跳过")
 
     await page.goto(`/w/${WID}/design`)

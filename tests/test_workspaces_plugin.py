@@ -490,7 +490,7 @@ class TestWorkspaceDetailWithStats:
         assert isinstance(data["view_count"], int)
         assert isinstance(data["total_rows"], int)
         assert isinstance(data["document_count"], int)
-        # ADR 0211：design_count 已随设计模块移除，响应里不再返回
+        # 设计模块移除：design_count 已随设计模块移除，响应里不再返回
         assert "design_count" not in data
         # 新工作区 0 表 0 文档 1 成员
         assert data["table_count"] == 0

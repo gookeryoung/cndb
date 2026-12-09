@@ -84,7 +84,7 @@ class WorkspaceWithPinnedResponse(WorkspaceResponse):
     pinned: bool = False
     table_count: int = 0
     member_count: int = 0
-    # 文档计数（需求 0093；展开详情页展示；ADR 0211 移除 design_count）
+    # 文档计数（需求 0093；展开详情页展示；设计模块移除 移除 design_count）
     document_count: int = 0
     current_user_role: WorkspaceRole | None = None
 
@@ -100,7 +100,7 @@ class WorkspaceDetailResponse(WorkspaceResponse):
     member_count: int = 0
     view_count: int = 0
     total_rows: int = 0
-    # 文档计数（需求 0093）：文件夹与回收站内容不计入（ADR 0211 移除 design_count）
+    # 文档计数（需求 0093）：文件夹与回收站内容不计入（设计模块移除 移除 design_count）
     document_count: int = 0
     # 已用存储空间（字节）：附件 + 文档外存内容
     storage_bytes: int = 0

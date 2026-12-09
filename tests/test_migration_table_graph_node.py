@@ -18,7 +18,7 @@ from alembic import command
 
 from cndb.core.migrations import _build_config, upgrade_to_head
 
-PRE_REVISION = "d0e1f2a3b4c5"  # 本迁移之前的 head（ADR 0211 P2 移除设计模块）
+PRE_REVISION = "d0e1f2a3b4c5"  # 本迁移之前的 head（设计模块移除 P2 移除设计模块）
 TABLE = "tables_graphnode"
 
 

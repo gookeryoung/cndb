@@ -1,7 +1,7 @@
 /**
  * Critical — 进入工作区的默认落地页顺序可按用户自定义（需求 0161）.
  *
- * 验收链路：同一工作区（数据表 + 文档；设计模块已随 ADR 0211 移除）下，
+ * 验收链路：同一工作区（数据表 + 文档；设计模块已随 设计模块移除 移除）下，
  * 1) 默认偏好时 `/w/:wid` 落 `/tables`（存量行为不变）；
  * 2) 偏好改为「文档 → 数据表」后，`/w/:wid` 落 `/documents`；
  * 3) 只返回一个模块的全序时后端补尾成完整排列（归一化口径）。
@@ -74,7 +74,7 @@ test.describe("进入工作区的默认落地页顺序", () => {
       "tables",
     ]);
 
-    // 存量偏好残留 design（ADR 0211 D6）：读路径丢弃未知项，不报错
+    // 存量偏好残留 design（设计模块移除 D6）：读路径丢弃未知项，不报错
     const stale = await apiCall(request, token, "put", "/accounts/preferences/landing-order", {
       landing_order: ["documents", "tables", "design"],
     });

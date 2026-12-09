@@ -1,4 +1,4 @@
-"""工作区模块判定层单测（ADR 0080 I1/I2/I3；ADR 0211 移除 design）."""
+"""工作区模块判定层单测（ADR 0080 I1/I2/I3；设计模块移除 移除 design）."""
 
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ class TestNormalizeModules:
             normalize_modules("tables")
 
     def test_unknown_rejected(self) -> None:
-        """写路径严格：含白名单外的值一律拒绝（ADR 0211 D6）."""
+        """写路径严格：含白名单外的值一律拒绝（设计模块移除 D6）."""
         with pytest.raises(ValueError, match="未知模块"):
             normalize_modules(["tables", "data"])
         with pytest.raises(ValueError, match="未知模块"):
@@ -73,7 +73,7 @@ class TestResolveFeatures:
             assert resolve_features([m])["quality"] is True
 
     def test_design_not_in_feature_matrix(self) -> None:
-        """design 已随 ADR 0211 移除：功能矩阵不再有该键."""
+        """design 已随 设计模块移除 移除：功能矩阵不再有该键."""
         assert "design" not in resolve_features(ALL)
         assert "design" not in MODULE_FEATURES
 
@@ -111,7 +111,7 @@ class TestWorkspaceModulesFromMeta:
         assert warning is not None and "非法" in warning
 
     def test_removed_design_dropped_with_warning(self) -> None:
-        """旧备份 modules 含 design：丢该项、其余保留并提示（ADR 0211 D6 / C4）."""
+        """旧备份 modules 含 design：丢该项、其余保留并提示（设计模块移除 D6 / C4）."""
         modules, warning = workspace_modules_from_meta({"modules": ["documents", "design"]})
         assert modules == ["documents"]
         assert warning is not None and "design" in warning

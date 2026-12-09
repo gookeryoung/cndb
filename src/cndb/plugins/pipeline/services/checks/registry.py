@@ -38,7 +38,7 @@ _DOMAIN_BY_PREFIX: dict[str, str] = {
 #: 合法检查域短名（与 ``uses:`` 前缀一致，供 ``domain`` 查询参数校验）
 CHECK_DOMAINS: tuple[str, ...] = tuple(_DOMAIN_BY_PREFIX)
 
-#: 已移除模块的域前缀 → 模块中文名（ADR 0211 D8）：历史 ``design/*`` 规则不静默
+#: 已移除模块的域前缀 → 模块中文名（设计模块移除 D8）：历史 ``design/*`` 规则不静默
 #: 过滤，读 / 运行时报「所属模块已移除」，避免用户误以为规则还在跑。
 REMOVED_DOMAIN_PREFIXES: dict[str, str] = {"design": "设计"}
 
@@ -63,7 +63,7 @@ def domain_of(uses: str) -> str:
     if domain is None:
         removed = removed_domain_of(uses)
         if removed is not None:
-            raise CheckError(f"检查动作 {uses} 所属的「{removed}」模块已移除（ADR 0211），请修改或删除该规则")
+            raise CheckError(f"检查动作 {uses} 所属的「{removed}」模块已移除（设计模块移除），请修改或删除该规则")
         raise CheckError(f"未知检查动作域：{uses}")
     return domain
 

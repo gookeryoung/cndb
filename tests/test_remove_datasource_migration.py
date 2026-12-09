@@ -1,4 +1,4 @@
-"""数据同步下线迁移 3f7a1c9e5b20 往返测试（ADR 0264 C2 / I4）.
+"""数据同步下线迁移 3f7a1c9e5b20 往返测试（数据同步功能移除 C2 / I4）.
 
 覆盖：upgrade 删三表与索引 / downgrade 重建当前形态 / 再 upgrade 幂等 /
 ``Base.metadata`` 不再含三表。

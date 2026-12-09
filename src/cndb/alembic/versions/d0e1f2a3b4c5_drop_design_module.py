@@ -1,4 +1,4 @@
-"""drop_design_module — 移除设计模块的 8 张表并清洗 workspaces.modules（ADR 0211 P2）.
+"""drop_design_module — 移除设计模块的 8 张表并清洗 workspaces.modules（设计模块移除 P2）.
 
 Revision ID: d0e1f2a3b4c5
 Revises: c9d8e7f6a5b4
@@ -8,18 +8,18 @@ Create Date: 2026-12-02 10:00:00.000000
 
 1. ``workspaces_workspace.modules``：去掉 ``design``；清洗后为空 →
 
-   ``["documents"]``（ADR 0211 D4：设计是内容型只读资源，回退文档最接近原意图）。
+   ``["documents"]``（设计模块移除 D4：设计是内容型只读资源，回退文档最接近原意图）。
    幂等：不含 design 的行不动。
 2. ``DROP TABLE``（按依赖逆序）：
    ``design_library_vendor`` → ``design_libraryref`` → ``design_library_version`` →
    ``design_library_module`` → ``design_designdraft`` → ``design_designref`` →
    ``design_designversion`` → ``design_design``。
 
-历史迁移文件**一个都不删**（ADR 0211 D2）：现存库的 ``alembic_version`` 依赖那 5 个
+历史迁移文件**一个都不删**（设计模块移除 D2）：现存库的 ``alembic_version`` 依赖那 5 个
 revision id，删文件会让升级链路找不到节点。因此这里只做增量 drop。
 
 ``downgrade`` 按原 5 个迁移的最终结构重建 8 张**空表**（含索引 / 唯一约束 / FK），
-保证迁移可回退、旧版本代码可启动；**数据不承诺恢复**（ADR 0211 D3 / I5）。
+保证迁移可回退、旧版本代码可启动；**数据不承诺恢复**（设计模块移除 D3 / I5）。
 
 幂等：所有操作先 ``inspect`` 再执行，重复 upgrade / downgrade 均安全。
 迁移内不 import 已删除的设计模型，表定义直接写在文件内。
@@ -64,7 +64,7 @@ _DROP_ORDER: tuple[str, ...] = (
     _DESIGN,
 )
 
-#: 仅 design 工作区的兜底模块（ADR 0211 D4）
+#: 仅 design 工作区的兜底模块（设计模块移除 D4）
 _FALLBACK_MODULES: list[str] = ["documents"]
 
 _TS = sa.text("(CURRENT_TIMESTAMP)")

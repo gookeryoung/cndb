@@ -85,7 +85,7 @@ def _normalize_domain(domain: str | None) -> str | None:
     if domain is None:
         return None
     if is_removed_domain(domain):
-        raise BadRequestError(f"检查域 {domain} 已随模块移除（ADR 0211），可用：{', '.join(CHECK_DOMAINS)}")
+        raise BadRequestError(f"检查域 {domain} 已随模块移除（设计模块移除），可用：{', '.join(CHECK_DOMAINS)}")
     if module_of_domain(domain) is None:
         raise BadRequestError(f"未知检查域：{domain}（可用：{', '.join(CHECK_DOMAINS)}）")
     return domain

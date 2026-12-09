@@ -1,9 +1,9 @@
-"""依赖声明口径校验（H78 / ADR 0225 I2）.
+"""依赖声明口径校验（H78 / 放弃旧平台兼容 I2）.
 
 **为什么需要这条门禁**：`pyproject.toml` 曾长期用「同一包双行 + `sys_platform` marker」
 表达 Windows 专用版本上限（例如 `fastapi>=0.115,<0.126; win32` 与 `fastapi>=0.115; !=win32`
 各一行）。这个写法一旦存在就会自我延续：想升版时必须同时改两行、且两个 marker 必须互斥，
-而 CR 很难看出漏改。ADR 0225 把它清理干净后，用本脚本防止回流。
+而 CR 很难看出漏改。放弃旧平台兼容 把它清理干净后，用本脚本防止回流。
 
 判定规则（两条）：
 
@@ -77,11 +77,11 @@ def check_legacy_os_mentions(text: str) -> list[str]:
     """校验 `pyproject.toml` 中无 Win7 / Win8 字样（H78 第 2 条）."""
     errors: list[str] = []
     for lineno, line in enumerate(text.splitlines(), start=1):
-        # 允许 `# ADR 0225` 之类的溯源注释提到历史，但不得出现 OS 关键词本身
+        # 允许 `# 放弃旧平台兼容` 之类的溯源注释提到历史，但不得出现 OS 关键词本身
         for m in _LEGACY_OS_RE.finditer(line):
             errors.append(
                 f"pyproject.toml:{lineno} 出现旧 OS 关键词 '{m.group(0)}'："
-                "Win7/8 已不再支持（ADR 0225），依赖注释里也不应再提"
+                "Win7/8 已不再支持（放弃旧平台兼容），依赖注释里也不应再提"
             )
     return errors
 
@@ -97,7 +97,7 @@ def check(pyproject: Path = PYPROJECT) -> list[str]:
 def main(argv: list[str] | None = None) -> int:
     import argparse
 
-    parser = argparse.ArgumentParser(description="Verify dependency declarations (H78 / ADR 0225 I2).")
+    parser = argparse.ArgumentParser(description="Verify dependency declarations (H78 / 放弃旧平台兼容 I2).")
     parser.add_argument("--root", type=Path, default=ROOT, help="repository root (for tests)")
     args = parser.parse_args(argv)
 

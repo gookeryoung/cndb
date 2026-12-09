@@ -6,7 +6,7 @@
 - 文档正文写入（直编保存 / 草稿提交 / 修改申请合并 / 回滚 / 链接修复等统一经
   ``content.update_content``）→ ``document.saved``
 
-（ADR 0264：数据同步功能移除，``sync.finished`` 事件随之下线；存量定义里残留
+（数据同步功能移除：数据同步功能移除，``sync.finished`` 事件随之下线；存量定义里残留
 该事件名时视为「永不触发」，不报错、不 500。）
 
 分发是**尽力而为**：异常只记日志，绝不把调用方的业务事务带崩（与 ``record_event``
@@ -38,7 +38,7 @@ logger = logging.getLogger(__name__)
 EVENT_RECORD_UPDATED = "record.updated"
 #: 文档正文保存事件（直编落库）
 EVENT_DOCUMENT_SAVED = "document.saved"
-#: 当前支持的事件集合（与前端检查目录 / DSL 文档同步；ADR 0264 收为两项）
+#: 当前支持的事件集合（与前端检查目录 / DSL 文档同步；数据同步功能移除 收为两项）
 SUPPORTED_EVENTS = (EVENT_RECORD_UPDATED, EVENT_DOCUMENT_SAVED)
 
 

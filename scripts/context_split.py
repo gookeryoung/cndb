@@ -33,7 +33,7 @@ OUT_DIR = ROOT / "docs" / "context"
 # Matching is done against the whole glossary row (term + meaning + notes), case-insensitive.
 DOMAIN_RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
     # Narrow domains first: `流水线` / `分析` stay unambiguous even when a row also
-    # mentions a document or a table.（设计域随 ADR 0211 移除设计模块一并下线）
+    # mentions a document or a table.（设计域随 设计模块移除 移除设计模块一并下线）
     ("help", ("帮助", "提示文案")),
     ("pipeline", ("流水线", "质量", "检查动作", "检查发现", "finding", "pipeline_workflow")),
     (

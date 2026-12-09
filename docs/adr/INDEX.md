@@ -83,7 +83,6 @@
 | [0201](0201-attachment-content-hash.md) | 附件内容指纹（SHA-256）持久化与展示 | Implemented | 0201-attachment-content-hash.md | src/cndb/plugins/files/models.py, src/cndb/plugins/files/services.py |
 | [0203](0203-excalidraw-whiteboard.md) | 白板（场景）作为文档新体裁（kind 矩阵 + 内置场景模板 + 三态导出 + 沙箱子应用） | Implemented | 0203-excalidraw-whiteboard.md | src/cndb/plugins/documents/models.py, src/cndb/plugins/documents/services/content/write.py |
 | [0209](0209-table-graph-field-level.md) | 数据表关联图增强（字段级结构视图 + 基数与字段行连线 + 页签前置） | Implemented | 0209-table-graph-field-level.md | src/cndb/plugins/tables/services/core/link_graph.py, src/cndb/plugins/tables/routers/tables.py |
-| [0211](0211-design-module-removal.md) | 全面移除设计模块（结构 DSL / 3D 预览）与存量兼容 | Implemented | 0211-design-module-removal.md | src/cndb/plugins/workspaces/modules.py, src/cndb/plugins/workspaces/models.py |
 | [0212](0212-formal-diagrams.md) | 正式流程图 / 泳道图（BPMN 2.0）与文档轻量图（Mermaid） | Implemented | 0212-formal-diagrams.md | src/cndb/plugins/documents/kinds.py, src/cndb/plugins/documents/models.py |
 | [0213](0213-template-ui-primitives.md) | 文档模板页公共 UI 原语抽取（页头 / 双栏 / 分组 / 可选行） | Implemented | 无卡片（需求直接立项；后续补卡片时按模板迁回）。需求原句与 | frontend/src/pages/documents/ContentTemplatePanel.tsx, frontend/src/pages/documents/ExportTemplatePanel.tsx |
 | [0215](0215-bpmn-template-library.md) | 流程图模板改为正式 BPMN 内置库（Excalidraw 只服务白板） | Implemented | 0215-bpmn-template-library.md | src/cndb/plugins/documents/services/scene_builtins.py, src/cndb/plugins/documents/services/scene_templates.py |
@@ -92,9 +91,7 @@
 | [0220](0220-brotli.md) | Brotli 压缩（离线预压缩静态资源 + 运行时小响应按需压缩） | Implemented | 0220-brotli.md | src/cndb/app.py, src/cndb/core/config.py |
 | [0221](0221-filter-index.md) | 过滤字段自动索引（把「越用越慢」的过滤查询变成索引命中） | Implemented | 0221-filter-index.md | src/cndb/plugins/tables/services/core/index_policy.py, src/cndb/plugins/tables/services/core/ddl.py |
 | [0222](0222-inter-variable-font.md) | Inter 改用 variable 字体（一次会话少下 47 KiB）+ 首屏字体预算口径修正 | Implemented |  | frontend/src/main.tsx, frontend/src/index.css |
-| [0223](0223-theme-override-cleanup.md) | 收口深色主题的「属性选择器兜底层」（组件改用 CSS 变量，删 105 条覆盖选择器） | Implemented |  | frontend/src/index.css, frontend/src/components/AuthedFile.tsx |
 | [0224](0224-scene-load-cache.md) | 白板编辑器加载提速（`/scene/` 分层缓存 + 入口资源长缓存化） | Implemented |  | src/cndb/app.py, frontend/scene-app/vite.config.ts |
-| [0225](0225-drop-win7-compat.md) | 放弃 Win7 兼容（依赖统一抬版） | Implemented | 0225-drop-win7-compat.md | pyproject.toml, src/cndb/__init__.py |
 | [0226](0226-write-path-connection.md) | 写路径连接占用与事务语义修正 | Implemented | 0226-write-path-connection.md | src/cndb/plugins/tables/services/core/records.py, src/cndb/plugins/tables/services/core/links.py |
 | [0227](0227-multi-worker.md) | 多 worker 并发（单例组件跨进程化） | Implemented | 0227-multi-worker.md | src/cndb/core/runtime_mode.py, src/cndb/core/ratelimit.py |
 | [0229](0229-review-dispatch-and-inbox.md) | 维护任务的分发与审查（待办收件箱 + 显式指派 + 审查留痕） | Implemented | 0229-review-dispatch-and-inbox.md | src/cndb/plugins/workspaces/services/home_summary.py, src/cndb/plugins/workspaces/routers/home.py |
@@ -114,6 +111,4 @@
 | [0256](0256-mindmap-layouts.md) | 思维导图多类别渲染（结构类型 7 类 · 数据唯一画法可换 · 导出出图） | Implemented | 0256-mindmap-layouts.md | frontend/src/components/Document/mindmapTree.ts, frontend/src/components/Document/MindmapPanel.tsx |
 | [0258](0258-mindmap-themes.md) | 思维导图渲染样式（8 套主题 · 与结构类型正交 · 预览与导出同色板） | Implemented | 0258-mindmap-themes.md | frontend/src/components/Document/mindmapLayout.ts, frontend/src/components/Document/mindmapTree.ts |
 | [0259](0259-mindmap-line-shapes.md) | 思维导图连线线形（主题自带线形 · 渲染期重塑 · 布局零改动） | Implemented | 0259-mindmap-line-shapes.md | frontend/src/components/Document/mindmapTheme.ts, frontend/src/components/Document/mindmapLayout.ts |
-| [0261](0261-remove-llm-ai.md) | 移除 LLM 与 AI 能力（回到纯确定性数据平台） | Implemented | 0261-remove-llm-ai.md | src/cndb/core/config.py, src/cndb/alembic/versions/2c9f4d8a7b61_remove_llm_ai.py |
-| [0262](0262-remove-wechat-login.md) | 取消微信登录相关功能（含设置「账号安全」入口） | Implemented | 0262-remove-wechat-login.md | src/cndb/plugins/accounts/models.py, src/cndb/plugins/accounts/routers/auth.py |
-| [0264](0264-remove-datasource-sync.md) | 移除数据同步功能 | Implemented | 0264-remove-datasource-sync.md | src/cndb/plugins/workspaces/modules.py, src/cndb/plugins/workspaces/services/workspace_backup.py |
+| [0265](0265-enterprise-nav-and-theme.md) | 企业级导航外壳与主题体系 v3（52 顶栏 / 单横栏 / 外壳分层 / 三套企业主题） | Proposed | 0265-enterprise-nav-and-theme.md | frontend/src/theme/tokens.ts, frontend/src/theme/theme.ts |

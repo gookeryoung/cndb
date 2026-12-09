@@ -1,4 +1,4 @@
-"""工作区全量备份：旧备份里已移除的设计数据（ADR 0211 D5 / C4）.
+"""工作区全量备份：旧备份里已移除的设计数据（设计模块移除 D5 / C4）.
 
 覆盖：
 - 新导出不再写 ``designs[]`` / ``library_refs[]``，版本号不变；
@@ -96,7 +96,7 @@ class TestLegacyBackupWithDesigns:
         assert r.json()["errors"] == []
 
     def test_legacy_modules_with_design_imports_without_error(self, client, auth_headers, db):
-        """旧备份 workspace.modules 含 design：导入不 400，工作区模块仍合法（ADR 0211 D6）."""
+        """旧备份 workspace.modules 含 design：导入不 400，工作区模块仍合法（设计模块移除 D6）."""
         source = _new_workspace(client, auth_headers, "模块清洗源")
         raw = _export_archive(client, auth_headers, source)
         backup = _read_backup(raw)

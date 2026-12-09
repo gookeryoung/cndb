@@ -33,7 +33,7 @@ def _column_exists(table: str, column: str) -> bool:
 
 
 def upgrade() -> None:
-    # ADR 0264：数据同步下线后本表可能已不存在（回旧 revision 再 upgrade 的重放路径），直接跳过
+    # 数据同步功能移除：数据同步下线后本表可能已不存在（回旧 revision 再 upgrade 的重放路径），直接跳过
     if not _table_exists(_TABLE):
         return
     if not _column_exists(_TABLE, "direction"):

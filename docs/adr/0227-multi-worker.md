@@ -26,7 +26,7 @@ Related: `src/cndb/core/runtime_mode.py`、`src/cndb/core/ratelimit.py`、`src/c
 |---|---|---|---|---|
 | 1 | `LoginRateLimiter._hits: TTLCache[str, deque[float]]` | `core/ratelimit.py:33` | 每 worker 独立计数 → **实际阈值 × N** | 🔴 |
 | 2 | `_login_limiter` 模块级单例 | `routers/auth.py:54` | 同上 | 🔴 |
-| 3 | `_exchange_limiter` 模块级单例（已随 ADR 0262 随端点一并删除） | ~~`routers/wechat.py:47`~~ | 同上 | 🔴 |
+| 3 | `_exchange_limiter` 模块级单例（随端点一并删除） | ~~`routers/wechat.py:47`~~ | 同上 | 🔴 |
 | 4 | `_write_guard_lock` + `_write_guard_owner` | `importing/import_tasks.py:85-86` | 跨进程失效 → 同表并发导入 | 🔴 |
 | 5 | 三处 refresher 为模块级定时线程 | `core/storage_refresh.py`、`core/fts_refresh.py`、`plugins/help/services/figures/store.py` | N 份重复统计/重建 | 🟠 |
 | 6 | `slow_query_registry` 进程内 | `core/slow_query.py` | 管理台只看部分 | 🟡 |

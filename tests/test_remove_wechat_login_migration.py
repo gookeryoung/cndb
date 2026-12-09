@@ -1,4 +1,4 @@
-"""ADR 0262：remove_wechat_login 迁移往返（删 2 表 + 1 列 / 重建 + 幂等）.
+"""微信登录取消：remove_wechat_login 迁移往返（删 2 表 + 1 列 / 重建 + 幂等）.
 
 覆盖：
 - upgrade 删除 ``auth_wechat_binding`` / ``auth_wechat_state`` 与

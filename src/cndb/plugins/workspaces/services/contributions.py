@@ -5,7 +5,7 @@
 - 数据行新建 / 更新（``tables_auditlog.action = create / update``，需 ``actor_id``）
 - 文档新建（``documents_document.created_by_id``）与保存（版本号 > 1）
 
-（ADR 0211 移除设计模块后，`designs_created` / `designs_edited` 不再计入。）
+（设计模块移除 移除设计模块后，`designs_created` / `designs_edited` 不再计入。）
 
 「曾为编辑者」不依赖成员角色历史表：当前不是 ``owner / editor``（或已移出工作区）
 但存在上述活动的人，即视为曾为编辑者并纳入结果。历史数据行审计因未记录

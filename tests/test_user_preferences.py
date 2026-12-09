@@ -536,7 +536,7 @@ class TestLandingOrderNormalize:
             "documents",
             "tables",
         ]
-        # 存量偏好残留 design（ADR 0211 D6）：读路径丢弃未知项，不报错
+        # 存量偏好残留 design（设计模块移除 D6）：读路径丢弃未知项，不报错
         assert normalize_landing_order(["design", "documents", "tables"]) == [
             "documents",
             "tables",

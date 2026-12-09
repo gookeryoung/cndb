@@ -1,12 +1,12 @@
 /**
- * Critical — 工作区功能模块勾选与导航门控（ADR 0080 / 需求 0081 导航形态 / ADR 0211）。
+ * Critical — 工作区功能模块勾选与导航门控（ADR 0080 / 需求 0081 导航形态 / 设计模块移除）。
  *
  * 覆盖用户拍板的验收链路：
  * 1) 仅勾「文档」的工作区：落地 /documents，顶栏一级导航不含数据表，
- *    二级页签不含数据分析 / 数据同步（后者随 ADR 0264 下线），文档质量检查在文档区胶囊页签；
+ *    二级页签不含数据分析 / 数据同步（后者随 数据同步功能移除 下线），文档质量检查在文档区胶囊页签；
  * 2) 未开放段（/tables、/analytics）自动重定向到落地段；
  * 3) 设置页取消「文档」后仅剩数据表 → 访问 /documents 自动重定向到 /tables；
- * 4) 已移除的设计模块：`modules` 含 `design` 的写请求返回 422（ADR 0211 D6）。
+ * 4) 已移除的设计模块：`modules` 含 `design` 的写请求返回 422（设计模块移除 D6）。
  *
  * 为什么必须 E2E：门控重定向 / 导航集合 / 落地段依赖真实路由与后端 modules 字段，
  * jsdom 单测无法覆盖真实导航链路。
@@ -50,7 +50,7 @@ test.describe("工作区模块勾选与导航门控", () => {
     await expect(nav.getByTestId("ws-nav-tables")).toBeVisible();
     await expect(nav.getByTestId("ws-nav-documents")).toBeVisible();
     await expect(nav.getByTestId("ws-nav-settings")).toBeVisible();
-    // 设计模块已移除（ADR 0211）：一级导航不再有该入口
+    // 设计模块已移除（设计模块移除）：一级导航不再有该入口
     await expect(nav.getByTestId("ws-nav-design")).toHaveCount(0);
 
     // 切到文档段：数据表派生页签收敛，质量检查由文档区胶囊页签承载

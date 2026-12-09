@@ -100,7 +100,7 @@ def clear_workspace_content(workspace_id: int, db: Session) -> None:
     db.execute(delete(PipelineWorkflowVersion).where(PipelineWorkflowVersion.workspace_id == workspace_id))
     db.execute(delete(PipelineWorkflow).where(PipelineWorkflow.workspace_id == workspace_id))
 
-    # 结构设计已随 ADR 0211 移除：表与模型都不存在，覆盖恢复无需清理
+    # 结构设计已随 设计模块移除 移除：表与模型都不存在，覆盖恢复无需清理
 
     # 表相关：先删引用行，再 commit，最后 drop 动态物理表 + 删元数据行
     table_ids = [row[0] for row in db.query(DataTable.id).filter(DataTable.workspace_id == workspace_id).all()]

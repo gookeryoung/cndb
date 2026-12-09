@@ -279,7 +279,7 @@ class TestDocumentSavedDispatch:
 
 
 class TestSupportedEventsAfterDatasourceRemoval:
-    """ADR 0264：数据同步下线后事件集合收窄为两项，残留定义不触发也不报错."""
+    """数据同步功能移除：数据同步下线后事件集合收窄为两项，残留定义不触发也不报错."""
 
     def test_supported_events_are_two(self):
         assert triggers.SUPPORTED_EVENTS == (triggers.EVENT_RECORD_UPDATED, triggers.EVENT_DOCUMENT_SAVED)

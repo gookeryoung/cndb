@@ -635,7 +635,7 @@ def import_backup_into_workspace(
         imported_pipelines += pipeline_imported
         errors.extend(pipeline_errors)
 
-        # ── 结构设计已随 ADR 0211 移除：旧备份的 designs[] / library_refs[] 跳过并提示 ──
+        # ── 结构设计已随 设计模块移除 移除：旧备份的 designs[] / library_refs[] 跳过并提示 ──
         errors.extend(_design_removal_notice(json_data))
 
         # ── v9（ADR 0075）：版本历史/草稿/置顶/分享/议题/修改申请/会话密钥/游标/附件 ──
@@ -881,7 +881,7 @@ def _import_v9_extras(
 
     覆盖：文档版本历史、草稿、置顶、分享、议题+评论、修改申请、附件文件与
     归属记录。旧版备份无对应键时按空处理；数据同步相关键（``sync_jobs`` /
-    ``datasource_sessions``）随 ADR 0264 移除，导入时按未知键忽略。
+    ``datasource_sessions``）随 数据同步功能移除 移除，导入时按未知键忽略。
     """
     import datetime as _dt
 
@@ -1506,7 +1506,7 @@ def _import_pipelines(
 
 
 def _design_removal_notice(json_data: dict[str, Any]) -> list[str]:
-    """旧备份里的设计数据：跳过并给出可见提示（ADR 0211 D5 / §4.1）.
+    """旧备份里的设计数据：跳过并给出可见提示（设计模块移除 D5 / §4.1）.
 
     版本号不升，导入端只读不写这两个键；不静默丢弃，也不因未知键失败。
     """

@@ -1,4 +1,4 @@
-"""remove_llm_ai — 移除 LLM 与 AI 能力（ADR 0261 P0）.
+"""remove_llm_ai — 移除 LLM 与 AI 能力（LLM / AI 能力移除 P0）.
 
 Revision ID: 2c9f4d8a7b61
 Revises: b1643a751237

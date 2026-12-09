@@ -43,7 +43,7 @@ describe('workspaceModules 工作区功能模块元数据', () => {
   it('归一化：存量含已移除模块（design）时丢弃该值，其余照常生效', () => {
     expect(normalizeModules(['tables', 'design'])).toEqual(['tables'])
     expect(normalizeModules(['design', 'documents'])).toEqual(['documents'])
-    // 仅 design → 丢弃后为空 → 回退默认（读路径非空兜底，ADR 0211 D6）
+    // 仅 design → 丢弃后为空 → 回退默认（读路径非空兜底，设计模块移除 D6）
     expect(normalizeModules(['design'])).toEqual(DEFAULT_WORKSPACE_MODULES)
   })
 
@@ -62,7 +62,7 @@ describe('workspaceModules 工作区功能模块元数据', () => {
     expect(workspaceLandingSegment(undefined)).toBe('tables')
     expect(workspaceLandingSegment([])).toBe('tables')
     // 读路径（接口 / 前端）对已移除的 design 是「丢该项后非空兜底 → 全模块」，因此落到 tables；
-    // 「仅 design → documents」只发生在存量库的 drop 迁移里（ADR 0211 D4 / D6）。
+    // 「仅 design → documents」只发生在存量库的 drop 迁移里（设计模块移除 D4 / D6）。
     expect(workspaceLandingSegment(['design'] as unknown as WorkspaceModule[])).toBe('tables')
   })
 

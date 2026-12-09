@@ -196,7 +196,7 @@ Related: `scripts/gates.py`、`Makefile`、`.github/workflows/ci.yml`、`.pre-co
 
 | 轴 | 载体 | 决定 | 由谁 |
 |---|---|---|---|
-| 支持矩阵事实 | `pyproject.toml` / `README.md` / `src/cndb/__init__.py` | 三处同源，改动须同步（H79 由本 ADR 自动化） | ADR 0225 I1 |
+| 支持矩阵事实 | `pyproject.toml` / `README.md` / `src/cndb/__init__.py` | 三处同源，改动须同步（H79 由本 ADR 自动化） | H79 |
 | ADR 落地状态与索引 | `docs/adr/README.md`、`INDEX.md` | 仍由 `check_adr_landing.py` / `adr_index.py` 判定，本 ADR 不重复 | ADR 0119 |
 | 术语分片 | `CONTEXT.md` → `docs/context/*.md` | 分域规则与新鲜度归 `context_split.py`；本 ADR 只加**体积上限**判定，拆分实现仍在该脚本 | 需求 0207 C6 |
 | 门禁执行链 | `make check-fast` / `check-docs` | 新增 step 不改变执行链与预算（H4） | 需求 0207 / 0181 |

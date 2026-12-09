@@ -1,4 +1,4 @@
-"""复用模块库四表（模块已随 ADR 0211 移除，迁移保留）.
+"""复用模块库四表（模块已随 设计模块移除 移除，迁移保留）.
 
 新增 ``design_library_module`` / ``design_library_version`` /
 ``design_libraryref`` / ``design_library_vendor``；不改既有表、不回填数据。

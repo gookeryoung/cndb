@@ -133,7 +133,7 @@ class TestSeedRebuildOrphanTables:
         # 标准表重建
         assert "accounts_user" in tables
         assert "tables_datatable" in tables
-        # ADR 0262 删表后两条第三方登录表不再是模型表，seed 重建后不应存在
+        # 微信登录取消 删表后两条第三方登录表不再是模型表，seed 重建后不应存在
         assert "auth_wechat_binding" not in tables
         assert "auth_wechat_state" not in tables
         assert "alembic_version" in tables

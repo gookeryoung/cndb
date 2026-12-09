@@ -20,7 +20,7 @@ import shutil
 import tempfile
 from pathlib import Path
 
-#: 帮助页示例场景 → seed 建出的工作区显示名（设计示例随 ADR 0211 移除）
+#: 帮助页示例场景 → seed 建出的工作区显示名（设计示例随 设计模块移除 移除）
 #:
 #: `collab`（协作演练）是 ADR 0229 / 需求 0232 的分发展示工作区：它带着
 #: 五类待办（表申请 / 文档申请 / 问题 / 链接审批 / 待复审），因此帮助页的

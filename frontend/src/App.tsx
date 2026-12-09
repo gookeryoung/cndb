@@ -87,7 +87,7 @@ function WorkspaceLanding() {
   )
 }
 
-/** 已移除模块（设计，ADR 0211）的旧深链：回到该工作区，再由 WorkspaceLanding 落到落地段。 */
+/** 已移除模块（设计，设计模块移除）的旧深链：回到该工作区，再由 WorkspaceLanding 落到落地段。 */
 function RemovedModuleRedirect() {
   const { wid } = useParams<{ wid: string }>()
   return <Navigate to={wid ? `/w/${wid}` : '/w'} replace />
@@ -131,7 +131,7 @@ function AuthenticatedApp() {
           <Route path="w/:wid/pipelines/:rid" element={
             <Suspense fallback={<PageFallback />}><PipelineRunDetail domain="table" /></Suspense>
           } />
-          {/* 设计模块已随 ADR 0211 移除：旧深链 / 书签回落到工作区落地页，不白屏。
+          {/* 设计模块已随 设计模块移除 移除：旧深链 / 书签回落到工作区落地页，不白屏。
               目标必须显式拼 `/w/:wid`（相对 `..` 会从路由段一路退到 `/`，实测落到 /home） */}
           <Route path="w/:wid/design/*" element={<RemovedModuleRedirect />} />
           <Route path="w/:wid/design" element={<RemovedModuleRedirect />} />

@@ -9,7 +9,7 @@ v12 把 workspace 元数据的 ``workspace_type`` 替换为 ``modules``
 （功能模块集合，ADR 0080 D7）；导入端对 ≤v11 备份按旧枚举映射回填。
 
 v11 / v13 / v14 曾新增顶层 ``designs[]`` 与 ``library_refs[]``；设计模块已随
-ADR 0211 移除，导出不再写这两个键、导入跳过并提示（版本号不变，旧程序按缺键容忍）。
+设计模块移除 移除，导出不再写这两个键、导入跳过并提示（版本号不变，旧程序按缺键容忍）。
 
 v10 在 v9 基础上新增顶层 ``pipelines[]``（流水线定义：name / content / enabled），
 运行与发现物属流水、不进备份（ADR 0076 D12）。
@@ -768,7 +768,7 @@ def _build_backup(
         for wf in workflow_rows
     ]
 
-    # ── 结构设计已随 ADR 0211 移除：不再导出 designs[] / library_refs[] ──
+    # ── 结构设计已随 设计模块移除 移除：不再导出 designs[] / library_refs[] ──
 
     backup = {
         "version": CHUNKED_BACKUP_VERSION if rows_dir is not None else BACKUP_VERSION,

@@ -101,7 +101,7 @@ def compute_content_counts(db: Session, workspace_ids: Sequence[int]) -> dict[in
 
     与表格统计不同，这个数不放进 30s 统计缓存：文档写路径没有统一的缓存事件，
     短 TTL 会让设置页显示旧值；分组 COUNT 走 ``workspace_id`` 索引，成本可忽略。
-    文件夹节点与回收站内容不计入文档数。（ADR 0211 移除了 design_count。）
+    文件夹节点与回收站内容不计入文档数。（设计模块移除 移除了 design_count。）
     """
     from sqlalchemy import func
 
