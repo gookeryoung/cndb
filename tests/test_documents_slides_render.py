@@ -195,3 +195,234 @@ class TestTableSnapshot:
         texts = [prim.content for prim in document.elements if prim.kind == "text"]
         # 占位文案里带原因（fail-closed 也要让人看得懂）
         assert any("无权访问" in str(text) for text in texts)
+
+
+class TestRenderHelpers:
+    """`render.py` 的裁剪 / 折行 / 溢出分支（覆盖率门禁要求这些也有用例）."""
+
+    def test_wrap_breaks_long_text_and_handles_empty(self) -> None:
+        assert render._wrap("", 20, 100) == []
+        # 宽度不够时必然折行（第二行存在）
+        lines = render._wrap("很长的中文标题" * 5, 24, 60)
+        assert len(lines) > 1
+
+    def test_clip_appends_ellipsis(self) -> None:
+        assert render._clip("", 100, 12) == ""
+        clipped = render._clip("这是一个很长的单元格内容", 30, 12)
+        assert clipped.endswith("…")
+
+    def test_table_rows_overflow_the_frame_are_clipped(self) -> None:
+        """行高超出框时按能放下的行数截断（不画到框外）."""
+        tree = {
+            "size": {"w": 1280, "h": 720},
+            "theme": {
+                "colors": {
+                    "surface": "#FFFFFF",
+                    "surfaceAlt": "#F4F5F7",
+                    "text": "#17181A",
+                    "muted": "#6E7276",
+                    "border": "#DDE1E7",
+                    "brand": "#2F6FEB",
+                }
+            },
+            "slides": [
+                {
+                    "id": "s1",
+                    "master": "content",
+                    "layout": "bullets-only",
+                    "background": "#FFFFFF",
+                    "elements": [
+                        {
+                            "blockId": "t1",
+                            "kind": "table",
+                            "frame": {"x": 20, "y": 20, "w": 600, "h": 40},
+                            "fontSize": 18,
+                            "lineHeight": 1.4,
+                            "color": "#17181A",
+                            "align": "left",
+                            "payload": {
+                                "header": ["a"],
+                                "rows": [[f"r{i}"] for i in range(20)],
+                                "truncated": True,
+                                "error": None,
+                            },
+                        }
+                    ],
+                }
+            ],
+        }
+        document = render.page_to_document(tree["slides"][0], tree)
+        texts = [prim.content for prim in document.elements if prim.kind == "text"]
+        # 只画了很少几行（框高 40 / 行高约 28）
+        assert len(texts) < 5
+
+    def test_bullets_overflow_the_frame_are_clipped(self) -> None:
+        tree = {
+            "size": {"w": 1280, "h": 720},
+            "theme": {
+                "colors": {
+                    "surface": "#FFFFFF",
+                    "text": "#17181A",
+                    "muted": "#6E7276",
+                    "border": "#DDE1E7",
+                    "brand": "#2F6FEB",
+                }
+            },
+            "slides": [
+                {
+                    "id": "s1",
+                    "master": "content",
+                    "layout": "bullets-only",
+                    "background": "#FFFFFF",
+                    "elements": [
+                        {
+                            "blockId": "b1",
+                            "kind": "bullets",
+                            "frame": {"x": 20, "y": 20, "w": 400, "h": 40},
+                            "fontSize": 20,
+                            "lineHeight": 1.5,
+                            "color": "#17181A",
+                            "align": "left",
+                            "payload": {"items": [f"要点{i}" for i in range(12)]},
+                        }
+                    ],
+                }
+            ],
+        }
+        document = render.page_to_document(tree["slides"][0], tree)
+        texts = [prim.content for prim in document.elements if prim.kind == "text"]
+        assert 0 < len(texts) < 6
+
+    def test_chart_without_payload_or_png(self) -> None:
+        """图表元素没有冻结位图时仍出整页（浅底框），不抛错."""
+        tree = {
+            "size": {"w": 1280, "h": 720},
+            "theme": {
+                "colors": {
+                    "surface": "#FFFFFF",
+                    "surfaceAlt": "#F4F5F7",
+                    "text": "#17181A",
+                    "muted": "#6E7276",
+                    "border": "#DDE1E7",
+                }
+            },
+            "slides": [
+                {
+                    "id": "s1",
+                    "master": "content",
+                    "layout": "bullets-only",
+                    "background": "#FFFFFF",
+                    "elements": [
+                        {
+                            "blockId": "c1",
+                            "kind": "chart",
+                            "frame": {"x": 0, "y": 0, "w": 100, "h": 100},
+                            "fontSize": 18,
+                            "lineHeight": 1.4,
+                            "color": "#17181A",
+                            "align": "left",
+                            "payload": {"title": "t"},
+                        },
+                    ],
+                }
+            ],
+        }
+        assert render.render_page_png(tree["slides"][0], tree).startswith(_PNG_MAGIC)
+        # chart_pngs 里没有该 blockId 时 zip 仍能产出
+        data = render.render_png_zip(tree, chart_pngs={})
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            assert archive.namelist() == ["slides-01.png"]
+
+    def test_oversized_page_falls_back_to_unpasted(self, monkeypatch) -> None:
+        """整页位图超过预算时不贴图（`len(data) > MAX_PAGE_BYTES` 分支）."""
+        monkeypatch.setattr(render, "MAX_PAGE_BYTES", 1)
+        tree = {
+            "size": {"w": 1280, "h": 720},
+            "theme": {"colors": {"surface": "#FFFFFF", "text": "#17181A", "border": "#DDE1E7"}},
+            "slides": [
+                {
+                    "id": "s1",
+                    "master": "content",
+                    "layout": "bullets-only",
+                    "background": "#FFFFFF",
+                    "elements": [
+                        {
+                            "blockId": "c1",
+                            "kind": "chart",
+                            "frame": {"x": 0, "y": 0, "w": 100, "h": 100},
+                            "fontSize": 18,
+                            "lineHeight": 1.4,
+                            "color": "#17181A",
+                            "align": "left",
+                            "payload": {"title": "t"},
+                        },
+                    ],
+                }
+            ],
+        }
+        page = tree["slides"][0]
+        plain = render.render_page_png(page, tree)
+        pasted = render.render_page_png(page, tree, chart_png=_tiny_png())
+        assert pasted == plain
+
+    def test_chart_paste_exception_is_swallowed(self, monkeypatch) -> None:
+        """贴图内部异常时退回未贴图整页（不整页失败）."""
+        from PIL import Image
+
+        def boom(*args, **kwargs):
+            raise RuntimeError("paste failed")
+
+        monkeypatch.setattr(Image.Image, "paste", boom)
+        tree = {
+            "size": {"w": 1280, "h": 720},
+            "theme": {"colors": {"surface": "#FFFFFF", "text": "#17181A", "border": "#DDE1E7"}},
+            "slides": [
+                {
+                    "id": "s1",
+                    "master": "content",
+                    "layout": "bullets-only",
+                    "background": "#FFFFFF",
+                    "elements": [
+                        {
+                            "blockId": "c1",
+                            "kind": "chart",
+                            "frame": {"x": 0, "y": 0, "w": 100, "h": 100},
+                            "fontSize": 18,
+                            "lineHeight": 1.4,
+                            "color": "#17181A",
+                            "align": "left",
+                            "payload": {"title": "t"},
+                        },
+                    ],
+                }
+            ],
+        }
+        assert render.render_page_png(tree["slides"][0], tree, chart_png=_tiny_png()).startswith(_PNG_MAGIC)
+
+    def test_zero_size_chart_frame_is_skipped(self) -> None:
+        """框尺寸为 0 时不贴图（`box[2] <= 0` 分支）."""
+        tree = {
+            "size": {"w": 1280, "h": 720},
+            "theme": {"colors": {"surface": "#FFFFFF", "text": "#17181A", "border": "#DDE1E7"}},
+            "slides": [
+                {
+                    "id": "s1",
+                    "master": "content",
+                    "layout": "bullets-only",
+                    "background": "#FFFFFF",
+                    "elements": [
+                        {
+                            "blockId": "c1",
+                            "kind": "chart",
+                            "frame": {"x": 0, "y": 0, "w": 0, "h": 0},
+                            "fontSize": 18,
+                            "lineHeight": 1.4,
+                            "color": "#17181A",
+                            "align": "left",
+                            "payload": {"title": "t"},
+                        },
+                    ],
+                }
+            ],
+        }
+        assert render.render_page_png(tree["slides"][0], tree, chart_png=_tiny_png()).startswith(_PNG_MAGIC)

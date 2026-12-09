@@ -39,11 +39,14 @@ test.afterAll(async ({ request }: { request: APIRequestContext }) => {
 test.describe("工作区模块勾选与导航门控", () => {
   test("双模块工作区：导航按模块收敛，文档段质量检查在胶囊页签", async ({ page }) => {
     await page.goto(`/w/${wid}`);
-    // 落地段 = 第一个可用模块：tables → documents，默认秩序落数据表
-    await expect(page).toHaveURL(new RegExp(`/w/${wid}/tables`));
-
-    // 顶栏一级导航（需求 0081 C4）：数据表 / 文档 / 工作区设置可见
+    // **先等应用外壳就绪，再断言 URL**（2026-12 CI shard 4 flaky 修复）：
+    // 冷启动（无缓存）时文档页 chunk 未到货，重定向还没发生，直接断言 URL 会
+    // 落在 5s 默认超时上；重试时 chunk 已进 HTTP 缓存所以必过——这正是
+    // 「首次失败、retry 通过」的成因。锚在外壳可见上，URL 只是它的结果。
     const nav = page.getByTestId("ws-module-nav");
+    await expect(nav).toBeVisible({ timeout: 30_000 });
+    // 落地段 = 第一个可用模块：tables → documents，默认秩序落数据表
+    await expect(page).toHaveURL(new RegExp(`/w/${wid}/tables`), { timeout: 30_000 });
     await expect(nav.getByTestId("ws-nav-tables")).toBeVisible();
     await expect(nav.getByTestId("ws-nav-documents")).toBeVisible();
     await expect(nav.getByTestId("ws-nav-settings")).toBeVisible();
