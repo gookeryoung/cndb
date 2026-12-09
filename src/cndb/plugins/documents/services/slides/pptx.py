@@ -48,6 +48,7 @@ _REL_SLIDE = f"{_NS_R}/slide"
 _REL_LAYOUT = f"{_NS_R}/slideLayout"
 _REL_MASTER = f"{_NS_R}/slideMaster"
 _REL_THEME = f"{_NS_R}/theme"
+_REL_IMAGE = f"{_NS_R}/image"
 
 _CT_SLIDE = "application/vnd.openxmlformats-officedocument.presentationml.slide+xml"
 _CT_LAYOUT = "application/vnd.openxmlformats-officedocument.presentationml.slideLayout+xml"
@@ -57,6 +58,7 @@ _CT_PRES = "application/vnd.openxmlformats-officedocument.presentationml.present
 _CT_CORE = "application/vnd.openxmlformats-package.core-properties+xml"
 _CT_APP = "application/vnd.openxmlformats-officedocument.extended-properties+xml"
 _CT_RELS = "application/vnd.openxmlformats-package.relationships+xml"
+_CT_PNG = "image/png"
 
 
 def _emu(px: float) -> int:
@@ -285,12 +287,14 @@ def _layout_rels() -> str:
     )
 
 
-def _slide_rels() -> str:
+def _slide_rels(image_rels: list[str] | None = None) -> str:
+    rels = [f'<Relationship Id="rId1" Type="{_REL_LAYOUT}" Target="../slideLayouts/slideLayout1.xml"/>']
+    for rel_id in image_rels or []:
+        index = rel_id.replace("rIdImg", "")
+        rels.append(f'<Relationship Id="{rel_id}" Type="{_REL_IMAGE}" Target="../media/chart{index}.png"/>')
     return (
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-        f'<Relationships xmlns="{_NS_REL}">'
-        f'<Relationship Id="rId1" Type="{_REL_LAYOUT}" Target="../slideLayouts/slideLayout1.xml"/>'
-        "</Relationships>"
+        f'<Relationships xmlns="{_NS_REL}">' + "".join(rels) + "</Relationships>"
     )
 
 
@@ -309,7 +313,8 @@ def _content_types(slide_count: int) -> str:
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
         f'<Types xmlns="{_NS_CT}">'
         f'<Default Extension="rels" ContentType="{_CT_RELS}"/>'
-        '<Default Extension="xml" ContentType="application/xml"/>' + "".join(overrides) + "</Types>"
+        '<Default Extension="xml" ContentType="application/xml"/>'
+        f'<Default Extension="png" ContentType="{_CT_PNG}"/>' + "".join(overrides) + "</Types>"
     )
 
 
@@ -350,10 +355,21 @@ def _app_xml(slide_count: int) -> str:
     )
 
 
-def render_pptx(tree: dict[str, Any], *, title: str = "") -> bytes:
-    """``SlideLayoutTree`` → PPTX 字节（原生可编辑形状，H120）."""
+def render_pptx(
+    tree: dict[str, Any],
+    *,
+    title: str = "",
+    chart_pngs: dict[str, bytes] | None = None,
+) -> bytes:
+    """``SlideLayoutTree`` → PPTX 字节（原生可编辑形状，H120）.
+
+    ``chart_pngs`` 是导出时按导出者权限冻结的图表位图（``blockId → PNG``，C9 / H121）；
+    表格快照已在 ``element.payload`` 里（表头 + 行），直接写成**原生 PPTX 表格**
+    而不是贴图——这样用户拿到 PPTX 后还能改数字（H120 的实质）。
+    """
     pages = tree.get("slides") or []
     theme = tree.get("theme") or {}
+    chart_pngs = chart_pngs or {}
 
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
@@ -368,17 +384,48 @@ def render_pptx(tree: dict[str, Any], *, title: str = "") -> bytes:
         archive.writestr("ppt/slideLayouts/slideLayout1.xml", _layout_xml())
         archive.writestr("ppt/slideLayouts/_rels/slideLayout1.xml.rels", _layout_rels())
         archive.writestr("ppt/theme/theme1.xml", _theme_xml(theme))
+        # 图表位图：一页一个 media 文件 + 一条 slide rels（C9 冻结后无活引用）
+        media: list[tuple[str, bytes]] = []
         for index, page in enumerate(pages):
-            shapes = _shapes_for_page(page)
+            page_images = _page_images(page, chart_pngs)
+            shapes = _shapes_for_page(page, chart_pngs, page_images)
             archive.writestr(
                 f"ppt/slides/slide{index + 1}.xml",
                 _slide_xml(shapes, page.get("background")),
             )
-            archive.writestr(f"ppt/slides/_rels/slide{index + 1}.xml.rels", _slide_rels())
+            archive.writestr(
+                f"ppt/slides/_rels/slide{index + 1}.xml.rels",
+                _slide_rels([rel for _filename, rel in page_images.values()]),
+            )
+            for block_id, (filename, _rel) in page_images.items():
+                media.append((f"ppt/media/{filename}", chart_pngs[block_id]))
+        for path, data in media:
+            archive.writestr(path, data)
     return buffer.getvalue()
 
 
-def _shapes_for_page(page: dict[str, Any]) -> list[str]:
+def _page_images(page: dict[str, Any], chart_pngs: dict[str, bytes]) -> dict[str, tuple[str, str]]:
+    """一页里需要嵌入的图表位图：``blockId → (部件文件名, rId)``.
+
+    只收集**真的有 PNG** 的块；缺失的块由调用方落占位（I6：降级必报）。
+    """
+    images: dict[str, tuple[str, str]] = {}
+    for element in page.get("elements") or []:
+        if not isinstance(element, dict) or element.get("kind") != "chart":
+            continue
+        block_id = str(element.get("blockId") or "")
+        if not block_id or block_id not in chart_pngs:
+            continue
+        index = len(images) + 1
+        images[block_id] = (f"chart{index}.png", f"rIdImg{index}")
+    return images
+
+
+def _shapes_for_page(
+    page: dict[str, Any],
+    chart_pngs: dict[str, bytes] | None = None,
+    page_images: dict[str, tuple[str, str]] | None = None,
+) -> list[str]:
     """一页的元素 → 原生形状序列（文本框 / 项目符号 / 占位说明）."""
     shapes: list[str] = []
     for index, element in enumerate(page.get("elements") or []):
@@ -427,14 +474,93 @@ def _shapes_for_page(page: dict[str, Any]) -> list[str]:
                 )
             )
         elif kind == "image":
-            # P0 不做图片字节嵌入（需要 rels + media 部件）；这里给出可读占位，
-            # 保证「不静默丢内容」。图片嵌入跟 P1 一起做（仍需零依赖：zip 写 media）。
+            # 图片字节嵌入需要 rels + media 部件（P1 未做，见 ADR 0254 边界）；
+            # 这里给出可读占位，保证「不静默丢内容」。
             shapes.append(_placeholder_box(shape_id, x, y, w, h, "图片"))
-        elif kind in ("table", "chart"):
-            shapes.append(_placeholder_box(shape_id, x, y, w, h, f"{kind}（静态快照见 PDF）"))
+        elif kind == "table" and isinstance(payload, dict):
+            # C9 / H121：payload 已是冻结快照；写成**原生表格**（可继续编辑数字，H120）
+            table = _table_shape(shape_id, x, y, w, h, payload, font_size, color)
+            if table is None:
+                shapes.append(_placeholder_box(shape_id, x, y, w, h, str(payload.get("error") or "数据表")))
+            else:
+                shapes.append(table)
+        elif kind == "chart":
+            # 图表是位图快照（导出者权限冻结）；无图则占位
+            block_id = str(element.get("blockId") or "")
+            png = (chart_pngs or {}).get(block_id)
+            rel = (page_images or {}).get(block_id)
+            if png and rel:
+                shapes.append(_picture_shape(shape_id, x, y, w, h, rel[1]))
+            else:
+                shapes.append(_placeholder_box(shape_id, x, y, w, h, str((payload or {}).get("error") or "图表")))
         else:
             shapes.append(_placeholder_box(shape_id, x, y, w, h, str(kind or "内容")))
     return shapes
+
+
+def _table_shape(
+    shape_id: int,
+    x: float,
+    y: float,
+    w: float,
+    h: float,
+    payload: dict[str, Any],
+    font_size: float,
+    color: str,
+) -> str | None:
+    """冻结快照 → **原生 PPTX 表格**（``p:graphicFrame``），无数据返回 ``None``."""
+    header = payload.get("header") or []
+    rows = payload.get("rows") or []
+    if not header or not rows:
+        return None
+    cols = max(1, len(header))
+    total_rows = len(rows) + 1
+    col_w = _emu(w / cols)
+    row_h = _emu(max(20.0, h / total_rows))
+    cell_size = round(max(9.0, font_size * 0.6) * 100)
+
+    def cell(text: str, bold: bool = False, fill: str | None = None) -> str:
+        fill_xml = f'<a:solidFill><a:srgbClr val="{fill}"/></a:solidFill>' if fill else "<a:noFill/>"
+        return (
+            "<a:tc><a:txBody><a:bodyPr/><a:lstStyle/>"
+            f'<a:p><a:r><a:rPr lang="zh-CN" sz="{cell_size}" b="{1 if bold else 0}">'
+            f'<a:solidFill><a:srgbClr val="{color}"/></a:solidFill></a:rPr>'
+            f"<a:t>{escape(text)}</a:t></a:r></a:p></a:txBody>"
+            f"<a:tcPr>{fill_xml}</a:tcPr></a:tc>"
+        )
+
+    header_row = "".join(cell(str(header[i]) if i < len(header) else "", True, "F2EFE6") for i in range(cols))
+    body_rows = "".join(
+        "<a:tr>" + "".join(cell(str(row[i]) if i < len(row) else "") for i in range(cols)) + "</a:tr>" for row in rows
+    )
+    return (
+        f'<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="{shape_id}" name="Table {shape_id}"/>'
+        '<p:cNvGraphicFramePr><a:graphicFrameLocks noGrp="1"/></p:cNvGraphicFramePr><p:nvPr/>'
+        "</p:nvGraphicFramePr>"
+        f"{_xfrm(x, y, w, h)}"
+        '<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table">'
+        f'<a:tbl><a:tblPr firstRow="1"/><a:tblGrid>'
+        + "".join(f'<a:gridCol w="{col_w}"/>' for _ in range(cols))
+        + "</a:tblGrid>"
+        f'<a:tr h="{row_h}">{header_row}</a:tr>' + body_rows + "</a:tbl></a:graphicData></a:graphic></p:graphicFrame>"
+    )
+
+
+def _picture_shape(
+    shape_id: int,
+    x: float,
+    y: float,
+    w: float,
+    h: float,
+    rel_id: str,
+) -> str:
+    """图表快照 → ``p:pic`` 形状（位图已由 ``render_pptx`` 写入 ``ppt/media/``）."""
+    return (
+        f'<p:pic><p:nvPicPr><p:cNvPr id="{shape_id}" name="Chart {shape_id}"/>'
+        '<p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr>'
+        f'<p:blipFill><a:blip r:embed="{rel_id}"/><a:stretch><a:fillRect/></a:stretch></p:blipFill>'
+        f"{_xfrm(x, y, w, h)}</p:pic>"
+    )
 
 
 def _text_of(kind: str, payload: Any) -> str:

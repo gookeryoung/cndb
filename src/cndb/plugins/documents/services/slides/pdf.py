@@ -91,8 +91,18 @@ def _draw_text_block(
         baseline -= leading
 
 
-def render_pdf(tree: dict[str, Any], *, title: str = "") -> bytes:
-    """``SlideLayoutTree`` → PDF 字节（每页一屏，16:9）."""
+def render_pdf(
+    tree: dict[str, Any],
+    *,
+    title: str = "",
+    chart_pngs: dict[str, bytes] | None = None,
+) -> bytes:
+    """``SlideLayoutTree`` → PDF 字节（每页一屏，16:9）.
+
+    ``chart_pngs`` 是导出时按导出者权限冻结出的图表位图（``blockId → PNG``，C9 / H121）；
+    缺失时对应块落占位说明，**不静默留白**。
+    """
+    chart_pngs = chart_pngs or {}
     import io
 
     from reportlab.pdfgen import canvas as pdf_canvas
@@ -167,8 +177,14 @@ def render_pdf(tree: dict[str, Any], *, title: str = "") -> bytes:
                         line_y -= font_size * line_height
             elif kind == "image" and isinstance(payload, dict):
                 _draw_placeholder(pdf, x, y, w, h, "[图片]", cjk_font)
-            elif kind in ("table", "chart") and isinstance(payload, dict):
-                _draw_placeholder(pdf, x, y, w, h, f"[{kind}]", cjk_font)
+            elif kind == "table" and isinstance(payload, dict):
+                # C9 / H121：payload 已是冻结快照（表头 + 行 + error），这里只画
+                if not _draw_table_snapshot(pdf, x, y, w, h, payload, cjk_font, color, font_size):
+                    _draw_placeholder(pdf, x, y, w, h, str(payload.get("error") or "数据表"), cjk_font)
+            elif kind == "chart" and isinstance(payload, dict):
+                png = chart_pngs.get(str(element.get("blockId") or ""))
+                if not _draw_chart_image(pdf, x, y, w, h, png):
+                    _draw_placeholder(pdf, x, y, w, h, str(payload.get("error") or "图表"), cjk_font)
             else:
                 _draw_placeholder(pdf, x, y, w, h, str(kind or "?"), cjk_font)
 
@@ -200,6 +216,121 @@ def _bullets_of(payload: Any) -> list[str]:
     if isinstance(payload, list):
         return [str(item) for item in payload]
     return []
+
+
+def _draw_table_snapshot(
+    pdf: Any,
+    x: float,
+    y: float,
+    w: float,
+    h: float,
+    payload: dict[str, Any],
+    font: str,
+    color: str,
+    font_size: float,
+) -> bool:
+    """把冻结的表格快照画成真实网格；无数据返回 ``False``（由调用方落占位）."""
+    from reportlab.lib.colors import HexColor
+
+    header = payload.get("header") or []
+    rows = payload.get("rows") or []
+    if not header or not rows:
+        return False
+    from cndb.plugins.documents.services.slides.validate import DESIGN_W
+
+    del DESIGN_W
+    cols = max(1, min(len(header), len(rows[0]) if rows[0] else len(header)))
+    line_h = max(12.0, font_size * 1.4)
+    table_h = min(h, line_h * (len(rows) + 1))
+    if table_h <= 0:
+        return False
+    col_w = w / cols
+    pdf.setFont(font, max(8.0, font_size * 0.7))
+    pdf.setStrokeColor(HexColor("#D8D2C1"))
+    pdf.setLineWidth(0.6)
+
+    # 表头底色
+    header_top = y + h
+    pdf.setFillColor(HexColor("#F2EFE6"))
+    pdf.rect(x * PX_TO_PT, (header_top - line_h) * PX_TO_PT, w * PX_TO_PT, line_h * PX_TO_PT, stroke=0, fill=1)
+    pdf.setFillColor(HexColor(color if color.startswith("#") else "#17181A"))
+    for col_index in range(cols):
+        cell = str(header[col_index] if col_index < len(header) else "")
+        pdf.drawString(
+            (x + col_index * col_w + 4) * PX_TO_PT,
+            (header_top - line_h + line_h * 0.3) * PX_TO_PT,
+            _escape(_clip(cell, col_w, max(8.0, font_size * 0.7))),
+        )
+
+    row_y = header_top - line_h * (len(rows) + 0)
+    for row in rows:
+        row_y -= line_h
+        if row_y < y:
+            break
+        pdf.setStrokeColor(HexColor("#E5E0D5"))
+        pdf.line(x * PX_TO_PT, row_y * PX_TO_PT, (x + w) * PX_TO_PT, row_y * PX_TO_PT)
+        pdf.setFillColor(HexColor("#33363B"))
+        for col_index in range(cols):
+            cell = str(row[col_index] if col_index < len(row) else "")
+            pdf.drawString(
+                (x + col_index * col_w + 4) * PX_TO_PT,
+                (row_y + line_h * 0.3) * PX_TO_PT,
+                _escape(_clip(cell, col_w, max(8.0, font_size * 0.7))),
+            )
+    if payload.get("truncated"):
+        pdf.setFillColor(HexColor("#6E7276"))
+        pdf.drawString(x * PX_TO_PT, (y - 10) * PX_TO_PT, _escape("（已截断）"))
+    return True
+
+
+def _clip(text: str, max_width_px: float, font_size: float) -> str:
+    """按估算宽度截断文本（表格单元格不换行）."""
+    if not text:
+        return ""
+    budget = max_width_px - 8
+    out = ""
+    width = 0.0
+    for ch in text:
+        w = font_size * (1.0 if ord(ch) > 0x2E7F else 0.55)
+        if width + w > budget:
+            return out + "…"
+        out += ch
+        width += w
+    return out
+
+
+def _draw_chart_image(pdf: Any, x: float, y: float, w: float, h: float, png: bytes | None) -> bool:
+    """把冻结的图表 PNG 等比贴进框内；无图返回 ``False``."""
+    if not png:
+        return False
+    import io as _io
+
+    from reportlab.lib.utils import ImageReader
+
+    try:
+        reader = ImageReader(_io.BytesIO(png))
+        width, height = reader.getSize()
+    except Exception:
+        return False
+    if not width or not height:
+        return False
+    scale = min(w / width, h / height)
+    draw_w, draw_h = width * scale, height * scale
+    # 居中放置
+    offset_x = x + (w - draw_w) / 2
+    offset_y = y + (h - draw_h) / 2
+    try:
+        pdf.drawImage(
+            reader,
+            offset_x * PX_TO_PT,
+            offset_y * PX_TO_PT,
+            width=draw_w * PX_TO_PT,
+            height=draw_h * PX_TO_PT,
+            mask="auto",
+        )
+    except Exception:
+        return False
+    return True
 
 
 def _draw_placeholder(pdf: Any, x: float, y: float, w: float, h: float, label: str, font: str) -> None:

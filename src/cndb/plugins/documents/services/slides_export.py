@@ -16,7 +16,30 @@
 from __future__ import annotations
 
 import re
+from contextvars import ContextVar
 from typing import Any
+
+#: 降级原因累积器（一次导出一个上下文；路由读后写 `X-Export-Degraded`）
+_DEGRADED: ContextVar[list[str] | None] = ContextVar("slides_degraded", default=None)
+
+
+def begin_export() -> None:
+    """开始一次导出：清空降级原因（同一请求内可重复调用）."""
+    _DEGRADED.set([])
+
+
+def record_degraded(reason: str) -> None:
+    """记一条降级原因（I6：降级必报，不静默丢内容）."""
+    sink = _DEGRADED.get() or []
+    if reason not in sink:
+        sink.append(reason)
+    _DEGRADED.set(sink)
+
+
+def collect_degraded() -> list[str]:
+    """本次导出累计的降级原因（去重、保持出现顺序）."""
+    return list(_DEGRADED.get() or [])
+
 
 FORMAT_PPTX = "pptx"
 FORMAT_PDF = "pdf"
@@ -155,8 +178,11 @@ __all__ = [
     "FORMAT_SLIDES",
     "LAYOUT_FORMATS",
     "SUPPORTED_SLIDE_FORMATS",
+    "begin_export",
+    "collect_degraded",
     "export_filename",
     "normalize_slide_format",
+    "record_degraded",
     "render_deck_markdown",
     "requires_layout",
 ]

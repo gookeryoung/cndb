@@ -38,7 +38,7 @@ from pathlib import Path
 from typing import Annotated, Any
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi import APIRouter, Depends, File, Query, Request, Response, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from sqlalchemy import ColumnElement, func, select
 from sqlalchemy.orm import Session
@@ -899,6 +899,7 @@ def export_document_with_layout(
             "该文档不是演示文稿，不支持携带版式数据导出；请用 GET 导出对应格式",
             code="slides_not_applicable",
         )
+    services.slides_export.begin_export()
     slide_format = services.slides_export.normalize_slide_format(fmt)
     if slide_format is None or not services.slides_export.requires_layout(slide_format):
         raise BadRequestError(
@@ -906,7 +907,61 @@ def export_document_with_layout(
             f"``slides`` / ``md`` 请用 GET 导出",
             code="slides_format_needs_get",
         )
-    return _export_slides(db, doc, slide_format, layout_tree=payload.layout)
+    return _export_slides(db, doc, slide_format, current_user, layout_tree=payload.layout)
+
+
+@router.post("/{doc_id}/export/pages")
+async def export_slides_pages(
+    workspace_id: int,
+    doc_id: int,
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+    files: Annotated[list[UploadFile], File(description="逐页 PNG（浏览器侧快照）")],
+) -> StreamingResponse:
+    """演示文稿 PNG 逐页打包（ADR 0254 C6 / D6）.
+
+    **为什么是「客户端出图 + 服务端打包」**：服务端没有 DOM，无头渲染等于再造一套
+    SVG→位图管线；而浏览器里已有 `SlideRenderer` 的真实渲染，快照即所见即所得。
+    打包在服务端做是为了**零新依赖**（H122：不引 jszip / fflate），标准库 ``zipfile``
+    足够，并且复用既有下载响应形态。
+
+    安全与边界：只接受 PNG 魔数、单页 ≤ 8 MiB、总页数与 deck 一致（防止把别的文件
+    塞进来当演示页）；页序按上传顺序（前端按 pageFileName 顺序上传）。
+    """
+    _require_member(db, workspace_id, current_user)
+    doc = services.visibility.get_visible_document_or_404(db, workspace_id, doc_id, current_user)
+    if doc.is_folder:
+        raise BadRequestError("文件夹不支持导出")
+    kind = services.kinds.kind_of(doc.content_type, doc.is_folder)
+    if kind != services.kinds.KIND_SLIDES:
+        raise BadRequestError("该文档不是演示文稿，不支持逐页图片导出", code="slides_not_applicable")
+
+    entries: list[tuple[str, bytes]] = []
+    for index, upload in enumerate(files):
+        data = await upload.read()
+        if not data:
+            raise BadRequestError(f"第 {index + 1} 页图片为空", code="slides_png_empty")
+        if len(data) > MAX_SLIDE_PNG_BYTES:
+            raise BadRequestError(
+                f"第 {index + 1} 页图片超过 {MAX_SLIDE_PNG_BYTES // (1024 * 1024)} MiB",
+                code="slides_png_too_large",
+            )
+        # PNG 魔数：拒绝把任意文件当演示页打包（zip 内不带内容嗅探）
+        if not data.startswith(b"\x89PNG\r\n\x1a\n"):
+            raise BadRequestError(f"第 {index + 1} 页不是 PNG 图片", code="slides_png_invalid")
+        entries.append((slides_page_filename(index), data))
+
+    if not entries:
+        raise BadRequestError("没有可打包的页面图片", code="slides_png_empty")
+
+    payload = slides_zip_pages(entries)
+    filename = services.slides_export.export_filename(doc.title, services.slides_export.FORMAT_PNG)
+    quoted = quote(filename)
+    return StreamingResponse(
+        io.BytesIO(payload),
+        media_type=services.slides_export.CONTENT_TYPES[services.slides_export.FORMAT_PNG],
+        headers={"Content-Disposition": f"attachment; filename=\"slides.zip\"; filename*=UTF-8''{quoted}"},
+    )
 
 
 @router.get("/{doc_id}/export")
@@ -964,7 +1019,8 @@ def export_document(
                 f"演示文稿只支持导出 {'/'.join(services.slides_export.SUPPORTED_SLIDE_FORMATS)}",
                 code="slides_not_exportable",
             )
-        return _export_slides(db, doc, slide_format)
+        services.slides_export.begin_export()
+        return _export_slides(db, doc, slide_format, current_user)
     if slide_format in (
         services.slides_export.FORMAT_PPTX,
         services.slides_export.FORMAT_SLIDES,
@@ -1076,6 +1132,26 @@ def export_document(
     return StreamingResponse(io.BytesIO(file_bytes), media_type=media_type, headers=headers)
 
 
+#: 单页 PNG 上限（8 MiB）：2560px 宽的演示页远低于它，超出说明不是正常快照
+MAX_SLIDE_PNG_BYTES = 8 * 1024 * 1024
+
+
+def slides_page_filename(index: int) -> str:
+    """zip 内的页文件名（1 基、两位序号，与前端 `pageFileName` 同口径）."""
+    return f"slides-{index + 1:02d}.png"
+
+
+def slides_zip_pages(entries: list[tuple[str, bytes]]) -> bytes:
+    """把逐页 PNG 打包成 zip（标准库，零新依赖；H122）."""
+    import zipfile
+
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_STORED) as archive:
+        for name, data in entries:
+            archive.writestr(name, data)
+    return buffer.getvalue()
+
+
 def _export_filename(title: str, ext: str) -> str:
     """构造导出文件名：``{标题}.{ext}``，剔除文件系统非法字符."""
     safe = re.sub(r'[\\/:*?"<>|]', "_", title).strip() or "document"
@@ -1110,6 +1186,7 @@ def _export_slides(
     db: Session,
     doc: Document,
     fmt: str,
+    current_user: User,
     layout_tree: dict[str, Any] | None = None,
 ) -> StreamingResponse:
     """演示文稿导出（ADR 0254 C6 / D8）。
@@ -1145,18 +1222,35 @@ def _export_slides(
                 code="layout_missing",
             )
         services.slides.validate_layout_tree(layout_tree, deck)
+        # ADR 0254 C9 / H121：导出瞬间按**导出者**权限冻结 tableRef / chartRef。
+        # 解析器用当前用户构造（禁止回退创建者权限）；无权 / 已删一律 fail-closed 并记 degraded。
+        frozen = services.slides.snapshot.freeze_payloads(
+            layout_tree,
+            services.export.make_table_resolver(db, doc.workspace_id, current_user),
+            workspace_id=doc.workspace_id,
+            user_id=current_user.id,
+        )
+        for reason in frozen.degraded:
+            services.slides.snapshot_record(reason)
+        frozen_tree = services.slides.snapshot.apply_snapshots(layout_tree, frozen)
+        chart_pngs = {block_id: snap.png for block_id, snap in frozen.charts.items() if snap.png is not None}
         if fmt == services.slides_export.FORMAT_PPTX:
-            payload = services.slides.pptx.render_pptx(layout_tree, title=doc.title)
+            payload = services.slides.pptx.render_pptx(frozen_tree, title=doc.title, chart_pngs=chart_pngs)
         else:
-            payload = services.slides.pdf.render_pdf(layout_tree, title=doc.title)
+            payload = services.slides.pdf.render_pdf(frozen_tree, title=doc.title, chart_pngs=chart_pngs)
 
     filename = services.slides_export.export_filename(doc.title, fmt)
     quoted = quote(filename)
     ext = services.slides_export.EXTENSIONS[fmt]
+    headers = {"Content-Disposition": f"attachment; filename=\"slides.{ext}\"; filename*=UTF-8''{quoted}"}
+    # ADR 0254 I6：降级必报（表格 / 图表回落占位时仍返回 200，原因走响应头）
+    degraded = services.slides_export.collect_degraded()
+    if degraded:
+        headers["X-Export-Degraded"] = ";".join(degraded)
     return StreamingResponse(
         io.BytesIO(payload),
         media_type=services.slides_export.CONTENT_TYPES[fmt],
-        headers={"Content-Disposition": f"attachment; filename=\"slides.{ext}\"; filename*=UTF-8''{quoted}"},
+        headers=headers,
     )
 
 

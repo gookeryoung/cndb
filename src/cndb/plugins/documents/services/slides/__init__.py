@@ -11,6 +11,7 @@
 
 from cndb.plugins.documents.services.slides import pdf as pdf
 from cndb.plugins.documents.services.slides import pptx as pptx
+from cndb.plugins.documents.services.slides import snapshot as snapshot
 from cndb.plugins.documents.services.slides.validate import (
     BLOCK_TYPES,
     DECK_KIND,
@@ -31,6 +32,18 @@ from cndb.plugins.documents.services.slides.validate import (
     validate_layout_tree,
 )
 
+
+def snapshot_record(reason: str) -> None:
+    """把冻结阶段的降级原因并入导出响应头（I6：降级必报）.
+
+    复用 ``slides_export`` 的 ContextVar 累积器：导出是并发执行的一次性动作，
+    共享可变状态会串味。
+    """
+    from cndb.plugins.documents.services.slides_export import record_degraded
+
+    record_degraded(reason)
+
+
 __all__ = [
     "BLOCK_TYPES",
     "DECK_KIND",
@@ -49,6 +62,8 @@ __all__ = [
     "parse_deck",
     "pdf",
     "pptx",
+    "snapshot",
+    "snapshot_record",
     "validate_deck",
     "validate_layout_tree",
 ]
