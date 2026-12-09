@@ -4,6 +4,7 @@
 
 ## [未发布]
 ### 修复
+- **【数据表】分组显示开关持久化（S0）**：列表页「分组显示」按工作区写入 localStorage（`cndb_tables_grouped:<wid>`），刷新 / 重开页面后保持；无真实分组时回落平铺 (ADR 0137)
 - **【数据表】排序口径修正（S1，需求 0260）**：自动编号文本按数值序排序，引用 / 关联字段排序生效并 SQL 下推；含表达式排序时不下发 keyset 游标、改用 offset。
 - **【文档 / 流程图】标签字号调了不生效、外部标签总小 1px（S0）**：`cn.setLabelFontSize` 只写 `$attrs` 不推 `TextRenderer` 持有的样式对象，画布仍按旧字号渲染（撤销 / 重做同样）；现在命令 `execute` / `revert` 同步文档级度量并重渲染。外部标签（开始 / 结束事件等）改回与正文同字号，不再保留引擎的「小 1」——ADR 0251 §7 验收口径是「其它标签 18」。e2e 顺带修正外部标签 `*_label` 选择器与「Escape 收浮层后需重开」的步骤。(ADR 0251)
 - **【布局】侧栏折叠条右侧边框与上方衔接错位（用户报，S0）**：折叠条是 `position: fixed` 且宽度 = 侧栏宽度，横向盖住侧栏右缘那条线，而它只有 `border-top` 没有 `border-right` —— 于是侧栏竖线在这 32px 里整段消失，上下两段接不上；同时拖拽把手 `.cn-sider-resizer::after` 画在 `left: 50%`（把手 `left` = 侧栏宽度 + `translateX(-50%)`，50% 处是边框外侧那一像素），比 `.cn-app-sider` 的 `border-right` 右移 1px，折叠条上方「边框 + 把手线」双线、下方单线，收口处再错开一格。修法：折叠条补 `border-right: 1px solid var(--cn-border)`（与上边界同档同色，`box-sizing: border-box` 下总宽不变），把手线改 `left: calc(50% - 1px)` 与边框同列；不引入第三档线色（H25），H103 底色与 0246 口径不动。测试：`siderTriggerBoundary.test.ts` 原 4 条零放宽，新增 2 条钉死这两处几何。

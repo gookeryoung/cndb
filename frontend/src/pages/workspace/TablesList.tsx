@@ -37,6 +37,7 @@ import { useAuthStore } from '@/store'
 import { useResponsive } from '@/hooks/useResponsive'
 import { useCapabilities } from '@/hooks/useCapabilities'
 import { useCreateParam } from '@/hooks/useCreateParam'
+import { usePersistedState } from '@/utils/persistedState'
 import { WEIGHT } from '@/theme/tokens'
 
 const ApiImportDialog = lazy(() => import('@/pages/import-export/ApiImportDialog'))
@@ -321,8 +322,14 @@ export default function TablesList() {
   })
   /** 是否存在真实分组（系统「未分组」占位行不算）；没有则开关不可用 */
   const hasRealGroups = groups.some(g => !g.is_ungrouped)
-  // 列表页分组展示是可选开关，默认关闭（平铺），不跨会话记忆
-  const [grouped, setGrouped] = useState(false)
+  // 列表页分组展示是可选开关，默认关闭（平铺）；按工作区分别记忆（localStorage），
+  // 刷新 / 重开页面后保持用户上次选择
+  const [grouped, setGrouped] = usePersistedState<boolean>(
+    wid ? `cndb_tables_grouped:${wid}` : 'cndb_tables_grouped',
+    false,
+  )
+  /** 实际生效的分组态：没有真实分组时强制平铺（避免遗留 true 却无组可分） */
+  const groupedView = grouped && hasRealGroups
   const [groupMgrOpen, setGroupMgrOpen] = useState(false)
   const [newGroupName, setNewGroupName] = useState('')
   const [editingGroupId, setEditingGroupId] = useState<number | string | null>(null)
@@ -959,7 +966,7 @@ export default function TablesList() {
             <span className="cn-tables-group-toggle">
               <Switch
                 size="small"
-                checked={grouped}
+                checked={groupedView}
                 onChange={setGrouped}
                 disabled={!hasRealGroups}
                 data-testid="tables-group-toggle"
@@ -1014,7 +1021,7 @@ export default function TablesList() {
           </div>
         </div>
 
-      {grouped ? (
+      {groupedView ? (
         <div className="cn-table-groups" data-testid="tables-grouped-list">
           {groupedSections.map(section => (
             <section className="cn-table-group" key={section.key} data-testid={`table-group-${section.key}`}>
@@ -1179,7 +1186,7 @@ export default function TablesList() {
       )}
 
       {/* 分页器（需求 0082 C1/C2）：桌面表格与窄屏卡片共用；空列表或不足一页时不渲染 */}
-      {!grouped && filteredTables.length > pageSize && (
+      {!groupedView && filteredTables.length > pageSize && (
         <Pagination
           style={{ display: 'flex', justifyContent: 'flex-end' }}
           current={safePage}

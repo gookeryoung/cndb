@@ -1009,6 +1009,50 @@ describe('TablesList 表分组', () => {
     expect(screen.getByTestId('table-group-ungrouped')).toHaveTextContent('零散表')
   })
 
+  it('分组显示开关持久化：按工作区记忆，刷新后保持开启', async () => {
+    window.localStorage.setItem('cndb_tables_grouped:10', 'true')
+    setupWorkspace()
+    server.use(
+      http.get('/api/v1/workspaces/10/tables', () => HttpResponse.json(GROUPED_TABLES)),
+      http.get('/api/v1/workspaces/10/table-groups', () => HttpResponse.json(GROUPS)),
+    )
+    renderPage()
+
+    // 未点开关即直接进入分组分节（模拟刷新后恢复上次状态）
+    expect(await screen.findByTestId('tables-grouped-list')).toBeInTheDocument()
+    expect(screen.getByTestId('table-group-5')).toHaveTextContent('销售组')
+  })
+
+  it('切换分组显示开关写入 localStorage', async () => {
+    setupWorkspace()
+    server.use(
+      http.get('/api/v1/workspaces/10/tables', () => HttpResponse.json(GROUPED_TABLES)),
+      http.get('/api/v1/workspaces/10/table-groups', () => HttpResponse.json(GROUPS)),
+    )
+    renderPage()
+
+    expect(await screen.findByText('销售明细')).toBeInTheDocument()
+    expect(window.localStorage.getItem('cndb_tables_grouped:10')).toBeNull()
+    fireEvent.click(screen.getByTestId('tables-group-toggle'))
+    await screen.findByTestId('tables-grouped-list')
+    expect(window.localStorage.getItem('cndb_tables_grouped:10')).toBe('true')
+    fireEvent.click(screen.getByTestId('tables-group-toggle'))
+    await waitFor(() => expect(window.localStorage.getItem('cndb_tables_grouped:10')).toBe('false'))
+  })
+
+  it('记忆为开启但已无真实分组时回落平铺', async () => {
+    window.localStorage.setItem('cndb_tables_grouped:10', 'true')
+    setupWorkspace()
+    server.use(
+      http.get('/api/v1/workspaces/10/tables', () => HttpResponse.json(GROUPED_TABLES)),
+      http.get('/api/v1/workspaces/10/table-groups', () => HttpResponse.json([])),
+    )
+    renderPage()
+
+    expect(await screen.findByText('销售明细')).toBeInTheDocument()
+    expect(screen.queryByTestId('tables-grouped-list')).toBeNull()
+  })
+
   it('行菜单「移动到分组」发 PATCH 更新 group_id', async () => {
     setupWorkspace()
     let patched: unknown = null
