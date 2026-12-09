@@ -17,12 +17,18 @@ import { Alert } from 'antd'
 
 import { layoutMindmap, resolveMindmapKind, MINDMAP_KIND_LABELS } from './mindmapLayout'
 import { branchIndexOf, mindmapPaint, paintLevel, resolveMindmapTheme } from './mindmapTheme'
+import {
+  clampLineWidth,
+  pathData,
+  polygonPoints,
+  resolveLineShape,
+  shapeEdges,
+} from './edgeShape'
 import { parseMindmapTree } from './mindmapTree'
 import type { MindmapStyle } from './mindmapLayout'
 
-/** 描边宽度（纯几何常量；配色来自 `mindmapTheme`，ADR 0258 D1） */
+/** 节点描边宽度（纯几何常量；配色来自 `mindmapTheme`，ADR 0258 D1） */
 const STROKE_W = 1.4
-const EDGE_W = 1.4
 /** 层级字号：根 14 / 一级 13 / 更深 12 */
 const FONT_SIZES = [14, 13, 12]
 /** 单行行高（与布局 `NODE_LINE_H` 同源） */
@@ -31,13 +37,6 @@ const LINE_H = 18
 export interface MindmapSpriteProps {
   /** `mermaid` 围栏的源码（含 `mindmap` 首行与可选类别指令行） */
   code: string
-}
-
-/** 连线折点 → `path` 的 `d`（纯折线，曲线已在布局期折线化） */
-function pathData(points: Array<[number, number]>): string {
-  if (points.length === 0) return ''
-  const [first, ...rest] = points
-  return `M${first[0]} ${first[1]}${rest.map(([x, y]) => ` L${x} ${y}`).join('')}`
 }
 
 export default function MindmapSprite({ code }: MindmapSpriteProps) {
@@ -51,6 +50,23 @@ export default function MindmapSprite({ code }: MindmapSpriteProps) {
     [tree, style],
   )
   const label = MINDMAP_KIND_LABELS[style.kind]
+  /**
+   * 线形重塑（ADR 0259 D1）：**渲染期**把布局折线换成主题线形。
+   *
+   * 布局一行不改（I1）——这里只换「怎么画」，不换「画在哪」。线宽也在这里取主题值，
+   * 顺带修掉预览 1.4 / 导出 1.2 的分叉（C7 / D7）。
+   */
+  const shaped = useMemo(() => {
+    if (!result) return []
+    return shapeEdges(result.nodes, result.edges, resolveLineShape(style.kind, paint), {
+      kind: style.kind,
+      dir: style.dir,
+      lineWidth: clampLineWidth(paint.lineWidth),
+      arrow: paint.arrow,
+      cornerRadius: paint.cornerRadius,
+    })
+  }, [result, style, paint])
+  const edgeWidth = clampLineWidth(paint.lineWidth)
 
   if (style.kind === 'mindmap') return null
 
@@ -113,17 +129,29 @@ export default function MindmapSprite({ code }: MindmapSpriteProps) {
           preserveAspectRatio="xMidYMid meet"
         >
           <g className="cn-mindmap-edges">
-            {result.edges.map((edge, index) => (
+            {shaped.map((edge, index) => (
               <path
                 key={`${edge.from}->${edge.to}-${index}`}
                 d={pathData(edge.path)}
                 fill="none"
                 stroke={paint.edge}
-                strokeWidth={EDGE_W}
+                strokeWidth={edgeWidth}
                 strokeLinejoin="round"
                 strokeLinecap="round"
+                data-shape-testid="mindmap-edge"
               />
             ))}
+            {/* 箭头（D8）：SVG `<polygon>`，导出侧用同坐标的填充 path，两侧同源 */}
+            {shaped.map((edge, index) =>
+              edge.arrowHead ? (
+                <polygon
+                  key={`${edge.from}->${edge.to}-arrow-${index}`}
+                  points={polygonPoints(edge.arrowHead)}
+                  fill={paint.edge}
+                  data-testid="mindmap-arrow"
+                />
+              ) : null,
+            )}
           </g>
           <g className="cn-mindmap-nodes">
             {result.nodes.map(node => {

@@ -181,6 +181,51 @@ class TestMindmapThemeExport:
 
         assert media_bytes(auto) == media_bytes(explicit)
 
+    def test_line_shapes_differ_across_themes(self, client, ws, owner, db):
+        """ADR 0259 P2 / I6：线形随主题生效，三种线形导出的位图互不相同."""
+        auth = _login(client, owner.username)
+
+        def media_bytes(response) -> bytes:
+            with zipfile.ZipFile(io.BytesIO(response.content)) as zf:
+                name = next(n for n in zf.namelist() if n.startswith("word/media/"))
+                return zf.read(name)
+
+        shots: dict[str, bytes] = {}
+        for theme in ("classic", "ocean", "mono"):
+            content = MINDMAP_CODE.replace("%% cndb:type=orgchart", f"%% cndb:type=orgchart\n%% cndb:theme={theme}")
+            doc = _create_doc(db, ws, owner, content)
+            response = _export(client, auth, ws, doc.id, "docx")
+            assert response.status_code == 200, response.text
+            shots[theme] = media_bytes(response)
+
+        # classic = elbow / ocean = rounded + 箭头 / mono = straight
+        assert shots["classic"] != shots["ocean"]
+        assert shots["classic"] != shots["mono"]
+        assert shots["ocean"] != shots["mono"]
+
+    def test_auto_export_line_shape_is_classic_elbow(self, client, ws, owner, db):
+        """ADR 0259 §4 边界 8：导出侧 auto 取 classic 的 elbow（不是按结构兜底）."""
+        auth = _login(client, owner.username)
+
+        def media_bytes(response) -> bytes:
+            with zipfile.ZipFile(io.BytesIO(response.content)) as zf:
+                name = next(n for n in zf.namelist() if n.startswith("word/media/"))
+                return zf.read(name)
+
+        auto_doc = _create_doc(db, ws, owner, MINDMAP_CODE)
+        # balanced 结构在预览侧 auto 会取 curve；导出侧必须取 classic 的 elbow
+        balanced = MINDMAP_CODE.replace("cndb:type=orgchart", "cndb:type=balanced")
+        classic_balanced = balanced.replace("%% cndb:type=balanced", "%% cndb:type=balanced\n%% cndb:theme=classic")
+        balanced_doc = _create_doc(db, ws, owner, balanced)
+        classic_doc = _create_doc(db, ws, owner, classic_balanced)
+
+        auto = _export(client, auth, ws, balanced_doc.id, "docx")
+        explicit = _export(client, auth, ws, classic_doc.id, "docx")
+        assert auto.status_code == explicit.status_code == 200
+        assert media_bytes(auto) == media_bytes(explicit)
+        # 顺带确认那条 auto 文档本身也能导出
+        assert _export(client, auth, ws, auto_doc.id, "docx").status_code == 200
+
     def test_midnight_reports_print_fallback(self, client, ws, owner, db):
         """`midnight` 是显式深底：导出归一 classic 并记降级（D8 / I6）."""
 

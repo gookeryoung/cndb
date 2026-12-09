@@ -13,6 +13,12 @@ from __future__ import annotations
 
 from cndb.plugins.documents.services.charts.primitives import ChartDocument, Prim
 from cndb.plugins.documents.services.charts.raster import DEFAULT_SCALE, to_png
+from cndb.plugins.documents.services.mindmap.edge_shape import (
+    EdgeShapeContext,
+    clamp_line_width,
+    resolve_line_shape,
+    shape_edges,
+)
 from cndb.plugins.documents.services.mindmap.layout import LayoutResult
 from cndb.plugins.documents.services.mindmap.theme import (
     MindmapPaint,
@@ -24,9 +30,8 @@ from cndb.plugins.documents.services.mindmap.theme import (
 
 #: 四周留白（px）：与正文插图的内边距观感对齐
 MARGIN = 12
-#: 节点描边宽度 / 连线宽度
+#: 节点描边宽度（连线宽度改由主题 `lineWidth` 单源，ADR 0259 D7）
 STROKE_W = 1.2
-EDGE_W = 1.2
 #: 层级文本字号：根 14 / 一级 13 / 更深 12（与预览观感对齐）
 FONT_SIZES = (14, 13, 12)
 #: 单行文本行高（px）：与 ``spec.NODE_LINE_H`` 同源
@@ -50,11 +55,15 @@ def layout_to_document(
     *,
     title: str = "",
     paint: MindmapPaint | None = None,
+    kind: str = "orgchart",
+    direction: str | None = None,
 ) -> ChartDocument:
     """``LayoutResult`` → ``ChartDocument``（纯翻译，不做几何计算）.
 
     ``paint``（ADR 0258 P2）：样式涂装；缺省取 ``classic``（既有打印口径，零回归）。
-    样式**不参与几何**（I1 / H123）：本函数的坐标计算与是否传 ``paint`` 无关。
+    ``kind`` / ``direction``（ADR 0259 P2）：线形重塑需要**结构与有效方向**才能复现
+    布局折线（`elbow` 精确重建的前提）；它们不参与节点几何（I1 / H125）。
+    样式与线形**都不参与几何**：本函数的节点坐标与这些参数无关。
     """
 
     if paint is None:
@@ -68,8 +77,22 @@ def layout_to_document(
     height = result.height + MARGIN * 2
     elements: list[Prim] = []
 
-    # 连线先画（在节点之下）
-    for edge in result.edges:
+    # 连线先画（在节点之下）。
+    # ADR 0259 P2：线形在**渲染期**重塑（布局零改动，I1）；线宽取主题单源（D7）。
+    edge_width = clamp_line_width(paint.line_width)
+    shaped = shape_edges(
+        list(result.nodes),
+        list(result.edges),
+        resolve_line_shape(kind, paint),
+        EdgeShapeContext(
+            kind=kind,
+            dir=direction,
+            line_width=edge_width,
+            arrow=getattr(paint, "arrow", "none"),
+            corner_radius=float(getattr(paint, "corner_radius", 0.0)),
+        ),
+    )
+    for edge in shaped:
         if len(edge.path) < 2:
             continue
         for index in range(len(edge.path) - 1):
@@ -83,9 +106,14 @@ def layout_to_document(
                     x2=x2 + MARGIN,
                     y2=y2 + MARGIN,
                     stroke=paint.edge,
-                    stroke_width=EDGE_W,
+                    stroke_width=edge_width,
                 )
             )
+        # 箭头（D8）：填充三角形走既有 `Prim(kind="path")`，零新依赖
+        if edge.arrow_head:
+            points = [(x + MARGIN, y + MARGIN) for x, y in edge.arrow_head]
+            path_d = "M" + " L".join(f"{x} {y}" for x, y in points) + " Z"
+            elements.append(Prim(kind="path", d=path_d, fill=paint.edge, stroke=paint.edge, stroke_width=0.5))
 
     for node in result.nodes:
         x = node.x + MARGIN
@@ -156,15 +184,21 @@ def render_png(
     title: str = "",
     scale: int = DEFAULT_SCALE,
     theme: str = "classic",
+    kind: str = "orgchart",
+    direction: str | None = None,
 ) -> bytes:
     """``LayoutResult`` → PNG 字节（DOCX ``add_picture`` / PDF ``drawImage`` 共用）.
 
     ``theme``（ADR 0258 P2 / D8）：按文档样式涂装；``auto`` / ``midnight`` 归一到
     ``classic``（导出恒浅底，I7），降级原因由 :func:`export_paint` 的调用方记录。
+    ``kind`` / ``direction``（ADR 0259 P2）：线形重塑上下文，不参与几何。
     """
 
     paint, _reason = export_paint(theme)
-    return to_png(layout_to_document(result, title=title, paint=paint), scale=scale)
+    return to_png(
+        layout_to_document(result, title=title, paint=paint, kind=kind, direction=direction),
+        scale=scale,
+    )
 
 
 __all__ = ["layout_to_document", "render_png"]

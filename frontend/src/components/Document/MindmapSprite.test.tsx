@@ -146,3 +146,69 @@ describe('渲染样式（ADR 0258 P0 / I1 / I2）', () => {
     expect(rect.getAttribute('fill')).toMatch(/^var\(--cn-/)
   })
 })
+
+describe('MindmapSprite：线形随主题（ADR 0259）', () => {
+  it('不同主题输出不同 d（线形由主题决定）', () => {
+    const base = 'mindmap\n%% cndb:type=orgchart\n  root((中心))\n    分支一\n    分支二'
+    const dOf = (theme: string) => {
+      const { container, unmount } = render(
+        <MindmapSprite code={`${base}\n%% cndb:theme=${theme}`} />,
+      )
+      const d = container.querySelector('.cn-mindmap-edges path')?.getAttribute('d') ?? ''
+      unmount()
+      return d
+    }
+    const elbow = dOf('classic')
+    const rounded = dOf('ocean')
+    const straight = dOf('mono')
+    expect(elbow).not.toBe('')
+    expect(rounded).not.toBe(elbow)
+    expect(straight).not.toBe(elbow)
+    // straight 只有两个折点（一个 L）
+    expect(straight.match(/L/g)).toHaveLength(1)
+  })
+
+  it('线宽取主题值（C7 单源：不再写死 1.4）', () => {
+    const { container } = render(
+      <MindmapSprite code={'mindmap\n%% cndb:type=orgchart\n%% cndb:theme=ocean\n  root((中心))\n    分支'} />,
+    )
+    const path = container.querySelector('.cn-mindmap-edges path')!
+    expect(Number(path.getAttribute('stroke-width'))).toBeCloseTo(2.0, 2)
+  })
+
+  it('ocean 主题带箭头（arrow=end → polygon）', () => {
+    const { container, queryAllByTestId } = render(
+      <MindmapSprite code={'mindmap\n%% cndb:type=orgchart\n%% cndb:theme=ocean\n  root((中心))\n    分支'} />,
+    )
+    expect(queryAllByTestId('mindmap-arrow').length).toBeGreaterThan(0)
+    expect(container.querySelector('polygon[data-testid="mindmap-arrow"]')).not.toBeNull()
+  })
+
+  it('classic 主题无箭头', () => {
+    const { queryAllByTestId } = render(
+      <MindmapSprite code={'mindmap\n%% cndb:type=orgchart\n%% cndb:theme=classic\n  root((中心))\n    分支'} />,
+    )
+    expect(queryAllByTestId('mindmap-arrow')).toHaveLength(0)
+  })
+
+  it('默认（无主题指令行）按结构兜底 elbow，零回归', () => {
+    const code = 'mindmap\n%% cndb:type=orgchart\n  root((中心))\n    分支'
+    const { container } = render(<MindmapSprite code={code} />)
+    const d = container.querySelector('.cn-mindmap-edges path')!.getAttribute('d') ?? ''
+    // elbow 是轴对齐折线（去重后至少 2 段），且默认无箭头
+    expect(d.match(/L/g)!.length).toBeGreaterThanOrEqual(2)
+    expect(queryArrow(container)).toBe(0)
+  })
+
+  it('fishbone 忽略主题线形（斜肋保持原生走线）', () => {
+    const code = 'mindmap\n%% cndb:type=fishbone\n%% cndb:theme=mono\n  root((缺陷))\n    人\n    机'
+    const { container } = render(<MindmapSprite code={code} />)
+    const d = container.querySelector('.cn-mindmap-edges path')!.getAttribute('d') ?? ''
+    // mono 是 straight，但 fishbone 走 native：脊线 L 形（2 段以上）
+    expect(d.match(/L/g)!.length).toBeGreaterThanOrEqual(2)
+  })
+})
+
+function queryArrow(container: HTMLElement): number {
+  return container.querySelectorAll('polygon[data-testid="mindmap-arrow"]').length
+}

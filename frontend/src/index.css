@@ -608,7 +608,8 @@ body {
   height: auto;
 }
 
-/* 连线：次要文字色，比节点描边淡一档，避免抢节点的视觉权重 */
+/* 连线：颜色 / 线宽由渲染端按主题属性输出（ADR 0259 D7：线宽单源），
+   这里只留一个兜底描边色，防主题涂装缺失时线不可见。 */
 .cn-mindmap-edges path {
   stroke: var(--cn-text-muted);
 }

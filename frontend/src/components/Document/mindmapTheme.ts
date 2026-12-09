@@ -30,6 +30,9 @@ export type MindmapThemeId =
   | 'mono'
   | 'midnight'
 
+/** 连线线形（ADR 0259 D2）：4 种，覆盖 XMind 那一档观感 */
+export type MindmapLineShape = 'elbow' | 'curve' | 'straight' | 'rounded'
+
 /** 单档涂装：填充 / 文字 / 描边 */
 export interface MindmapLevelPaint {
   fill: string
@@ -51,6 +54,17 @@ export interface MindmapPaint {
   radius: number
   /** 根节点是否加粗描边（「中心主题强调」） */
   rootEmphasis: boolean
+  /**
+   * 连线线形（ADR 0259 C1 / D3）：`null` = 跟随结构（`auto`，I3 零回归）。
+   * 线形随主题走，**不新增第二个下拉**。
+   */
+  lineShape: MindmapLineShape | null
+  /** 线宽 px，夹取到 [1.0, 2.4]（D7：预览与导出同一口径） */
+  lineWidth: number
+  /** 末端箭头（`none` 只画线） */
+  arrow: 'none' | 'end'
+  /** `rounded` 的转角半径 px（其余线形忽略） */
+  cornerRadius: number
 }
 
 /** 样式 → 中文名（面板与帮助文案共用一份，与 Python `THEME_LABELS` 同值） */
@@ -98,6 +112,11 @@ const AUTO_PAINT: MindmapPaint = {
   edge: 'var(--cn-text-muted)',
   radius: 6,
   rootEmphasis: true,
+  // 跟随结构（D4）：用户不动设置就不该看到线形变化
+  lineShape: null,
+  lineWidth: 1.4,
+  arrow: 'none',
+  cornerRadius: 0,
 }
 
 /**
@@ -126,6 +145,10 @@ const FIXED_PAINTS: Record<Exclude<MindmapThemeId, 'auto'>, MindmapPaint> = {
     edge: '#8A93A0',
     radius: 6,
     rootEmphasis: true,
+    lineShape: 'elbow',
+    lineWidth: 1.2,
+    arrow: 'none',
+    cornerRadius: 0,
   },
   ocean: {
     paper: '#F7FAFC',
@@ -141,6 +164,10 @@ const FIXED_PAINTS: Record<Exclude<MindmapThemeId, 'auto'>, MindmapPaint> = {
     edge: '#2C6E93',
     radius: 6,
     rootEmphasis: true,
+    lineShape: 'rounded',
+    lineWidth: 2.0,
+    arrow: 'end',
+    cornerRadius: 6,
   },
   forest: {
     paper: '#FAFCF8',
@@ -156,6 +183,10 @@ const FIXED_PAINTS: Record<Exclude<MindmapThemeId, 'auto'>, MindmapPaint> = {
     edge: '#4A6B52',
     radius: 6,
     rootEmphasis: true,
+    lineShape: 'curve',
+    lineWidth: 1.8,
+    arrow: 'none',
+    cornerRadius: 0,
   },
   sunset: {
     paper: '#FFFBF4',
@@ -171,6 +202,10 @@ const FIXED_PAINTS: Record<Exclude<MindmapThemeId, 'auto'>, MindmapPaint> = {
     edge: '#A0562A',
     radius: 6,
     rootEmphasis: true,
+    lineShape: 'curve',
+    lineWidth: 2.2,
+    arrow: 'end',
+    cornerRadius: 0,
   },
   berry: {
     paper: '#FDF9FE',
@@ -186,6 +221,10 @@ const FIXED_PAINTS: Record<Exclude<MindmapThemeId, 'auto'>, MindmapPaint> = {
     edge: '#7A4A80',
     radius: 10,
     rootEmphasis: true,
+    lineShape: 'curve',
+    lineWidth: 2.2,
+    arrow: 'end',
+    cornerRadius: 0,
   },
   mono: {
     paper: '#FFFFFF',
@@ -201,6 +240,10 @@ const FIXED_PAINTS: Record<Exclude<MindmapThemeId, 'auto'>, MindmapPaint> = {
     edge: '#6B7280',
     radius: 2,
     rootEmphasis: true,
+    lineShape: 'straight',
+    lineWidth: 1.0,
+    arrow: 'none',
+    cornerRadius: 0,
   },
   midnight: {
     paper: '#0F1115',
@@ -216,6 +259,10 @@ const FIXED_PAINTS: Record<Exclude<MindmapThemeId, 'auto'>, MindmapPaint> = {
     edge: '#7E8A9C',
     radius: 6,
     rootEmphasis: true,
+    lineShape: 'curve',
+    lineWidth: 1.6,
+    arrow: 'none',
+    cornerRadius: 0,
   },
 }
 

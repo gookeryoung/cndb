@@ -1,12 +1,14 @@
 {
   "_comment": "由 frontend/scripts/pure-tests.mjs 生成：这些用例不碰 DOM，跑 node 环境（快约 7 倍）。改代码后请运行 pnpm test:pure:sync 重新生成。",
-  "total": 353,
+  "total": 355,
   "pure": [
     "src/compat/polyfills.test.ts",
     "src/components/DiffView/diffModel.test.ts",
     "src/components/Document/chartBlock.test.ts",
     "src/components/Document/documentSearch.test.ts",
     "src/components/Document/documentStats.test.ts",
+    "src/components/Document/edgeShape.fixtures.test.ts",
+    "src/components/Document/edgeShape.test.ts",
     "src/components/Document/imageRef.test.ts",
     "src/components/Document/markSyntax.test.ts",
     "src/components/Document/markdownEdit.test.ts",

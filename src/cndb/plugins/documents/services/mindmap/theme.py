@@ -90,6 +90,14 @@ class MindmapPaint:
     edge: str
     radius: int
     root_emphasis: bool = True
+    #: 连线线形（ADR 0259 C1 / D3）：``None`` = 跟随结构（``auto``，I3 零回归）
+    line_shape: str | None = None
+    #: 线宽 px，夹取到 [1.0, 2.4]（D7：预览与导出同一口径）
+    line_width: float = 1.4
+    #: 末端箭头（``none`` 只画线）
+    arrow: str = "none"
+    #: ``rounded`` 的转角半径 px（其余线形忽略）
+    corner_radius: float = 0.0
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -99,6 +107,10 @@ class MindmapPaint:
             "edge": self.edge,
             "radius": self.radius,
             "rootEmphasis": self.root_emphasis,
+            "lineShape": self.line_shape,
+            "lineWidth": self.line_width,
+            "arrow": self.arrow,
+            "cornerRadius": self.corner_radius,
         }
 
 
@@ -117,6 +129,10 @@ _PAINTS: dict[str, MindmapPaint] = {
         ),
         edge="#8A93A0",
         radius=6,
+        line_shape="elbow",
+        line_width=1.2,
+        arrow="none",
+        corner_radius=0,
     ),
     THEME_OCEAN: MindmapPaint(
         paper="#F7FAFC",
@@ -131,6 +147,10 @@ _PAINTS: dict[str, MindmapPaint] = {
         ),
         edge="#2C6E93",
         radius=6,
+        line_shape="rounded",
+        line_width=2.0,
+        arrow="end",
+        corner_radius=6,
     ),
     THEME_FOREST: MindmapPaint(
         paper="#FAFCF8",
@@ -145,6 +165,10 @@ _PAINTS: dict[str, MindmapPaint] = {
         ),
         edge="#4A6B52",
         radius=6,
+        line_shape="curve",
+        line_width=1.8,
+        arrow="none",
+        corner_radius=0,
     ),
     THEME_SUNSET: MindmapPaint(
         paper="#FFFBF4",
@@ -159,6 +183,10 @@ _PAINTS: dict[str, MindmapPaint] = {
         ),
         edge="#A0562A",
         radius=6,
+        line_shape="curve",
+        line_width=2.2,
+        arrow="end",
+        corner_radius=0,
     ),
     THEME_BERRY: MindmapPaint(
         paper="#FDF9FE",
@@ -173,6 +201,10 @@ _PAINTS: dict[str, MindmapPaint] = {
         ),
         edge="#7A4A80",
         radius=10,
+        line_shape="curve",
+        line_width=2.2,
+        arrow="end",
+        corner_radius=0,
     ),
     THEME_MONO: MindmapPaint(
         paper="#FFFFFF",
@@ -187,6 +219,10 @@ _PAINTS: dict[str, MindmapPaint] = {
         ),
         edge="#6B7280",
         radius=2,
+        line_shape="straight",
+        line_width=1.0,
+        arrow="none",
+        corner_radius=0,
     ),
     THEME_MIDNIGHT: MindmapPaint(
         paper="#0F1115",
@@ -201,6 +237,10 @@ _PAINTS: dict[str, MindmapPaint] = {
         ),
         edge="#7E8A9C",
         radius=6,
+        line_shape="curve",
+        line_width=1.6,
+        arrow="none",
+        corner_radius=0,
     ),
 }
 

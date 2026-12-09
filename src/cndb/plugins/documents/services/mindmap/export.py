@@ -156,7 +156,7 @@ def render_mindmap_block(
     if theme_reason is not None:
         _record(theme_reason)
     try:
-        return render_png(result, title=title, scale=scale, theme=theme)
+        return render_png(result, title=title, scale=scale, theme=theme, kind=kind, direction=direction)
     except Exception:  # pragma: no cover - Pillow 绘制失败兜底
         _record("raster-failed")
         return None
