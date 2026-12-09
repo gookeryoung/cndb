@@ -102,17 +102,17 @@
 
 | 类名 | 用途 |
 | --- | --- |
-| `.cn-app-header` | 顶栏容器：高度 `--cn-control-header`(44px)、平面底色 + 1px 底边 |
+| `.cn-app-header` | 顶栏容器：高度 `--cn-control-header`(52px)、平面底色 + 1px 底边 |
 | `.cn-header-brand` / `.cn-header-brand-word` | 品牌块（LOGO + 品牌字）；窄屏只留 LOGO |
 | `.cn-header-loc` | 位置控件：团队面包屑 › 工作区切换器合成一个可扫视的复合块 |
-| `.cn-header-nav-item` / `-active` | 一级模块导航；激活态是**胶囊底**（与二级 `.cn-table-tab-active` 同语言），不再用底部墨条 |
+| `.cn-header-nav-item` / `-active` | 一级模块导航；激活态是**胶囊底**（顶栏一级独有；二级 `.cn-table-tab-active` 已改为 2px 下划线，见 0265 C3），不再用底部墨条 |
 | `.cn-header-btn-outlined` / `.cn-header-btn-ghost` | 顶栏按钮主次分级：管理类描边、工具类静态平面 |
 | `.cn-ws-tab-count` | 计数徽标：中性胶囊，顶栏 / 页签 / 团队页共用一套 |
 | `.cn-app-sider` | 侧栏容器：底色比内容区容器低一档（`--cn-bg-subtle`）+ 1px 右边框 |
 | `.cn-doc-nav` / `-head` / `-filter` / `-tools` / `-tree` | 文档侧栏统一面板：标题行 / 过滤行 / 工具行 / 树，四段共用一条左基线 |
 
 **三层导航的层级语言**（0190 C3）：层级只靠**位置 + 形状**区分，不靠线宽——
-顶栏一级 = 胶囊底；内容区二级 = 墨条 / 胶囊。三层同时用 2px / 3px 墨条区分是历史问题，
+顶栏一级 = 胶囊底；内容区二级 = 2px 品牌下划线。三层同时用 2px / 3px 墨条区分是历史问题，
 两者肉眼几乎看不出差别，等于没有区分。
 
 **降级策略**（0190 C6）：顶栏窄屏收起由 **CSS 媒体查询**驱动（`.cn-header-compact` / `.cn-header-narrow`），
@@ -127,7 +127,7 @@
 | --- | --- | --- | --- |
 | `--cn-surface-sider` | `color-mix(brand 7%, --cn-bg-page)` | 相对页面底 **≥1.06:1** | 侧栏 / 顶栏等常驻外壳 |
 | `--cn-fill-hover` | `color-mix(--cn-text-primary 6%, --cn-bg-container)` | 相对容器底 **≥1.08:1** | 行 / 按钮 / 菜单项 hover、focus |
-| `--cn-fill-active` | `color-mix(brand 24%, --cn-bg-container)` | 相对容器底 **≥1.35:1** | 导航激活胶囊（顶栏一级 / 内容区页签） |
+| `--cn-fill-active` | `color-mix(brand 24%, --cn-bg-container)` | 相对容器底 **≥1.35:1** | 导航激活胶囊（顶栏一级 / 其他胶囊选择） |
 
 - **百分比是门槛反推的**：7% 时 10 套主题落在 1.08–1.11；6% 时 hover 落在 1.11–1.16；
   24% 时激活落在 1.37–1.61（20% 时 modern / sepia 不达标，22% 时 sepia 仅 1.33）。改公式前先算对比度。
@@ -151,7 +151,7 @@
 - 按钮：默认 1px 次级线；hover 加深一级；primary 品牌色 1px；text / link 无框；静态按钮不投影。
 - 输入 / 选择 / 日期 / 数字 / 搜索框：1px 次级线；聚焦只保留 1px 品牌色线 + 1px ring，不叠厚光晕。
 - 表格 / 卡片 / 方盒：用细描边表达边界，不靠重投影；Modal / Drawer / Popover / Dropdown 保留轻投影但描边收细。
-- 所有颜色走 `--cn-*` token，10 套主题（含深色 / 极简 / 海洋 / 森林 / 纸感 / 樱花）自动适配。
+- 所有颜色走 `--cn-*` token，10 套主题（含深色 / 极简 / 海洋 / 青瓷 / 纸感 / 樱花）自动适配。
 
 ## 3. 组件紧凑化（antd token）
 

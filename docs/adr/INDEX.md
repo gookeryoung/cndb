@@ -111,4 +111,4 @@
 | [0256](0256-mindmap-layouts.md) | 思维导图多类别渲染（结构类型 7 类 · 数据唯一画法可换 · 导出出图） | Implemented | 0256-mindmap-layouts.md | frontend/src/components/Document/mindmapTree.ts, frontend/src/components/Document/MindmapPanel.tsx |
 | [0258](0258-mindmap-themes.md) | 思维导图渲染样式（8 套主题 · 与结构类型正交 · 预览与导出同色板） | Implemented | 0258-mindmap-themes.md | frontend/src/components/Document/mindmapLayout.ts, frontend/src/components/Document/mindmapTree.ts |
 | [0259](0259-mindmap-line-shapes.md) | 思维导图连线线形（主题自带线形 · 渲染期重塑 · 布局零改动） | Implemented | 0259-mindmap-line-shapes.md | frontend/src/components/Document/mindmapTheme.ts, frontend/src/components/Document/mindmapLayout.ts |
-| [0265](0265-enterprise-nav-and-theme.md) | 企业级导航外壳与主题体系 v3（52 顶栏 / 单横栏 / 外壳分层 / 三套企业主题） | Proposed | 0265-enterprise-nav-and-theme.md | frontend/src/theme/tokens.ts, frontend/src/theme/theme.ts |
+| [0265](0265-enterprise-nav-and-theme.md) | 企业级导航外壳与主题体系 v3（52 顶栏 / 单横栏 / 外壳分层 / 三套企业主题） | Implemented | 0265-enterprise-nav-and-theme.md | frontend/src/theme/tokens.ts, frontend/src/theme/theme.ts |

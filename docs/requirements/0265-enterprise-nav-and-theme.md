@@ -5,9 +5,9 @@
 - 编号：0265（**S2**：重排常驻导航外壳的尺度与表面口径，并改动 10 套主题的派生值；跨布局、主题、测试与文档，需出 ADR 并人工评审）
 - 来源 / 提出人：用户（会话 2026-12-09）
 - 日期：2026-12-09
-- 关联 ADR：`docs/adr/0265-enterprise-nav-and-theme.md`（Proposed，待评审）
+- 关联 ADR：`docs/adr/0265-enterprise-nav-and-theme.md`（Implemented，2026-12-09）
 - 上游：ADR 0236（视觉基线 v2：两档描边 / 主色可达性）、ADR 0246（表面分层与交互填充 / H104–H106）、ADR 0190（三层导航：一级胶囊、二级墨条、侧栏左条）、ADR 0123（移动端断点与 CSS 承样式）、ADR 0066（主题偏好与跟随系统）
-- 状态：**方向已确认（2026-12-09「可以」），ADR 待评审，未开工**（H5：文档评审通过前不进入实现）
+- 状态：**已实施（2026-12-09「按计划实施」；提交 `41e78d35`，待推送 CI）**（H5：已获用户确认，进入实现）
 
 ## 需求原句（逐字）
 
@@ -16,8 +16,10 @@
 需求方对建议的处置（逐字）：
 
 > 可以
+>
+> 按计划实施
 
-说明：该轮回复是对「按建议起草需求卡 + ADR」的授权，不等于 ADR 已评审通过；本文与 ADR 的取值仍以人工评审为准。
+说明：2026-12-09「可以」授权起草需求卡 + ADR；同日「按计划实施」确认进入实现。ADR 已按确认转为 Implemented，P0–P2 已落地，代码与测试见 ADR「落地状态」。
 
 ## 可实施约束（C1..Cn）
 
@@ -27,7 +29,7 @@
 | C2 | 「二级菜单」 | 工作区二级页签容器落回 `--cn-bg-page`：去掉独立白底、去掉容器第二条 1px 底线；激活态为 2px 品牌下划线（替代现 3px 墨条） | `MainLayout.tsx`（`cn-ws-tabs`）、`index.css` | 计算样式断言：`.cn-ws-tabs` 不含 `--cn-bg-container` 主值、无 `border-bottom`；`.ant-tabs-ink-bar` 高 2px；视觉截图无「双白条 + 双底线」 |
 | C3 | 「顶部导航和二级菜单」 | 同一导航层级只用一种激活语言：一级 = 胶囊填充 `--cn-fill-active` + 品牌字；二级 = 2px 品牌下划线；侧栏 = `--cn-bg-selected` 填充 + 3px 品牌左条（沿用 0190 C8）。统一表上下文的 3px 墨条与文档上下文的胶囊底，删除二级页签 3px 墨条 | `index.css`、`MainLayout.tsx` | `headerBorders.test.ts` 断言一级导航无 box-shadow、使用 `--cn-fill-active`；新增断言 `.cn-table-tab-active` 不再使用 `background: var(--cn-fill-active)` |
 | C4 | 「二级菜单」 | 文档区 7 个子页不得全部横排：常驻 5 个（文档结构 / 知识图谱 / 质量检查 / 文档模板 / 附件），修改申请与问题清单进「更多」；「更多」为键盘可达的 Dropdown，激活项在「更多」内时触发器显示当前项并保留下划线。工作区页签沿用横滑，不另做 overflow | `MainLayout.tsx::DOCUMENT_SUBPAGES`、`index.css` | `MainLayout.test.tsx` 断言文档页只渲染 5 个常驻按钮 + 1 个「更多」；`getByRole('tab')` 数量与激活路径断言；390px 视口无横向溢出 |
-| C5 | 「更符合企业应用」 | 常驻外壳（顶栏 + 侧栏 + 折叠条）取容器表面（`--cn-bg-container` / `THEME_SURFACES.container`）；画布沿用各主题 `--cn-bg-page`，只要求外壳相对画布 ≥1.06:1 可辨（不强制谁深谁浅）；H104 观测**实际** `Layout.siderBg`，不再只看派生 tint；静态不加投影（H25）；`minimal` / `forest` 两套 page 各微调一档（`#F4F4F4` / `#F4F8F7`），其余 8 套 page 不动；`github-dark` 仅把 preset `bodyBg` 死值对齐 CSS `#0D1117`（有效页面不变） | `theme/presets/{light,dark}.ts`、`theme/theme.ts`、`index.css` 主题块 | `theme.test.ts` 断言 10/10 `contrast(siderBg, bodyBg) ≥ 1.06`、`triggerBg === siderBg`；`headerBorders.test.ts` 断言侧栏 `background: var(--cn-sider-bg)`、无静态阴影 |
+| C5 | 「更符合企业应用」 | 常驻外壳（顶栏 + 侧栏 + 折叠条）取容器表面（`--cn-bg-container` / `THEME_SURFACES.container`）；画布沿用各主题 `--cn-bg-page`，只要求外壳相对画布 ≥1.06:1 可辨（不强制谁深谁浅）；H104 观测**实际** `Layout.siderBg`，不再只看派生 tint；静态不加投影（H25）；`minimal` / `forest` 两套 page 各微调一档（`#F4F4F4` / `#F4F8F7`），其余 8 套 page 不动；`github-light` / `github-dark` 仅把 preset `bodyBg` 死值对齐 CSS 页面底（`#F6F8FA` / `#0D1117`，有效页面不变） | `theme/presets/{light,dark}.ts`、`theme/theme.ts`、`index.css` 主题块 | `theme.test.ts` 断言 10/10 `contrast(siderBg, bodyBg) ≥ 1.06`、`triggerBg === siderBg`；`headerBorders.test.ts` 断言侧栏 `background: var(--cn-sider-bg)`、无静态阴影 |
 | C6 | 「主题风格……进一步美化」 | 主题收敛为「明暗 × 品牌色」两轴：推荐组 = 跟随系统 + 企业蓝（`modern`）+ 石墨（`github-dark`）+ 青瓷（`forest`）；其余 7 套保留为「更多配色」。10 个主题 ID 不增不删，只改这 3 套的标签 / 描述 / 色值；选择器改为预览卡 + 分组 | `theme/meta.ts`、`theme/presets/*`、`pages/settings/SettingsModal.tsx` | `theme.test.ts` 断言 `THEME_MODES` 仍 10 个、`AUTO_LIGHT/DARK` 为新落点；`SettingsModal.test.tsx` 断言推荐组 4 项（含 auto）与「更多」7 项；截图 3 套预览卡 |
 | C7 | 「主题风格」 | 品牌色只用于三处：主操作 / 激活指示 / 焦点环；表面、文字、边界由中性色阶承担，不再用品牌色染常驻外壳；承担可读信息的弱化文字用 `--cn-text-secondary`（≥4.5:1），`--cn-text-muted` 按 0246 D5 只做装饰，不承载信息 | `theme/theme.ts`、`index.css`、`docs/DESIGN_SYSTEM.md` | `theme.test.ts` 断言 10 套 `textSecondary vs container ≥4.5`；`rg` 检查外壳不再出现 brand 混合；截图目视 |
 | C8 | 「主题风格……进一步美化」 | 三套推荐主题达到企业基线：企业蓝 `#1D4ED8`（白字 6.70:1）、石墨 `#3B82F6`（深字 `#0D1117` 5.15:1，需设 `colorTextLightSolid`，否则 antd 主按钮白字仅 3.68 不过 H102）、青瓷 `#0F766E`（白字 5.47:1）；24% 激活填充相对容器 ≥1.35（H105）。具体 page / container 取值与 10 套对比度见 ADR D8 | `theme/presets/{light,dark}.ts`、`theme/theme.ts`、`theme.test.ts` | `theme.test.ts` 逐主题断言 H102 / H104 / H105；`make go` |
@@ -64,4 +66,4 @@
 
 - [x] 每条需求句都有 C 编号约束（无遗漏、无「待定」）
 - [x] 未决问题全部有结论
-- [ ] 需求方确认（ADR 评审通过后回填；当前仅授权起草）
+- [x] 需求方确认（2026-12-09「按计划实施」；ADR 已转 Implemented）

@@ -1,6 +1,6 @@
 # ADR 0265: 企业级导航外壳与主题体系 v3（52 顶栏 / 单横栏 / 外壳分层 / 三套企业主题）
 
-Status: Proposed（待评审）
+Status: Implemented（2026-12-09 用户「按计划实施」确认；P0–P2 全部落地，提交 `41e78d35`）
 Date: 2026-12-09
 Related: `frontend/src/theme/tokens.ts`、`frontend/src/theme/theme.ts`、`frontend/src/theme/meta.ts`、`frontend/src/theme/presets/light.ts`、`frontend/src/theme/presets/dark.ts`、`frontend/src/index.css`、`frontend/src/layouts/MainLayout.tsx`、`frontend/src/pages/settings/SettingsModal.tsx`、`frontend/src/theme/theme.test.ts`、`frontend/src/theme/tokens.test.ts`、`frontend/src/layouts/headerBorders.test.ts`、`frontend/src/layouts/MainLayout.test.tsx`、`docs/DESIGN_SYSTEM.md`、`docs/CONSTRAINTS.md`、`docs/adr/0236-ui-visual-baseline.md`、`docs/adr/0246-theme-surface-layering.md`
 需求卡片: `docs/requirements/0265-enterprise-nav-and-theme.md`（需求原文与约束编号的唯一副本）
@@ -19,7 +19,7 @@ Related: `frontend/src/theme/tokens.ts`、`frontend/src/theme/theme.ts`、`front
 | C2 | 「二级菜单」 | `.cn-ws-tabs` 底色改 `--cn-bg-page`，删 inline `background` / `borderBottom`；`.cn-ws-tabs .ant-tabs-nav::before` 置 `border-bottom: none`；ink bar 3→2px（D4） |
 | C3 | 「顶部导航和二级菜单」 | 一级胶囊、二级 2px 下划线、侧栏填充 + 3px 左条三套语言分工；文档子页从胶囊底改 2px 下划线（D4） |
 | C4 | 「二级菜单」 | 文档子页 7→5 常驻 + 「更多」；文档结构 / 知识图谱 / 质量检查 / 文档模板 / 附件常驻，修改申请 / 问题清单进 Dropdown（D5，P1） |
-| C5 | 「更符合企业应用」 | `Layout.headerBg` / `siderBg` / `triggerBg` 一律取容器表面（`--cn-bg-container` / `THEME_SURFACES.container`）；`--cn-surface-sider` 改为 container，H104 观测实际 `siderBg`；`minimal` / `forest` 两套 page 微调（`#F4F4F4` / `#F4F8F7`），其余 8 套不动；`github-dark` 仅对齐 preset `bodyBg` 死值到 CSS `#0D1117`（D6） |
+| C5 | 「更符合企业应用」 | `Layout.headerBg` / `siderBg` / `triggerBg` 一律取容器表面（`--cn-bg-container` / `THEME_SURFACES.container`）；`--cn-surface-sider` 改为 container，H104 观测实际 `siderBg`；`minimal` / `forest` 两套 page 微调（`#F4F4F4` / `#F4F8F7`），其余 8 套不动；`github-light` / `github-dark` 仅对齐 preset `bodyBg` 死值（`#F6F8FA` / `#0D1117`）（D6） |
 | C6 | 「主题风格……进一步美化」 | 10 个 ID 不变；`modern` → 企业蓝、`github-dark` → 石墨、`forest` → 青瓷；推荐组 = auto + 3 套，其余 7 套进「更多」；选择器改预览卡（D7 / D9） |
 | C7 | 「主题风格」 | 品牌色只进主操作 / 激活 / 焦点环；外壳去品牌 tint；可读弱化文字继续 `--cn-text-secondary`，`--cn-text-muted` 仅装饰（D6 / D8） |
 | C8 | 「主题风格……进一步美化」 | 企业蓝 `#1D4ED8`、石墨 `#3B82F6`（深字 `#0D1117`，需设 `colorTextLightSolid`，否则主按钮白字 3.68 不过 H102）、青瓷 `#0F766E`；10 套逐主题过 H102 / H104 / H105（D8） |
@@ -120,7 +120,7 @@ Related: `frontend/src/theme/tokens.ts`、`frontend/src/theme/theme.ts`、`front
 4. 10 套 `contrast(colorPrimary, SEGMENTED_ON_PRIMARY) ≥ 4.5`（H102；企业蓝 6.70、石墨 5.15、青瓷 5.47）。
 5. `THEME_MODES` 长度仍 10；`AUTO_LIGHT === 'modern'`、`AUTO_DARK === 'github-dark'`；3 套 label 为 企业蓝 / 石墨 / 青瓷；`ThemeProvider.test.tsx` 的 auto 解析断言同步更新。
 6. `--cn-brand-color` / `--cn-fill-active` / `--cn-surface-sider` 的 `:root` 兜底与 `themeCssVars('modern')` 一致；重钉 3 套主色：`modern #1D4ED8`、`github-dark #3B82F6`、`forest #0F766E`，`ocean / github-light / minimal / sepia / sakura / midnight / oled` 不动；`Segmented.itemSelectedBg` 同步。
-7. `THEME_SURFACES` 的 page/container 镜像与 `index.css` 主题块一致；`minimal` page `#F4F4F4`、`forest` page `#F4F8F7`；`github-dark` 的 preset `bodyBg` 对齐 CSS 已有的 `#0D1117`；石墨补 `colorTextLightSolid: '#0D1117'`（H102 主按钮）。
+7. `THEME_SURFACES` 的 page/container 镜像与 `index.css` 主题块一致；`minimal` page `#F4F4F4`、`forest` page `#F4F8F7`；`github-light` / `github-dark` 的 preset `bodyBg` 对齐 CSS 页面底；石墨补 `colorTextLightSolid: '#0D1117'`（H102 主按钮）。
 
 **样式断言（`layouts/headerBorders.test.ts`）**：
 
@@ -154,7 +154,7 @@ Related: `frontend/src/theme/tokens.ts`、`frontend/src/theme/theme.ts`、`front
 | D3 | 头部控件与导航尺度 | 控件 32 / 导航 36 / 字号 14 / padding 20 / gap 16 | 32 是 4px 网格、也是指针最小目标；36 复用既有 `CONTROL.lg`，不再新增 34 这类非网格档；20/16 让品牌块与导航块之间出现「组」而不是「一串」 | ① 24/28/30 现状：五个尺度并存；② 控件 36：搜索框与图标过壮，挤压品牌区；③ 新增 34：非 4px 网格，标尺继续碎 | `tokens.ts`、`index.css` |
 | D4 | 二级页签形态 | 落回 `--cn-bg-page`，去白底 / 去第二条底线，ink bar 2px；文档子页改 2px 下划线 | 二级是「内容内的切换」，不是第二条外壳；2px 与顶栏胶囊拉开层级，又比 3px 墨条轻；同一层级不再混胶囊 | ① 维持双白条：两层外壳，画布第三层；② 并进顶栏：4 个模块 + 6 个页签会挤爆 1024；③ 保留 3px：与侧栏 3px 左条撞语言 | `MainLayout.tsx`、`index.css` |
 | D5 | 文档子页密度 | 5 常驻 + 更多（文档结构 / 知识图谱 / 质量检查 / 文档模板 / 附件；修改申请 / 问题清单进更多） | 前 5 是浏览与创作高频入口；后 2 是治理低频入口；5 + 更多在 1024 不需横滑即可看全 | ① 7 个全平铺：现状，1024 横滑；② 全部进侧栏：IA 大改，文档树与子页混层；③ 全部收进「更多」：高频入口被藏 | `MainLayout.tsx`、`index.css` |
-| D6 | 外壳表面与 H104 观测 | header / sider / trigger 取 container；`surface-sider` 改 container；H104 观测实际 `siderBg`；`minimal` / `forest` 两套 page 微调（`#F4F4F4` / `#F4F8F7`），`github-dark` 仅对齐 bodyBg 死值 | 实际 siderBg 10/10 <1.06；container 外壳对 page 10/10 ≥1.06（最低 oled 1.061）；中性外壳让 10 套主题的品牌色只进内容强调 | ① 保留手写 tinted sider：10/10 融合，且新增主题继续漏；② 按品牌色 + page 派生：单测好看但实际 siderBg 仍手写，观测继续分叉；③ 加深 page 10 套：视觉漂移面大 | `theme.ts`、`presets/*`、`index.css` |
+| D6 | 外壳表面与 H104 观测 | header / sider / trigger 取 container；`surface-sider` 改 container；H104 观测实际 `siderBg`；`minimal` / `forest` 两套 page 微调（`#F4F4F4` / `#F4F8F7`），`github-light` / `github-dark` 仅对齐 bodyBg 死值 | 实际 siderBg 10/10 <1.06；container 外壳对 page 10/10 ≥1.06（最低 oled 1.061）；中性外壳让 10 套主题的品牌色只进内容强调 | ① 保留手写 tinted sider：10/10 融合，且新增主题继续漏；② 按品牌色 + page 派生：单测好看但实际 siderBg 仍手写，观测继续分叉；③ 加深 page 10 套：视觉漂移面大 | `theme.ts`、`presets/*`、`index.css` |
 | D7 | 主题模型与 ID | 10 个 ID 不变；`modern` / `github-dark` / `forest` 重调为 企业蓝 / 石墨 / 青瓷；auto 落 modern / github-dark；其余 7 套进更多 | 保留 ID = 不迁移 localStorage；3 套推荐 = 新用户有默认；7 套扩展 = 老用户不丢选择 | ① 新增 3 个 ID：主题数 13，测试与偏好面变大；② 删除旧主题：已存偏好失效；③ 10 套平权：现状，选择器无层级 | `meta.ts`、`presets/*`、`SettingsModal.tsx` |
 | D8 | 三套推荐主题取值 | 企业蓝 `#1D4ED8` / page `#F5F7FA` / container `#FFF`；石墨 `#3B82F6` / page `#0D1117` / container `#161B22` / 深字 `#0D1117` + `colorTextLightSolid`；青瓷 `#0F766E` / page `#F4F8F7` / container `#FFF` | 企业蓝白字 6.70、青瓷白字 5.47；石墨深字 5.15、24% 填充 1.38；10 套 shell/page 全部 ≥1.06（见下表） | ① 石墨 `#2563EB`：白字 5.17 过 H102，但 24% 填充仅 1.27，H105 不过；② 纯黑 oled 外壳：1.00，H104 不过；③ 企业蓝沿用 `#2563EB`：白字 5.17 可过，但企业识别弱于 `#1D4ED8` | `presets/*`、`index.css` 主题块 |
 | D9 | 主题选择器 | 推荐组 4 项（auto + 3 套）用预览卡；其余 7 套折叠进「更多配色」；不改持久化键 | 预览卡让「页签 / 侧栏 / 画布」三层在选主题时就可见；分组把「工作用」与「玩皮肤」分开；零新依赖 | ① 维持文字胶囊：无预览，10 项平铺；② 下拉框：更省空间但失去视觉选择的意义；③ 引入截图缩略图：增加构建产物与缓存成本 | `SettingsModal.tsx` |
@@ -200,16 +200,16 @@ Related: `frontend/src/theme/tokens.ts`、`frontend/src/theme/theme.ts`、`front
 
 | 期 | 状态 | 代码落点 | 测试 | 提交 |
 |---|---|---|---|---|
-| P0 | 未开始 | `frontend/src/theme/tokens.ts`、`frontend/src/index.css`、`frontend/src/layouts/MainLayout.tsx` | `frontend/src/theme/tokens.test.ts`、`frontend/src/layouts/headerBorders.test.ts` | — |
-| P1 | 未开始 | `frontend/src/layouts/MainLayout.tsx`、`frontend/src/index.css` | `frontend/src/layouts/MainLayout.test.tsx` | — |
-| P2 | 未开始 | `frontend/src/theme/theme.ts`、`frontend/src/theme/meta.ts`、`frontend/src/theme/presets/light.ts`、`frontend/src/theme/presets/dark.ts`、`frontend/src/index.css`、`frontend/src/pages/settings/SettingsModal.tsx` | `frontend/src/theme/theme.test.ts`、`frontend/src/pages/settings/SettingsModal.test.tsx` | — |
+| P0 | 已落地 | `frontend/src/theme/tokens.ts`、`frontend/src/index.css`、`frontend/src/layouts/MainLayout.tsx` | `frontend/src/theme/tokens.test.ts`、`frontend/src/layouts/headerBorders.test.ts` | `41e78d35` |
+| P1 | 已落地 | `frontend/src/layouts/MainLayout.tsx`、`frontend/src/index.css` | `frontend/src/layouts/MainLayout.test.tsx` | `41e78d35` |
+| P2 | 已落地 | `frontend/src/theme/theme.ts`、`frontend/src/theme/meta.ts`、`frontend/src/theme/presets/light.ts`、`frontend/src/theme/presets/dark.ts`、`frontend/src/index.css`、`frontend/src/pages/settings/SettingsModal.tsx` | `frontend/src/theme/theme.test.ts`、`frontend/src/theme/tokens.test.ts`、`frontend/src/pages/settings/SettingsModal.test.tsx`、`frontend/src/theme/ThemeProvider.test.tsx` | `41e78d35` |
 
 > 状态只取「未开始 / 进行中 / 已落地」。标「已落地」的期必须有代码落点与测试文件；全期落地后由人确认 `Status` 是否改 `Accepted` / `Implemented`。`make adr-check` 会校验本表与代码、测试、CHANGELOG 的对应关系。
 
 ## 交接（会话结束更新）
 
-- 当前阶段：Proposed，待人工评审；未写实现代码。
-- 已完成：需求卡片 0265、本 ADR、README 索引行。
-- 下一步：评审 D1–D10（重点 D6 外壳表面、D7 三套主题改名、D8 石墨 `#3B82F6`）；通过后 `Status → Accepted`，再开 P0。
-- 已知坑：`make preflight` 当前红，原因是工作区已有未提交改动（`import_api.py` / `test_backup_seed_roundtrip.py` / `test_coverage_tail.py` 的 ruff I001），与本卡无关；`theme.test.ts` 的 H104 现在读 `--cn-surface-sider`，P2 必须先补「实际 siderBg」断言再改值；`THEME_SURFACES` 是 `index.css` 主题块的 TS 镜像，改 page 要两处同步；`minimal` page 改 `#F4F4F4`、`forest` page 改 `#F4F8F7` 都会同时影响 `THEME_SURFACES` 与 `index.css` 主题块；石墨需补 `colorTextLightSolid`，否则主按钮白字 H102 不过。
-- 最近一次全绿：未跑（本卡只写文档）；既有基线见 `make check-fast`（工作区脏，未作为本卡依据）。
+- 当前阶段：Implemented（`41e78d35`）；P0–P2 全部落地，`make pre-push` 全绿。
+- 已完成：需求卡片 0265、本 ADR、README 索引行；P0 尺度 / 单横栏 / 2px 下划线、P1 文档子页 5+更多、P2 外壳 container + H104 实际观测 + 企业蓝 / 石墨 / 青瓷 + 主题预览卡。
+- 下一步：推送后由 CI 跑全量；tag 与生产部署仍为人工卡点。
+- 已知坑：`THEME_SURFACES` 是 `index.css` 主题块的 TS 镜像，改 page 要两处同步；`minimal` / `forest` 的 page 已同步；`github-light` / `github-dark` 的 preset `bodyBg` 已对齐 CSS 页面底；石墨已设 `colorTextLightSolid: '#0D1117'`，主按钮同用深字。
+- 最近一次全绿：2026-12-09 `make pre-push`（frontend-build 67.10s；full suite 333 files / 4441 tests），`make check-fast` 通过。
