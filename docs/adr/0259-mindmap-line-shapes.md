@@ -1,6 +1,6 @@
 # ADR 0259: 思维导图连线线形（主题自带线形 · 渲染期重塑 · 布局零改动）
 
-Status: Accepted（2026-12-09 人工评审通过：D1–D10 确认；H125 / H126 已登记；**按需求方要求暂不实施**，等指令后按 P0 → P1 → P2 开工）
+Status: Implemented（2026-12-09 评审通过；P0 – P2 于 2026-12-12 全部落地）
 Date: 2026-12-09
 Related: `frontend/src/components/Document/mindmapTheme.ts`、`frontend/src/components/Document/mindmapLayout.ts`、`frontend/src/components/Document/MindmapSprite.tsx`、`frontend/src/components/Document/MindmapPanel.tsx`、`frontend/src/components/Document/MermaidBlock.tsx`、`src/cndb/plugins/documents/services/mindmap/theme.py`、`src/cndb/plugins/documents/services/mindmap/layout.py`、`src/cndb/plugins/documents/services/mindmap/render.py`、`src/cndb/plugins/documents/services/charts/raster.py`
 新增（本期拟创建）：`frontend/src/components/Document/edgeShape.ts`、`frontend/src/components/Document/edgeShape.test.ts`、`frontend/src/components/Document/edgeShape.fixtures.test.ts`、`frontend/src/components/Document/__fixtures__/edgeShape/`、`src/cndb/plugins/documents/services/mindmap/edge_shape.py`、`tests/test_documents_mindmap_edge_shape.py`
@@ -238,14 +238,14 @@ export function shapeEdges(
 
 | 期 | 状态 | 代码落点 | 测试 | 提交 |
 |---|---|---|---|---|
-| P0 | 未开始 | — | — | — |
-| P1 | 未开始 | — | — | — |
-| P2 | 未开始 | — | — | — |
+| P0 | 已落地 | `frontend/src/components/Document/edgeShape.ts`、`frontend/src/components/Document/mindmapTheme.ts`（四字段）、`frontend/src/components/Document/MindmapSprite.tsx`（线宽单源） | `frontend/src/components/Document/edgeShape.test.ts`、`frontend/src/components/Document/edgeShape.fixtures.test.ts`、`frontend/src/components/Document/__fixtures__/edgeShape/` | 未发布 |
+| P1 | 已落地 | `frontend/src/components/Document/edgeShape.ts`（rounded / 箭头）、`frontend/src/components/Document/mindmapTheme.ts`（8 套填值）、`frontend/src/index.css` | `frontend/src/components/Document/MindmapSprite.test.tsx`、`frontend/src/components/Document/mindmapTheme.test.ts` | 未发布 |
+| P2 | 已落地 | `src/cndb/plugins/documents/services/mindmap/edge_shape.py`、`src/cndb/plugins/documents/services/mindmap/render.py`、`src/cndb/plugins/documents/services/mindmap/theme.py`、`src/cndb/plugins/documents/services/mindmap/export.py` | `tests/test_documents_mindmap_edge_shape.py`、`tests/test_document_export_mindmap.py` | 未发布 |
 
 ## 交接（会话结束更新）
 
-- 当前阶段：评审已通过（`Accepted`，H125 / H126 已登记），**未开工** —— 需求方 2026-12-09 明确「通过，先不开始」
-- 已完成：需求卡片 + ADR + 2 条硬约束登记；**零代码改动**
-- 下一步：等需求方指令后按 P0（`edgeShape.ts` + elbow/curve/straight + 对拍 + 线宽单源）→ P1（rounded + 箭头 + 8 套主题填值）→ P2（`edge_shape.py` 镜像 + 导出）实施
-- 已知坑：① `elbow` 必须复用布局的 `axesFor(dir)` 与同一套盒边界公式，**不能**用「端点差值判主轴」反推（差值为 0 时会翻轴）；② `fishbone` 的 `lineShape` 必须是 `'native'`，否则斜肋会被画歪（不报错，最难发现）；③ 线宽夹取区间 [1.0, 2.4] 是标尺口径，改动要先改本 ADR；④ 导出侧 `auto` 取 `classic` 的 `elbow`（ADR 0258 I7），不是「跟随结构」
-- 最近一次全绿：未跑代码门禁（本会话只改文档）；ADR 阶段 `make check-docs` 全绿
+- 当前阶段：`Implemented`（P0 – P2 全部落地，2026-12-12）
+- 已完成：P0 线形引擎（`elbow` / `curve` / `straight`）+ 双侧 fixtures 对拍 + 渲染接入 + 线宽单源；P1 `rounded` + 箭头 + 8 套主题填值；P2 `edge_shape.py` 镜像 + `render.py` 接入 + 导出回归。`elbow` 对 tidy-tree 与 `LayoutResult.edges[].path` 逐点相等已由 fixture 与单测双重钉死。
+- 下一步：无。若要继续，下一层是 `dashed` / 按层级分线宽（ADR D9 明确不做，需另立卡片）
+- 已知坑：① `elbow` 必须复用布局的 `axesFor(dir)` 与同一套盒边界公式，**不能**用「端点差值判主轴」反推（差值为 0 时会翻轴）；实测补充：还必须先取**有效方向**（`orgchart` / `tree` / `brace` 布局里写死 `td`），否则 `axesFor(null)` 与 `axesFor('td')` 轴不同，折线会翻轴；② `fishbone` 的 `lineShape` 必须是 `'native'`，否则斜肋会被画歪（不报错，最难发现）；③ 线宽夹取区间 [1.0, 2.4] 是标尺口径，改动要先改本 ADR；④ 导出侧 `auto` 取 `classic` 的 `elbow`（ADR 0258 I7），不是「跟随结构」
+- 最近一次全绿：`make check-fast` + `make pre-push`（后端 2539 例 / 前端 4630 例）+ 全量覆盖率 95.13% @ 2026-12-12
