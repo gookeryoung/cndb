@@ -200,8 +200,11 @@ class TestSlidesExport:
         assert r.status_code == 200, r.text
         assert r.content.startswith(b"%PDF")
 
-    def test_png_requires_browser(self, client, ws, owner, db):
-        """§4 边界 5：服务端没有无头渲染能力，显式 400 而不是假装成功."""
+    def test_png_renders_headless(self, client, ws, owner, db):
+        """ADR 0254 P3：PNG 走服务端**无头**出图（不依赖浏览器），返回 zip 且每页是 PNG."""
+        import io as _io
+        import zipfile
+
         auth = _login(client, owner.username)
         doc_id = _create(client, auth, ws)
         r = client.post(
@@ -210,8 +213,24 @@ class TestSlidesExport:
             json={"layout": layout_tree()},
             headers=auth,
         )
+        assert r.status_code == 200, r.text
+        assert "zip" in r.headers["content-type"]
+        with zipfile.ZipFile(_io.BytesIO(r.content)) as archive:
+            names = archive.namelist()
+            payload = archive.read(names[0])
+        assert names == ["slides-01.png"]
+        assert payload.startswith(b"\x89PNG\r\n\x1a\n")
+
+    def test_png_without_layout_is_rejected(self, client, ws, owner, db):
+        """没有版式数据就没有几何，服务端不猜（与 pptx / pdf 同口径）."""
+        auth = _login(client, owner.username)
+        doc_id = _create(client, auth, ws)
+        r = client.get(
+            f"{DOCS.format(ws=ws.id)}/{doc_id}/export",
+            params={"format": "png"},
+            headers=auth,
+        )
         assert r.status_code == 400, r.text
-        assert "png_requires_browser" in r.text
 
     def test_layout_mismatch_rejected(self, client, ws, owner, db):
         auth = _login(client, owner.username)

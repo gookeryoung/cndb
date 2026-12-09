@@ -1,0 +1,332 @@
+{
+  "cover-title": {
+    "kind": "cndb-slides",
+    "version": 1,
+    "size": {
+      "w": 1280,
+      "h": 720
+    },
+    "theme": "graphite",
+    "slides": [
+      {
+        "id": "s1",
+        "master": "cover",
+        "layout": "title",
+        "notes": "开场",
+        "blocks": [
+          {
+            "id": "b1",
+            "slot": "title",
+            "type": "text",
+            "text": "季度经营复盘"
+          },
+          {
+            "id": "b2",
+            "slot": "subtitle",
+            "type": "text",
+            "text": "2026 Q4 · 产品部"
+          }
+        ]
+      }
+    ]
+  },
+  "content-bullets": {
+    "kind": "cndb-slides",
+    "version": 1,
+    "size": {
+      "w": 1280,
+      "h": 720
+    },
+    "theme": "ocean",
+    "slides": [
+      {
+        "id": "s1",
+        "master": "content",
+        "layout": "bullets-only",
+        "blocks": [
+          {
+            "id": "b1",
+            "slot": "title",
+            "type": "text",
+            "text": "关键指标"
+          },
+          {
+            "id": "b2",
+            "slot": "body",
+            "type": "bullets",
+            "items": [
+              "收入 +23%",
+              "留存 91%"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "split-left-mixed": {
+    "kind": "cndb-slides",
+    "version": 1,
+    "size": {
+      "w": 1280,
+      "h": 720
+    },
+    "theme": "paper",
+    "slides": [
+      {
+        "id": "s1",
+        "master": "content",
+        "layout": "split-left",
+        "blocks": [
+          {
+            "id": "b1",
+            "slot": "title",
+            "type": "text",
+            "text": "对比"
+          },
+          {
+            "id": "b2",
+            "slot": "body",
+            "type": "bullets",
+            "items": [
+              "左文"
+            ]
+          },
+          {
+            "id": "b3",
+            "slot": "aside",
+            "type": "chartRef",
+            "chart": {
+              "template": "stacked-bar-horizontal"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "all-eight-blocks": {
+    "kind": "cndb-slides",
+    "version": 1,
+    "size": {
+      "w": 1280,
+      "h": 720
+    },
+    "theme": "sunrise",
+    "slides": [
+      {
+        "id": "s1",
+        "master": "content",
+        "layout": "bullets-only",
+        "blocks": [
+          {
+            "id": "b1",
+            "slot": "body",
+            "type": "text",
+            "text": "正文"
+          },
+          {
+            "id": "b2",
+            "slot": "body",
+            "type": "bullets",
+            "items": [
+              "要点"
+            ]
+          },
+          {
+            "id": "b3",
+            "slot": "body",
+            "type": "image",
+            "assetKey": "k1",
+            "alt": "图"
+          },
+          {
+            "id": "b4",
+            "slot": "body",
+            "type": "tableRef",
+            "tableId": 7
+          },
+          {
+            "id": "b5",
+            "slot": "body",
+            "type": "chartRef",
+            "chart": {
+              "template": "line"
+            }
+          },
+          {
+            "id": "b6",
+            "slot": "body",
+            "type": "quote",
+            "quote": "引用内容"
+          },
+          {
+            "id": "b7",
+            "slot": "body",
+            "type": "code",
+            "code": "const a = 1"
+          },
+          {
+            "id": "b8",
+            "slot": "body",
+            "type": "kpi",
+            "label": "留存",
+            "value": "91%"
+          }
+        ]
+      }
+    ]
+  },
+  "overrides-emphasis-center": {
+    "kind": "cndb-slides",
+    "version": 1,
+    "size": {
+      "w": 1280,
+      "h": 720
+    },
+    "theme": "forest",
+    "slides": [
+      {
+        "id": "s1",
+        "master": "section",
+        "layout": "title",
+        "overrides": {
+          "align": "center",
+          "emphasis": "high",
+          "gap": "lg"
+        },
+        "blocks": [
+          {
+            "id": "b1",
+            "slot": "title",
+            "type": "text",
+            "text": "第一部分"
+          },
+          {
+            "id": "b2",
+            "slot": "subtitle",
+            "type": "text",
+            "text": "核心概念"
+          }
+        ]
+      }
+    ]
+  },
+  "overrides-emphasis-low-right": {
+    "kind": "cndb-slides",
+    "version": 1,
+    "size": {
+      "w": 1280,
+      "h": 720
+    },
+    "theme": "midnight",
+    "slides": [
+      {
+        "id": "s1",
+        "master": "end",
+        "layout": "title",
+        "overrides": {
+          "align": "right",
+          "emphasis": "low",
+          "gap": "sm"
+        },
+        "blocks": [
+          {
+            "id": "b1",
+            "slot": "title",
+            "type": "text",
+            "text": "谢谢"
+          }
+        ]
+      }
+    ]
+  },
+  "orphan-slot-merged": {
+    "kind": "cndb-slides",
+    "version": 1,
+    "size": {
+      "w": 1280,
+      "h": 720
+    },
+    "theme": "graphite",
+    "slides": [
+      {
+        "id": "s1",
+        "master": "content",
+        "layout": "bullets-only",
+        "blocks": [
+          {
+            "id": "b1",
+            "slot": "title",
+            "type": "text",
+            "text": "标题"
+          },
+          {
+            "id": "b9",
+            "slot": "nowhere",
+            "type": "text",
+            "text": "孤儿块"
+          }
+        ]
+      }
+    ]
+  },
+  "multi-slide-deck": {
+    "kind": "cndb-slides",
+    "version": 1,
+    "size": {
+      "w": 1280,
+      "h": 720
+    },
+    "theme": "midnight",
+    "slides": [
+      {
+        "id": "s1",
+        "master": "cover",
+        "layout": "title",
+        "blocks": [
+          {
+            "id": "b1",
+            "slot": "title",
+            "type": "text",
+            "text": "封面"
+          }
+        ]
+      },
+      {
+        "id": "s2",
+        "master": "content",
+        "layout": "bullets-only",
+        "blocks": [
+          {
+            "id": "b2",
+            "slot": "title",
+            "type": "text",
+            "text": "内容"
+          },
+          {
+            "id": "b3",
+            "slot": "body",
+            "type": "bullets",
+            "items": [
+              "一",
+              "二",
+              "三"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "s3",
+        "master": "end",
+        "layout": "title",
+        "blocks": [
+          {
+            "id": "b4",
+            "slot": "title",
+            "type": "text",
+            "text": "结尾"
+          }
+        ]
+      }
+    ]
+  }
+}

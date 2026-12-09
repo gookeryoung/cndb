@@ -9,8 +9,10 @@
 两者都**只消费**前端上传的 ``SlideLayoutTree``：几何已定，这里只做机械翻译。
 """
 
+from cndb.plugins.documents.services.slides import layout as layout
 from cndb.plugins.documents.services.slides import pdf as pdf
 from cndb.plugins.documents.services.slides import pptx as pptx
+from cndb.plugins.documents.services.slides import render as render
 from cndb.plugins.documents.services.slides import snapshot as snapshot
 from cndb.plugins.documents.services.slides.validate import (
     BLOCK_TYPES,
@@ -59,9 +61,11 @@ __all__ = [
     "OVERRIDE_KEYS",
     "THEMES",
     "DeckSummary",
+    "layout",
     "parse_deck",
     "pdf",
     "pptx",
+    "render",
     "snapshot",
     "snapshot_record",
     "validate_deck",

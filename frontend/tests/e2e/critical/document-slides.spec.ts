@@ -7,7 +7,7 @@
  * 单测断言的是 XML 结构；这里走真实浏览器 + 真实导出接口。
  */
 import { test, expect } from "../fixtures/auth";
-import { getAdminToken, getWorkspaceId, apiCall } from "../helpers/api";
+import { buildMultipartFiles, getAdminToken, getWorkspaceId, apiCall } from "../helpers/api";
 
 const ANON = ["setup", "chromium-anon"];
 const uniq = `${Date.now()}-${Math.floor(Math.random() * 10000)}`;
@@ -151,7 +151,11 @@ test.describe("演示文稿（ADR 0254）", () => {
     const saveBtn = page.getByTestId("doc-save-btn");
     if (await saveBtn.isEnabled()) {
       await saveBtn.click();
-      await expect(page.getByText(/草稿已保存|内容与当前版本一致/)).toBeVisible({ timeout: 20_000 });
+      // 「草稿已保存」同时出现在 antd message toast 与 `doc-draft-tag` 上，
+      // 裸 getByText 会 strict mode 冲突；这里断言的是保存反馈，收窄到 message 容器
+      await expect(
+        page.locator(".ant-message").getByText(/草稿已保存|内容与当前版本一致/).first(),
+      ).toBeVisible({ timeout: 20_000 });
     }
     await page.reload();
     await expect(page.getByTestId("slides-editor")).toBeVisible({ timeout: 30_000 });
@@ -196,16 +200,18 @@ test.describe("演示文稿（ADR 0254）", () => {
       "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADUlEQVR42mP8z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==",
       "base64",
     );
+    // Playwright 的 `multipart` 只接受标量或单个文件对象；传数组会被当成 stream
+    // （`apiRequestContext.post: stream.on is not a function`）。端点要的是同名 `files`
+    // 多个文件，故手工拼 multipart 体（测试侧实现，零产品改动）。
+    const multipart = buildMultipartFiles("files", [
+      { name: "slides-01.png", mimeType: "image/png", buffer: png1px },
+      { name: "slides-02.png", mimeType: "image/png", buffer: png1px },
+    ]);
     const res = await request.post(
       `/api/v1/workspaces/${wid}/documents/${docId}/export/pages`,
       {
-        headers: { Authorization: `Bearer ${token}` },
-        multipart: {
-          files: [
-            { name: "slides-01.png", mimeType: "image/png", buffer: png1px },
-            { name: "slides-02.png", mimeType: "image/png", buffer: png1px },
-          ],
-        },
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": multipart.contentType },
+        data: multipart.body,
       },
     );
     expect(res.status()).toBe(200);

@@ -191,3 +191,35 @@ export async function sharedWorkspaceId(
   if (!wid) throw new Error("两个账号没有共同可见的工作区");
   return wid;
 }
+
+/** 手工构造 multipart/form-data 请求体：同一字段名携带**多个文件**.
+ *
+ * 为什么不用 Playwright 的 `multipart` 选项：它只接受标量或**单个**文件对象；
+ * 传数组会被内部当成 stream 处理，报
+ * `apiRequestContext.post: stream.on is not a function`。
+ * 端点要求 `files: list[UploadFile]`（同名多份），故这里按 RFC 7578 拼裸体，
+ * 调用方把它塞进 `{ headers: {'Content-Type': contentType}, data: body }`。
+ */
+export function buildMultipartFiles(
+  field: string,
+  files: Array<{ name: string; mimeType: string; buffer: Buffer }>,
+): { body: Buffer; contentType: string } {
+  const boundary = `----cndbE2E${Date.now().toString(16)}${Math.random().toString(16).slice(2)}`;
+  const chunks: Buffer[] = [];
+  for (const file of files) {
+    chunks.push(
+      Buffer.from(
+        `--${boundary}\r\n` +
+          `Content-Disposition: form-data; name="${field}"; filename="${file.name}"\r\n` +
+          `Content-Type: ${file.mimeType}\r\n\r\n`,
+      ),
+      file.buffer,
+      Buffer.from("\r\n"),
+    );
+  }
+  chunks.push(Buffer.from(`--${boundary}--\r\n`));
+  return {
+    body: Buffer.concat(chunks),
+    contentType: `multipart/form-data; boundary=${boundary}`,
+  };
+}

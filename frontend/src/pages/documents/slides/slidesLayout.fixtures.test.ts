@@ -232,6 +232,14 @@ describe('演示文稿布局 golden fixtures（H119 容差 0）', () => {
         `${JSON.stringify(themes, null, 2)}\n`,
         'utf8',
       )
+      // 输入也落盘：Python 侧要读同一份 deck 才能对拍（不复制 deck 定义）
+      const inputs: Record<string, SlideDeck> = {}
+      for (const fixture of DECKS) inputs[fixture.id] = fixture.deck
+      writeFileSync(
+        join(FIXTURE_DIR, 'decks.json'),
+        `${JSON.stringify(inputs, null, 2)}\n`,
+        'utf8',
+      )
       expect(Object.keys(expected)).toHaveLength(DECKS.length)
     })
     return

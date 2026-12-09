@@ -1210,15 +1210,9 @@ def _export_slides(
     elif fmt == services.slides_export.FORMAT_MD:
         payload = services.slides_export.render_deck_markdown(deck, title=doc.title).encode("utf-8")
     else:
-        if fmt == services.slides_export.FORMAT_PNG:
-            # D6 / §4 边界 5：服务端不做无头 DOM 渲染
-            raise BadRequestError(
-                "演示文稿的 PNG 导出在浏览器侧逐页快照；无头环境请改用 PPTX 或 PDF",
-                code="png_requires_browser",
-            )
         if layout_tree is None:
             raise BadRequestError(
-                "PPTX / PDF 导出需要前端提交版式数据（LayoutTree）",
+                "PPTX / PDF / PNG 导出需要前端提交版式数据（LayoutTree）",
                 code="layout_missing",
             )
         services.slides.validate_layout_tree(layout_tree, deck)
@@ -1236,6 +1230,10 @@ def _export_slides(
         chart_pngs = {block_id: snap.png for block_id, snap in frozen.charts.items() if snap.png is not None}
         if fmt == services.slides_export.FORMAT_PPTX:
             payload = services.slides.pptx.render_pptx(frozen_tree, title=doc.title, chart_pngs=chart_pngs)
+        elif fmt == services.slides_export.FORMAT_PNG:
+            # ADR 0254 P3：**无头**逐页出图（Python 求解器 + 既有 charts 光栅通道），
+            # 不依赖浏览器。浏览器快照路径仍保留在 `/export/pages`（保真度更高）。
+            payload = services.slides.render.render_png_zip(frozen_tree, chart_pngs=chart_pngs)
         else:
             payload = services.slides.pdf.render_pdf(frozen_tree, title=doc.title, chart_pngs=chart_pngs)
 
