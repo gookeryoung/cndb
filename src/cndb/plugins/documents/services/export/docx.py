@@ -698,7 +698,13 @@ def _render_docx(
         """渲染思维导图围栏：出图内嵌（ADR 0256 C5）；任何失败回落代码块（I6）."""
         from cndb.plugins.documents.services.mindmap.export import render_mindmap_block
 
-        png = render_mindmap_block(block.kind, block.dir, block.code, title=doc.core_properties.title or "")
+        png = render_mindmap_block(
+            block.kind,
+            block.dir,
+            block.code,
+            title=doc.core_properties.title or "",
+            theme=block.theme,
+        )
         if png is None:
             _add_code(CodeBlock("mermaid", block.code))
             return

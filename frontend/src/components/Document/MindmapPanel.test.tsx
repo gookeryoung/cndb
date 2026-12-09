@@ -194,4 +194,46 @@ describe('MindmapPanel', () => {
     renderPanel({ readOnly: true })
     expect(screen.getByTestId('mindmap-kind-select').className).toContain('ant-select-disabled')
   })
+
+  // ── 样式选择器（ADR 0258 P0 / C1 / I5） ──────────────────────
+  it('面板给出样式选择器，默认「跟随主题」', () => {
+    renderPanel()
+    expect(screen.getByTestId('mindmap-theme-select')).toBeInTheDocument()
+    expect(screen.getByTestId('mindmap-theme-select')).toHaveTextContent('跟随主题')
+  })
+
+  it('切样式只多一行指令行，结构行与正文其余逐字节不变（I5）', () => {
+    const doc = DOC.replace('mindmap', 'mindmap\n%% cndb:type=orgchart')
+    const onChange = vi.fn()
+    renderProviders(<MindmapPanel content={doc} onChange={onChange} />)
+
+    fireEvent.mouseDown(screen.getByTestId('mindmap-theme-select'))
+    fireEvent.click(screen.getByTitle('深海蓝'))
+
+    expect(onChange).toHaveBeenCalledTimes(1)
+    const next = onChange.mock.calls[0][0] as string
+    expect(next).toContain('%% cndb:theme=ocean')
+    // 结构行原样保留（I5：切样式不动结构）
+    expect(next).toContain('%% cndb:type=orgchart')
+    // 节点树完全相等（I1：样式不碰内容）
+    expect(treeOf(next)).toEqual(treeOf(doc))
+  })
+
+  it('样式回到「跟随主题」时删除指令行，结构行仍在', () => {
+    const doc = DOC.replace('mindmap', 'mindmap\n%% cndb:type=orgchart\n%% cndb:theme=ocean')
+    const onChange = vi.fn()
+    renderProviders(<MindmapPanel content={doc} onChange={onChange} />)
+
+    fireEvent.mouseDown(screen.getByTestId('mindmap-theme-select'))
+    fireEvent.click(screen.getByTitle('跟随主题'))
+
+    const next = onChange.mock.calls[0][0] as string
+    expect(next).not.toContain('%% cndb:theme=')
+    expect(next).toContain('%% cndb:type=orgchart')
+  })
+
+  it('只读态禁用样式选择器', () => {
+    renderPanel({ readOnly: true })
+    expect(screen.getByTestId('mindmap-theme-select').className).toContain('ant-select-disabled')
+  })
 })

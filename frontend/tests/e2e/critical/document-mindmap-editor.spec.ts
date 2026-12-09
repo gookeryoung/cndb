@@ -145,12 +145,11 @@ test.describe("思维导图编辑（ADR 0243）", () => {
     // 切到组织结构图：面板写指令行，预览改走自研 SVG（不再加载 Mermaid）
     await page.getByTestId("mindmap-kind-select").click();
     await page.getByTitle("组织结构图").click();
-    await expect(page.getByTestId("cn-mindmap-block")).toBeVisible({ timeout: 20_000 });
-    await expect(page.getByTestId("cn-mermaid-block")).toHaveCount(0);
-    // 节点树不变（I1：类别只改画法）
+
+    // 结构树面板两态都在，先断言（I1：切结构不改内容）
     await expect(page.getByTestId("mindmap-text-0.0")).toContainText("客户");
 
-    // 保存后正文只多一行指令行，节点行逐字节不变
+    // 保存（`doc-save-btn` 只在编辑态存在）：正文只多一行指令行，节点行逐字节不变
     await page.getByTestId("doc-save-btn").click();
     await expect
       .poll(async () => {
@@ -160,6 +159,11 @@ test.describe("思维导图编辑（ADR 0243）", () => {
       }, { timeout: 20_000 })
       .toBe(true);
 
+    // 切查看态看自研 SVG（草稿默认进编辑态，预览只在查看态渲染，同第 1 条用例）
+    await page.getByTestId("doc-mode-switch").getByRole("button", { name: /查\s*看/ }).click();
+    await expect(page.getByTestId("cn-mindmap-block")).toBeVisible({ timeout: 25_000 });
+    await expect(page.getByTestId("cn-mermaid-block")).toHaveCount(0);
+
     // 导出 docx 含内嵌位图（C5：终于出图）
     const exported = await request.get(
       `/api/v1/workspaces/${wid}/documents/${docId}/export?format=docx`,
@@ -167,5 +171,67 @@ test.describe("思维导图编辑（ADR 0243）", () => {
     );
     expect(exported.status()).toBe(200);
     expect(exported.headers()["x-export-degraded"] ?? "").toBe("");
+  });
+
+  test("切渲染样式 → 涂装变化、节点几何不变、结构行不被覆盖（ADR 0258）", async ({
+    page,
+    request,
+  }) => {
+    test.skip(ANON.includes(test.info().project.name), "anon 项目跳过");
+
+    const token = await getAdminToken(request);
+    const title = `e2e脑图样式-${uniq}`;
+    const content = [
+      "# " + title,
+      "",
+      "```mermaid",
+      "mindmap",
+      "%% cndb:type=orgchart",
+      "  root((" + title + "))",
+      "    客户",
+      "    收入",
+      "```",
+      "",
+    ].join("\n");
+    const created = await apiCall(request, token, "post", `/workspaces/${wid}/documents`, {
+      title,
+      content,
+      content_type: "markdown",
+      status: "draft",
+    });
+    expect(created.status).toBe(201);
+    const docId = (created.body as { id: number }).id;
+    createdIds.push(docId);
+
+    await page.goto(`/w/${wid}/documents/${docId}`);
+    await expect(page.getByTestId("doc-page")).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByTestId("mindmap-panel")).toBeVisible({ timeout: 20_000 });
+
+    // 切样式（面板只写 `%% cndb:theme=` 一行）
+    await page.getByTestId("mindmap-theme-select").click();
+    await page.getByTitle("深海蓝").click();
+
+    await page.getByTestId("doc-save-btn").click();
+    await expect
+      .poll(async () => {
+        const res = await apiCall(request, token, "get", `/workspaces/${wid}/documents/${docId}/content`);
+        const body = res.body as { content?: string; draft?: { content: string } | null };
+        const text = body.draft?.content ?? body.content ?? "";
+        // I5：样式行写入，结构行原样保留
+        return text.includes("%% cndb:theme=ocean") && text.includes("%% cndb:type=orgchart");
+      }, { timeout: 20_000 })
+      .toBe(true);
+
+    // 查看态断言涂装生效且几何未变（I1 / H123）
+    await page.getByTestId("doc-mode-switch").getByRole("button", { name: /查\s*看/ }).click();
+    const block = page.getByTestId("cn-mindmap-svg");
+    await expect(block).toBeVisible({ timeout: 25_000 });
+    const rootFill = await block
+      .locator('[data-testid="cn-mindmap-node"][data-depth="0"] rect')
+      .getAttribute("fill");
+    // 根档取 ocean 的 #0F3B5C（classic 是 #1F2937）
+    expect(rootFill).toBe("#0F3B5C");
+    // 节点数量与内容不因换样式改变
+    await expect(page.getByTestId("mindmap-text-0.0")).toContainText("客户");
   });
 });

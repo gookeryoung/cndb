@@ -21,8 +21,20 @@ import {
   PlusSquareOutlined,
 } from '@ant-design/icons'
 
-import { applyMindmapEdit, applyMindmapKindContent, locateMindmapFence, parseMindmapTree } from './mindmapTree'
+import {
+  applyMindmapEdit,
+  applyMindmapKindContent,
+  applyMindmapThemeContent,
+  locateMindmapFence,
+  parseMindmapTree,
+} from './mindmapTree'
 import { MINDMAP_KIND_LABELS, resolveMindmapKind, type MindmapDir, type MindmapKind } from './mindmapLayout'
+import {
+  MINDMAP_THEMES,
+  MINDMAP_THEME_LABELS,
+  resolveMindmapTheme,
+  type MindmapThemeId,
+} from './mindmapTheme'
 import './MindmapPanel.css'
 import type { MindNode, MindmapEdit } from './mindmapTree'
 
@@ -71,6 +83,19 @@ export default function MindmapPanel({ content, onChange, readOnly, width, class
   const changeKind = useCallback(
     (next: MindmapKind, dir: MindmapDir | null = null) => {
       const result = applyMindmapKindContent(content, next, dir)
+      if (!result.changed) return
+      onChange(result.value)
+    },
+    [content, onChange],
+  )
+
+  /** 当前样式（`%% cndb:theme=` 解析，ADR 0258 I3 唯一入口） */
+  const theme = useMemo(() => resolveMindmapTheme(fence?.code ?? ''), [fence])
+
+  /** 切样式（ADR 0258 D6）：独立入口，只改样式行，结构行逐字节不动（I5） */
+  const changeTheme = useCallback(
+    (next: MindmapThemeId) => {
+      const result = applyMindmapThemeContent(content, next)
       if (!result.changed) return
       onChange(result.value)
     },
@@ -267,6 +292,16 @@ export default function MindmapPanel({ content, onChange, readOnly, width, class
               ]}
             />
           )}
+          {/* 样式与结构正交（ADR 0258 C1 / D1）：换样式只改涂装，不重排 */}
+          <Select<MindmapThemeId>
+            size="small"
+            value={theme}
+            disabled={readOnly}
+            data-testid="mindmap-theme-select"
+            style={{ width: 116 }}
+            onChange={changeTheme}
+            options={MINDMAP_THEMES.map(id => ({ value: id, label: MINDMAP_THEME_LABELS[id] }))}
+          />
         </Space>
         <Text type="secondary" className="cn-mindmap-hint">
           双击改名 · 拖拽改父级 · Tab 调层级

@@ -632,7 +632,7 @@ def _render_pdf(
         """渲染思维导图围栏：出图内嵌（ADR 0256 C5）；任何失败回落代码块（I6）."""
         from cndb.plugins.documents.services.mindmap.export import render_mindmap_block
 
-        png = render_mindmap_block(block.kind, block.dir, block.code)
+        png = render_mindmap_block(block.kind, block.dir, block.code, theme=block.theme)
         figure = _make_pdf_image((png, "image/png"), max_width=usable_width) if png else None
         if figure is None:
             _add_code(CodeBlock("mermaid", block.code))

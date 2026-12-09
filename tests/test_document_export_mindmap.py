@@ -135,3 +135,62 @@ class TestMindmapDegrade:
         assert "X-Export-Degraded" not in r.headers
         with zipfile.ZipFile(io.BytesIO(r.content)) as zf:
             assert not any(n.startswith("word/media/") for n in zf.namelist())
+
+
+class TestMindmapThemeExport:
+    """样式随导出生效（ADR 0258 P2 / I7 / H124）."""
+
+    def test_embedded_bitmap_uses_document_theme(self, client, ws, owner, db):
+        """显式样式（ocean）应改变内嵌位图的像素，而不是沿用 classic."""
+
+        auth = _login(client, owner.username)
+        ocean = MINDMAP_CODE.replace("%% cndb:type=orgchart", "%% cndb:type=orgchart\n%% cndb:theme=ocean")
+        plain_doc = _create_doc(db, ws, owner, MINDMAP_CODE)
+        ocean_doc = _create_doc(db, ws, owner, ocean)
+
+        plain = _export(client, auth, ws, plain_doc.id, "docx")
+        themed = _export(client, auth, ws, ocean_doc.id, "docx")
+        assert plain.status_code == themed.status_code == 200
+        # 显式样式不属降级
+        assert "X-Export-Degraded" not in themed.headers
+
+        def media_bytes(response) -> bytes:
+            with zipfile.ZipFile(io.BytesIO(response.content)) as zf:
+                name = next(n for n in zf.namelist() if n.startswith("word/media/"))
+                return zf.read(name)
+
+        assert media_bytes(plain) != media_bytes(themed), "样式未影响导出位图"
+
+    def test_auto_export_matches_classic(self, client, ws, owner, db):
+        """`auto` 是默认值：导出按 classic 出图且不记降级（I7）."""
+
+        auth = _login(client, owner.username)
+        auto_doc = _create_doc(db, ws, owner, MINDMAP_CODE)
+        classic = MINDMAP_CODE.replace("%% cndb:type=orgchart", "%% cndb:type=orgchart\n%% cndb:theme=classic")
+        classic_doc = _create_doc(db, ws, owner, classic)
+
+        auto = _export(client, auth, ws, auto_doc.id, "docx")
+        explicit = _export(client, auth, ws, classic_doc.id, "docx")
+        assert auto.status_code == explicit.status_code == 200
+        assert "X-Export-Degraded" not in auto.headers
+
+        def media_bytes(response) -> bytes:
+            with zipfile.ZipFile(io.BytesIO(response.content)) as zf:
+                name = next(n for n in zf.namelist() if n.startswith("word/media/"))
+                return zf.read(name)
+
+        assert media_bytes(auto) == media_bytes(explicit)
+
+    def test_midnight_reports_print_fallback(self, client, ws, owner, db):
+        """`midnight` 是显式深底：导出归一 classic 并记降级（D8 / I6）."""
+
+        auth = _login(client, owner.username)
+        doc = _create_doc(
+            db,
+            ws,
+            owner,
+            MINDMAP_CODE.replace("%% cndb:type=orgchart", "%% cndb:type=orgchart\n%% cndb:theme=midnight"),
+        )
+        r = _export(client, auth, ws, doc.id, "docx")
+        assert r.status_code == 200
+        assert "theme-print-fallback" in r.headers.get("X-Export-Degraded", "")

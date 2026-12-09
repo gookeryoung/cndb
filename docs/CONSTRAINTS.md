@@ -108,6 +108,8 @@
 | H120 | 演示文稿 PPTX 必须原生可编辑：标题 / 正文 / 图片 / 表格必须是 PPTX 原生形状，禁止整页位图化（禁止把预览快照当作 PPTX 页面内容） | `make test` | ADR 0254 I3 |
 | H121 | 演示文稿导出瞬间冻结数据：`tableRef` / `chartRef` 按**导出者**权限取数并冻结为静态快照，产物内不得残留活引用；无权 / 已删 / 失效一律 fail-closed 落占位并记 `degraded`，禁止回退创建者权限（H59 / H64 口径） | `make test` | ADR 0254 I4 |
 | H122 | 演示文稿零容器零新增依赖：不新增运行依赖、不新增容器、不新装字族（H107 延伸）；PPTX 由自研受控 OOXML emitter 生成，PDF 走进程内 reportlab，PNG 走浏览器侧快照，禁止引入第三方幻灯片引擎或复用 pdf-worker | `make test` + 提交 diff 审查 | ADR 0254 I5 |
+| H123 | 思维导图样式不碰几何：切换样式（`%% cndb:theme=`）前后 `LayoutResult`（width / height / nodes / edges / degraded）必须逐字节相等；样式只允许决定涂装（节点填充 / 文字色 / 描边 / 连线色 / 圆角），不得参与任何布局计算，布局 golden fixtures 必须零改动 | `make test-frontend DIR=frontend/src/components/Document` | ADR 0258 I1 |
+| H124 | 思维导图样式色板双侧镜像单源：调色板 hex 只允许出现在 `frontend/src/components/Document/mindmapTheme.ts` 与 `src/cndb/plugins/documents/services/mindmap/theme.py` 两处，两文件的样式 id 集合与逐档色值必须完全相等（镜像测试对拍，差异即缺陷）；组件 / CSS 只消费 `paint` 结果或既有 `--cn-*` 变量，不得新增界面 token | `make go` | ADR 0258 I4 |
 
 ## 权限与安全
 

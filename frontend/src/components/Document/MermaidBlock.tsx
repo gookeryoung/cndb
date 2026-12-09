@@ -13,6 +13,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Alert, Skeleton } from 'antd'
 import { sanitizeSvg } from '@/components/Document/svgSanitize'
+import { mindmapPaint, resolveMindmapTheme } from '@/components/Document/mindmapTheme'
 import {
   diagramTypeLabel,
   isMermaidLanguage,
@@ -28,6 +29,44 @@ interface MermaidInstance {
 
 /** 渲染序号：Mermaid 用它生成 SVG 内部 id，全局唯一即可 */
 let renderSeq = 0
+
+/**
+ * 思维导图样式 → Mermaid `themeVariables`（ADR 0258 D7 / I2）。
+ *
+ * **下标是 1-based，不是 0-based**：Mermaid 的 `genSections()` 循环 `i` 从 0 起，但
+ * 选择器写的是 `.section-${i - 1}` 而色值取 `options["cScale" + i]` —— 于是
+ * `.section-0`（= 一级第 0 个分支）读到的是 `cScale1`。运行期验证（playwright 真渲染
+ * 后读 computed fill）确认：按 0-based 注入时 `.section-0` 拿到 `cScale1` 的颜色，
+ * 整条分支序列比色板右移一档；改成 `cScale${index + 1}` 后逐档吻合。
+ *
+ * 根节点不在 section 序列里（`flattenNodes` 给它 `section-root` + `section--1`，
+ * 而 `.section-root` 规则在 `genSections` 之后声明，同特异性下后者胜出），读
+ * `git0` / `gitBranchLabel0`。
+ *
+ * `auto` 返回 `null`（不注入）：保持 `theme: 'base'` 的派生色，避免与页面主题二次叠加。
+ */
+export function mindmapThemeVariables(source: string): Record<string, string> | null {
+  if (!/^\s*mindmap\b/im.test(source)) return null
+  const id = resolveMindmapTheme(source)
+  if (id === 'auto') return null
+  const paint = mindmapPaint(id)
+  const variables: Record<string, string> = {
+    git0: paint.root.fill,
+    gitBranchLabel0: paint.root.ink,
+    primaryColor: paint.root.fill,
+    primaryTextColor: paint.root.ink,
+    lineColor: paint.edge,
+  }
+  // 1-based（见上方注释）：第 index 个分支要写进 cScale{index + 1}
+  paint.levels.forEach((level, index) => {
+    const key = index + 1
+    variables[`cScale${key}`] = level.fill
+    variables[`cScaleLabel${key}`] = level.ink
+    variables[`cScaleInv${key}`] = level.stroke
+    variables[`lineColor${key}`] = paint.edge
+  })
+  return variables
+}
 
 export interface MermaidBlockProps {
   /** 围栏内的源码（含换行，Mermaid 对首尾空白不敏感） */
@@ -59,6 +98,7 @@ export default function MermaidBlock({ code, language }: MermaidBlockProps) {
         const mermaid = (await import('mermaid')).default as unknown as MermaidInstance
         if (!alive || seq !== seqRef.current)
           return
+        const themeVariables = mindmapThemeVariables(source)
         mermaid.initialize({
           // ADR 0212 边界 4 / 已知坑 ⑤：绝不允许 loose（那会执行标签里的 HTML）
           securityLevel: 'strict',
@@ -66,6 +106,8 @@ export default function MermaidBlock({ code, language }: MermaidBlockProps) {
           // 主题跟随页面正文：图在浅色/深色下都要可读
           theme: 'base',
           fontFamily: 'inherit',
+          // ADR 0258 D7：思维导图按文档样式着色；非思维导图 / auto 时不注入
+          ...(themeVariables ? { themeVariables } : {}),
         })
         const id = `cn-mermaid-${++renderSeq}`
         try {

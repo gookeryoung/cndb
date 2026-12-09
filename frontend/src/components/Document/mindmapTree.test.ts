@@ -14,7 +14,10 @@ import {
   applyMindmapEdit,
   applyMindmapKind,
   applyMindmapKindContent,
+  applyMindmapTheme,
+  applyMindmapThemeContent,
   readMindmapDirective,
+  readMindmapDirectives,
   canEditMindmap,
   findNode,
   findParent,
@@ -429,5 +432,93 @@ describe('类别指令行（I3：面板写路径不得丢指令行）', () => {
     const code = 'mindmap\n%% 备注\n  root\n    分支'
     const next = applyMindmapKind(code, '%% cndb:type=tree')
     expect(next).toBe('mindmap\n%% cndb:type=tree\n%% 备注\n  root\n    分支')
+  })
+})
+
+describe('样式指令行（ADR 0258 I5：两条指令行互不覆盖）', () => {
+  const BOTH = `# 双指令行
+
+\`\`\`mermaid
+mindmap
+%% cndb:type=orgchart
+%% cndb:theme=ocean
+  root((中心))
+    分支
+\`\`\`
+
+尾注。
+`
+
+  it('readMindmapDirectives 同时取出两条，且各自取第一条合法行', () => {
+    expect(readMindmapDirectives('mindmap\n%% cndb:type=orgchart\n%% cndb:theme=ocean\n  root')).toEqual({
+      kind: '%% cndb:type=orgchart',
+      theme: '%% cndb:theme=ocean',
+    })
+    // 只有一条时另一条为 null
+    expect(readMindmapDirectives('mindmap\n%% cndb:theme=ocean\n  root')).toEqual({
+      kind: null,
+      theme: '%% cndb:theme=ocean',
+    })
+    expect(readMindmapDirectives(null)).toEqual({ kind: null, theme: null })
+  })
+
+  it('改节点文本后两条指令行都逐字节保留', () => {
+    const result = applyMindmapEdit(BOTH, { kind: 'set-text', id: '0.0', text: '新分支' })
+    expect(result.changed).toBe(true)
+    expect(result.value).toContain('%% cndb:type=orgchart')
+    expect(result.value).toContain('%% cndb:theme=ocean')
+    expect(result.value.startsWith('# 双指令行')).toBe(true)
+    expect(result.value.endsWith('尾注。\n')).toBe(true)
+  })
+
+  it('切结构不改样式行（反向亦然）', () => {
+    const kindChanged = applyMindmapKindContent(BOTH, 'fishbone')
+    expect(kindChanged.value).toContain('%% cndb:type=fishbone')
+    expect(kindChanged.value).toContain('%% cndb:theme=ocean')
+
+    const themeChanged = applyMindmapThemeContent(BOTH, 'sunset')
+    expect(themeChanged.value).toContain('%% cndb:type=orgchart')
+    expect(themeChanged.value).toContain('%% cndb:theme=sunset')
+  })
+
+  it('切样式：插入 / 替换 / 回到 auto 删除', () => {
+    const inserted = applyMindmapThemeContent(DOC, 'forest')
+    expect(inserted.changed).toBe(true)
+    expect(inserted.value).toContain('mindmap\n%% cndb:theme=forest\n')
+
+    const replaced = applyMindmapThemeContent(BOTH, 'berry')
+    expect(replaced.value).toContain('%% cndb:theme=berry')
+    expect(replaced.value).not.toContain('ocean')
+    // 结构行仍在原位
+    expect(replaced.value).toContain('%% cndb:type=orgchart')
+
+    const cleared = applyMindmapThemeContent(BOTH, 'auto')
+    expect(cleared.value).not.toContain('%% cndb:theme=')
+    expect(cleared.value).toContain('%% cndb:type=orgchart')
+  })
+
+  it('切到同一取值是无操作', () => {
+    expect(applyMindmapThemeContent(BOTH, 'ocean').changed).toBe(false)
+    expect(applyMindmapThemeContent(DOC, 'auto').changed).toBe(false)
+  })
+
+  it('无围栏时原样返回', () => {
+    expect(applyMindmapThemeContent('# 纯文本', 'ocean')).toEqual({ value: '# 纯文本', changed: false })
+  })
+
+  it('applyMindmapTheme 只动样式行，结构行与节点逐字节不变', () => {
+    const code = 'mindmap\n%% cndb:type=tree\n  root\n    分支'
+    expect(applyMindmapTheme(code, '%% cndb:theme=mono')).toBe(
+      'mindmap\n%% cndb:type=tree\n%% cndb:theme=mono\n  root\n    分支',
+    )
+  })
+
+  it('serializeMindmapTree 接受 {kind, theme} 并保持结构行在前', () => {
+    // 围栏正文（不含围栏行与围栏外正文）才能直接喂给 parseMindmapTree
+    const tree = parseMindmapTree(locateMindmapFence(BOTH)!.code)!
+    const text = serializeMindmapTree(tree, { kind: '%% cndb:type=tree', theme: '%% cndb:theme=mono' })
+    expect(text.startsWith('mindmap\n%% cndb:type=tree\n%% cndb:theme=mono\n')).toBe(true)
+    // 兼容旧签名：单条字符串按结构行处理
+    expect(serializeMindmapTree(tree, '%% cndb:type=tree')).toContain('mindmap\n%% cndb:type=tree\n')
   })
 })

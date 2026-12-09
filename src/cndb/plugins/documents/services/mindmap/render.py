@@ -14,22 +14,21 @@ from __future__ import annotations
 from cndb.plugins.documents.services.charts.primitives import ChartDocument, Prim
 from cndb.plugins.documents.services.charts.raster import DEFAULT_SCALE, to_png
 from cndb.plugins.documents.services.mindmap.layout import LayoutResult
+from cndb.plugins.documents.services.mindmap.theme import (
+    MindmapPaint,
+    branch_index_of,
+    export_paint,
+    mindmap_paint,
+    paint_level,
+)
 
 #: 四周留白（px）：与正文插图的内边距观感对齐
 MARGIN = 12
-#: 节点圆角半径
-NODE_RADIUS = 6
 #: 节点描边宽度 / 连线宽度
 STROKE_W = 1.2
 EDGE_W = 1.2
 #: 层级文本字号：根 14 / 一级 13 / 更深 12（与预览观感对齐）
 FONT_SIZES = (14, 13, 12)
-#: 线条与文字颜色（打印口径：浅底深字，两主题一致）
-INK = "#17181A"
-MUTED = "#6E7276"
-NODE_FILL = "#FFFFFF"
-NODE_STROKE = "#B9B1A0"
-ROOT_FILL = "#FBFAF5"
 #: 单行文本行高（px）：与 ``spec.NODE_LINE_H`` 同源
 LINE_H = 18
 
@@ -46,8 +45,20 @@ def _line_baseline(node_y: float, node_h: float, line_count: int, line_index: in
     return start + LINE_H * (line_index + 0.5) + LINE_H * 0.35
 
 
-def layout_to_document(result: LayoutResult, *, title: str = "") -> ChartDocument:
-    """``LayoutResult`` → ``ChartDocument``（纯翻译，不做几何计算）."""
+def layout_to_document(
+    result: LayoutResult,
+    *,
+    title: str = "",
+    paint: MindmapPaint | None = None,
+) -> ChartDocument:
+    """``LayoutResult`` → ``ChartDocument``（纯翻译，不做几何计算）.
+
+    ``paint``（ADR 0258 P2）：样式涂装；缺省取 ``classic``（既有打印口径，零回归）。
+    样式**不参与几何**（I1 / H123）：本函数的坐标计算与是否传 ``paint`` 无关。
+    """
+
+    if paint is None:
+        paint = mindmap_paint("classic")
 
     if not result.nodes:
         # 空布局：只给一个可渲染的空白画布（降级时调用方应改用代码块，见 I6）
@@ -71,7 +82,7 @@ def layout_to_document(result: LayoutResult, *, title: str = "") -> ChartDocumen
                     y1=y1 + MARGIN,
                     x2=x2 + MARGIN,
                     y2=y2 + MARGIN,
-                    stroke=MUTED,
+                    stroke=paint.edge,
                     stroke_width=EDGE_W,
                 )
             )
@@ -80,6 +91,8 @@ def layout_to_document(result: LayoutResult, *, title: str = "") -> ChartDocumen
         x = node.x + MARGIN
         y = node.y + MARGIN
         is_root = node.depth == 0
+        # 档位由「所属一级分支」决定（ADR 0258 I2），与前端 `branchIndexOf` 同口径
+        level = paint_level(paint, branch_index_of(node.id))
         elements.append(
             Prim(
                 kind="rect",
@@ -87,10 +100,10 @@ def layout_to_document(result: LayoutResult, *, title: str = "") -> ChartDocumen
                 y=y,
                 w=node.w,
                 h=node.h,
-                rx=NODE_RADIUS,
-                fill=ROOT_FILL if is_root else NODE_FILL,
-                stroke=NODE_STROKE,
-                stroke_width=STROKE_W * (1.6 if is_root else 1.0),
+                rx=paint.radius,
+                fill=level.fill,
+                stroke=level.stroke,
+                stroke_width=STROKE_W * (1.6 if is_root and paint.root_emphasis else 1.0),
             )
         )
         # 括号图：左侧一条竖线 + 上折角（只到第 2 层，ADR 0256 §4 边界 5）
@@ -102,7 +115,7 @@ def layout_to_document(result: LayoutResult, *, title: str = "") -> ChartDocumen
                     y1=y,
                     x2=x - 6,
                     y2=y + node.h,
-                    stroke=NODE_STROKE,
+                    stroke=paint.edge,
                     stroke_width=STROKE_W,
                 )
             )
@@ -113,7 +126,7 @@ def layout_to_document(result: LayoutResult, *, title: str = "") -> ChartDocumen
                     y1=y,
                     x2=x,
                     y2=y,
-                    stroke=NODE_STROKE,
+                    stroke=paint.edge,
                     stroke_width=STROKE_W,
                 )
             )
@@ -128,7 +141,7 @@ def layout_to_document(result: LayoutResult, *, title: str = "") -> ChartDocumen
                     ty=_line_baseline(y, node.h, len(node.lines), line_index),
                     content=line,
                     size=size,
-                    fill=INK if is_root else MUTED,
+                    fill=level.ink,
                     weight=600 if is_root else 400,
                     anchor="middle",
                 )
@@ -137,10 +150,21 @@ def layout_to_document(result: LayoutResult, *, title: str = "") -> ChartDocumen
     return ChartDocument(width=width, height=height, label=title, elements=elements)
 
 
-def render_png(result: LayoutResult, *, title: str = "", scale: int = DEFAULT_SCALE) -> bytes:
-    """``LayoutResult`` → PNG 字节（DOCX ``add_picture`` / PDF ``drawImage`` 共用）."""
+def render_png(
+    result: LayoutResult,
+    *,
+    title: str = "",
+    scale: int = DEFAULT_SCALE,
+    theme: str = "classic",
+) -> bytes:
+    """``LayoutResult`` → PNG 字节（DOCX ``add_picture`` / PDF ``drawImage`` 共用）.
 
-    return to_png(layout_to_document(result, title=title), scale=scale)
+    ``theme``（ADR 0258 P2 / D8）：按文档样式涂装；``auto`` / ``midnight`` 归一到
+    ``classic``（导出恒浅底，I7），降级原因由 :func:`export_paint` 的调用方记录。
+    """
+
+    paint, _reason = export_paint(theme)
+    return to_png(layout_to_document(result, title=title, paint=paint), scale=scale)
 
 
 __all__ = ["layout_to_document", "render_png"]

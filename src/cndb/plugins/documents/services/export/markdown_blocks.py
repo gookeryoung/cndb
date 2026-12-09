@@ -17,6 +17,7 @@ from dataclasses import dataclass
 
 from cndb.plugins.documents.services.export.images import IMAGE_LINE_RE
 from cndb.plugins.documents.services.mindmap.spec import resolve_mindmap_style
+from cndb.plugins.documents.services.mindmap.theme import resolve_mindmap_theme
 
 #: 行内片段类型
 INLINE_TEXT = "text"
@@ -81,12 +82,15 @@ class MindmapBlock:
     """思维导图围栏：按类别渲染为位图（ADR 0256 C5 / D6）.
 
     ``kind`` / ``dir`` 由 ``services.mindmap.spec.resolve_mindmap_style`` 解析；
+    ``theme`` 由 ``services.mindmap.theme.resolve_mindmap_theme`` 解析（ADR 0258 D5，
+    与结构类型正交：只改涂装不改几何）；
     ``code`` 保留围栏原文，降级时原样回退为代码块（I6：不静默丢内容）。
     """
 
     kind: str
     dir: str | None
     code: str
+    theme: str = "auto"
 
 
 @dataclass(frozen=True)
@@ -521,7 +525,14 @@ def parse_blocks(markdown_text: str) -> list[Block]:
             style = mindmap_style(code) if info.lower() in ("mermaid", "mmd") else None
             if style is not None:
                 # 思维导图：导出出图（ADR 0256 C5）；解析器只判定，不动正文
-                blocks.append(MindmapBlock(kind=style.kind, dir=style.dir, code=code))
+                blocks.append(
+                    MindmapBlock(
+                        kind=style.kind,
+                        dir=style.dir,
+                        code=code,
+                        theme=resolve_mindmap_theme(code),
+                    )
+                )
             else:
                 blocks.append(CodeBlock(info, code))
             continue

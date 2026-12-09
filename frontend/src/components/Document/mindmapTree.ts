@@ -269,14 +269,25 @@ function leadingSpaces(line: string): number {
  *
  * 形状按 node.shape 还原；**根节点若没有显式形状则不加标记**（保持用户原文）。
  *
- * `directive`（ADR 0256 D2 / I3）：类别指令行 `%% cndb:type=…` 必须**逐字节原样**
- * 保留在 `mindmap` 行之后。任何面板写路径都会经过本函数，若这里不接指令行，
- * 用户改一个字节点就会把类别丢掉 —— 这是本 ADR 唯一的数据丢失风险（现状 #4）。
+ * `directives`（ADR 0256 D2 / I3 + ADR 0258 D6 / I5）：两条指令行
+ * `%% cndb:type=…` 与 `%% cndb:theme=…` 都必须**逐字节原样**保留在 `mindmap` 行之后。
+ * 任何面板写路径都会经过本函数，若这里不接指令行，用户改一个字节点就会把结构 /
+ * 样式丢掉 —— 这是两个 ADR 共同标记的唯一数据丢失风险点。
+ *
+ * 兼容：仍接受旧签名（单条字符串），按结构指令行处理。
  */
-export function serializeMindmapTree(root: MindNode, directive?: string | null): string {
+export function serializeMindmapTree(
+  root: MindNode,
+  directives?: string | MindmapDirectives | null,
+): string {
   const out: string[] = ['mindmap']
-  // 指令行写在 `mindmap` 之后、节点之前（与解析口径同位置）
-  if (directive) out.push(directive)
+  // 指令行写在 `mindmap` 之后、节点之前（与解析口径同位置）；结构行在前
+  const resolved: MindmapDirectives =
+    typeof directives === 'string' || directives === null || directives === undefined
+      ? { kind: directives ?? null, theme: null }
+      : directives
+  if (resolved.kind) out.push(resolved.kind)
+  if (resolved.theme) out.push(resolved.theme)
   const walk = (node: MindNode, depth: number) => {
     const label = applyShape(node.text, node.shape, node.nodeId)
     // 根节点缩进一层：Mermaid 官方示例与 docMindmap 骨架都这么写，
@@ -288,38 +299,77 @@ export function serializeMindmapTree(root: MindNode, directive?: string | null):
   return out.join('\n')
 }
 
-/** 指令行正则：只认 `%% cndb:type=…`（可带 dir），其余注释行不碰 */
-const DIRECTIVE_LINE = /^\s*%%\s*cndb:type=[\w-]+(?:\s+dir=[\w-]+)?\s*$/
+/** 结构指令行正则：只认 `%% cndb:type=…`（可带 dir），其余注释行不碰 */
+const KIND_DIRECTIVE_LINE = /^\s*%%\s*cndb:type=[\w-]+(?:\s+dir=[\w-]+)?\s*$/
 
-/** 从围栏正文里取出第一条合法指令行（原样，含前导缩进）；没有则 null */
-export function readMindmapDirective(code: string | null | undefined): string | null {
-  if (!code) return null
-  for (const line of code.split('\n')) {
-    if (DIRECTIVE_LINE.test(line)) return line
-  }
-  return null
+/** 样式指令行正则：只认 `%% cndb:theme=…`（ADR 0258 D5） */
+const THEME_DIRECTIVE_LINE = /^\s*%%\s*cndb:theme=[\w-]+\s*$/
+
+/** 围栏内的两条指令行（ADR 0258 D6）：各自原样、互不覆盖 */
+export interface MindmapDirectives {
+  /** `%% cndb:type=…`（含可选 dir），无则 null */
+  kind: string | null
+  /** `%% cndb:theme=…`，无则 null */
+  theme: string | null
 }
 
 /**
- * 把围栏正文的类别指令行替换 / 插入为 `directive`（`null` = 删除）。
+ * 从围栏正文里取出两条指令行（原样，含前导缩进）。
  *
- * 只动指令行本身：其余注释行、节点行、缩进逐字节不变（I2 / I3）。
- * 返回新的围栏正文（不含围栏标记）。
+ * 与旧 `readMindmapDirective` 的差别只有「不再只认一条」：结构行与样式行各取
+ * **第一条合法**行（ADR 0258 I5）。任一缺失即 `null`。
  */
-export function applyMindmapKind(code: string, directive: string | null): string {
+export function readMindmapDirectives(code: string | null | undefined): MindmapDirectives {
+  const result: MindmapDirectives = { kind: null, theme: null }
+  if (!code) return result
+  for (const line of code.split('\n')) {
+    if (result.kind === null && KIND_DIRECTIVE_LINE.test(line)) result.kind = line
+    else if (result.theme === null && THEME_DIRECTIVE_LINE.test(line)) result.theme = line
+  }
+  return result
+}
+
+/** 从围栏正文里取出第一条结构指令行（兼容旧调用方；新代码用 `readMindmapDirectives`） */
+export function readMindmapDirective(code: string | null | undefined): string | null {
+  return readMindmapDirectives(code).kind
+}
+
+/**
+ * 把**某一条**指令行替换 / 插入为 `directive`（`null` = 删除），另一条逐字节不动。
+ *
+ * `which` 只决定「改哪一条」：`'kind'` 认 `%% cndb:type=`，`'theme'` 认 `%% cndb:theme=`。
+ * 这是 ADR 0258 I5 的唯一实现 —— 切样式不得改动结构行，反之亦然。
+ * 其余注释行、节点行、缩进逐字节不变（I2 / I3）。
+ */
+function applyDirective(code: string, directive: string | null, which: 'kind' | 'theme'): string {
+  const matcher = which === 'kind' ? KIND_DIRECTIVE_LINE : THEME_DIRECTIVE_LINE
   const lines = code.split('\n')
   // 找到 `mindmap` 首行位置，指令行紧跟其后
   const headIndex = lines.findIndex(line => /^\s*mindmap\s*$/i.test(line))
   if (headIndex === -1) return code
-  const existing = lines.findIndex((line, index) => index > headIndex && DIRECTIVE_LINE.test(line))
+  const existing = lines.findIndex((line, index) => index > headIndex && matcher.test(line))
   const next = [...lines]
   if (existing !== -1) {
     if (directive === null) next.splice(existing, 1)
     else next[existing] = directive
   } else if (directive !== null) {
-    next.splice(headIndex + 1, 0, directive)
+    // 插在「已有的另一条指令行」之后，保持两条相邻、**结构行在前**（与解析顺序一致）
+    const other = which === 'kind' ? THEME_DIRECTIVE_LINE : KIND_DIRECTIVE_LINE
+    const otherIndex = lines.findIndex((line, index) => index > headIndex && other.test(line))
+    const insertAt = otherIndex !== -1 ? otherIndex + 1 : headIndex + 1
+    next.splice(insertAt, 0, directive)
   }
   return next.join('\n')
+}
+
+/** 把围栏正文的**结构**指令行替换 / 插入为 `directive`（`null` = 删除）；样式行不动 */
+export function applyMindmapKind(code: string, directive: string | null): string {
+  return applyDirective(code, directive, 'kind')
+}
+
+/** 把围栏正文的**样式**指令行替换 / 插入为 `directive`（`null` = 删除）；结构行不动 */
+export function applyMindmapTheme(code: string, directive: string | null): string {
+  return applyDirective(code, directive, 'theme')
 }
 
 // ── 树遍历辅助（面板与编辑操作用） ────────────────────────
@@ -458,8 +508,9 @@ export function applyMindmapEdit(content: string, edit: MindmapEdit): MindmapEdi
   }
 
   // 重建 id + 序列化 + 按行拼回围栏内（I2：围栏外原样）
-  // 指令行原样带回（I3）：漏了它，「改一个节点文本」就会静默丢掉类别
-  const nextCode = serializeMindmapTree(reindex(node), readMindmapDirective(fence.code))
+  // 两条指令行原样带回（ADR 0256 I3 / ADR 0258 I5）：
+  // 漏了任一条，「改一个节点文本」就会静默丢掉结构或样式
+  const nextCode = serializeMindmapTree(reindex(node), readMindmapDirectives(fence.code))
   if (nextCode === fence.code) return unchanged
 
   const lines = content.split('\n')
@@ -483,6 +534,26 @@ export function applyMindmapKindContent(content: string, kind: string, dir?: str
   if (!fence) return { value: content, changed: false }
   const directive = kind === 'mindmap' ? null : `%% cndb:type=${kind}${dir ? ` dir=${dir}` : ''}`
   const nextCode = applyMindmapKind(fence.code, directive)
+  if (nextCode === fence.code) return { value: content, changed: false }
+  const lines = content.split('\n')
+  const rebuilt = [
+    ...lines.slice(0, fence.codeStartLine),
+    ...nextCode.split('\n'),
+    ...lines.slice(fence.codeEndLine),
+  ].join('\n')
+  return { value: rebuilt, changed: rebuilt !== content }
+}
+
+/**
+ * 切换样式（ADR 0258 D6）：独立入口，只改 `%% cndb:theme=` 行。
+ *
+ * 与 `applyMindmapKindContent` 严格对称：**结构行与围栏外正文逐字节不变**（I5）。
+ */
+export function applyMindmapThemeContent(content: string, theme: string | null): MindmapEditResult {
+  const fence = locateMindmapFence(content)
+  if (!fence) return { value: content, changed: false }
+  const directive = theme === null || theme === 'auto' ? null : `%% cndb:theme=${theme}`
+  const nextCode = applyMindmapTheme(fence.code, directive)
   if (nextCode === fence.code) return { value: content, changed: false }
   const lines = content.split('\n')
   const rebuilt = [

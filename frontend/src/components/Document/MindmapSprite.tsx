@@ -16,11 +16,11 @@ import { useMemo } from 'react'
 import { Alert } from 'antd'
 
 import { layoutMindmap, resolveMindmapKind, MINDMAP_KIND_LABELS } from './mindmapLayout'
+import { branchIndexOf, mindmapPaint, paintLevel, resolveMindmapTheme } from './mindmapTheme'
 import { parseMindmapTree } from './mindmapTree'
 import type { MindmapStyle } from './mindmapLayout'
 
-/** 节点圆角与描边（纯几何常量，配色走 CSS 类名） */
-const NODE_RADIUS = 6
+/** 描边宽度（纯几何常量；配色来自 `mindmapTheme`，ADR 0258 D1） */
 const STROKE_W = 1.4
 const EDGE_W = 1.4
 /** 层级字号：根 14 / 一级 13 / 更深 12 */
@@ -43,6 +43,8 @@ function pathData(points: Array<[number, number]>): string {
 export default function MindmapSprite({ code }: MindmapSpriteProps) {
   const style: MindmapStyle = useMemo(() => resolveMindmapKind(code), [code])
   const tree = useMemo(() => parseMindmapTree(code), [code])
+  // 涂装（ADR 0258 I1）：只读 `%% cndb:theme=`，不参与任何几何计算
+  const paint = useMemo(() => mindmapPaint(resolveMindmapTheme(code)), [code])
   // `mindmap` 类别由 `MarkdownPreview` 分流给 `MermaidBlock`（D8）；这里兜底返回空
   const result = useMemo(
     () => (tree && style.kind !== 'mindmap' ? layoutMindmap(tree, style) : null),
@@ -116,6 +118,7 @@ export default function MindmapSprite({ code }: MindmapSpriteProps) {
                 key={`${edge.from}->${edge.to}-${index}`}
                 d={pathData(edge.path)}
                 fill="none"
+                stroke={paint.edge}
                 strokeWidth={EDGE_W}
                 strokeLinejoin="round"
                 strokeLinecap="round"
@@ -123,15 +126,25 @@ export default function MindmapSprite({ code }: MindmapSpriteProps) {
             ))}
           </g>
           <g className="cn-mindmap-nodes">
-            {result.nodes.map(node => (
-              <g key={node.id} data-testid="cn-mindmap-node" data-depth={node.depth}>
+            {result.nodes.map(node => {
+              // 档位由「所属一级分支」决定（ADR 0258 I2），与 Mermaid `.section-N` 同构
+              const level = paintLevel(paint, branchIndexOf(node.id))
+              return (
+              <g
+                key={node.id}
+                data-testid="cn-mindmap-node"
+                data-depth={node.depth}
+                data-branch={branchIndexOf(node.id)}
+              >
                 <rect
                   x={node.x}
                   y={node.y}
                   width={node.w}
                   height={node.h}
-                  rx={NODE_RADIUS}
-                  strokeWidth={node.depth === 0 ? STROKE_W * 1.6 : STROKE_W}
+                  rx={paint.radius}
+                  fill={level.fill}
+                  stroke={level.stroke}
+                  strokeWidth={node.depth === 0 && paint.rootEmphasis ? STROKE_W * 1.6 : STROKE_W}
                   className={node.depth === 0 ? 'cn-mindmap-node-root' : 'cn-mindmap-node-box'}
                 />
                 {node.brace && (
@@ -141,6 +154,7 @@ export default function MindmapSprite({ code }: MindmapSpriteProps) {
                     y1={node.y}
                     x2={node.x - 6}
                     y2={node.y + node.h}
+                    stroke={paint.edge}
                     strokeWidth={STROKE_W}
                     className="cn-mindmap-brace"
                   />
@@ -156,6 +170,7 @@ export default function MindmapSprite({ code }: MindmapSpriteProps) {
                       y={y}
                       textAnchor="middle"
                       fontSize={FONT_SIZES[Math.min(node.depth, FONT_SIZES.length - 1)]}
+                      fill={level.ink}
                       className={node.depth === 0 ? 'cn-mindmap-text-root' : 'cn-mindmap-text'}
                     >
                       {line}
@@ -163,7 +178,8 @@ export default function MindmapSprite({ code }: MindmapSpriteProps) {
                   )
                 })}
               </g>
-            ))}
+              )
+            })}
           </g>
         </svg>
       </div>

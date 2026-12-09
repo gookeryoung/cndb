@@ -1,6 +1,6 @@
 {
   "_comment": "由 frontend/scripts/pure-tests.mjs 生成：这些用例不碰 DOM，跑 node 环境（快约 7 倍）。改代码后请运行 pnpm test:pure:sync 重新生成。",
-  "total": 351,
+  "total": 352,
   "pure": [
     "src/compat/polyfills.test.ts",
     "src/components/DiffView/diffModel.test.ts",
@@ -36,6 +36,7 @@
     "src/pages/documents/scene/sceneModel.test.ts",
     "src/pages/documents/scene/sceneSvg.test.ts",
     "src/pages/documents/scene/sceneValidate.test.ts",
+    "src/pages/documents/slides/deckDiff.test.ts",
     "src/pages/documents/slides/deckSchema.test.ts",
     "src/pages/documents/slides/slidesLayout.test.ts",
     "src/pages/grid/cells/dateUtils.test.ts",

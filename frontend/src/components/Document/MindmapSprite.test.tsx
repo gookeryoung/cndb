@@ -82,3 +82,67 @@ describe('MindmapSprite', () => {
     expect(container.querySelectorAll('.cn-mindmap-brace')).toHaveLength(3)
   })
 })
+
+describe('渲染样式（ADR 0258 P0 / I1 / I2）', () => {
+  it('节点与连线取样式色板；切样式不改变节点几何', () => {
+    const plain = `mindmap
+%% cndb:type=orgchart
+  root((季度目标))
+    客户
+    收入`
+    const themed = `mindmap
+%% cndb:type=orgchart
+%% cndb:theme=ocean
+  root((季度目标))
+    客户
+    收入`
+
+    const { container: base } = render(<MindmapSprite code={plain} />)
+    const { container: ocean } = render(<MindmapSprite code={themed} />)
+
+    // 几何不变（I1 / H123）：节点 rect 的 x/y/width/height 完全相等
+    const geom = (root: HTMLElement) =>
+      [...root.querySelectorAll('[data-testid="cn-mindmap-node"] rect')].map(rect => [
+        rect.getAttribute('x'),
+        rect.getAttribute('y'),
+        rect.getAttribute('width'),
+        rect.getAttribute('height'),
+      ])
+    expect(geom(ocean)).toEqual(geom(base))
+
+    // 涂装变化：ocean 根档 #0F3B5C、连线 #2C6E93
+    const rootRect = ocean.querySelector('[data-testid="cn-mindmap-node"][data-depth="0"] rect')!
+    expect(rootRect.getAttribute('fill')).toBe('#0F3B5C')
+    expect(ocean.querySelector('.cn-mindmap-edges path')!.getAttribute('stroke')).toBe('#2C6E93')
+  })
+
+  it('分支着色：一级第 i 个分支取档 i，子树继承同档（I2）', () => {
+    const code = `mindmap
+%% cndb:type=tree
+%% cndb:theme=classic
+  root((根))
+    甲
+      甲一
+    乙`
+    const { container } = render(<MindmapSprite code={code} />)
+    const fillOf = (branch: string, depth: string) =>
+      container
+        .querySelector(`[data-testid="cn-mindmap-node"][data-branch="${branch}"][data-depth="${depth}"] rect`)!
+        .getAttribute('fill')
+    // 分支 0 = levels[0]，分支 1 = levels[1]
+    expect(fillOf('0', '1')).toBe('#E8EDF3')
+    expect(fillOf('1', '1')).toBe('#E6F0EA')
+    // 子树继承：分支 0 的第 2 层与分支 0 的第 1 层同色
+    expect(fillOf('0', '2')).toBe(fillOf('0', '1'))
+  })
+
+  it('auto 用界面变量，不写死 hex（H106）', () => {
+    const code = `mindmap
+%% cndb:type=tree
+  root((根))
+    分支`
+    const { container } = render(<MindmapSprite code={code} />)
+    const rect = container.querySelector('[data-testid="cn-mindmap-node"][data-depth="1"] rect')!
+    expect(rect.getAttribute('fill')).toMatch(/^var\(--cn-/)
+  })
+})

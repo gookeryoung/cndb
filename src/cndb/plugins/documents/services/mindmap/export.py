@@ -22,6 +22,7 @@ from cndb.plugins.documents.services.mindmap.render import (
     render_png,
 )
 from cndb.plugins.documents.services.mindmap.spec import MindmapStyle, mind_node_from_dict
+from cndb.plugins.documents.services.mindmap.theme import export_paint
 
 #: 降级原因累积器（一次导出一个上下文；路由读取后写响应头）
 DEGRADATIONS: ContextVar[list[str] | None] = ContextVar("mindmap_degradations", default=None)
@@ -128,6 +129,7 @@ def render_mindmap_block(
     *,
     title: str = "",
     scale: int = DEFAULT_SCALE,
+    theme: str = "auto",
 ) -> bytes | None:
     """围栏 → PNG 字节；无法出图时返回 ``None`` 并记录降级原因（I6）.
 
@@ -149,8 +151,12 @@ def render_mindmap_block(
     if not result.nodes:
         _record("empty-layout")
         return None
+    # 样式（ADR 0258 P2 / I7）：导出恒浅底，auto / midnight 归一 classic 并记降级
+    _paint, theme_reason = export_paint(theme)
+    if theme_reason is not None:
+        _record(theme_reason)
     try:
-        return render_png(result, title=title, scale=scale)
+        return render_png(result, title=title, scale=scale, theme=theme)
     except Exception:  # pragma: no cover - Pillow 绘制失败兜底
         _record("raster-failed")
         return None
