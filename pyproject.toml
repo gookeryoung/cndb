@@ -63,7 +63,7 @@ cndbw = "cndb.gui.main_window:main"
 dev  = ["cndb[lint,test]", "fspack>=0.6.11"]
 # ruff is pinned to an exact version and must match the rev in .pre-commit-config.yaml,
 # otherwise local hooks and CI disagree.
-lint = ["pyrefly>=1.1.1", "ruff==0.17.6"]
+lint = ["pyrefly>=1.1.1", "ruff==0.17.7"]
 # httpx: required by the starlette TestClient (the source itself only uses httpx2)
 test = [
     "httpx>=0.27.0",
